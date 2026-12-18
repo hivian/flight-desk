@@ -33,3 +33,6 @@ playwright-report/
 # Research environment (research/), rebuilt with research/setup.sh
 research/.venv/
 research/__pycache__/
+
+# The maintainer's own notes for Claude Code, kept out of the repository.
+/CLAUDE.md
