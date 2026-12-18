@@ -33,7 +33,7 @@ done <<'LIST'
 17-analyse-ia ai-analysis
 18-labo lab
 LIST
-for name in plan-and-ticket order-summary ai-analysis performance; do cp "$site/$name.webp" "$readme/"; done
+for name in plan-and-ticket ai-analysis performance lab observation-month; do cp "$site/$name.webp" "$readme/"; done
 
 cp "$from/flight-desk-demo.mp4" "$site/"
 "$ffmpeg" -loglevel error -y -i "$from/12-connexion.png" -vf "scale=1600:-2:flags=lanczos" -c:v libwebp -quality 80 "$site/poster.webp"

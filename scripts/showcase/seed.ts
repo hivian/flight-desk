@@ -127,7 +127,7 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
 // The lab's demo: six US stocks of the simulated broker's history, and a run where Hermes traded ten brackets over
 // the last months, its strategy revised once, its notes and its last turns. Nothing of it reaches the account's DB.
 const LAB_SYMBOLS = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META'];
-const LAB_RUN_NAME = 'Rejeu 2024';
+export const LAB_RUN_NAME = process.env.SHOWCASE_LANG === 'en' ? 'Replay 2024' : 'Rejeu 2024';
 const LAB_CAPITAL = 10_000;
 const LAB_COMMISSION = 1;
 // Every twelfth bar an entry, held six bars at most, the stop 2.5 % under, the target 5 % over.
