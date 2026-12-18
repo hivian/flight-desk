@@ -14,5 +14,7 @@ if (typeof HTMLDialogElement !== 'undefined') {
     this.dispatchEvent(new Event('close'));
   };
 }
+// A French browser: the page opens in French, as the tests read it.
+if (typeof navigator !== 'undefined') Object.defineProperty(navigator, 'language', { value: 'fr-FR', configurable: true });
 // Nor any layout: an element scrolled into view stays where it is.
 if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= function () {};

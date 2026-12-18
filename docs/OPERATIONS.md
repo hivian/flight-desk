@@ -109,7 +109,7 @@ The Performance view reads the daily account value and the trades from before th
 
 Every variable is optional and validated at startup (`engine/src/config.ts`). The engine also reads a `.env` file at the root if there is one (ignored by git). Hermes settings live in the Settings view, not here.
 
-The desk language, English or French, is chosen in the Settings view. The page, the engine messages, the alerts and the Hermes analyses follow it, including number formats (1,234.56 or 1 234,56). The morning mantra is optional and off by default: write your own lines in the same view (Settings › The desk ›
+The desk language, English or French, is chosen in the Settings view; a new desk starts in the browser's (French for a French browser, English otherwise). The page, the engine messages, the alerts and the Hermes analyses follow it, including number formats (1,234.56 or 1 234,56). The morning mantra is optional and off by default: write your own lines in the same view (Settings › The desk ›
 Morning mantra), or start from the example offered there. They are shown the first time the desk is opened each day,
 before the chart; a line ending in `?` is answered yes or no before you go in. Emptied, nothing is shown. The text is
 kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`, never in the code.
