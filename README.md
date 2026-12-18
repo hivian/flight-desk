@@ -182,8 +182,7 @@ web/      React + Vite + Tailwind: chart, ticket, views
 gateway/  the two IB Gateways (Docker, IBC)        hermes/  the Hermes instance and its prompts
 ```
 
-More in [docs/HERMES.md](./docs/HERMES.md) (the assistant), [docs/DESIGN.md](./docs/DESIGN.md) (design notes) and
-[CLAUDE.md](./CLAUDE.md) (project notes for contributors and coding agents, in French).
+More in [docs/HERMES.md](./docs/HERMES.md) (the assistant) and [docs/DESIGN.md](./docs/DESIGN.md) (design notes).
 
 ## Security
 

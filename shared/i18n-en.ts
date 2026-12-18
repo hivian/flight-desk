@@ -1867,4 +1867,5 @@ export const EN: Record<string, string | Plural> = {
   '« Le risque vient de ne pas savoir ce que l’on fait. » Warren Buffett': '“Risk comes from not knowing what you’re doing.” Warren Buffett',
   'Partir de l’exemple': 'Start from the example',
   "Facultatif, coupé tant qu'il est vide. Tes propres phrases, une par ligne, lues à la première ouverture du poste de la journée, avant le graphique : une ligne finie par « ? » se répond par oui ou non avant d'entrer.": 'Optional, off while empty. Your own lines, one per line, read at the desk’s first opening of the day, before the chart: a line ending in “?” is answered yes or no before you go in.',
+  '{days} jours': '{days} days',
 };
