@@ -37,7 +37,7 @@ your machine, against your own account: no cloud, no telemetry.
 
 ## Talk to your desk
 
-Press **Cmd+E** and talk. Hermes sees the chart you see and answers aloud within seconds. Ask, and he drives the desk:
+Press **Cmd+E** (**Ctrl+E** on Linux and Windows) and talk. Hermes sees the chart you see and answers aloud within seconds. Ask, and he drives the desk:
 brings up a stock or a watchlist, adds an indicator, draws a level, sets an alert, runs a full analysis, or prepares an
 order in the ticket, sized by your risk. He never sends it: you do.
 

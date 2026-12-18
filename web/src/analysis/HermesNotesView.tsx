@@ -4,6 +4,7 @@ import { dateFormat } from '../format.ts';
 import { LoadState, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
+import { VOICE_KEY } from '../voice/use-voice.ts';
 
 const WRITTEN = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const NOTE_KIND: Record<CoachingKind, string> = translated({ weekly: msg('Analyse de la semaine'), note: msg('Note'), conversation: msg('Conversation') });
@@ -18,7 +19,7 @@ export function HermesNotesView({ conversations = false }: { conversations?: boo
     <div className="min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
       <div className="mx-auto max-w-4xl">
         {conversations ? (
-          <ViewHeader title={t('Conversations avec Hermes')}>{t('Ce que Hermes a noté de vos conversations au desk (Cmd+E), quand tu le lui as demandé, les plus récentes d’abord.')}</ViewHeader>
+          <ViewHeader title={t('Conversations avec Hermes')}>{t('Ce que Hermes a noté de vos conversations au desk ({key}), quand tu le lui as demandé, les plus récentes d’abord.', { key: VOICE_KEY })}</ViewHeader>
         ) : (
           <ViewHeader title={t('Notes de Hermes')}>
                 {t("Son analyse de chaque semaine, d'après tes trades et tes règles, et ses autres notes, les plus récentes d'abord.")}
