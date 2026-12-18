@@ -120,7 +120,7 @@ export function ObservationPanel({ currency }: { currency: Currency }) {
             <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label={t('Durée')} className="field py-1">
               {DURATIONS.map((d) => (
                 <option key={d} value={d}>
-                  {d} jours
+                  {t('{days} jours', { days: d })}
                 </option>
               ))}
             </select>
