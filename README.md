@@ -129,7 +129,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   strategy, then replays a year out of sample.
 - **No order tool**: Hermes reads and draws; it cannot place, change or cancel an order.
 
-**Also**: a discreet mode for screen sharing, price alerts, Discord alerts (margin, day loss, earnings, IBKR down), an
+**Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts, Discord alerts (margin, day loss, earnings, IBKR down), an
 optional morning mantra, English or French.
 
 ## Limits
@@ -144,6 +144,19 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
   requests. Built for planned trades, not scalping.
 - **One session per login.** TWS or the mobile app on the same login takes the data away; a login dedicated to the API
   avoids it. The live gateway asks you to log in again after its daily restart.
+
+## Data sources
+
+Only IBKR is needed; each other source adds a feature, with a free key, and the desk runs without it.
+
+| Source | What it adds | Key in `.env` | Free plan |
+|---|---|---|---|
+| [Interactive Brokers](https://www.interactivebrokers.com) | prices, bars, orders, account | your IBKR login | quotes 15 minutes late without a market data subscription |
+| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines) | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | news included, 200 requests a minute, one news stream per account |
+| [Eulerpool](https://eulerpool.com/developers) | fundamentals, earnings, dividends and splits on the chart, earnings alerts | `EULERPOOL_API_KEY` | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
+| [Anthropic](https://console.anthropic.com) | Hermes, through your own key | in `hermes/.env` | paid per use |
+
+The free plans were checked in December 2026; providers change them, see their pricing pages.
 
 ## How it works
 
