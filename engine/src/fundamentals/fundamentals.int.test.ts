@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -53,7 +53,8 @@ describe('fundamentals store', () => {
     // Not asked again within the hour.
     expect(fetch).toHaveBeenCalledTimes(2);
     failing = false;
-    for (let i = 0; i < MONTHLY_CAP / REQUESTS_PER_FETCH; i++) await store.get(`US${String(i).padStart(10, '0')}`).catch(() => undefined);
+    // The month's budget spent (written as the store keeps it, rather than by thousands of fetches): the next one is refused.
+    writeFileSync(join(dirs.at(-1)!, 'budget.json'), JSON.stringify({ month: '2026-11', requests: MONTHLY_CAP }));
     await expect(store.get('US0378331005')).rejects.toThrow(BUDGET_SPENT);
     // The month over, the count starts again.
     at.now = Date.UTC(2026, 11, 2);
