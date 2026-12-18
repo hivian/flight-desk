@@ -1,4 +1,5 @@
 import type { Bar, OpenPosition, Period } from '../../../shared/schemas.ts';
+import { language } from '../../../shared/i18n.ts';
 import { PARIS_TIME } from '../mcp/common.ts';
 import { wyoming, type WyomingAddress } from './wyoming.ts';
 
@@ -15,7 +16,8 @@ export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: stri
 export async function transcribe(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Promise<string> {
   const ears = wyoming(stt, signal);
   try {
-    ears.send('transcribe', { language: 'fr' });
+    // In the desk's language: the trader speaks the one his desk is in.
+    ears.send('transcribe', { language: language() });
     ears.send('audio-start', MIC_FORMAT);
     for (let at = 0; at < pcm.length; at += CHUNK_BYTES) ears.send('audio-chunk', MIC_FORMAT, pcm.subarray(at, at + CHUNK_BYTES));
     ears.send('audio-stop');
@@ -101,6 +103,8 @@ export function chartContext(view: ChartView, bars: readonly Bar[], position: Op
   const last = rows.at(-1);
   return [
     `Conversation de vive voix au desk, devant le graphique : ${view.symbol} en ${view.period}${rows.length > 0 ? `, du ${PARIS_TIME.format(rows[0]!.time)} au ${PARIS_TIME.format(last!.time)} (heure de Paris)` : ''}.`,
+    // Hermes' desk profile speaks French unless told otherwise.
+    ...(language() === 'en' ? ['Le trader parle anglais : réponds-lui en anglais parlé.'] : []),
     view.indicators.length > 0 ? `Indicateurs affichés : ${view.indicators.join(', ')}.` : 'Aucun indicateur affiché.',
     position && position.qty !== 0
       ? `Position tenue : ${position.qty} ${view.symbol} à ${figure(position.avgCost)} de prix moyen, cours ${figure(position.marketPrice)} ${position.currency}.`

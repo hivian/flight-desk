@@ -49,6 +49,9 @@ The engine needs three things, set in `.env`:
   [wyoming-piper](https://github.com/rhasspy/wyoming-piper), with `VOICE_NAME` the voice to read with
   (default `charles`, a Pocket TTS voice). A server that takes its text as it streams starts speaking sooner.
 
+The conversation is in the desk's language, English or French: the speech-to-text server is told which, Hermes
+answers in it, and the text-to-speech voice should speak it.
+
 The page sends each sentence as 16 kHz audio once you stop speaking; the engine transcribes it, sends it to Hermes'
 `desk` profile (Sonnet) with the chart in view, and streams the spoken answer back. Nothing is written down unless you
 ask Hermes to note the conversation: it then appears in Analysis › Conversations.
