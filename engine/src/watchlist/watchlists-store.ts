@@ -3,7 +3,8 @@ import { rowKey, SECTION_KEY_PREFIX, type Watchlist, type WatchlistRow } from '.
 import type { WatchItem } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
 
-export const FIRST_LIST = 'Liste principale';
+// The first list's name, the same word in both of the desk's languages.
+export const FIRST_LIST = 'Watchlist';
 // The first list on an empty desk; the lists are managed in the desk from then on.
 export const FIRST_WATCHLIST: readonly WatchItem[] = [
   { symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' },

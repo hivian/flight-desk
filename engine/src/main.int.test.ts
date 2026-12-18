@@ -58,7 +58,7 @@ describe('the engine, started as the service starts it', () => {
     expect(output()).toMatch(/Poste sans mot de passe/);
     expect((await (await fetch(`${BASE}${API.instruments}`)).json()).length).toBeGreaterThan(0);
     const { watchlists } = await (await fetch(`${BASE}${API.watchlists}`)).json();
-    expect(watchlists.map((l: { name: string }) => l.name)).toEqual(['Liste principale']);
+    expect(watchlists.map((l: { name: string }) => l.name)).toEqual(['Watchlist']);
     const stream = await fetch(`${BASE}${API.liveStream}`);
     expect(stream.status).toBe(200);
     expect(stream.headers.get('content-type')).toMatch(/text\/event-stream/);

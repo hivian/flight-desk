@@ -10,12 +10,13 @@ export const LANGUAGE_STORAGE_KEY = 'flight-desk:language';
 const PREF_URL = `${API.prefs}/language`;
 const listeners = new Set<() => void>();
 
-let choice: Language = 'fr';
+// A newcomer's: the browser's, French for a French browser and English otherwise, until the engine or the settings say.
+let choice: Language = navigator.language.toLowerCase().startsWith('fr') ? 'fr' : 'en';
 try {
   const stored = localStorage.getItem(LANGUAGE_STORAGE_KEY);
   if (isLanguage(stored)) choice = stored;
 } catch {
-  // Blocked storage: French until the engine says.
+  // Blocked storage: the browser's language until the engine says.
 }
 
 function apply(next: Language) {
