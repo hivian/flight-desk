@@ -1,0 +1,253 @@
+import { useRef, useState } from 'react';
+import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
+import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
+import { actionOf } from '../../../shared/orders.ts';
+import { accountChoice, cryptoTicker, isCryptoSymbol, lotOf, type OrderType, Side, type Account, type Instrument, hasExtendedHours } from '../../../shared/schemas.ts';
+import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, parseDecimal } from '../format.ts';
+import { Money } from '../Money.tsx';
+import { Dialog, Section, Segmented } from '../ui.tsx';
+import { Line, PositionSize } from './ExposureLines.tsx';
+import { Confirmation, RecapHeader } from './OrderRecap.tsx';
+import { simpleOrderReadiness } from './readiness.ts';
+import { SendBar, OutsideRthBox } from './TicketSections.tsx';
+import type { OrderSubmission } from './use-order-submission.ts';
+import { t } from '../../../shared/i18n.ts';
+
+// Read when the window draws, in the desk's language.
+const sideOptions = () => Side.options.map((side) => ({ value: side, label: SIDE_COPY[side].short }));
+// Market first: the one an exit most often takes.
+const typeOptionsOf = () => (['MKT', 'STP', 'STPLMT', 'LMT'] as const satisfies readonly OrderType[]).map((type) => ({ value: type, label: ORDER_TYPE_COPY[type].label, title: ORDER_TYPE_COPY[type].title }));
+// Where a stop limit's limit starts from its stop: half a percent past it, the way the order fills.
+const STOP_LIMIT_GAP_PCT = 0.5;
+// Where a stop and a target ticked start, from the price the order fills at; dragged on the chart from there.
+const LEG_START_PCT: Record<keyof AttachedLegs, number> = { stop: -2, target: 4 };
+const LEG_LABEL: Record<keyof AttachedLegs, string> = { stop: LEVEL_COPY.stop.label, target: LEVEL_COPY.target.label };
+
+export type AttachedLegs = { stop: number | null; target: number | null };
+
+type Props = {
+  instrument: Instrument;
+  account: Account;
+  lastPrice: number | null;
+  tickOf: TickRule;
+  // Bought or sold, as the chart's buttons or this ticket last set it.
+  side: Side;
+  onSideChange: (side: Side) => void;
+  orderType: OrderType;
+  onOrderTypeChange: (orderType: OrderType) => void;
+  // Its price: the last one at first, then typed here or dragged on its line on the chart.
+  price: number | null;
+  onPriceChange: (price: number) => void;
+  // Its stop and target ticked, on an order that opens a position: legs of IBKR's bracket, working once it fills.
+  legs: AttachedLegs;
+  onLegChange: (leg: keyof AttachedLegs, price: number | null) => void;
+  submission: OrderSubmission;
+  onConfirmed: () => void;
+};
+
+// An order alone, without the trade tool: a stop or a target added to a position afterwards, an exit in part, or an
+// entry with its stop and target ticked. No limits; against a position held, its whole quantity by default. Its prices
+// show as dashed lines on the chart, dragged there as well as typed here; at the market the order itself has none.
+export function SimpleOrder(props: Props) {
+  const { instrument, account, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed } = props;
+  const [typedQty, setTypedQty] = useState<number | null>(null);
+  const [amount, setAmount] = useState<number | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const [typedLimit, setTypedLimit] = useState<number | null>(null);
+  // Eligible outside regular hours: a limit or a stop, with its legs; never at the market, never a cryptocurrency (traded round the clock).
+  const [outsideRth, setOutsideRth] = useState(false);
+  const { mode } = account;
+  const choice = accountChoice(account);
+  const action = actionOf(side);
+  const held = account.positions.find((p) => p.symbol === instrument.symbol)?.qty ?? 0;
+  const market = orderType === 'MKT';
+  // A limit or a stop limit, and its target leg: a plain stop never (triggered in the pre-market, it waits for the open).
+  // Only a US stock has extended hours: elsewhere the box is not shown at all.
+  const extendedMarket = hasExtendedHours(instrument);
+  const extended = outsideRth && extendedMarket && (orderType === 'LMT' || orderType === 'STPLMT');
+  // A cryptocurrency: in fractions of a coin, bought at the market for an amount, no stop order nor legs (IBKR's rules).
+  const crypto = isCryptoSymbol(instrument.symbol);
+  const unit = crypto ? (cryptoTicker(instrument.symbol) ?? instrument.symbol) : t('actions');
+  const byAmount = crypto && action === 'BUY' && market;
+  // Against a position held, its whole quantity by default; bought for an amount, what it is worth at the last price.
+  const qty = byAmount ? (amount !== null && lastPrice ? amount / lastPrice : null) : (typedQty ?? (held !== 0 && held > 0 === (action === 'SELL') ? Math.abs(held) : null));
+  const priceText = (value: number) => formatPrice(value, tickOf);
+  const typeOptions = crypto ? typeOptionsOf().filter((o) => o.value !== 'STP' && o.value !== 'STPLMT') : typeOptionsOf();
+  // A stop limit's limit: typed, else half a percent past the stop on the side the order fills.
+  const stopLimit = orderType === 'STPLMT';
+  const limitPrice = stopLimit ? (typedLimit ?? (price === null ? null : snapToTick(price * (1 + ((action === 'SELL' ? -1 : 1) * STOP_LIMIT_GAP_PCT) / 100), tickOf))) : null;
+  const { closes, stop, target, blocker } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice });
+  // The price it fills at, the last one at the market: what its stop and target stand from.
+  const fillsAt = market ? lastPrice : price;
+  const sign = side === 'LONG' ? 1 : -1;
+  const tickLeg = (leg: keyof AttachedLegs, ticked: boolean) =>
+    onLegChange(leg, ticked && fillsAt !== null ? snapToTick(fillsAt * (1 + (sign * LEG_START_PCT[leg]) / 100), tickOf) : null);
+  // What a stop or a target ticked commits, in the account's currency, from the price the order fills at.
+  const fx = fxRate(account.fxToBase, instrument.currency);
+  const amountAt = (level: number | null) => (level === null || fillsAt === null || qty === null ? null : qty * Math.abs(level - fillsAt) * fx);
+  const lossAtStop = amountAt(stop);
+  // What the order buys or sells, at the price it fills at, in the account's currency.
+  const position = qty === null || fillsAt === null || !(fx > 0) ? null : qty * fillsAt * fx;
+  const gainAtTarget = amountAt(target);
+  const money = (value: number) => <Money value={value} currency={account.baseCurrency} />;
+  // An exit sells or buys back; « à découvert » is for an order that opens a short.
+  const verb = closes ? (side === 'LONG' ? t('Acheter') : t('Vendre')) : SIDE_COPY[side].verb;
+  const label = byAmount
+    ? `${verb} ${instrument.symbol} ${ORDER_TYPE_COPY[orderType].word}${amount === null ? '' : ` ${t('pour {amount} {currency}', { amount: formatCount(amount), currency: instrument.currency })}`}`
+    : `${verb} ${qty === null ? '' : `${formatQty(qty)} `}${instrument.symbol} ${ORDER_TYPE_COPY[orderType].word}${market || price === null ? '' : ` ${t('à {price}', { price: priceText(price) })}`}${stopLimit && limitPrice !== null ? `, ${t('limite {limit}', { limit: priceText(limitPrice) })}` : ''}`;
+  // Past the position, the rest opens one the other way.
+  const effect =
+    qty !== null && closes
+      ? t('Ferme {qty} des {held} {unit} de ta position.', { qty: formatQty(qty), held: formatQty(Math.abs(held)), unit })
+      : crypto
+        ? t('Ouvre une position sans stop : IBKR n’en prend pas sur une cryptomonnaie.')
+        : stop !== null
+          ? target === null
+            ? t('Ouvre une position, stop à {stop}.', { stop: priceText(stop) })
+            : t('Ouvre une position, stop à {stop}, objectif à {target}.', { stop: priceText(stop), target: priceText(target) })
+          : target === null
+            ? t('Ouvre une position sans stop attaché.')
+            : t('Ouvre une position sans stop attaché, objectif à {target}.', { target: priceText(target) });
+
+  async function send() {
+    if ((!market && price === null) || qty === null) return;
+    setReviewing(false);
+    onConfirmed();
+    const done = await submission.send({ kind: 'simple', mode, symbol: instrument.symbol, action, orderType, price: market ? null : price, qty, cashQty: byAmount ? amount : null, stop, target, outsideRth: extended, limitPrice });
+    if (!done) return;
+    setTypedQty(null);
+    setAmount(null);
+    // Left ticked, they would leave with the next order at prices of this one.
+    onLegChange('stop', null);
+    onLegChange('target', null);
+  }
+
+  return (
+    <>
+      <fieldset disabled={submission.busy} className="contents">
+        <Section title={t('Ordre simple')}>
+          <div className="grid gap-2">
+            <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
+            <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />
+            {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
+          </div>
+          <div className="mt-3 grid gap-1.5">
+            {!market && (
+              <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onCommit={(text) => {
+                const parsed = parseDecimal(text);
+                if (parsed !== null) onPriceChange(snapToTick(parsed, tickOf));
+              }} />
+            )}
+            {stopLimit && (
+              <NumberField label={t('Limite')} value={limitPrice === null ? '' : priceText(limitPrice)} onCommit={(text) => {
+                const parsed = parseDecimal(text);
+                setTypedLimit(parsed === null ? null : snapToTick(parsed, tickOf));
+              }} />
+            )}
+            {byAmount ? (
+              <NumberField label={t('Montant ({currency})', { currency: instrument.currency })} value={amount === null ? '' : formatCount(amount)} onCommit={(text) => setAmount(parseDecimal(text))} />
+            ) : (
+              <NumberField label={crypto ? t('Quantité') : t('Actions')} value={qty === null ? '' : formatQty(qty)} onCommit={(text) => {
+                const parsed = parseDecimal(text);
+                setTypedQty(parsed !== null && (crypto || Number.isInteger(parsed)) ? parsed : null);
+              }} />
+            )}
+            {byAmount && qty !== null && <p className="text-right text-2xs text-ink-2">≈ {formatQty(Math.round(qty * 1e8) / 1e8)} {unit} au dernier cours</p>}
+          </div>
+          {!closes && !crypto && (
+            <div className="mt-3 grid gap-1.5">
+              {(['stop', 'target'] as const).map((leg) => (
+                <div key={leg} className="grid gap-1.5">
+                  <label className="flex items-center gap-2 text-ink-2">
+                    <input type="checkbox" checked={legs[leg] !== null} disabled={fillsAt === null} onChange={(event) => tickLeg(leg, event.target.checked)} className="accent-[var(--color-set)]" />
+                    {LEG_LABEL[leg]}
+                  </label>
+                  {legs[leg] !== null && (
+                    <NumberField label={t('Prix {level}', { level: LEVEL_COPY[leg].label.toLowerCase() })} value={priceText(legs[leg])} onCommit={(text) => {
+                      const parsed = parseDecimal(text);
+                      if (parsed !== null) onLegChange(leg, snapToTick(parsed, tickOf));
+                    }} />
+                  )}
+                </div>
+              ))}
+              {(lossAtStop !== null || gainAtTarget !== null) && (
+                <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
+                  {lossAtStop !== null && <Line label={t('Risque au stop')} value={money(lossAtStop)} hint={t('({pct} du capital)', { pct: formatPct((lossAtStop / account.nav) * 100, 2) })} />}
+                  {gainAtTarget !== null && (
+                    <Line label={t("Gain à l'objectif")} value={money(gainAtTarget)} hint={lossAtStop !== null && lossAtStop > 0 ? `(${formatR(gainAtTarget / lossAtStop)})` : ''} />
+                  )}
+                </dl>
+              )}
+            </div>
+          )}
+          {position !== null && (
+            <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
+              <PositionSize notional={position} pct={(position / account.nav) * 100} currency={account.baseCurrency} local={{ currency: instrument.currency, fxToBase: fx }} />
+            </dl>
+          )}
+          <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>
+        </Section>
+      </fieldset>
+      <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
+        <SendBar
+          blocker={blocker}
+          ready={`${effect} ${MODE_COPY[choice].account}.`}
+          label={label}
+          mode={mode}
+          submission={submission}
+          // An exit, a stop or a target against the position held leaves at the click: the summary is for what opens one.
+          onReview={() => (closes ? void send() : setReviewing(true))}
+        />
+        <Dialog open={reviewing && blocker === null && !submission.busy} label={t("Confirmation de l'ordre")} onClose={() => setReviewing(false)} className="mt-[8vh] w-[min(520px,calc(100vw-32px))]">
+          <Confirmation mode={choice} onConfirm={() => void send()} onBack={() => setReviewing(false)}>
+            <RecapHeader mode={choice} headline={label}>
+              {extended && <p>{t('Exécutable aussi hors séance (nuit, pré-marché et après-clôture).')}</p>}
+              {market
+                ? crypto
+                  ? t('Au cours, autour de {price}, exécuté tout de suite ou annulé.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
+                  : t('Au cours, autour de {price}, pour la journée.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
+                : crypto && action === 'BUY'
+                  ? t('Achat limite crypto : exécuté tout de suite à ce prix ou mieux, sinon annulé (IBKR ne garde pas un achat limite).')
+                  : t("Ordre simple, gardé jusqu'à son annulation.")}{' '}
+              {effect}
+            </RecapHeader>
+          </Confirmation>
+        </Dialog>
+      </div>
+    </>
+  );
+}
+
+// A figure taken as it is typed: the send button reads it at once, a first click on it is never lost to a field not
+// left yet. Leaving the field shows it as the ticket took it; Escape puts back the one before.
+function NumberField({ label, value, onCommit }: { label: string; value: string; onCommit: (text: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const before = useRef(value);
+  return (
+    <label className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2">
+      <span className="text-ink-2">{label}</span>
+      <input
+        aria-label={label}
+        inputMode="decimal"
+        value={draft ?? value}
+        onFocus={() => (before.current = value)}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          onCommit(event.target.value);
+        }}
+        onBlur={() => setDraft(null)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            setDraft(null);
+          }
+          if (event.key === 'Escape') {
+            onCommit(before.current);
+            setDraft(null);
+          }
+        }}
+        className="w-full field px-2 py-1 text-right tabular-nums"
+      />
+    </label>
+  );
+}

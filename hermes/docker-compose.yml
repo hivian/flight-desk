@@ -1,0 +1,55 @@
+# Hermes, the desk's AI assistant, as an instance of its own that serves this project and nothing else: it reads the
+# desk through MCP, receives the engine's webhooks (alerts, trade reviews, chart analyses), runs the weekly review and
+# the dossiers, and speaks on Discord with its own bot. Everything it reads from the project is in ./prompts (skills, routes
+# and jobs, applied by setup.sh); its data (configuration, sessions, memory, cron state) lives in ./data, ignored by git.
+# First start: ./setup.sh, which seeds the configuration, creates the webhook routes and the scheduled jobs, and prints
+# what the desk's Réglages › Hermes view takes (the routes' URLs and secrets, the MCP address).
+services:
+  hermes:
+    image: nousresearch/hermes-agent:latest
+    container_name: flight-desk-hermes
+    command: gateway run
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      TZ: ${TZ:-Europe/Paris}
+    volumes:
+      - ./data:/opt/data
+    # The webhook routes, on the machine's loopback alone: the engine posts to them, nothing else reaches them. The
+    # OpenAI-format API (8642, a key required) on the loopback too: the engine's spoken conversation at the desk.
+    ports:
+      - "127.0.0.1:${HERMES_WEBHOOK_PORT:-8645}:8644"
+      - "127.0.0.1:${HERMES_API_PORT:-8642}:8642"
+    networks:
+      - flight-desk
+    restart: unless-stopped
+    # No privilege it does not need: no new privileges, every kernel capability dropped but the five its start takes
+    # (s6 owns its files and switches to the PUID user), a cap on its processes.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+          pids: 512
+
+# Its own network: the engine's MCP listener binds this network's gateway (HERMES_SUBNET's first address, 172.30.0.1
+# by default), which is the desk's Réglages › Hermes › MCP host.
+networks:
+  flight-desk:
+    name: flight-desk
+    ipam:
+      config:
+        - subnet: ${HERMES_SUBNET:-172.30.0.0/24}

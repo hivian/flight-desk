@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { API } from '../../shared/api.ts';
+import type { LimitConfig, ObservationReport } from '../../shared/schemas.ts';
+import { AccountSwitcher } from './shell/AccountSwitcher.tsx';
+import { LimitsView } from './limits/LimitsView.tsx';
+import { ProcessRules } from './limits/ProcessRules.tsx';
+import { FlexSettingsForm } from './settings/FlexSettingsForm.tsx';
+import { HermesSettingsForm } from './settings/HermesSettingsForm.tsx';
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+type Route = (url: string, init?: RequestInit) => Response | undefined;
+// The engine as these views see it: each test answers the routes it needs, the rest as the engine would.
+const engine = (...routes: Route[]) => {
+  const asked: string[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      asked.push(`${init?.method ?? 'GET'} ${url}`);
+      for (const route of routes) {
+        const answer = route(url, init);
+        if (answer) return answer;
+      }
+      return json({ error: `pas de réponse pour ${url}` }, 404);
+    }),
+  );
+  return asked;
+};
+const LIMITS: LimitConfig = { nearRatio: 0.8, limits: { TRADE_RISK_PCT: 1, POSITION_PCT: 20, DAY_LOSS_PCT: 1.5, TRADES_PER_DAY: 4, MARGIN_CUSHION_PCT: 20 } };
+const report = (patch: Partial<ObservationReport> = {}): ObservationReport => ({
+  window: { since: Date.UTC(2026, 10, 12, 23), until: Date.UTC(2026, 11, 12, 23) },
+  day: 1, days: 30, orders: 2, ordersBreaching: 1,
+  breaches: [{ kind: 'TRADE_RISK_PCT', orders: 1, worst: 1.4, limit: 1 }],
+  riskPerTrade: { average: 0.9, max: 1.4 }, busiestDay: 2, stopMoves: 1, stopCancels: 0,
+  trades: { closed: 1, wins: 1, losses: 0, pnl: 18, averageR: 1.2, worstR: 1.2 }, undecided: 0, limitChanges: [],
+  ...patch,
+});
+
+describe('rules and settings', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the limits, the observation running with its report, and asks a reason for a change, then counts it', async () => {
+    let changed = false;
+    const asked = engine(
+      (url) => (url === API.limitChanges ? json(changed ? [{ kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Plus de marge', at: Date.UTC(2026, 10, 13) }] : []) : undefined),
+      (url) =>
+        url === API.observation
+          ? json({
+              active: report().window,
+              last: report().window,
+              report: report(changed ? { limitChanges: [{ kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Plus de marge', at: Date.UTC(2026, 10, 13) }] } : {}),
+            })
+          : undefined,
+      (url, init) => {
+        if (url !== API.limits || init?.method !== 'PUT') return undefined;
+        const body = JSON.parse(init.body as string);
+        if (!body.reason) return json({ error: 'Écris pourquoi tu changes cette limite.' }, 400);
+        changed = true;
+        return json({ ...LIMITS, limits: { ...LIMITS.limits, DAY_LOSS_PCT: 2.5 } });
+      },
+    );
+    const onChanged = vi.fn();
+    render(<LimitsView config={LIMITS} onChanged={onChanged} currency="EUR" />);
+    await screen.findByRole('heading', { name: "Mois d'observation, jour 1 sur 30" });
+    expect(screen.getAllByText('Risque de ce trade').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/1 ordres, jusqu'à 1,4/)).toBeTruthy();
+
+    const dayLoss = screen.getAllByRole('listitem').find((li) => li.textContent!.includes('Perte du jour'))!;
+    fireEvent.click(dayLoss.querySelector('button')!);
+    fireEvent.change(screen.getByLabelText('Nouvelle valeur'), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await screen.findByText('Valeur invalide.');
+    fireEvent.change(screen.getByLabelText('Nouvelle valeur'), { target: { value: '2,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await screen.findByText('Écris pourquoi tu changes cette limite.');
+    fireEvent.change(screen.getByLabelText('Pourquoi tu la changes'), { target: { value: 'Plus de marge' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    // The observation's report read again: the change among its own.
+    await screen.findByText('Limites modifiées');
+    await waitFor(() => expect(screen.getAllByText('Plus de marge').length).toBeGreaterThanOrEqual(2));
+    expect(asked.filter((a) => a === `GET ${API.observation}`).length).toBe(2);
+  });
+
+  it('starts an observation for the duration chosen, and stops it', async () => {
+    let running = false;
+    const asked = engine(
+      (url) => (url === API.limitChanges ? json([]) : undefined),
+      (url, init) => {
+        if (url !== API.observation) return undefined;
+        if (init?.method === 'POST') running = true;
+        if (init?.method === 'DELETE') running = false;
+        return json(running ? { active: report().window, last: report().window, report: report() } : { active: null, last: null, report: null });
+      },
+    );
+    render(<LimitsView config={LIMITS} onChanged={() => undefined} currency="EUR" />);
+    fireEvent.change(await screen.findByLabelText('Durée'), { target: { value: '14' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Démarrer' }));
+    await screen.findByRole('button', { name: "Arrêter l'observation" });
+    fireEvent.click(screen.getByRole('button', { name: "Arrêter l'observation" }));
+    await screen.findByRole('button', { name: 'Démarrer' });
+    expect(asked).toContain(`POST ${API.observation}`);
+    expect(asked).toContain(`DELETE ${API.observation}`);
+  });
+
+  it('adopts or refuses a rule Hermes proposed, retires an adopted one, and writes a new one', async () => {
+    let rules = [
+      { id: 'p1', text: 'Pas de trade le vendredi après 17 h', reason: 'Trois pertes le vendredi.', author: 'hermes', status: 'proposed', proposedAt: 1, decidedAt: null },
+      { id: 'a1', text: 'Stop posé avant d’envoyer', reason: null, author: 'trader', status: 'adopted', proposedAt: 1, decidedAt: 1 },
+    ];
+    const asked = engine((url, init) => {
+      if (!url.startsWith(API.rules)) return undefined;
+      if (init?.method === 'PATCH') {
+        const id = url.split('/').at(-1);
+        rules = rules.map((r) => (r.id === id ? { ...r, status: JSON.parse(init.body as string).status } : r));
+      }
+      if (init?.method === 'POST') rules = [...rules, { id: 'n1', text: JSON.parse(init.body as string).text, reason: null, author: 'trader', status: 'adopted', proposedAt: 2, decidedAt: 2 }];
+      return json(rules);
+    });
+    render(<ProcessRules />);
+    await screen.findByText('Pas de trade le vendredi après 17 h');
+    fireEvent.click(screen.getByRole('button', { name: 'Adopter' }));
+    await waitFor(() => expect(asked).toContain(`PATCH ${API.rules}/p1`));
+    fireEvent.change(screen.getByLabelText('Nouvelle règle'), { target: { value: 'Jamais plus de 1 % par trade' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
+    await screen.findByText('Jamais plus de 1 % par trade');
+  });
+
+  it('saves the Hermes alert route, and says when it lacks its address', async () => {
+    let settings = {
+      mcp: { enabled: false, host: '172.18.0.1', port: 8652, tokenSet: false, status: { state: 'off', error: null, lastCallAt: null } },
+      alerts: { enabled: false, url: null, secretSet: false },
+      reviews: { enabled: false, url: null, secretSet: false },
+      analyses: { enabled: false, url: null, secretSet: false },
+      trader: { enabled: false, url: null, secretSet: false },
+    };
+    engine((url, init) => {
+      if (url !== API.hermesSettings) return undefined;
+      if (init?.method === 'PUT') {
+        const change = JSON.parse(init.body as string);
+        if (change.alerts.enabled && !change.alerts.url) return json({ error: 'Donne l’adresse et le secret de la route.' }, 400);
+        settings = { ...settings, alerts: { enabled: change.alerts.enabled, url: change.alerts.url, secretSet: true } };
+      }
+      return json(settings);
+    });
+    render(<HermesSettingsForm />);
+    fireEvent.click(await screen.findByLabelText(/Envoyer les alertes/));
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await screen.findByText('Donne l’adresse et le secret de la route.');
+    fireEvent.change(screen.getAllByLabelText('Adresse de la route')[0]!, { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
+    fireEvent.change(screen.getAllByLabelText('Secret de la route')[0]!, { target: { value: 'un-secret-de-route-16' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await screen.findByText('Enregistré.');
+  });
+
+  it('asks the Flex token the first time, and fetches the history once saved', async () => {
+    let configured = false;
+    const asked = engine((url, init) => {
+      if (url !== API.flexSettings && url !== API.flexSync) return undefined;
+      if (init?.method === 'PUT') {
+        const body = JSON.parse(init.body as string);
+        if (!body.token && !configured) return json({ error: 'Donne le jeton du Flex Web Service.' }, 400);
+        configured = true;
+      }
+      return json({ configured, queryId: configured ? '123456' : null, lastSync: configured ? Date.UTC(2026, 10, 13, 8) : null, error: null, since: null });
+    });
+    render(<FlexSettingsForm />);
+    fireEvent.change(await screen.findByLabelText('Identifiant de la requête'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et relever' }));
+    await screen.findByText('Donne le jeton du Flex Web Service.');
+    fireEvent.change(screen.getByLabelText('Jeton du Flex Web Service'), { target: { value: 'a'.repeat(24) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et relever' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Relever maintenant' })).toHaveProperty('disabled', false));
+    fireEvent.click(screen.getByRole('button', { name: 'Relever maintenant' }));
+    await waitFor(() => expect(asked).toContain(`POST ${API.flexSync}`));
+  });
+
+  it('goes to the real account in one click, and says when an account is refused', async () => {
+    const bodies: unknown[] = [];
+    const asked = engine((_url, init) => {
+      bodies.push(JSON.parse(init?.body as string));
+      return json({ error: 'Simulation indisponible.' }, 409);
+    });
+    render(<AccountSwitcher mode="paper" connected />);
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Compte réel/, hidden: true }));
+    await waitFor(() => expect(bodies).toEqual([{ mode: 'live', confirmLive: true }]));
+    asked.length = 0;
+    // Another account than the one in use, refused: said, the desk stays where it was.
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
+    await screen.findByText('Simulation indisponible.');
+    expect(asked).toEqual([`POST ${API.accountSwitch}`]);
+  });
+});

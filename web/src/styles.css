@@ -1,0 +1,511 @@
+@import "tailwindcss";
+
+/* Flight Desk's design system, after the glass cockpit's colour code (Airbus ECAM): every colour has one meaning.
+   - Primary, the decisive action (send, confirm, save): solid ink, the strongest contrast, never mistaken for a P&L.
+   - Accent, the plan: the ECAM's cyan, the colour of what the pilot selects. Selection, focus, the active tab, and all
+     that belongs to the trade's plan (its entry line, the position tool). Used sparingly, it is what the eye follows.
+   - Secondary, the other actions: an outline in the rule colour, cyan on hover.
+   - Gain, loss and caution (green, red, amber) are reserved for what they say, each with a darker or lighter ink for text.
+   - Neutrals: an avionics panel, gunmetal in the dark theme and steel-grey light in the light one, three surfaces (night
+     for the content, panel for the bars around it, raised for fields and selections), two rules, three inks.
+   - Identity: the mark (an attitude indicator whose horizon is a price line), the name stencilled like a fuselage
+     marking, annunciators (dark glass lit green, amber, red or cyan, the same in both themes) for the states that matter.
+   - Data: the attitude indicator's ground (copper) and sky (blue), a sea green, the ECAM's white, the loss red for heavy
+     falling volume (series-6, the same hex as critical in each theme) and, off the defaults, its yellow; the hues checked for colour-blind separation on
+     each theme's chart (scripts of the dataviz method).
+   Type is B612, the Airbus cockpit face, at 11, 13, 15, 20 and 28 px with tabular figures; radius 3 px for controls,
+   6 px for windows; panels are flat, and only menus and windows cast a shadow. docs/DESIGN.md has the full table. */
+@theme static {
+  --font-sans: "B612", ui-sans-serif, system-ui, sans-serif;
+  --font-stencil: "Saira Stencil One", "Arial Narrow", sans-serif;
+
+  /* Dark: the flight deck at night, layered as the day one: the chart and the pages the deepest slate, the bars and the
+     windows over them a step lighter, the fields a step lighter still; the right column sunk a step below the chart. */
+  --color-night: #171b1f;
+  --color-panel: #232930;
+  --color-raised: #2d343b;
+  /* What is typed into: a field's surface, the hover and active states keep `raised`. */
+  --color-field: #2d343b;
+  --color-rule: #3a4249;
+  --color-rule-strong: #4f5861;
+  --color-ink: #e8e9e4;
+  --color-ink-2: #b9bfbf;
+  --color-muted: #9aa3a7;
+
+  --color-primary: #e8e9e4;
+  --color-primary-hover: #ffffff;
+  --color-on-primary: #181c20;
+  /* The right column, lists and news: a step below the chart, by night as by day. */
+  --color-aside: #1d2227;
+  /* A selector: a sunk track, the option chosen a key raised from it, lit by a thin rim; the same key by day. */
+  --color-track: #1b2025;
+  --color-selected: #39424b;
+  --color-on-selected: #f2f3f0;
+  --shadow-selected: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.07);
+  --color-set: #22d3ee;
+  --color-on-set: #181c20;
+  /* Hermes: the gold of his wand, the caduceus. His mark, his name over his answers, the rule beside them, the wait. */
+  --color-hermes: #d4b36a;
+  /* Buy and sell in forest and brick, not signal colours: the chart's lines keep the bright ones. */
+  --color-good: #2f7a52;
+  --color-good-ink: #6fd496;
+  --color-warning: #f0b03e;
+  --color-critical: #b8453f;
+  --color-critical-ink: #ff8a80;
+  --color-on-fill: #ffffff;
+  --color-on-critical: #ffffff;
+
+  --color-candle-up: #dfe2e7;
+  --color-candle-down: #6b727d;
+  --color-candle-up-line: #dfe2e7;
+  --color-candle-down-line: #8a909c;
+  /* TradingView's grey for an oscillator's levels, the same in both themes. */
+  --color-level: #787b86;
+  --color-series-1: #c06d33;
+  --color-series-2: #e6c84a;
+  --color-series-3: #4687d8;
+  --color-series-4: #24997f;
+  --color-series-5: #c5ccd6;
+  --color-series-6: #d94a42;
+  --color-volume-up: #676c75;
+  --color-volume-down: #4a4f58;
+
+  --text-2xs: 11px;
+  --text-2xs--line-height: 14px;
+  --text-sm: 13px;
+  --text-sm--line-height: 19px;
+  --text-base: 15px;
+  --text-base--line-height: 22px;
+  --text-figure: 20px;
+  --text-figure--line-height: 26px;
+  --text-display: 28px;
+  --text-display--line-height: 34px;
+
+  --radius-control: 3px;
+  --radius-window: 6px;
+
+  --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
+  --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.55);
+
+  --breakpoint-desk: 1100px;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* Light: the flight deck by day, a misty sky blue-grey. Darker than the near-white it replaced (it glared), with more life
+   than the neutral grey after it (dull); layered as the night theme is: the chart and the pages the deepest, the bars and
+   the windows over them a step lighter, the fields a step lighter still. Black ink, every text colour at 5:1 at least on the three surfaces; the option chosen in
+   a selector a light key raised from its darker track; buy and sell in forest and brick, not signal colours. Candles stay the trader's TradingView
+   ones, white outlined in black and black. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-night: #dae1e8;
+  --color-panel: #e7ecf1;
+  /* Hover and active a visible step down from the panel, as by night; the fields keep their own light surface. */
+  --color-raised: #d6dde5;
+  --color-field: #edf1f5;
+  --color-aside: #ccd5df;
+  --color-rule: #b3bdc8;
+  --color-rule-strong: #8b97a4;
+  --color-ink: #000000;
+  --color-ink-2: #1b2129;
+  --color-muted: #38414c;
+
+  --color-primary: #111720;
+  --color-primary-hover: #2a323c;
+  --color-on-primary: #edf1f5;
+  --color-track: #d3dbe4;
+  --color-selected: #f6f8fa;
+  --color-on-selected: #000000;
+  --shadow-selected: 0 1px 2px rgb(16 24 32 / 0.25), 0 0 0 1px rgb(16 24 32 / 0.12);
+  --color-set: #075a70;
+  --color-on-set: #ffffff;
+  --color-hermes: #6b4f0f;
+  --color-good: #276a4a;
+  --color-good-ink: #0a5a2c;
+  --color-warning: #7a4200;
+  --color-critical: #a8403a;
+  --color-critical-ink: #9c1d1c;
+  --color-on-fill: #ffffff;
+  --color-on-critical: #ffffff;
+
+  --color-candle-up: #ffffff;
+  --color-candle-up-line: #000000;
+  --color-candle-down: #000000;
+  --color-candle-down-line: #000000;
+  --color-volume-up: #4a4f58;
+  --color-volume-down: #8b97a4;
+  --color-series-1: #a5521a;
+  --color-series-2: #8a6d00;
+  --color-series-3: #2f6fc0;
+  --color-series-4: #00866b;
+  --color-series-5: #3d4452;
+  --color-series-6: #c42b2b;
+
+  --shadow-pop: 0 8px 24px rgb(11 14 20 / 0.18);
+  --shadow-dialog: 0 20px 48px rgb(11 14 20 / 0.24);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background: var(--color-night);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-set);
+    outline-offset: 1px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-set);
+  }
+}
+
+@layer components {
+  /* Buttons: one base, four roles. */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    padding: 5px 12px;
+    font-weight: 700;
+    line-height: 19px;
+    transition:
+      background-color 120ms,
+      border-color 120ms,
+      color 120ms;
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+  }
+  .btn-sm {
+    padding: 2px 8px;
+    font-size: var(--text-2xs);
+    line-height: 16px;
+  }
+  .btn-primary {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: var(--color-primary-hover);
+  }
+  .btn-secondary {
+    border-color: var(--color-rule-strong);
+    color: var(--color-ink-2);
+    font-weight: 400;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    border-color: var(--color-set);
+    color: var(--color-ink);
+  }
+  .btn-danger {
+    background: var(--color-critical);
+    color: var(--color-on-critical);
+  }
+  .btn-danger:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--color-critical) 88%, black);
+  }
+  /* An action that stops or flags something: drawn in red, filled once pointed at. */
+  .btn-alarm {
+    border-color: var(--color-critical);
+    color: var(--color-critical-ink);
+  }
+  .btn-alarm:hover:not(:disabled) {
+    background: var(--color-critical);
+    color: var(--color-on-critical);
+  }
+  .btn-alarm:disabled {
+    border-color: var(--color-rule);
+    color: var(--color-muted);
+  }
+  .btn-ghost {
+    color: var(--color-ink-2);
+    font-weight: 400;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--color-raised);
+    color: var(--color-ink);
+  }
+  .btn-primary:disabled,
+  .btn-danger:disabled {
+    background: var(--color-raised);
+    color: var(--color-muted);
+  }
+  .btn-secondary:disabled,
+  .btn-ghost:disabled {
+    color: var(--color-muted);
+  }
+
+  /* An annunciator: dark glass, lit in the colour of its state; unlit, its word barely shows. */
+  .annunciator,
+  .caution {
+    background: linear-gradient(180deg, #1e2327, #15191c);
+  }
+  .annunciator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid #2c3237;
+    border-radius: var(--radius-control);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.6);
+    padding: 2px 7px;
+    color: #4a5258;
+    font-size: var(--text-2xs);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    line-height: 16px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  /* The lamps, the same in both themes as in a cockpit: the light, the glass it tints, the rim round it. */
+  [data-lamp="green"] {
+    --lamp: #4fd889;
+    --lamp-glass: #17291f;
+    --lamp-rim: #24452f;
+  }
+  [data-lamp="amber"] {
+    --lamp: #f3ad3d;
+    --lamp-glass: #2c2414;
+    --lamp-rim: #4d3c1c;
+  }
+  [data-lamp="red"] {
+    --lamp: #ff6b63;
+    --lamp-glass: #2e1614;
+    --lamp-rim: #5a2420;
+  }
+  .annunciator[data-lamp] {
+    border-color: var(--lamp-rim);
+    background: linear-gradient(180deg, var(--lamp-glass), color-mix(in oklab, var(--lamp-glass) 80%, black));
+    color: var(--lamp);
+    text-shadow: 0 0 8px color-mix(in oklab, var(--lamp) 50%, transparent);
+  }
+
+  /* A caution over the chart, lit as an annunciator: dark glass, its lamp on the title, the rim and the action. */
+  .caution {
+    border: 1px solid var(--lamp-rim);
+    border-radius: var(--radius-window);
+    box-shadow: var(--shadow-dialog);
+    color: #c9cfd2;
+  }
+  .caution-title {
+    color: var(--lamp);
+    text-shadow: 0 0 10px color-mix(in oklab, var(--lamp) 45%, transparent);
+  }
+  .caution-action {
+    border: 1px solid var(--lamp);
+    border-radius: var(--radius-control);
+    padding: 3px 10px;
+    color: var(--lamp);
+    font-size: var(--text-2xs);
+    font-weight: 700;
+  }
+  .caution-action:hover {
+    background: color-mix(in oklab, var(--lamp) 15%, transparent);
+  }
+
+  /* A bar machined from the panel: a faint sheen at the top, a groove at the bottom. */
+  .panel-metal {
+    background-image: linear-gradient(180deg, color-mix(in oklab, var(--color-panel) 93%, white), var(--color-panel) 75%);
+    box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--color-rule) 60%, black);
+  }
+
+  /* The login screen is the cockpit at night whatever the theme: night-blue surfaces and the dark inks, scoped to it.
+     The inks restate @theme's: the light theme sets its own on :root, and every element inherits them from there. */
+  .cockpit {
+    color-scheme: dark;
+    --color-night: #0e1622;
+    --color-panel: #142031;
+    --color-raised: #1a2535;
+    --color-field: #1a2535;
+    /* The field's rule reads on the plate (3.2:1). */
+    --color-rule: #55697f;
+    --color-rule-strong: #3e4e62;
+    --color-ink: #e8e9e4;
+    --color-ink-2: #b9bfbf;
+    --color-muted: #9aa3a7;
+    --color-primary: #e8e9e4;
+    --color-primary-hover: #ffffff;
+    --color-on-primary: #181c20;
+    --color-set: #22d3ee;
+    --color-warning: #f0b03e;
+    --color-critical-ink: #ff8a80;
+    color: var(--color-ink);
+  }
+  /* The one field and the one button share the focus ring. */
+  .cockpit .field:focus {
+    outline: 2px solid var(--color-set);
+    outline-offset: 1px;
+  }
+  /* The night sky from the cockpit: deep blue overhead, a teal glow along the horizon where the lines run. */
+  .login-panel {
+    background-color: #0c1522;
+    background-image:
+      radial-gradient(ellipse 85% 45% at 50% 100%, rgb(82 211 234 / 0.16), transparent 70%),
+      radial-gradient(ellipse 70% 40% at 50% 0%, rgb(110 140 185 / 0.1), transparent 70%),
+      linear-gradient(180deg, #0a121d 0%, #10203a 55%, #163848 100%);
+  }
+  /* A plate screwed into the panel, its face recessed. */
+  .bezel-plate {
+    --rivet: #6f787f;
+    border: 1px solid #060b12;
+    border-radius: 12px;
+    background-color: var(--color-night);
+    background-image:
+      radial-gradient(circle at 10px 10px, var(--rivet) 0 2.5px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 10px) 10px, var(--rivet) 0 2.5px, transparent 3.5px),
+      radial-gradient(circle at 10px calc(100% - 10px), var(--rivet) 0 2.5px, transparent 3.5px),
+      radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--rivet) 0 2.5px, transparent 3.5px);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.08), 0 18px 40px rgb(0 0 0 / 0.45), inset 0 0 0 1px #1c2735;
+  }
+
+  /* Fields: raised, a rule round them, the accent once focused, red once wrong. */
+  .field {
+    border: 1px solid var(--color-rule);
+    border-radius: var(--radius-control);
+    background: var(--color-field);
+    padding: 5px 10px;
+    color: var(--color-ink);
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+  }
+  .field:focus {
+    border-color: var(--color-set);
+    outline: none;
+  }
+  .field[aria-invalid="true"] {
+    border-color: var(--color-critical);
+  }
+  .field:disabled {
+    color: var(--color-muted);
+  }
+
+  .desk-dialog {
+    border-radius: var(--radius-window);
+  }
+  /* A movable dialog is caught by its title or its handle bar: the move cursor there alone. */
+  .desk-dialog[data-movable] :is(h2, [data-handle]) {
+    cursor: move;
+  }
+  .desk-dialog[open] {
+    animation: desk-dialog-in 140ms ease-out;
+  }
+
+  @keyframes desk-dialog-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+
+  /* The amounts hidden (incognito.ts): each one blurred where it stands, its colour and its length kept, nothing to
+     select or copy. The blur follows the type size: a headline figure blurs as deep as a cell's. */
+  [data-incognito] .money {
+    filter: blur(0.35em);
+    user-select: none;
+  }
+
+  /* Hermes' bubble: an annunciator lit gold, dark glass in both themes as the lamps are, so that it stands off the
+     chart and the column alike; its glow widens once pointed at or while his window is open. The count of his
+     answers to read sits on it in the lamp's gold. */
+  .hermes-bubble {
+    --lamp: #d4b36a;
+    --lamp-glass: #2b2416;
+    --lamp-rim: #7a6230;
+    border-color: var(--lamp-rim);
+    background: linear-gradient(180deg, var(--lamp-glass), color-mix(in oklab, var(--lamp-glass) 75%, black));
+    color: var(--lamp);
+    box-shadow:
+      var(--shadow-pop),
+      inset 0 1px 3px rgb(0 0 0 / 0.6),
+      0 0 18px color-mix(in oklab, var(--lamp) 35%, transparent);
+    transition:
+      border-color 120ms,
+      box-shadow 120ms,
+      translate 120ms;
+  }
+  .hermes-bubble-mark {
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--lamp) 70%, transparent));
+  }
+  .hermes-bubble:hover,
+  .hermes-bubble[aria-expanded="true"] {
+    border-color: var(--lamp);
+    box-shadow:
+      var(--shadow-pop),
+      inset 0 1px 3px rgb(0 0 0 / 0.6),
+      0 0 26px color-mix(in oklab, var(--lamp) 55%, transparent);
+  }
+  .hermes-bubble-count {
+    background: var(--lamp);
+    color: #181c20;
+  }
+
+  /* Hermes' voice, the bubble's lamp laid at the top of the chart while the trader talks with him. */
+  .hermes-voice {
+    --lamp: #d4b36a;
+    --lamp-glass: #2b2416;
+    --lamp-rim: #7a6230;
+    border-color: var(--lamp-rim);
+    background: linear-gradient(180deg, var(--lamp-glass), color-mix(in oklab, var(--lamp-glass) 75%, black));
+    color: var(--lamp);
+    box-shadow:
+      var(--shadow-pop),
+      0 0 18px color-mix(in oklab, var(--lamp) 35%, transparent);
+  }
+
+  /* Hermes' window grows out of his bubble, from the corner it sits in. */
+  .desk-dialog.hermes-window[open] {
+    transform-origin: 100% 100%;
+    animation: hermes-window-in 160ms ease-out;
+  }
+
+  @keyframes hermes-window-in {
+    from {
+      opacity: 0;
+      transform: scale(0.94) translateY(8px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .desk-dialog[open],
+    .desk-dialog.hermes-window[open] {
+      animation: none;
+    }
+  }
+
+  /* A headline just arrived in the news: lit, then fading to the panel. */
+  .news-fresh {
+    animation: news-fresh var(--news-fresh, 4s) ease-out;
+  }
+
+  @keyframes news-fresh {
+    from {
+      background: var(--color-raised);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .news-fresh {
+      animation: none;
+      background: var(--color-raised);
+    }
+  }
+}

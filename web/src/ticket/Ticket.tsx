@@ -1,0 +1,240 @@
+import { useEffect, useMemo, useState } from 'react';
+import { chartOnlyMessage, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
+import { tickRule, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours } from '../../../shared/schemas.ts';
+import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
+import { formatCount, formatMoney, formatPrice } from '../format.ts';
+import { Section } from '../ui.tsx';
+import { OrderRecap } from './OrderRecap.tsx';
+import { PendingOrders } from './PendingOrders.tsx';
+import { orderReadiness } from './readiness.ts';
+import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
+import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SendBar, SizeSection } from './TicketSections.tsx';
+import type { OrderSubmission } from './use-order-submission.ts';
+import { t } from '../../../shared/i18n.ts';
+import { tradeCautions } from '../../../shared/behaviour.ts';
+
+// The order as its summary shows it.
+type Review = { plan: Plan; orderType: OrderType; exposure: Exposure; breached: LimitKind[]; outsideRth: boolean };
+// A decision's texts, as the engine takes them.
+const DECISION_MIN = 3;
+const DECISION_MAX = 2000;
+
+type Props = {
+  instrument: Instrument;
+  company: Company | null;
+  lastPrice: number | null;
+  account: Account | null;
+  sizing: Sizing | null;
+  limitConfig: LimitConfig;
+  plan: Plan | null;
+  // The reading behind the plan, when it came from an analysis: written with the order.
+  decision: { thesis: string; invalidation: string } | null;
+  // The account's trades, for the cautions the trader's own record gives.
+  trades: TradeSummary[] | null;
+  submission: OrderSubmission;
+  orderDrafts: Readonly<Record<string, number>>;
+  onOrderDraft: (orderId: string, price: number | null) => void;
+  onRiskPctChange: (riskPct: number) => void;
+  onSharesChange: (shares: number) => void;
+  onPlanChange: (plan: Plan) => void;
+  planShown: boolean;
+  onPlanShown: (shown: boolean) => void;
+  // The side of the order alone, as the chart's buttons set it.
+  side: Side;
+  onTicketSide: (side: Side) => void;
+  // An order confirmed in its summary: the windows close, the outcome is told outside them.
+  onConfirmed: () => void;
+  orderType: OrderType;
+  onOrderTypeChange: (orderType: OrderType) => void;
+  // Its price, typed or dragged on the chart; the last one before.
+  price: number | null;
+  onPriceChange: (price: number) => void;
+  // Its stop and target ticked, set in the ticket or dragged on the chart.
+  legs: AttachedLegs;
+  onLegChange: (leg: keyof AttachedLegs, price: number | null) => void;
+  onSideChange: (side: Side) => void;
+  // The plan's order type, shared with the chart's box.
+  planOrderType: OrderType;
+  onPlanOrderTypeChange: (orderType: OrderType) => void;
+};
+
+// The order of the stock on screen, from its plan to its sending: plan, size, the limits as warnings, then a summary
+// to confirm before it leaves.
+export function Ticket(props: Props) {
+  const report = nextEarnings(props.company, new Date().toISOString().slice(0, 10));
+  const { instrument, lastPrice, account, sizing, limitConfig, plan, submission } = props;
+  const orderType = props.planOrderType;
+  const setOrderType = props.onPlanOrderTypeChange;
+  const [review, setReview] = useState<Review | null>(null);
+  // Eligible outside regular hours: kept from one order to the next, never with a market entry.
+  const [outsideRth, setOutsideRth] = useState(false);
+  const tickOf = useMemo(() => tickRule(instrument), [instrument]);
+  const crypto = isCryptoSymbol(instrument.symbol);
+
+  useEffect(() => submission.dismiss(), [plan]);
+  // The summary is taken as it opens and sent as taken: the trader confirms the very numbers they read, though the
+  // capital and the exchange rate move the quantity meanwhile. A change of plan or of order type closes it.
+  useEffect(() => setReview(null), [plan, orderType]);
+
+  if (!account || !sizing) return <p className="px-4 py-6 text-muted">{t('En attente du compte…')}</p>;
+
+  const currency = account.baseCurrency;
+  const local = { currency: instrument.currency, fxToBase: sizing.fxToBase };
+  const mode = account.mode;
+  // The account as the trader picked it: the simulation trades as paper, and says it is the simulation.
+  const choice = accountChoice(account);
+  const readiness = orderReadiness({
+    symbol: instrument.symbol,
+    plan,
+    sizing,
+    account,
+    limitConfig,
+    orderType,
+    lastPrice,
+  });
+  const { exposure, blocker } = readiness;
+  const cautions = tradeCautions((props.trades ?? []).flatMap((trade) => (trade.closedAt !== null && trade.pnl !== null ? [{ symbol: trade.symbol, openedAt: trade.openedAt, closedAt: trade.closedAt, pnl: trade.pnl }] : [])), instrument.symbol, Date.now());
+  const held = account.positions.find((p) => p.symbol === instrument.symbol)?.qty ?? 0;
+  const priceText = (price: number) => formatPrice(price, tickOf);
+
+  const openReview = () => {
+    if (!plan || !exposure || blocker) return;
+    setReview({ plan, orderType, exposure, breached: readiness.breached, outsideRth: outsideRth && orderType === 'LMT' && hasExtendedHours(instrument) });
+  };
+  async function send({ plan: sent, orderType: type, exposure: sized, breached, outsideRth: extended }: Review) {
+    setReview(null);
+    props.onConfirmed();
+    await submission.send({
+      mode,
+      symbol: instrument.symbol,
+      side: sent.side,
+      orderType: type,
+      entry: sent.entry,
+      stop: sent.stop,
+      target: sent.target,
+      qty: sized.qty,
+      decision: props.decision ? { thesis: props.decision.thesis.slice(0, DECISION_MAX), ...(props.decision.invalidation.length >= DECISION_MIN ? { invalidation: props.decision.invalidation.slice(0, DECISION_MAX) } : {}) } : {},
+      // Sent past them, written with the order.
+      acknowledgedBreaches: breached,
+      outsideRth: extended,
+    });
+  }
+
+  return (
+    <div className="flex min-h-full flex-col">
+      <header className="flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3">
+        <div className="min-w-0">
+          <p className="text-figure font-bold">{instrument.symbol}</p>
+          <p className="truncate text-2xs text-muted">
+            {t('{name}, {exchange}, en {currency}', { name: instrument.name, exchange: instrument.exchange, currency: instrument.currency })}
+            {props.company?.sector ? ` · ${props.company.sector}` : ''}
+            {report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS && <span className="text-warning"> · {t('Résultats {when}', { when: report.text })}</span>}
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-figure tabular-nums" aria-label={t('Dernier prix')}>
+            {lastPrice === null ? '—' : priceText(lastPrice)}
+          </p>
+          {/* What is held, where every order of the window is read against it. */}
+          {held !== 0 && (
+            <p className={`text-2xs tabular-nums ${held > 0 ? 'text-good-ink' : 'text-critical-ink'}`}>
+              {held > 0 ? t('En position : {qty} actions', { qty: formatCount(held) }) : t('À découvert : {qty} actions', { qty: formatCount(-held) })}
+            </p>
+          )}
+        </div>
+      </header>
+
+      <PendingOrders orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} />
+
+      {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
+          A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
+      {!crypto && (
+        <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
+          <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
+          {t('Ordre avec stop et objectif (outil sur le graphique)')}
+        </label>
+      )}
+
+      {crypto || !props.planShown ? (
+        <SimpleOrder
+          instrument={instrument}
+          account={account}
+          lastPrice={lastPrice}
+          tickOf={tickOf}
+          side={props.side}
+          onSideChange={props.onTicketSide}
+          orderType={props.orderType}
+          onOrderTypeChange={props.onOrderTypeChange}
+          price={props.price}
+          onPriceChange={props.onPriceChange}
+          legs={props.legs}
+          onLegChange={props.onLegChange}
+          submission={submission}
+          onConfirmed={props.onConfirmed}
+        />
+      ) : (
+        <>
+          {/* A continuous future takes a plan for its levels, never an order. */}
+          <fieldset disabled={submission.busy} className="contents">
+            {plan ? (
+              <PlanSection
+                plan={plan}
+                orderType={orderType}
+                tickOf={tickOf}
+                onSideChange={props.onSideChange}
+                onOrderTypeChange={setOrderType}
+                onPlanChange={props.onPlanChange}
+                outsideRth={outsideRth}
+                // Only a US stock has extended hours: elsewhere the box is not shown.
+                onOutsideRthChange={hasExtendedHours(instrument) ? setOutsideRth : undefined}
+              />
+            ) : (
+              chartOnly(instrument.symbol) && (
+                <Section title={t('Plan')}>
+                  <p className="text-2xs text-warning">{chartOnlyMessage(instrument.symbol)}</p>
+                </Section>
+              )
+            )}
+            <SizeSection sizing={sizing} exposure={exposure} currency={currency} local={local} onRiskPctChange={props.onRiskPctChange} onSharesChange={props.onSharesChange} />
+            <LimitsSection readiness={readiness} cautions={cautions} />
+            <RulesReminder />
+          </fieldset>
+
+          {plan && (
+            <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
+              <SendBar
+                blocker={blocker}
+                ready={
+                  exposure && `${t('En envoyant, tu acceptes de perdre {amount} si {symbol} touche {stop}.', { amount: formatMoney(exposure.riskAmount, currency), symbol: instrument.symbol, stop: priceText(plan.stop) })} ${MODE_COPY[choice].account}.`
+                }
+                label={`${orderHeadline(plan.side, exposure?.qty ?? 0, instrument.symbol)} ${orderType === 'MKT' ? ORDER_TYPE_COPY.MKT.word : t('à {price}', { price: priceText(plan.entry) })}`}
+                mode={mode}
+                submission={submission}
+                onReview={openReview}
+              />
+              {review && (
+                <OrderRecap
+                  // Closed once the quantity it was taken with is no longer the ticket's: the trader confirms the order sent.
+                  open={blocker === null && !submission.busy && exposure?.qty === review.exposure.qty}
+                  symbol={instrument.symbol}
+                  plan={review.plan}
+                  orderType={review.orderType}
+                  exposure={review.exposure}
+                  mode={choice}
+                  currency={currency}
+                  local={local}
+                  breached={review.breached}
+                  outsideRth={review.outsideRth}
+                  priceText={priceText}
+                  onConfirm={() => void send(review)}
+                  onBack={() => setReview(null)}
+                />
+              )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

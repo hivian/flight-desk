@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Flight Desk from the terminal: ./desk <command>. The engine is the systemd user service that setup.sh installed, the
+# gateways and Hermes are Docker Compose stacks. Run ./desk alone for the list.
+set -euo pipefail
+cd "$(dirname "$0")"
+UNIT=flight-desk
+ENGINE_URL=http://127.0.0.1:8650
+GATEWAY_COMPOSE=gateway/docker-compose.yml
+HERMES_COMPOSE=hermes/docker-compose.yml
+
+usage() {
+  cat <<EOF
+Usage: ./desk <command>
+
+  start | stop | restart        the engine (systemd user service)
+  status                        engine, page, gateways and Hermes at a glance
+  logs [since]                  follow the engine log, or read it since a moment ("1 hour ago", "09:00")
+  errors                        follow the engine log, warnings and errors only
+  build                         build the page (served by the engine)
+  update                        git pull, npm install, build, restart
+  dev                           the engine with reload in this terminal, the service stopped meanwhile
+  web                           the development interface on http://localhost:5180
+  test                          unit and integration tests
+  backup [folder]               copy data/ with the engine stopped (default: backups/data-<date>)
+  gateway start|stop|restart|logs|status
+  hermes  start|stop|restart|logs|status|setup
+EOF
+}
+
+engine_code() { curl -s -o /dev/null -w '%{http_code}' "$ENGINE_URL/" || true; }
+
+wait_engine() {
+  for _ in $(seq 1 20); do
+    [ "$(engine_code)" = 200 ] && return 0
+    sleep 3
+  done
+  return 1
+}
+
+status() {
+  printf 'Engine    %s' "$(systemctl --user is-active "$UNIT" 2>/dev/null || echo "not installed")"
+  printf ', page %s at %s\n' "$(engine_code)" "$ENGINE_URL"
+  docker ps --filter name=ib-gateway --format 'Gateway   {{.Names}}: {{.Status}}' 2>/dev/null || echo "Gateway   docker not running"
+  docker ps --filter name=flight-desk-hermes --format 'Hermes    {{.Names}}: {{.Status}}' 2>/dev/null | grep . || echo "Hermes    not running (./desk hermes setup)"
+}
+
+gateway() {
+  case "${1-}" in
+    start) docker compose -f "$GATEWAY_COMPOSE" up -d ;;
+    stop) docker compose -f "$GATEWAY_COMPOSE" stop ;;
+    restart) docker compose -f "$GATEWAY_COMPOSE" restart ;;
+    logs) docker compose -f "$GATEWAY_COMPOSE" logs -f --tail 100 ;;
+    status) docker ps --filter name=ib-gateway --format '{{.Names}}: {{.Status}}' ;;
+    *) usage; exit 2 ;;
+  esac
+}
+
+hermes() {
+  case "${1-}" in
+    setup) hermes/setup.sh ;;
+    start) docker compose -f "$HERMES_COMPOSE" up -d ;;
+    stop) docker compose -f "$HERMES_COMPOSE" stop ;;
+    restart) docker compose -f "$HERMES_COMPOSE" restart ;;
+    logs) docker compose -f "$HERMES_COMPOSE" logs -f --tail 100 ;;
+    status) docker ps --filter name=flight-desk-hermes --format '{{.Names}}: {{.Status}}' | grep . || echo "not running" ;;
+    *) usage; exit 2 ;;
+  esac
+}
+
+case "${1-}" in
+  start) systemctl --user start "$UNIT" && wait_engine && echo "Engine up at $ENGINE_URL" ;;
+  stop) systemctl --user stop "$UNIT" && echo "Engine stopped" ;;
+  restart) systemctl --user restart "$UNIT" && wait_engine && echo "Engine up at $ENGINE_URL" ;;
+  status) status ;;
+  logs) if [ -n "${2-}" ]; then journalctl --user -u "$UNIT" --since "$2" -o cat; else journalctl --user -u "$UNIT" -f -o cat; fi ;;
+  errors) journalctl --user -u "$UNIT" -f -o cat | grep --line-buffered -v '"level":30' ;;
+  build) npm run build ;;
+  update) git pull && npm install && npm run build && systemctl --user restart "$UNIT" && wait_engine && echo "Engine up at $ENGINE_URL" ;;
+  dev)
+    systemctl --user stop "$UNIT"
+    trap 'systemctl --user start "$UNIT"' EXIT
+    npm run engine
+    ;;
+  web) npm run web ;;
+  test) npm test ;;
+  backup)
+    target="${2:-backups/data-$(date +%Y%m%d-%H%M)}"
+    systemctl --user stop "$UNIT"
+    mkdir -p "$(dirname "$target")"
+    cp -r data "$target"
+    systemctl --user start "$UNIT"
+    echo "data/ copied to $target, engine restarted"
+    ;;
+  gateway) gateway "${2-}" ;;
+  hermes) hermes "${2-}" ;;
+  *) usage; [ -z "${1-}" ] && exit 0 || exit 2 ;;
+esac

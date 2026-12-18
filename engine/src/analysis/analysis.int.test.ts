@@ -1,0 +1,331 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import Fastify from 'fastify';
+import { createServer, type IncomingMessage } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeGateway } from '../broker/fake-gateway.ts';
+import { openDatabase } from '../db/database.ts';
+import { createDesk, type Desk } from '../desk.ts';
+import { SIMULATED_NOW } from '../test-fixtures.ts';
+import { API, MCP_PATH } from '../../../shared/api.ts';
+import { addDays } from '../../../shared/time.ts';
+import type { AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
+import { ANALYSIS_ROUTE_MISSING, analysisMessage, registerAnalysisRoutes } from './analysis-routes.ts';
+import { quarterSeries } from '../fundamentals/eulerpool.ts';
+
+const HOST = '127.0.0.1';
+const PORT = 20_000 + Math.floor(Math.random() * 20_000);
+const TOKEN = 'a-token-long-enough-for-the-test';
+const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Où sont les supports ?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null };
+const json = <T>(result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as T;
+
+let desk: Desk;
+afterEach(() => desk.mcp.close());
+
+async function connected(): Promise<Client> {
+  const client = new Client({ name: 'hermes-test', version: '1.0.0' });
+  // One socket per request: a test's listener closes its connections, and the pooled socket of the test before would
+  // be reused by the next one before the pool notices (« other side closed »).
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://${HOST}:${PORT}${MCP_PATH}`), { requestInit: { headers: { authorization: `Bearer ${TOKEN}`, connection: 'close' } } }));
+  return client;
+}
+
+describe('chart analyses', () => {
+  it('takes a plain answer to a message of the conversation, and still wants the shape on a framed analysis', async () => {
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const chat = desk.analyses.create({ ...request, kind: 'chat', question: 'Et le volume ?' }, SIMULATED_NOW);
+    const framed = desk.analyses.create({ ...request, question: '' }, SIMULATED_NOW);
+    expect(analysisMessage(chat)).toContain('Réponds-lui simplement');
+    expect(analysisMessage(framed)).toContain('Analyse standard demandée');
+    const client = await connected();
+    const plain = { analysis: 'Oui : le volume des trois dernières séances reste sous sa moyenne, rien de neuf.', bias: 'haussier', indicators: [] };
+    expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: framed.id, ...plain } })).error).toContain('Détail');
+    expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: chat.id, ...plain } })).error).toBeUndefined();
+    expect(desk.analyses.get(chat.id)).toMatchObject({ status: 'done', answer: plain.analysis, bias: 'haussier' });
+    await client.close();
+  });
+
+  it('gives a fundamental analysis its quarters and the ratios at the close, and records the Fonda template', async () => {
+    // Four quarters of 1 000 of revenue, 100 of free cash flow and 1 of EPS, 100 shares: at a close of 50, a P/S of 1,25.
+    const periods = ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31'];
+    const fundamentals = async () => ({
+      ...quarterSeries({ currency: 'EUR', quarters: periods.map((period) => ({ period, revenue: 1000, grossProfit: 700, eps: 1, ebit: 150, amortization: 50, fcf: 100, netDebt: 0, shares: 100 })), closes: [] }),
+      chartPriced: false,
+      closes: [{ time: SIMULATED_NOW, close: 50 }],
+    });
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { fundamentals });
+    desk.prefs.set('chart', { templates: [{ name: 'Fonda', indicators: [{ name: 'PS', params: [] }, { name: 'GM', params: [] }] }] }, SIMULATED_NOW);
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const asked = desk.analyses.create({ ...request, kind: 'fundamental', question: '' }, SIMULATED_NOW);
+    expect(analysisMessage(asked)).toContain('Analyse fondamentale demandée');
+    const client = await connected();
+    type Pack = { request: { requiredIndicators: { name: string }[] }; fundamentals: { currency: string; today: { close: number; pe: number; ps: number; fcfYieldPct: number }; quarters: { grossMarginPct: number }[] } };
+    const pack = json<Pack>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } }));
+    expect(pack.request.requiredIndicators.map((i) => i.name)).toEqual(['PS', 'GM']);
+    expect(pack.fundamentals.today).toEqual({ close: 50, pe: 12.5, ps: 1.25, fcfYieldPct: 8, evEbitda: 6.25 });
+    expect(pack.fundamentals.quarters.at(-1)!.grossMarginPct).toBe(70);
+    // Its indicators are the template's, whatever the analyst named.
+    const answer = { analysis: 'Croissance nulle, marges stables.\n## Détail\nP/S 1,25.', bias: 'neutre', indicators: [{ name: 'RSI' }] };
+    expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: asked.id, ...answer } })).error).toBeUndefined();
+    expect(desk.analyses.get(asked.id)!.chosenIndicators.map((i) => i.name)).toEqual(['PS', 'GM']);
+    await client.close();
+  });
+
+  it('lets Hermes ask for an analysis as the buttons do: refused for a stock without bars, and without an analysis route', async () => {
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const client = await connected();
+    expect(json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'NOPE' } })).error).toMatch(/bougie/);
+    // The stock is followed, the route is not set: refused with the desk's own words, nothing kept pending.
+    expect(json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'AIR', kind: 'fundamental' } })).error).toBe(ANALYSIS_ROUTE_MISSING);
+    expect(desk.analyses.pending()).toEqual([]);
+    await client.close();
+  });
+
+  it('gives up a request Hermes never answered, and refuses its late answer', () => {
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    const old = desk.analyses.create(request, SIMULATED_NOW - 31 * 60_000);
+    const fresh = desk.analyses.create(request, SIMULATED_NOW - 60_000);
+    expect(desk.analyses.stalePending(SIMULATED_NOW - 30 * 60_000).map((a) => a.id)).toEqual([old.id]);
+    expect(desk.analyses.fail(old.id, 'Sans réponse.', SIMULATED_NOW)).toMatchObject({ id: old.id, status: 'failed', answer: 'Sans réponse.', answeredAt: SIMULATED_NOW });
+    expect(desk.analyses.pending().map((a) => a.id)).toEqual([fresh.id]);
+    expect(desk.analyses.record(old.id, { answer: 'Tard.', bias: 'neutre', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW)).toBeNull();
+    // Neither an exchange of the conversation nor a second failure.
+    expect(desk.analyses.conversation('AIR', SIMULATED_NOW)).toEqual([]);
+    expect(desk.analyses.fail(old.id, 'Encore.', SIMULATED_NOW)).toBeNull();
+    expect(desk.analyses.forSymbol('AIR').map((a) => a.status)).toEqual(['pending', 'failed']);
+  });
+
+  it('lets Hermes read the chart (bars, any indicator, the drawings) and answer once, with its drawings and indicators', async () => {
+    const onAnalysis = vi.fn();
+    const fearGreed = async () => [{ time: 0, value: 12 }];
+    // A report four days before, beating its estimate by a quarter, and the next one announced.
+    const company = async () => ({
+      name: 'Airbus SE', sector: null, industry: null, country: null, employees: null, website: null, dividends: [], splits: [],
+      earnings: [{ date: '2026-10-29', epsActual: 1.5, epsEstimate: 1.2 }, { date: '2027-01-28', epsActual: null, epsEstimate: 1.6 }],
+    });
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { onAnalysis, fearGreed, company });
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    // An exchange before: the conversation Hermes reads with the question.
+    const earlier = desk.analyses.create({ ...request, question: 'Tendance ?' }, SIMULATED_NOW - 3_600_000);
+    desk.analyses.record(earlier.id, { answer: 'Haussière au-dessus de 140.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW - 3_000_000);
+    // An Elliott analysis: the template's indicators, the counting protocol, the two scenarios.
+    const asked = desk.analyses.create({ ...request, kind: 'elliott' }, SIMULATED_NOW);
+    desk.drawings.save({ id: '3f0c9a52-6f43-4bd4-9a3e-2d6f1c8b7e10', symbol: 'AIR', tool: 'horizontalStraightLine', points: [{ timestamp: SIMULATED_NOW, value: 150 }], text: null }, SIMULATED_NOW);
+    const client = await connected();
+
+    expect(json(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }))).toMatchObject({
+      symbol: 'AIR',
+      period: '1D',
+      question: request.question,
+      status: 'pending',
+      conversation: [{ question: 'Tendance ?', answer: 'Haussière au-dessus de 140.', bias: 'haussier' }],
+    });
+    // The bars as rows, their columns named once.
+    const { columns, bars: rows } = json<{ columns: string[]; bars: [string, number, number, number, number, number][] }>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 5 } }));
+    expect(columns).toEqual(['time', 'open', 'high', 'low', 'close', 'volume']);
+    expect(rows).toHaveLength(5);
+    const bars = rows.map(([time]) => ({ time }));
+    expect(bars[0]!.time).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(await client.callTool({ name: 'get_bars', arguments: { symbol: 'NOPE', period: '1D' } })).toMatchObject({ isError: true });
+    // The market's turns at three degrees, alternating highs and lows, times in Paris.
+    const swung = json<{ degrees: { name: string; swings: { time: string; kind: string }[] }[] }>(await client.callTool({ name: 'get_swings', arguments: { symbol: 'AIR', period: '1D' } }));
+    expect(swung.degrees.map((d) => d.name)).toEqual(['large', 'medium', 'small']);
+    const small = swung.degrees[2]!.swings;
+    expect(swung.degrees.map((d) => d.swings.length)).toEqual(swung.degrees.map((d) => d.swings.length).sort((a, b) => a - b));
+    expect(small.length).toBeGreaterThan(2);
+    expect(small[0]!.time).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(small.every((swing, i) => i === 0 || swing.kind !== small[i - 1]!.kind)).toBe(true);
+
+    const read = json<{ times: string[]; indicators: { name: string; lines?: Record<string, unknown[]>; summary?: object; error?: string }[] }>(
+      await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 20, indicators: [{ name: 'RSI' }, { name: 'MACD', params: [8, 21, 5] }, { name: 'VRVP' }, { name: 'XYZ' }] } }),
+    );
+    expect(read.times).toHaveLength(20);
+    expect(Object.keys(read.indicators[0]!.lines!)).toEqual(['RSI', 'Moyenne']);
+    expect(read.indicators[0]!.lines!.RSI).toHaveLength(20);
+    expect(Object.keys(read.indicators[1]!.lines!)).toEqual(['MACD', 'Signal', 'Histogramme']);
+    expect(Object.keys(read.indicators[2]!.summary!)).toEqual(['POC', 'Zone de valeur haute', 'Zone de valeur basse']);
+    expect(read.indicators[3]!.error).toMatch(/Inconnu/);
+    // The comparative strength against the benchmark asked, none against a stock the desk does not follow.
+    const strength = json<{ indicators: { benchmark?: string; lines?: Record<string, (number | null)[]>; error?: string }[] }>(
+      await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 5, indicators: [{ name: 'RS', benchmark: 'TTE' }, { name: 'RS', benchmark: 'ZZZ' }, { name: 'RVOL' }] } }),
+    );
+    expect(strength.indicators[0]).toMatchObject({ benchmark: 'TTE' });
+    expect(strength.indicators[0]!.lines!['Force relative']!.at(-1)).toBeGreaterThan(0);
+    expect(strength.indicators[1]!.error).toMatch(/Aucune bougie pour ZZZ/);
+    expect(strength.indicators[2]!.lines!['Volume relatif']).toHaveLength(5);
+    // The crypto Fear & Greed Index at each bar's close, from its own source.
+    const mood = json<{ indicators: { lines?: Record<string, (number | null)[]> }[] }>(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 3, indicators: [{ name: 'FNG' }] } }));
+    expect(mood.indicators[0]!.lines!['F&G']).toEqual([12, 12, 12]);
+    expect(json(await client.callTool({ name: 'get_drawings', arguments: { symbol: 'AIR' } }))).toMatchObject([{ author: 'trader', tool: 'horizontalStraightLine', points: [{ price: 150 }] }]);
+    // The pack: the request, the chart's unit (rows, swings, the indicators aligned with the rows), the drawings, and on
+    // an Elliott analysis the unit above's swings and the sub-wave unit; values to six significant digits at most.
+    type Unit = { period: string; columns: string[]; bars: (string | number)[][]; degrees: { name: string }[]; indicators?: { name: string; lines: Record<string, (number | null)[]> }[] };
+    const pack = json<{ request: { id: string; kind: string; subwavePeriod: string }; chart: Unit; drawings: unknown[]; earnings?: unknown; above?: { period: string; degrees: unknown[] }; subwaves?: Unit }>(
+      await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } }),
+    );
+    expect(pack.request).toMatchObject({ id: asked.id, kind: 'elliott', subwavePeriod: '4h' });
+    expect(pack.chart).toMatchObject({ period: '1D', columns: ['time', 'open', 'high', 'low', 'close', 'volume'] });
+    expect(pack.chart.bars[0]![0]).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+    expect(pack.chart.degrees.map((d) => d.name)).toEqual(['large', 'medium', 'small']);
+    expect(pack.chart.indicators!.map((i) => i.name)).toEqual(['EWO']);
+    const ewo = Object.values(pack.chart.indicators![0]!.lines)[0]!;
+    expect(ewo).toHaveLength(pack.chart.bars.length);
+    expect(ewo.every((v) => v === null || Number(v.toPrecision(6)) === v)).toBe(true);
+    expect(pack.drawings).toHaveLength(1);
+    // The last report's surprise while its drift may run, and the next report.
+    expect(pack.earnings).toEqual({ lastSurprise: { date: '2026-10-29', actual: 1.5, estimate: 1.2, pct: 25, daysSince: 4 }, nextReport: '2027-01-28' });
+    expect(pack.above).toMatchObject({ period: '1W' });
+    expect(pack.subwaves).toMatchObject({ period: '4h', columns: ['time', 'open', 'high', 'low', 'close', 'volume'] });
+    expect(pack.subwaves!.indicators!.map((i) => i.name)).toEqual(['EWO']);
+    expect(await client.callTool({ name: 'get_analysis_pack', arguments: { id: 'nope' } })).toMatchObject({ isError: true });
+
+    const day = bars.at(-1)!.time.slice(0, 10);
+    const answer = {
+      id: asked.id,
+      analysis: 'Haussier à un mois.\n## Niveaux\n- 140 — support\n## Détail\nRSI 55.',
+      bias: 'haussier',
+      indicators: [{ name: 'RSI' }, { name: 'RS', params: [50], benchmark: 'TTE' }],
+      drawings: [
+        { tool: 'horizontalRayLine', points: [{ time: day, price: 140 }] },
+        { tool: 'anchoredVwap', points: [{ time: bars[0]!.time, price: 150 }] },
+        { tool: 'elliottCorrection', points: [{ time: bars[0]!.time, price: 150 }, { time: bars[1]!.time, price: 140 }, { time: bars[2]!.time, price: 145 }, { time: day, price: 135 }], style: { degree: 'minor', color: 'series-4', width: 1, line: true } },
+      ],
+    };
+    // A drawing with the wrong count of points, or an unknown indicator, records nothing.
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, drawings: [{ tool: 'segment', points: [{ time: day, price: 1 }] }] } })).toMatchObject({ isError: true });
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, indicators: [{ name: 'XYZ' }] } })).toMatchObject({ isError: true });
+    // The technical reading goes under « Détail »: without the heading, the answer is refused.
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, analysis: '## Tendance\nSupport à 140.' } })).toMatchObject({ isError: true });
+    // A plan against its bias (a bullish stop above the entry), or with no bias, records nothing either.
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan: { entry: 150, stop: 155, target: 170 } } })).toMatchObject({ isError: true });
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, bias: 'neutre', plan: { entry: 150, stop: 145, target: 170 } } })).toMatchObject({ isError: true });
+    // A wave count that breaks a hard rule records nothing and says which; its turns ahead of the bars stay where drawn.
+    const impulse = { tool: 'elliottImpulse', points: [100, 120, 95, 150, 135, 160].map((price, i) => ({ time: addDays(day, i + 1), price })) };
+    const broken = await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, drawings: [impulse] } });
+    expect(broken).toMatchObject({ isError: true });
+    expect((broken.content as { text: string }[])[0]!.text).toMatch(/impulsion : 2\/1 en prix à 125\s%/u);
+    // Every scenario checked before writing: the patterns each fits, the rules the others break, the guidelines.
+    const ahead = (values: number[]) => values.map((price, i) => ({ time: addDays(day, i + 1), price }));
+    const checked = json<{ counts: { name: string; fits: string[]; running: boolean; turns: { time: string }[]; patterns: { pattern: string; broken: string[] }[] }[] }>(
+      await client.callTool({
+        name: 'check_wave_counts',
+        arguments: { symbol: 'AIR', period: '1D', counts: [{ name: 'principal', tool: 'elliottCorrection', points: ahead([150, 140, 145, 135]) }, { name: 'alternatif', ...impulse }] },
+      }),
+    );
+    expect(checked.counts.map((c) => [c.name, c.fits, c.running])).toEqual([['principal', ['zigzag'], false], ['alternatif', [], false]]);
+    // Each count on both price scales: the zigzag holds on log too, the broken impulse breaks on log too.
+    expect(checked.counts.map((c) => (c as unknown as { log: { fits: string[] } }).log.fits)).toEqual([['zigzag'], []]);
+    expect(checked.counts[0]!.turns[0]!.time).toBe(`${addDays(day, 1)} 00:00`);
+    expect(checked.counts[0]!.patterns[1]).toMatchObject({ pattern: 'flat', broken: [expect.stringMatching(/^B\/A en prix à 50\s%/u)] });
+    // A pattern that fits gives its guidelines met and missed with their ratios; a pattern refused, its broken rules only.
+    expect(checked.counts[0]!.patterns[0]).toMatchObject({ pattern: 'zigzag', met: expect.any(Array), missed: expect.any(Array) });
+    expect([...(checked.counts[0]!.patterns[0] as unknown as { met: string[]; missed: string[] }).met, ...(checked.counts[0]!.patterns[0] as unknown as { missed: string[] }).missed].some((g) => /\(\d/.test(g))).toBe(true);
+    expect(checked.counts[0]!.patterns[1]).not.toHaveProperty('met');
+    expect(desk.drawings.forSymbol('AIR')).toHaveLength(1);
+
+    // The desk's Elliott Wave template: its indicators are asked in the request and carried by every analysis.
+    desk.prefs.set('chart', { templates: [{ id: 't1', name: 'Elliott Wave', favorite: false, indicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }] }] }, SIMULATED_NOW);
+    expect(json<{ requiredIndicators: unknown; subwavePeriod: string }>(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }))).toMatchObject({ requiredIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }], subwavePeriod: '4h' });
+    // The reference the analyst holds every count to, and the template's indicators as the only ones readable.
+    expect((await client.callTool({ name: 'get_wave_reference', arguments: {} })).content).toMatchObject([{ type: 'text', text: expect.stringMatching(/## 4\. Impulse[\s\S]*## 7\. Diagonal/) }]);
+    // The news tab's headlines, none on a desk without Alpaca's keys.
+    expect(json(await client.callTool({ name: 'get_news', arguments: { symbols: ['AIR'], hours: 24 } }))).toEqual({ count: 0, items: [] });
+    expect(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'MA', params: [50] }] } })).toMatchObject({ isError: true });
+    expect((await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'EWO', params: [5, 35] }] } })).isError).toBeFalsy();
+    const plan = { entry: 150, stop: 145, target: 170, invalidation: 'Clôture sous 145.' };
+    const count = { tool: 'elliottCorrection', points: [{ time: bars[0]!.time, price: 150 }, { time: bars[1]!.time, price: 140 }, { time: bars[2]!.time, price: 145 }, { time: day, price: 135 }] };
+    const scenarios = [
+      { name: 'haussier', drawings: [count, { tool: 'horizontalRayLine', points: [{ time: day, price: 160 }], style: { text: 'Objectif', textAlign: 'right', textPosition: 'above' } }] },
+      { name: 'baissier', drawings: [{ tool: 'horizontalRayLine', points: [{ time: day, price: 130 }] }, count] },
+    ];
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios: [scenarios[0], scenarios[0]] } })).toMatchObject({ isError: true });
+    // A scenario without its count is no scenario.
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios: [{ name: 'haussier', drawings: [{ tool: 'horizontalRayLine', points: [{ time: day, price: 160 }] }] }] } })).toMatchObject({ isError: true });
+    // The anchored VWAP the analyst drew is dropped: the trader anchors his own.
+    expect(json(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios } }))).toEqual({ recorded: true, drawings: 4, scenarios: ['haussier', 'baissier'], shown: 'haussier', dropped: 'anchoredVwap retirés : 1 (l’analyste n’en pose pas, le trader ancre la sienne).' });
+    const answered = desk.analyses.get(asked.id)!;
+    // The template's indicators, and only them: the RSI and the RS the analyst named are left out.
+    expect(answered).toMatchObject({ status: 'done', bias: 'haussier', answer: answer.analysis, plan, chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }] });
+    expect(desk.drawingSets.list().map((set) => [set.name, set.symbol, set.count]).toSorted()).toEqual([[`Elliott baissier · AIR · ${day}`, 'AIR', 2], [`Elliott haussier · AIR · ${day}`, 'AIR', 2]]);
+    // The chart carries the analysis' drawings and the bullish scenario's, tagged with its set; the bearish one waits in the tree.
+    const onChart = desk.drawings.forSymbol('AIR');
+    expect(onChart.map((d) => d.tool)).toEqual(['horizontalStraightLine', 'horizontalRayLine', 'elliottCorrection', 'elliottCorrection', 'horizontalRayLine']);
+    expect(onChart.at(-1)).toMatchObject({ text: null, set: desk.drawingSets.list().find((s) => s.name.startsWith('Elliott haussier'))!.id, points: [{ value: 160 }] });
+    expect(answered.drawingIds).toHaveLength(4);
+    expect(onAnalysis).toHaveBeenCalledWith(answered);
+    // Once.
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: answer })).toMatchObject({ isError: true });
+    // Cleared, the next question starts fresh.
+    expect(desk.analyses.clear('AIR').map((a) => a.id)).toEqual([asked.id, earlier.id]);
+    const fresh = desk.analyses.create(request, SIMULATED_NOW + 60_000);
+    expect(json(await client.callTool({ name: 'get_analysis_request', arguments: { id: fresh.id } }))).toMatchObject({ conversation: [] });
+    // A standard analysis reads the chart as the trader sees it: its indicators (the RSI here) and no other, template or
+    // not; and it is recorded with the chart's own indicators, whatever the analyst named.
+    expect(json(await client.callTool({ name: 'get_analysis_request', arguments: { id: fresh.id } }))).toMatchObject({ kind: 'standard', requiredIndicators: [], indicators: [{ name: 'RSI', params: [14, 14] }] });
+    expect(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'EWO' }] } })).toMatchObject({ isError: true });
+    expect((await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'RSI', params: [14, 14] }] } })).isError).toBeFalsy();
+    expect(json(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, id: fresh.id, indicators: [{ name: 'EWO' }], drawings: [] } }))).toMatchObject({ recorded: true });
+    expect(desk.analyses.get(fresh.id)).toMatchObject({ status: 'done', chosenIndicators: [{ name: 'RSI', params: [14, 14] }] });
+    // No analysis pending: a reading outside any analysis is not bounded.
+    expect((await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'MA', params: [50] }] } })).isError).toBeFalsy();
+    await client.close();
+  });
+
+  it('sends a request to Hermes signed, keeps none Hermes did not receive, and takes its drawings off with it', async () => {
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    const received: { headers: IncomingMessage['headers']; body: string }[] = [];
+    const hermes = createServer((req, res) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => {
+        received.push({ headers: req.headers, body });
+        res.writeHead(req.url === '/down' ? 500 : 202).end();
+      });
+    });
+    await new Promise<void>((done) => hermes.listen(0, HOST, done));
+    const { port } = hermes.address() as { port: number };
+    let target: { url: string; secret: string } | null = null;
+    const app = Fastify();
+    registerAnalysisRoutes(app, { analyses: desk.analyses, drawings: desk.drawings, hermes: { analysisTarget: () => target }, now: () => SIMULATED_NOW });
+    try {
+      expect((await app.inject({ method: 'POST', url: API.analyses, payload: request })).json()).toEqual({ error: ANALYSIS_ROUTE_MISSING });
+
+      target = { url: `http://${HOST}:${port}/webhooks/flight-desk-analyst`, secret: 'a-secret-long-enough' };
+      const sent = await app.inject({ method: 'POST', url: API.analyses, payload: request });
+      expect(sent.statusCode).toBe(201);
+      const analysis = sent.json<ChartAnalysis>();
+      expect(JSON.parse(received[0]!.body).message).toContain(`id ${analysis.id}`);
+      expect(received[0]!.headers['x-webhook-signature-v2']).toMatch(/^[0-9a-f]{64}$/);
+
+      target = { ...target, url: `http://${HOST}:${port}/down` };
+      expect((await app.inject({ method: 'POST', url: API.analyses, payload: request })).statusCode).toBe(502);
+      expect((await app.inject(`${API.analyses}?symbol=AIR`)).json<ChartAnalysis[]>().map((a) => a.id)).toEqual([analysis.id]);
+
+      const drawing = { id: '9b1e2f30-7c4d-4e5f-8a6b-1c2d3e4f5a6b', symbol: 'AIR', tool: 'horizontalStraightLine' as const, points: [{ timestamp: SIMULATED_NOW, value: 140 }], text: null };
+      desk.drawings.save(drawing, SIMULATED_NOW);
+      desk.analyses.record(analysis.id, { answer: 'Analyse', bias: 'neutre', chosenIndicators: [], drawingIds: [drawing.id], plan: null }, SIMULATED_NOW);
+      expect((await app.inject({ method: 'DELETE', url: `${API.analyses}/${analysis.id}` })).statusCode).toBe(204);
+      expect(desk.drawings.forSymbol('AIR')).toEqual([]);
+      expect((await app.inject(`${API.analyses}?symbol=AIR`)).json()).toEqual([]);
+      // A conversation cleared at once, with Hermes' drawings; the trader's stay.
+      const mine = { ...drawing, id: '3f0c9a52-6f43-4bd4-9a3e-2d6f1c8b7e10' };
+      desk.drawings.save(mine, SIMULATED_NOW);
+      desk.drawings.save(drawing, SIMULATED_NOW);
+      const answered = desk.analyses.create(request, SIMULATED_NOW);
+      desk.analyses.record(answered.id, { answer: 'Analyse', bias: 'neutre', chosenIndicators: [], drawingIds: [drawing.id], plan: null }, SIMULATED_NOW);
+      desk.analyses.create(request, SIMULATED_NOW + 1);
+      expect((await app.inject({ method: 'DELETE', url: `${API.analyses}?symbol=AIR` })).statusCode).toBe(204);
+      expect((await app.inject(`${API.analyses}?symbol=AIR`)).json()).toEqual([]);
+      expect(desk.drawings.forSymbol('AIR').map((d) => d.id)).toEqual([mine.id]);
+    } finally {
+      await app.close();
+      await new Promise((done) => hermes.close(done));
+    }
+  });
+});

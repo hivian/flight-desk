@@ -1,0 +1,22 @@
+# The desk's dev interface (Vite, 127.0.0.1:5180), through which the trader opens the desk, as a user service: up at boot
+# (linger) beside the engine, restarted after a crash. The engine's built page (8650) lags the code until the next build.
+# Install or update: cp deploy/flight-desk-web.service ~/.config/systemd/user/ && systemctl --user daemon-reload
+#                    && systemctl --user enable --now flight-desk-web
+[Unit]
+Description=Flight Desk, interface de dev (Vite)
+After=flight-desk.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/Documents/flight-desk
+ExecStart=%h/Documents/flight-desk/scripts/start-web.sh
+Restart=on-failure
+RestartSec=10s
+SuccessExitStatus=143
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=flight-desk-web
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

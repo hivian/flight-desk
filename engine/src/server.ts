@@ -1,0 +1,237 @@
+import { existsSync } from 'node:fs';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyRequest } from 'fastify';
+import { AccountSwitch, LoginRequest, StreamShown, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { API } from '../../shared/api.ts';
+import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
+import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
+import { registerGatewayScreen, type GatewayScreen } from './broker/gateway-screen.ts';
+import { barsLiveFeed, registerMarketRoutes } from './broker/market-routes.ts';
+import { createQuoteFeed } from './broker/quote-feed.ts';
+import { createQuoteInterest } from './broker/quote-interest.ts';
+import { registerCoachingRoutes } from './coaching/coaching-routes.ts';
+import type { Desk } from './desk.ts';
+import { registerAnalysisRoutes } from './analysis/analysis-routes.ts';
+import { registerDrawingRoutes } from './drawings/drawing-routes.ts';
+import { registerDrawingSetRoutes } from './drawings/drawing-set-routes.ts';
+import { registerPriceAlertRoutes } from './monitor/price-alert-routes.ts';
+import { registerFortuneoRoutes } from './fortuneo/fortuneo-routes.ts';
+import { INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
+import { cookieValue, SESSION_COOKIE, SESSION_MS, type DeskAuth } from './settings/desk-auth.ts';
+import { newsLiveFeed, type NewsFeed } from './news/news-feed.ts';
+import type { LogoStore } from './watchlist/logos.ts';
+import type { FundamentalsStore } from './fundamentals/fundamentals-store.ts';
+import type { CompanyStore } from './fundamentals/company.ts';
+import type { FearGreedSource } from './sentiment/fear-greed.ts';
+import { registerHermesRoutes } from './settings/hermes-routes.ts';
+import { registerPrefRoutes } from './settings/pref-routes.ts';
+import { registerTradeRoutes } from './trades/trade-routes.ts';
+import { registerVoiceRoutes, type VoiceConfig } from './voice/voice-routes.ts';
+import { registerLabRoutes } from './lab/lab-routes.ts';
+import { registerTradingRoutes } from './trading/trading-routes.ts';
+import { registerWatchlistRoutes } from './watchlist/watchlist-routes.ts';
+import { msg, t } from '../../shared/i18n.ts';
+import { DAY_MS } from '../../shared/time.ts';
+// A stock's logo rarely changes: a week in the browser's cache.
+const LOGO_CACHE_S = (7 * DAY_MS) / 1000;
+
+type ServerOptions = Desk & {
+  allowedHosts: ReadonlySet<string>;
+  // The desk's password; without it every route is open, as in the tests. The engine always passes it.
+  auth?: DeskAuth;
+  // IB Gateway's window, relayed for the IBKR login; absent in the tests.
+  gatewayScreen?: GatewayScreen;
+  // The most one order may commit (DESK_MAX_ORDER_VALUE); unset, no cap.
+  maxOrderValue?: number | null;
+  // Switches the account the desk trades, or closes its IBKR session; absent in the tests.
+  accountSwitch?: { switchTo: (mode: AccountChoice) => Promise<SwitchResult>; logout: () => Promise<LogoutResult>; state: () => SwitchState };
+  // Alpaca's headlines for the news tab; absent without Alpaca keys and in the tests.
+  news?: NewsFeed | null;
+  // Companies' logos for the lists, kept on disk; absent in the tests, the lists then show initials.
+  logos?: LogoStore | null;
+  // The stocks' fundamentals for the chart; absent in the tests and without Eulerpool's key.
+  fundamentals?: FundamentalsStore | null;
+  company?: CompanyStore | null;
+  // The crypto Fear & Greed Index for the chart; absent in the tests.
+  fearGreed?: FearGreedSource | null;
+  // What the engine pushes to the pages as it comes, the fills read and the price alerts reached; absent in the tests.
+  pushes?: LiveFeed | null;
+  // The spoken conversation with Hermes; absent in the tests.
+  voice?: VoiceConfig | null;
+  logger?: boolean;
+  webRoot?: string;
+};
+
+const SCREEN_NEEDS_PASSWORD = msg('Pose d’abord le mot de passe du poste (npm run set-password) : la fenêtre IB Gateway ne s’ouvre pas sans.');
+const INTERNAL_ERROR = msg('Erreur interne du moteur.');
+const FORBIDDEN_ORIGIN = msg('Origine de la requête refusée.');
+const LOGIN_REQUIRED = msg('Connexion au poste requise.');
+const NO_SESSION = msg('Aucune session IBKR à fermer.');
+// Scripts and styles from the desk alone; nothing may frame it, so no other page can click its buttons.
+// Images: the desk's, the chart's own (data:) and its capture shown before it is saved (blob:).
+const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+const API_PREFIX = '/api/';
+const sessionCookie = (token: string, maxAgeMs: number) => `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeMs / 1000}`;
+
+const hostnameOf = (url: string) => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+};
+
+// The desk's API and its page: who may call it (origin, password, session), then each part's routes.
+export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, ...desk }: ServerOptions) {
+  // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
+  const app = Fastify({ logger, forceCloseConnections: true });
+
+  app.addHook('onRequest', async (request, reply) => {
+    const origin = request.headers.origin;
+    const trusted = allowedHosts.has(request.hostname) && (!origin || allowedHosts.has(hostnameOf(origin) ?? ''));
+    if (!trusted) return reply.code(403).send({ error: t(FORBIDDEN_ORIGIN) } satisfies ApiErrorBody);
+  });
+
+  // Every route of the API but the session's own needs a session once the desk has a password.
+  const sessionOf = (request: FastifyRequest) => cookieValue(request.headers.cookie, SESSION_COOKIE);
+  app.addHook('onRequest', async (request, reply) => {
+    if (!auth || !auth.required() || !request.url.startsWith(API_PREFIX) || request.url.split('?')[0] === API.session) return;
+    const token = sessionOf(request);
+    if (!token || !auth.valid(token)) return reply.code(401).send({ error: t(LOGIN_REQUIRED) } satisfies ApiErrorBody);
+    // In use: renewed, with the cookie, before it ends.
+    if (auth.renew(token)) reply.header('set-cookie', sessionCookie(token, SESSION_MS));
+  });
+  // The live account's login window opens only on a desk with a password: without one, anyone reaching the desk would
+  // reach the IBKR login of the real money.
+  app.addHook('onRequest', async (request, reply) => {
+    if (!request.url.startsWith(API.gatewayScreen) || auth?.required()) return;
+    return reply.code(403).send({ error: t(SCREEN_NEEDS_PASSWORD) } satisfies ApiErrorBody);
+  });
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('x-frame-options', 'DENY');
+    reply.header('referrer-policy', 'no-referrer');
+    // A route that set its own policy keeps it: a logo's is stricter, a sandbox.
+    if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', CSP);
+  });
+
+  app.get(API.session, async (request): Promise<SessionState> => {
+    const authenticated = !auth?.required() || auth.valid(sessionOf(request));
+    return {
+      required: auth?.required() ?? false,
+      authenticated,
+      ...(authenticated ? { mode: accountChoice(desk.gateway.account()), ...accountSwitch?.state() } : {}),
+    };
+  });
+  app.post(API.session, async (request, reply) => {
+    // Refused in a word: the schema's own messages are not the trader's language.
+    const body = LoginRequest.safeParse(request.body);
+    if (!body.success || !auth) return reply.code(400).send({ error: t(INVALID_REQUEST) });
+    const result = auth.login(body.data.password, request.ip);
+    if (result.kind === 'locked') return reply.code(429).send({ error: t("Trop d'essais : réessaie dans {seconds} s.", { seconds: Math.ceil(result.retryInMs / 1000) }) });
+    if (result.kind === 'wrong') return reply.code(401).send({ error: t('Mot de passe incorrect.') });
+    reply.header('set-cookie', sessionCookie(result.token, SESSION_MS));
+    return reply.code(204).send();
+  });
+  app.delete(API.session, async (request, reply) => {
+    auth?.logout(sessionOf(request));
+    reply.header('set-cookie', sessionCookie('', 0));
+    return reply.code(204).send();
+  });
+
+  app.setErrorHandler((error: { statusCode?: number; message: string }, request, reply) => {
+    request.log.error(error);
+    const status = error.statusCode !== undefined && error.statusCode < 500 ? error.statusCode : 500;
+    return reply.code(status).send({ error: status < 500 ? t(INVALID_REQUEST) : t(INTERNAL_ERROR) } satisfies ApiErrorBody);
+  });
+
+  const quotes = createQuoteFeed(desk.gateway);
+  const interest = createQuoteInterest(desk.gateway, {
+    alerted: () => desk.priceAlerts.followed().map((item) => item.symbol),
+    listed: (id) => desk.watchlists.all().find((list) => list.id === id)?.symbols ?? [],
+  });
+  // A list or a price alert changed: the stocks quoted read again.
+  app.addHook('onResponse', async (request) => {
+    if (request.method !== 'GET') interest.changed();
+  });
+  // The pages watching the account: the broker pushes its own changes, the engine's own state is pushed from here.
+  const accountWatchers = new Set<() => void>();
+  const accountChanged = () => {
+    for (const watcher of accountWatchers) watcher();
+  };
+  app.addHook('onClose', async () => {
+    interest.close();
+    quotes.close();
+    await desk.close();
+  });
+
+  registerMarketRoutes(app, { gateway: desk.gateway, fundamentals, company, fearGreed });
+  const quotesFeed = registerWatchlistRoutes(app, { ...desk, quotes });
+  registerDrawingRoutes(app, desk);
+  registerDrawingSetRoutes(app, desk);
+  registerAnalysisRoutes(app, desk);
+  registerPriceAlertRoutes(app, desk);
+  registerFortuneoRoutes(app, desk);
+  registerPrefRoutes(app, desk);
+  registerTradeRoutes(app, desk);
+  const accountFeed = registerTradingRoutes(app, { ...desk, quotes, maxOrderValue, accountWatchers, accountChanged });
+  registerCoachingRoutes(app, desk);
+  registerHermesRoutes(app, desk);
+  registerAccountHistoryRoutes(app, desk.accountHistory);
+  registerLabRoutes(app, desk);
+  registerVoiceRoutes(app, { voice, gateway: desk.gateway, now: desk.now });
+  // An SVG logo is a document: served from the desk's origin, it may run nothing, alone or opened by its address.
+  app.get<{ Params: { symbol: string }; Querystring: { exchange?: string } }>(`${API.logos}/:symbol`, async (request, reply) => {
+    const logo = logos && (await logos(request.params.symbol, request.query.exchange ?? ''));
+    if (!logo) return reply.code(404).send({ error: t('Pas de logo.') });
+    return reply
+      .header('content-type', logo.type)
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .header('x-content-type-options', 'nosniff')
+      .header('cache-control', `private, max-age=${LOGO_CACHE_S}`)
+      .send(logo.body);
+  });
+
+  // One stream a page for the account, the quotes, the news and the bars of the chart on screen: each a stream of its own,
+  // a page held four of the six connections a browser keeps to the desk, and a second tab waited for one, stuck on its
+  // loading.
+  const feeds = [accountFeed, quotesFeed, newsLiveFeed(news), ...(pushes ? [pushes] : [])];
+  app.get(API.liveStream, (request, reply) =>
+    streamEvents(request, reply, (send) => {
+      const bars = barsLiveFeed(desk.gateway, request.query);
+      const shown = StreamShown.safeParse(request.query);
+      const unshow = interest.open(shown.success ? { chart: shown.data.symbol, list: shown.data.list } : {});
+      const stops = [...feeds, ...(bars ? [bars] : [])].map((feed) => feed(send));
+      return () => {
+        unshow();
+        for (const stop of stops) stop();
+      };
+    }),
+  );
+
+  // Live trading asks for an explicit yes in the request itself, not only in the page.
+  app.post(API.accountSwitch, async (request, reply) => {
+    const body = AccountSwitch.safeParse(request.body);
+    if (!body.success || !accountSwitch) return reply.code(400).send({ error: t(INVALID_REQUEST) });
+    if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: t('Le compte réel demande une confirmation explicite.') });
+    const result = await accountSwitch.switchTo(body.data.mode);
+    return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
+  });
+  app.post(API.accountLogout, async (_request, reply) => {
+    if (!accountSwitch) return reply.code(409).send({ error: t(NO_SESSION) });
+    const result = await accountSwitch.logout();
+    return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
+  });
+  if (gatewayScreen) app.register((scope) => registerGatewayScreen(scope, gatewayScreen));
+
+  if (webRoot && existsSync(webRoot)) {
+    app.register(fastifyStatic, { root: webRoot });
+    app.setNotFoundHandler((request, reply) =>
+      request.url.startsWith(API_PREFIX) ? reply.code(404).send({ error: t('Route inconnue.') }) : reply.sendFile('index.html'),
+    );
+  } else if (webRoot) {
+    app.log.warn(`Interface non servie : ${webRoot} introuvable (lancer npm run build).`);
+  }
+
+  return app;
+}

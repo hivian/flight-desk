@@ -1,0 +1,90 @@
+{
+  "name": "flight-desk",
+  "version": "0.1.0",
+  "description": "Open-source trading desk for Interactive Brokers: chart, plan, order and journal on one screen, with risk checks before every order and an AI assistant that reads the same desk you do.",
+  "license": "AGPL-3.0-or-later",
+  "homepage": "https://hivian.github.io/flight-desk/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hivian/flight-desk.git"
+  },
+  "bugs": {
+    "url": "https://github.com/hivian/flight-desk/issues"
+  },
+  "keywords": [
+    "trading",
+    "interactive-brokers",
+    "ibkr",
+    "trading-journal",
+    "risk-management",
+    "position-sizing",
+    "self-hosted",
+    "charting",
+    "mcp",
+    "ai-assistant"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "engine": "node --env-file-if-exists=.env --watch engine/src/main.ts",
+    "web": "vite",
+    "build": "vite build",
+    "test": "vitest run --project unit --project integration",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:coverage": "vitest run --project unit --project integration --coverage.enabled --coverage.include='{shared,engine/src,web/src}/**' --coverage.exclude='**/*.test.ts'",
+    "test:e2e": "vite build && E2E_TESTS=1 vitest run --project e2e",
+    "test:paper": "IBKR_PAPER_TESTS=1 vitest run --project paper ibkr-gateway",
+    "test:paper-trades": "IBKR_PAPER_TRADES=1 vitest run --project paper ibkr-trades",
+    "test:all": "npm run typecheck && npm test && npm run test:e2e && npm run test:paper && npm run test:paper-trades",
+    "typecheck": "tsc -p tsconfig.json && tsc -p engine/tsconfig.json && tsc -p web/tsconfig.json",
+    "set-password": "node --env-file-if-exists=.env engine/src/set-password.ts",
+    "set-hermes": "node --env-file-if-exists=.env engine/src/set-hermes.ts",
+    "setup": "./setup.sh",
+    "showcase": "node scripts/showcase/run.ts",
+    "gateway": "docker compose -f gateway/docker-compose.yml up -d",
+    "gateway:stop": "docker compose -f gateway/docker-compose.yml stop",
+    "gateway:logs": "docker compose -f gateway/docker-compose.yml logs -f",
+    "start": "npm run build && node --env-file-if-exists=.env engine/src/main.ts",
+    "lint": "oxlint --type-aware"
+  },
+  "dependencies": {
+    "@fastify/static": "^10.1.8",
+    "@fastify/websocket": "11.3.4",
+    "@fontsource/b612": "^5.3.0",
+    "@fontsource/saira-stencil-one": "^5.3.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@novnc/novnc": "1.7.0",
+    "@stoqey/ib": "^1.6.13",
+    "better-sqlite3": "^13.0.3",
+    "fastify": "^5.12.8",
+    "klinecharts": "^10.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "@vitest/coverage-v8": "^5.0.5",
+    "ffmpeg-static": "^5.3.0",
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "playwright": "^1.64.1",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.5",
+    "vitest": "^5.0.5"
+  }
+}

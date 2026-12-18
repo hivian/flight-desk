@@ -1,0 +1,63 @@
+import { recordOf } from '../../../shared/analysis-record.ts';
+import type { FastifyInstance } from 'fastify';
+import { AnalysisRequest, DrawingsQuery } from '../../../shared/schemas.ts';
+import { API } from '../../../shared/api.ts';
+import { parsed } from '../http.ts';
+import type { createDrawingStore } from '../drawings/drawing-store.ts';
+import { askHermes } from './ask-hermes.ts';
+import type { AnalysisStore } from './analysis-store.ts';
+import { t } from '../../../shared/i18n.ts';
+import type { RouteTarget } from '../settings/hermes-settings.ts';
+import { RECENT_SCORED } from '../../../shared/analysis-record.ts';
+
+export { ANALYSIS_ROUTE_MISSING, analysisMessage } from './ask-hermes.ts';
+
+type Deps = {
+  analyses: AnalysisStore;
+  drawings: ReturnType<typeof createDrawingStore>;
+  hermes: { analysisTarget: () => RouteTarget | null };
+  now: () => number;
+};
+
+// The trader's requests of analyses: sent to Hermes' analysis route at once, answered later through the MCP tools.
+export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawings, hermes, now }: Deps): void {
+  // Hermes' record: its biases against the closes five and twenty sessions later, and the last calls scored.
+  app.get(`${API.analyses}/record`, async () => {
+    const scored = analyses.scored();
+    return { ...recordOf(scored), recent: scored.slice(0, RECENT_SCORED).map(({ id, symbol, period, bias, requestedAt, outcome }) => ({ id, symbol, period, bias, requestedAt, outcome })) };
+  });
+
+  app.get(API.analyses, async (request, reply) => {
+    const query = parsed(DrawingsQuery, request.query, reply);
+    if (!query) return reply;
+    return analyses.forSymbol(query.symbol);
+  });
+
+  app.post(API.analyses, async (request, reply) => {
+    const body = parsed(AnalysisRequest, request.body, reply);
+    if (!body) return reply;
+    if (body.kind === 'chat' && body.question.trim() === '') return reply.code(400).send({ error: t('Écris un message avant de l’envoyer.') });
+    const asked = await askHermes({ analyses, hermes, now }, body);
+    if ('error' in asked) {
+      if (asked.status === 502) request.log.warn(asked.error);
+      return reply.code(asked.status).send({ error: asked.error });
+    }
+    return reply.code(201).send(asked.analysis);
+  });
+
+  // The conversation on a stock cleared, with the drawings Hermes left: the next question starts fresh on the trader's
+  // own chart.
+  app.delete(API.analyses, async (request, reply) => {
+    const query = parsed(DrawingsQuery, request.query, reply);
+    if (!query) return reply;
+    for (const id of analyses.clear(query.symbol).flatMap((a) => a.drawingIds)) drawings.remove(id);
+    return reply.code(204).send();
+  });
+
+  // The analysis and the drawings it left on the chart.
+  app.delete<{ Params: { id: string } }>(`${API.analyses}/:id`, async (request, reply) => {
+    const removed = analyses.remove(request.params.id);
+    for (const id of removed?.drawingIds ?? []) drawings.remove(id);
+    return reply.code(204).send();
+  });
+}

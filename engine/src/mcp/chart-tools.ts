@@ -1,0 +1,108 @@
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+import { PRICE_ALERT_NOTE_MAX, Ticker, type Instrument } from '../../../shared/schemas.ts';
+import { t } from '../../../shared/i18n.ts';
+import type { createDrawingStore } from '../drawings/drawing-store.ts';
+import type { PriceAlertStore } from '../monitor/price-alerts.ts';
+import { DRAWINGS_DESCRIPTION, DrawingInput, parseDrawings } from './analysis-tools.ts';
+import { READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
+
+const MAX_DRAWINGS = 12;
+const MAX_ERASED = 50;
+const REMOVES = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
+
+// What Hermes draws and poses on the chart outside an analysis, as the trader asks him by voice: a few lines or levels
+// on a stock, a price alert. The drawings land in the account's journal as the trader's own; the alerts in the lists',
+// common to both accounts. Nothing here reaches orders.
+export type ChartDesk = {
+  drawings: ReturnType<typeof createDrawingStore>;
+  priceAlerts: PriceAlertStore;
+  // The stocks the desk follows: an alert waits on their quotes only.
+  instruments: () => Instrument[];
+  // The last price the desk knows of a stock, which tells the side an alert is reached from; null without bars.
+  lastPrice: (symbol: string) => Promise<number | null>;
+  // The pages told that the stock's drawings, or its alerts, changed.
+  onDrawings: (symbol: string) => void;
+  onPriceAlerts: (symbol: string) => void;
+  now: () => number;
+};
+
+export function registerChartTools(server: McpServer, desk: ChartDesk): void {
+  server.registerTool(
+    'draw_on_chart',
+    {
+      description: `Draws on a stock's chart, outside an analysis, what the trader asks for: a level (horizontalStraightLine, or priceLine with its price written), a line between two points (segment, rayLine, straightLine), a zone (rect), a note (simpleAnnotation). The drawings show at once and stay as the trader's own: moved or removed on the chart, or by erase_drawings. ${DRAWINGS_DESCRIPTION}`,
+      inputSchema: { symbol: Ticker, drawings: z.array(DrawingInput).min(1).max(MAX_DRAWINGS) },
+      annotations: WRITE_ONCE,
+    },
+    async ({ symbol, drawings }) => {
+      const built = parseDrawings(drawings, symbol);
+      if ('error' in built) return refusal(built.error);
+      const at = desk.now();
+      for (const drawing of built.drawings) desk.drawings.save(drawing, at);
+      desk.onDrawings(symbol);
+      return readable({ drawn: built.drawings.map(({ id, tool }) => ({ id, tool })) });
+    },
+  );
+
+  server.registerTool(
+    'erase_drawings',
+    {
+      description: "Takes drawings off a stock's chart, by id (get_drawings lists them with their tool and points): what Hermes drew and the trader no longer wants. An analysis' drawings are the trader's to keep or not: left alone unless asked.",
+      inputSchema: { symbol: Ticker, ids: z.array(z.uuid()).min(1).max(MAX_ERASED) },
+      annotations: REMOVES,
+    },
+    async ({ symbol, ids }) => {
+      const own = new Set(desk.drawings.forSymbol(symbol).map((drawing) => drawing.id));
+      const erased = ids.filter((id) => own.has(id));
+      for (const id of erased) desk.drawings.remove(id);
+      if (erased.length > 0) desk.onDrawings(symbol);
+      return readable({ erased: erased.length, unknown: ids.length - erased.length });
+    },
+  );
+
+  server.registerTool(
+    'list_price_alerts',
+    {
+      description: 'The price alerts waiting, on every stock: the price, the side it is reached from (above: a rise to it; below: a fall), the note.',
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    async () => readable(desk.priceAlerts.waiting()),
+  );
+
+  server.registerTool(
+    'set_price_alert',
+    {
+      description:
+        'Poses a price alert on a stock the desk follows: reached, it is said on the page, and to the trader through the alert route when one is set. The side comes from the last price: set above it, the alert waits for a rise; below, for a fall. A note says why it was posed.',
+      inputSchema: { symbol: Ticker, price: z.number().positive(), note: z.string().trim().max(PRICE_ALERT_NOTE_MAX).optional() },
+      annotations: WRITE_ONCE,
+    },
+    async ({ symbol, price, note }) => {
+      const stock = desk.instruments().find((instrument) => instrument.symbol === symbol);
+      if (!stock) return refusal(t("{symbol} n'est pas suivie : ajoute-la à une watchlist.", { symbol }));
+      const lastPrice = await desk.lastPrice(symbol);
+      if (lastPrice === null) return refusal(t('Pas de cours connu sur {symbol} : le sens de l’alerte ne peut pas être fixé.', { symbol }));
+      const alert = desk.priceAlerts.add({ symbol: stock.symbol, currency: stock.currency, primaryExchange: stock.exchange }, price, lastPrice, desk.now());
+      if (note) desk.priceAlerts.change(alert.id, price, lastPrice, { note });
+      desk.onPriceAlerts(symbol);
+      return readable({ ...alert, note: note || null, lastPrice });
+    },
+  );
+
+  server.registerTool(
+    'remove_price_alert',
+    {
+      description: 'Takes a waiting price alert off, by id (list_price_alerts).',
+      inputSchema: { id: z.uuid() },
+      annotations: REMOVES,
+    },
+    async ({ id }) => {
+      const alert = desk.priceAlerts.waiting().find((waiting) => waiting.id === id);
+      if (!alert || !desk.priceAlerts.remove(id)) return refusal(t('Alerte introuvable ou déjà déclenchée.'));
+      desk.onPriceAlerts(alert.symbol);
+      return readable({ removed: id, symbol: alert.symbol, price: alert.price });
+    },
+  );
+}

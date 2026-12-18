@@ -1,0 +1,1498 @@
+/// <reference lib="dom" />
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
+import { openDatabase, type Db } from './db/database.ts';
+import type { buildServer } from './server.ts';
+import { ScriptedBroker, serveDesk } from './test-fixtures.ts';
+import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
+import { createRulesStore } from './coaching/rules-store.ts';
+import { createExecutionStore } from './trades/execution-store.ts';
+import { createNewsFeed, PUSH_DELAY_MS } from './news/news-feed.ts';
+import { createDeskAuth, setDeskPassword } from './settings/desk-auth.ts';
+import { fillEvent } from './trades/fill-events.ts';
+import { createPushFeed } from './http.ts';
+import { API, STREAM_EVENT } from '../../shared/api.ts';
+import { createCompanyStore } from './fundamentals/company.ts';
+import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
+import type { BrokerExecution } from './broker/gateway.ts';
+import type { PriceAlert } from '../../shared/schemas.ts';
+
+// The chart, the panes, the menus and the pages in a real browser, against the built interface served by the engine
+// and the simulated broker. Run with `npm run test:e2e`, which builds the interface first.
+const RUN = process.env.E2E_TESTS === '1';
+const WEB_ROOT = fileURLToPath(new URL('../../dist/web', import.meta.url));
+const TEST_MS = 30_000;
+const STEP_TIMEOUT_MS = 10_000;
+const VIEWPORT = { width: 1440, height: 900 };
+const CHART_PREFS = 'flight-desk:chart';
+// What the chart settles in before it is read: data loaded, panes laid out.
+const SETTLE_MS = 800;
+// The share of pixels a still chart may change: a pixel's shift at the left edge, not a rescale.
+const STILL_SHARE = 0.02;
+// A dialog slides in as it opens (desk-dialog, styles.css).
+const DIALOG_OPENING_MS = 200;
+
+type Rect = { top: number; left: number; width: number; height: number };
+type Setting = { name: string; params: number[]; colors: string[]; width: number; visible: boolean; levels?: unknown[]; hiddenLines?: number[]; collapsed?: boolean };
+
+const setting = (name: string, params: number[], colors: string[], extra: Partial<Setting> = {}): Setting => ({ name, params, colors, width: 1.5, visible: true, ...extra });
+const RSI = setting('RSI', [14, 14], ['series-5', 'series-1'], { levels: [70, 50, 30].map((value) => ({ value, color: 'level', visible: true })) });
+const MACD = setting('MACD', [12, 26, 9], ['series-3', 'series-2']);
+const MA = setting('MA', [20, 50], ['series-1', 'series-2']);
+const PROFILE = setting('VRVP', [24, 70, 30], ['series-4', 'series-4', 'series-1']);
+
+describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
+  let browser: Browser;
+  let db: Db;
+  let app: ReturnType<typeof buildServer>;
+  let url: string;
+  let page: Page;
+
+  // The chart settings a page opens with, written once: a reload keeps what the page changed since.
+  // The chart's buy or sell button, then the trade with its tool: the plan on the chart, sized, decided.
+  async function trade(side: 'Achat' | 'Vente' = 'Achat') {
+    await page.getByRole('button', { name: side, exact: true }).click();
+    await page.getByLabel("Ordre avec stop et objectif (outil sur le graphique)").check();
+  }
+
+  async function open(indicators: Setting[] = [], extra: Record<string, unknown> = {}) {
+    await page.addInitScript(
+      ([key, prefs]) => {
+        if (sessionStorage.getItem('seeded')) return;
+        sessionStorage.setItem('seeded', '1');
+        localStorage.setItem(key, JSON.stringify(prefs));
+      },
+      [CHART_PREFS, { version: CHART_PREFS_VERSION, period: '15m', indicators, ...extra }] as const,
+    );
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.waitForTimeout(SETTLE_MS);
+    await page.mouse.move(5, 5);
+  }
+
+  const stored = <T>(field: string) => page.evaluate(([key, f]) => JSON.parse(localStorage.getItem(key) ?? '{}')[f], [CHART_PREFS, field] as const) as Promise<T>;
+  // The panes of the chart, from the top: the prices first, then each indicator's.
+  const panes = () =>
+    page.evaluate(() => {
+      const seen = new Map<number, { top: number; left: number; width: number; height: number }>();
+      for (const canvas of document.querySelectorAll('canvas')) {
+        const { top, left, width, height } = canvas.getBoundingClientRect();
+        // The time axis is 22 px high; a folded pane keeps 30.
+        if (width > 300 && height >= 28 && !seen.has(top)) seen.set(top, { top, left, width, height });
+      }
+      return [...seen.values()].sort((a, b) => a.top - b.top);
+    }) as Promise<Rect[]>;
+  // How many pixels of a theme colour the canvases of a pane hold.
+  const pixels = (pane: Rect, token: string) =>
+    page.evaluate(
+      ([area, name]) => {
+        // The production build shortens #ffffff to #fff.
+        const raw = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
+        const hex = raw.length === 4 ? `#${raw.slice(1).split('').map((d) => d + d).join('')}` : raw;
+        const want = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+        let count = 0;
+        for (const canvas of document.querySelectorAll('canvas')) {
+          const box = canvas.getBoundingClientRect();
+          if (box.top !== area.top || box.width !== area.width) continue;
+          const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+          for (let i = 0; i < data.length; i += 4) {
+            if (data[i + 3]! > 200 && Math.abs(data[i]! - want[0]!) + Math.abs(data[i + 1]! - want[1]!) + Math.abs(data[i + 2]! - want[2]!) < 30) count++;
+          }
+        }
+        return count;
+      },
+      [pane, token] as const,
+    );
+  // The first row from the top where a pane's canvases show this colour, in a column of the page.
+  // The first row of a pane, from the top (or from the bottom), where a colour shows at a column.
+  // `above`: scanning up from just over this row (a page y), for the next line up.
+  const rowOf = (pane: Rect, token: string, x: number, fromBottom = false, above: number | null = null) =>
+    page.evaluate(
+      ([area, name, column, upwards, start]) => {
+        // The production build shortens #ffffff to #fff.
+        const raw = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
+        const hex = raw.length === 4 ? `#${raw.slice(1).split('').map((d) => d + d).join('')}` : raw;
+        const want = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+        for (const canvas of document.querySelectorAll('canvas')) {
+          const box = canvas.getBoundingClientRect();
+          if (box.top !== area.top || box.width !== area.width) continue;
+          const scale = canvas.width / box.width;
+          const ctx = canvas.getContext('2d')!;
+          const bottom = start === null ? box.height - 1 : start - box.top;
+          for (let i = 0; i < box.height; i++) {
+            const y = upwards ? bottom - i : i;
+            if (y < 0) break;
+            const [r, g, b, a] = ctx.getImageData(Math.round((column - box.left) * scale), Math.round(y * scale), 1, 1).data;
+            // 100: the volume profile's value area, washed at 45 %, still counts.
+            if (a! > 100 && Math.abs(r! - want[0]!) + Math.abs(g! - want[1]!) + Math.abs(b! - want[2]!) < 60) return box.top + y;
+          }
+        }
+        return null;
+      },
+      [pane, token, x, fromBottom, above] as const,
+    );
+  // The rightmost column of a pane where a colour shows on a row: a button at a line's end.
+  const columnOf = (pane: Rect, token: string, y: number) =>
+    page.evaluate(
+      ([area, name, row]) => {
+        const raw = getComputedStyle(document.documentElement).getPropertyValue(`--color-${name}`).trim();
+        const hex = raw.length === 4 ? `#${raw.slice(1).split('').map((d) => d + d).join('')}` : raw;
+        const want = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+        for (const canvas of document.querySelectorAll('canvas')) {
+          const box = canvas.getBoundingClientRect();
+          if (box.top !== area.top || box.width !== area.width) continue;
+          const scale = canvas.width / box.width;
+          const ctx = canvas.getContext('2d')!;
+          for (let x = box.width - 1; x >= 0; x--) {
+            const [r, g, b, alpha] = ctx.getImageData(Math.round(x * scale), Math.round((row - box.top) * scale), 1, 1).data;
+            if (alpha! > 200 && Math.abs(r! - want[0]!) + Math.abs(g! - want[1]!) + Math.abs(b! - want[2]!) < 40) return box.left + x;
+          }
+        }
+        return null;
+      },
+      [pane, token, y] as const,
+    );
+  // The share of pixels that differ clearly between two screenshots of the same size, compared in the page.
+  const changedShare = (before: Buffer, after: Buffer) =>
+    page.evaluate(
+      async ([a, b]) => {
+        const read = async (base64: string) => {
+          // Decoded in the page without fetch: the desk's CSP lets images, not requests, read data: URLs.
+          const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(image, 0, 0);
+          return ctx.getImageData(0, 0, image.width, image.height).data;
+        };
+        const [x, y] = await Promise.all([read(a), read(b)]);
+        let changed = 0;
+        for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i]! - y[i]!) + Math.abs(x[i + 1]! - y[i + 1]!) + Math.abs(x[i + 2]! - y[i + 2]!) > 60) changed++;
+        return changed / (x.length / 4);
+      },
+      [before.toString('base64'), after.toString('base64')] as const,
+    );
+  const dialogTitle = async () => ((await page.getByRole('dialog').count()) ? (await page.getByRole('dialog').innerText()).split('\n')[0]!.trim() : null);
+
+  beforeAll(async () => {
+    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+    browser = await chromium.launch();
+  });
+  afterAll(() => browser?.close());
+
+  beforeEach(async () => {
+    db = openDatabase(':memory:');
+    // Followed from the start: the fills the tests record are the desk's, not an older history.
+    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT));
+    page = await browser.newPage({ viewport: VIEWPORT, ...TRADER_BROWSER });
+    await mantraRead(page);
+    // A step that waits gives up before the test does: its failure names the step, not the test's timeout.
+    page.setDefaultTimeout(STEP_TIMEOUT_MS);
+  });
+  afterEach(async () => {
+    await page.close();
+    if (app.server.listening) await app.close();
+  });
+
+  it('leaves the chart empty when the broker gives no bars, and says it loads while retrying', async () => {
+    let refused = true;
+    await page.route(/\/api\/bars\?/, async (route) => {
+      if (refused) return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"IBKR refuse les bougies."}' });
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return route.continue();
+    });
+    await open();
+    const failed = page.getByRole('alert').filter({ hasText: 'IBKR refuse les bougies.' });
+    await failed.waitFor();
+    refused = false;
+    await failed.getByRole('button', { name: 'Réessayer' }).click();
+    await failed.getByRole('button', { name: 'Chargement…' }).waitFor();
+    await failed.waitFor({ state: 'detached' });
+  });
+
+  it('poses a short plan from the rail without moving the chart, and takes it off with Backspace', async () => {
+    // The chart's bars kept still: its live stream is asked without them.
+    await page.route(/\/api\/live\/stream/, (route) => route.continue({ url: route.request().url().split('?')[0] }));
+    await open();
+    const [prices] = await panes();
+    const candlesLeft = { x: prices!.left, y: prices!.top, width: prices!.width / 2, height: prices!.height };
+    const before = await page.screenshot({ clip: candlesLeft });
+
+    await page.getByRole('button', { name: 'Plan de trade : tous les outils' }).click();
+    await page.getByRole('menuitemradio', { name: 'Position courte' }).click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    // Posed from the bar, the tool leaves the order's window closed: the bar's button says which side is on.
+    await page.getByRole('button', { name: 'Retirer la position courte' }).waitFor();
+    const after = await page.screenshot({ clip: candlesLeft });
+    // A rescale moves most of the candles; klinecharts' own settling may still shift the edge ones by a pixel.
+    expect(await changedShare(before, after)).toBeLessThan(STILL_SHARE);
+
+    const entry = await rowOf(prices!, 'set', prices!.left + prices!.width - 40);
+    expect(entry).not.toBeNull();
+    await page.mouse.click(prices!.left + prices!.width - 40, entry! + 1);
+    await page.getByText('Plan sélectionné : Retour arrière pour le retirer').waitFor();
+    await page.keyboard.press('Backspace');
+    await page.getByRole('button', { name: 'Poser une position courte', exact: true }).waitFor();
+  });
+
+  it('moves a level of the plan alone by its line, and the whole plan by its entry', async () => {
+    await open();
+    await trade();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [pane] = await panes();
+    const x = pane!.left + pane!.width - 40;
+    const order = page.getByRole('dialog', { name: 'Ordre' });
+    const value = async (name: RegExp) => Number((await order.getByRole('textbox', { name }).inputValue()).replace(/\s/g, '').replace(',', '.'));
+    const before = { entry: await value(/^Entrée/), stop: await value(/^Stop/), target: await value(/^Objectif/) };
+    const drag = async (row: number, by: number) => {
+      await page.mouse.move(x, row);
+      await page.mouse.down();
+      await page.mouse.move(x, row + by, { steps: 8 });
+      await page.mouse.up();
+    };
+    // The stop's line pulled down: the stop alone follows.
+    const stopRow = await rowOf(pane!, 'critical', x);
+    expect(stopRow).not.toBeNull();
+    await drag(stopRow!, 30);
+    await expect.poll(() => value(/^Stop/)).toBeLessThan(before.stop);
+    expect(await value(/^Entrée/)).toBe(before.entry);
+    expect(await value(/^Objectif/)).toBe(before.target);
+    // The entry pulled up: the whole plan goes with it.
+    const entryRow = await rowOf(pane!, 'set', x);
+    expect(entryRow).not.toBeNull();
+    await drag(entryRow!, -30);
+    await expect.poll(() => value(/^Entrée/)).toBeGreaterThan(before.entry);
+    expect(await value(/^Objectif/)).toBeGreaterThan(before.target);
+  });
+
+  it('keeps the drawings and the plan on the chart through a change of theme', async () => {
+    await open();
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const bars = (await (await fetch(`${url}/api/bars?symbol=${symbol}&period=15m`)).json()) as { time: number; close: number; low: number }[];
+    const last = bars.at(-1)!;
+    // A horizontal line just under the last candles, left of where the plan's box will sit.
+    const drawing = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: last.time, value: last.low * 0.995 }], text: null };
+    await fetch(`${url}/api/drawings/${drawing.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(drawing) });
+    await page.reload();
+    await page.waitForTimeout(SETTLE_MS);
+    await trade();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+
+    // The line across the chart in the drawings' teal, the plan's entry in its box on the right in the plan's cyan.
+    const onChart = async () => {
+      const [prices] = await panes();
+      return {
+        line: await rowOf(prices!, 'series-4', prices!.left + 60),
+        plan: await rowOf(prices!, 'set', prices!.left + prices!.width - 40),
+      };
+    };
+    const before = await onChart();
+    expect(before.line).not.toBeNull();
+    expect(before.plan).not.toBeNull();
+
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByRole('radiogroup', { name: 'Thème' }).getByRole('radio', { name: 'Clair' }).click();
+    await page.getByRole('radio', { name: 'Graphique' }).click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const after = await onChart();
+    expect(after.line).not.toBeNull();
+    expect(after.plan).not.toBeNull();
+  });
+
+  it('folds a pane down to its legend, the others sharing the height, and draws nothing in it', async () => {
+    await open([{ ...RSI, collapsed: true }, MACD]);
+    const [, rsi, macd] = await panes();
+    expect(rsi!.height).toBeLessThanOrEqual(32);
+    expect(macd!.height).toBeGreaterThan(100);
+    expect(await pixels(rsi!, 'series-5')).toBe(0);
+  });
+
+  it('brings a hidden indicator back whole from its folded pane, and opens no settings on two clicks on a legend button', async () => {
+    await open([MACD, { ...RSI, collapsed: true }]);
+    const state = async () => (await stored<Setting[]>('indicators')).filter((s) => s.name === 'RSI').map((s) => [s.visible, s.collapsed ?? false])[0];
+    // The legend row of the RSI pane: name, then the chevron, up, eye, settings and cross buttons.
+    const button = async (at: number) => {
+      const pane = (await panes())[2]!;
+      const spot = { x: pane.left + at, y: pane.top + 13 };
+      await page.mouse.move(spot.x, spot.y - 40);
+      await page.waitForTimeout(200);
+      await page.mouse.move(spot.x, spot.y, { steps: 6 });
+      await page.waitForTimeout(300);
+      return spot;
+    };
+    const eye = await button(130);
+    await page.mouse.click(eye.x, eye.y);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await state()).toEqual([false, true]);
+    // Hidden in a folded pane, the eye brings it back whole: shown, unfolded, its white line drawn again.
+    await page.mouse.click(eye.x, eye.y);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await state()).toEqual([true, false]);
+    const rsi = (await panes())[2]!;
+    expect(rsi.height).toBeGreaterThan(100);
+    expect(await pixels(rsi, 'series-5')).toBeGreaterThan(0);
+    // Folded again, two quick clicks on the eye: hidden then back, the panes laid out again in between, no settings.
+    const chevron = await button(89);
+    await page.mouse.click(chevron.x, chevron.y);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await state()).toEqual([true, true]);
+    const foldedEye = await button(130);
+    await page.mouse.dblclick(foldedEye.x, foldedEye.y);
+    await page.waitForTimeout(SETTLE_MS + DIALOG_OPENING_MS);
+    expect(await dialogTitle()).toBeNull();
+    expect(await state()).toEqual([true, false]);
+  });
+
+  it('draws the ATR / ADR stop lines on the price, by the ADR by default and by the ATR when chosen', async () => {
+    await open([setting('VOLSTOP', [1, 20, 1.5], ['series-4', 'series-1'])]);
+    const [prices] = await panes();
+    expect(await pixels(prices!, 'series-4')).toBeGreaterThan(0);
+    expect(await pixels(prices!, 'series-1')).toBeGreaterThan(0);
+    // By the ATR: written where the page reads its settings from, the engine, then the page reloaded.
+    const adrRow = await rowOf(prices!, 'series-4', prices!.left + prices!.width / 2);
+    await page.evaluate(
+      async ([url, version, indicator]) => {
+        const current = await fetch(url).then((r) => r.json());
+        await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...current, version, indicators: [indicator] }) });
+      },
+      [`${API.prefs}/chart`, CHART_PREFS_VERSION, setting('VOLSTOP', [0, 14, 1.5], ['series-4', 'series-1'])] as const,
+    );
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(SETTLE_MS);
+    await page.mouse.move(5, 5);
+    const [atrPrices] = await panes();
+    expect(await pixels(atrPrices!, 'series-4')).toBeGreaterThan(0);
+    // A daily range and a 15-minute ATR are not the same distance: the long stop moved.
+    expect(await rowOf(atrPrices!, 'series-4', atrPrices!.left + atrPrices!.width / 2)).not.toBe(adrRow);
+  });
+
+  it('draws an indicator line plain, or dotted when set so: fewer of its pixels lit', async () => {
+    await open([setting('MA', [20], ['series-1'])]);
+    const plain = await pixels((await panes())[0]!, 'series-1');
+    // The same chart with its line dotted, written where the page reads its settings from: the engine.
+    await page.evaluate(
+      async ([url, version, indicator]) => {
+        const current = await fetch(url).then((r) => r.json());
+        await fetch(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...current, version, indicators: [indicator] }) });
+      },
+      [`${API.prefs}/chart`, CHART_PREFS_VERSION, { ...setting('MA', [20], ['series-1']), dashes: ['dotted'] }] as const,
+    );
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(SETTLE_MS);
+    await page.mouse.move(5, 5);
+    const dotted = await pixels((await panes())[0]!, 'series-1');
+    expect(plain).toBeGreaterThan(0);
+    expect(dotted).toBeGreaterThan(0);
+    expect(dotted).toBeLessThan(plain * 0.75);
+  });
+
+  it('draws Williams fractals as diamonds above the highs and below the lows', async () => {
+    await open([setting('FRACTALS', [2], ['series-1', 'series-2'])]);
+    const [prices] = await panes();
+    expect(await pixels(prices!, 'series-1')).toBeGreaterThan(0);
+    expect(await pixels(prices!, 'series-2')).toBeGreaterThan(0);
+  });
+
+  it('shares the height between the indicator panes, in the order of the list', async () => {
+    await open([RSI, MACD]);
+    const [prices, first, second] = await panes();
+    expect(first!.height).toBeGreaterThan(100);
+    expect(Math.abs(first!.height - second!.height)).toBeLessThanOrEqual(1);
+    expect(prices!.height).toBeGreaterThan(first!.height + second!.height);
+    // The RSI first: its white line sits in the upper pane.
+    expect(await pixels(first!, 'series-5')).toBeGreaterThan(0);
+    expect(await pixels(second!, 'series-5')).toBe(0);
+    // The window shrunk: the panes shrink with the chart, the prices keep more than half of it.
+    await page.setViewportSize({ width: 1024, height: 700 });
+    await page.waitForTimeout(SETTLE_MS);
+    const [narrowPrices, narrowFirst, narrowSecond] = await panes();
+    expect(narrowFirst!.height).toBeLessThan(first!.height);
+    expect(narrowPrices!.height).toBeGreaterThan(narrowFirst!.height + narrowSecond!.height);
+  });
+
+  it("opens an indicator's settings on a double click, and hides then shows one of its lines live", async () => {
+    await open([MA, RSI]);
+    const [prices, rsi] = await panes();
+    await page.mouse.dblclick(rsi!.left + 200, rsi!.top + rsi!.height / 2);
+    expect(await dialogTitle()).toContain('RSI');
+    const average = page.getByRole('checkbox', { name: 'Moyenne' });
+    const orange = () => pixels(rsi!, 'series-1');
+    expect(await orange()).toBeGreaterThan(0);
+    await average.uncheck();
+    await page.waitForTimeout(300);
+    expect(await orange()).toBe(0);
+    await average.check();
+    await page.waitForTimeout(300);
+    expect(await orange()).toBeGreaterThan(0);
+    await page.getByRole('button', { name: 'Valider' }).click();
+
+    // On the price pane, the double click has to land on a line.
+    const line = await rowOf(prices!, 'series-1', prices!.left + 400);
+    await page.mouse.dblclick(prices!.left + 400, line!);
+    expect(await dialogTitle()).toContain('Moyennes mobiles');
+    await page.keyboard.press('Escape');
+    await page.mouse.dblclick(prices!.left + 400, prices!.top + 20);
+    expect(await dialogTitle()).toBeNull();
+  });
+
+  it('hides one moving average from its box, and brings back one taken off', async () => {
+    await open([MA]);
+    const [prices] = await panes();
+    const line = await rowOf(prices!, 'series-1', prices!.left + 400);
+    await page.mouse.dblclick(prices!.left + 400, line!);
+    const orange = () => pixels(prices!, 'series-1');
+    expect(await orange()).toBeGreaterThan(0);
+    await page.getByRole('checkbox', { name: 'Afficher la période 1' }).uncheck();
+    await page.waitForTimeout(300);
+    expect(await orange()).toBe(0);
+
+    await page.getByRole('button', { name: 'Retirer la période 2' }).click();
+    await page.getByRole('button', { name: /Ajouter une moyenne \(50\)/ }).click();
+    await page.getByRole('button', { name: 'Valider' }).click();
+    const [setting] = await stored<{ params: number[]; hiddenLines?: number[] }[]>('indicators');
+    expect(setting).toMatchObject({ params: [20, 50], hiddenLines: [0] });
+  });
+
+  it('draws a Fibonacci retracement between its points, set from its window, and a trend-based extension', async () => {
+    await open();
+    const [prices] = await panes();
+    const pick = async (label: string) => {
+      await page.getByRole('button', { name: 'Canaux et Fibonacci : tous les outils' }).click();
+      await page.getByRole('menuitem', { name: label }).or(page.getByRole('menuitemradio', { name: label })).first().click();
+    };
+    const at = (x: number, y: number) => ({ x: prices!.left + prices!.width * x, y: prices!.top + prices!.height * y });
+    await pick('Retracement de Fibonacci');
+    const a = at(0.2, 0.8);
+    const b = at(0.45, 0.25);
+    await page.mouse.click(a.x, a.y);
+    await page.mouse.click(b.x, b.y);
+    await page.waitForTimeout(400);
+
+    await page.mouse.dblclick(a.x + 20, Math.round(a.y) + 0.5);
+    expect(await dialogTitle()).toBe('Retracement de Fibonacci');
+    await page.getByRole('radiogroup', { name: 'Prolonger les lignes' }).getByRole('radio', { name: 'À droite' }).click();
+    await page.getByRole('button', { name: 'Valider' }).click();
+    expect(await stored<{ fib: { retracement: { extend: string } } }>('drawing')).toMatchObject({ fib: { retracement: { extend: 'right' } } });
+
+    await pick('Extension de Fibonacci basée sur la tendance');
+    for (const [x, y] of [[0.5, 0.7], [0.65, 0.3], [0.75, 0.5]] as const) await page.mouse.click(at(x, y).x, at(x, y).y);
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const saved = async () => ((await (await fetch(`${url}/api/drawings?symbol=${symbol}`)).json()) as { tool: string }[]).map((d) => d.tool).sort();
+    await expect.poll(saved).toEqual(['fibExtension', 'fibRetracement']);
+
+    // Armed, a first point placed, Escape: the tool lets go, the clicks after draw nothing.
+    await pick('Retracement de Fibonacci');
+    await page.mouse.click(at(0.3, 0.6).x, at(0.3, 0.6).y);
+    await page.keyboard.press('Escape');
+    for (const [x, y] of [[0.35, 0.4], [0.4, 0.5]] as const) await page.mouse.click(at(x, y).x, at(x, y).y);
+    await page.waitForTimeout(400);
+    expect(await saved()).toEqual(['fibExtension', 'fibRetracement']);
+  });
+
+  it('opens the volume profile settings from one of its bars, and draws its POC again once ticked', async () => {
+    await open([PROFILE]);
+    const [prices] = await panes();
+    const column = prices!.left + prices!.width - 4;
+    const bar = (await rowOf(prices!, 'series-4', column)) ?? (await rowOf(prices!, 'series-2', column));
+    expect(bar).not.toBeNull();
+    await page.mouse.dblclick(column, bar! + 2);
+    expect(await dialogTitle()).toContain('Volume profile');
+    const poc = page.getByRole('checkbox', { name: 'POC' });
+    // The POC's row is the only one drawn in its own colour, solid.
+    const pocDrawn = () => pixels(prices!, 'series-1');
+    expect(await pocDrawn()).toBeGreaterThan(0);
+    await poc.uncheck();
+    await page.waitForTimeout(300);
+    expect(await pocDrawn()).toBe(0);
+    await poc.check();
+    await page.waitForTimeout(300);
+    expect(await pocDrawn()).toBeGreaterThan(0);
+  });
+
+  it("shows an exchange's hours of today at once when its clock is pointed at", async () => {
+    await open();
+    const card = page.getByRole('tooltip').filter({ hasText: 'Bourse de Hong Kong' });
+    expect(await card.isVisible()).toBe(false);
+    await page.getByRole('timer', { name: 'Heure Hong Kong' }).hover();
+    await card.waitFor({ state: 'visible' });
+    expect(await card.textContent()).toMatch(/matin.*après-midi/);
+    if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, clip: { x: 0, y: 0, width: 1400, height: 260 } });
+  });
+
+  it('switches to the logarithmic scale from the bar and keeps it', async () => {
+    await open();
+    const log = page.getByRole('button', { name: 'Échelle logarithmique', exact: true });
+    // The engine's copy wins on reload: the change is sent to it a moment after the click, so the reload waits for it.
+    const sent = page.waitForResponse((r) => r.url().endsWith(`${API.prefs}/chart`) && r.request().method() === 'PUT');
+    await log.click();
+    await expect.poll(() => stored<string>('priceScale')).toBe('logarithm');
+    await sent;
+    await page.reload();
+    await expect.poll(() => page.getByRole('button', { name: 'Échelle logarithmique', exact: true }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('switches to the light theme from the settings, repaints the chart and keeps the theme', async () => {
+    await open();
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByRole('radiogroup', { name: 'Thème' }).getByRole('radio', { name: 'Clair' }).click();
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+    await page.getByRole('radio', { name: 'Graphique' }).click();
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    // The light theme's white up candles, on a chart made again with its colours.
+    expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
+    await page.reload();
+    expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+  });
+
+  it('saves, favours and applies an indicator template', async () => {
+    await open([MA, RSI]);
+    const menu = () => page.getByRole('button', { name: "Modèles d'indicateurs" }).click();
+    await menu();
+    await page.getByRole('button', { name: 'Enregistrer les indicateurs actuels…' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('Swing');
+    await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+    await menu();
+    await page.getByText('MM, RSI').waitFor();
+    await page.getByRole('button', { name: 'Mettre en favori : Swing' }).click();
+    expect(await stored<{ name: string; favorite: boolean }[]>('templates')).toMatchObject([{ name: 'Swing', favorite: true }]);
+
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Indicateurs/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Retirer' }).first().click();
+    await page.keyboard.press('Escape');
+    expect(await stored<Setting[]>('indicators')).toHaveLength(1);
+    await menu();
+    await page.getByRole('button', { name: /^Swing/ }).click();
+    expect((await stored<Setting[]>('indicators')).map((s) => s.name)).toEqual(['MA', 'RSI']);
+  });
+
+  it('adds a section to a watchlist, moves, renames and removes it', async () => {
+    // The engine under test starts without lists: one is made through the API, as the desk makes its first one.
+    const api = async (path: string, body: unknown) =>
+      (await fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<{
+        watchlists: { id: string }[];
+      }>;
+    const list = (await api('/api/watchlists', { name: 'Liste principale' })).watchlists[0]!.id;
+    await api(`/api/watchlists/${list}/items`, { symbol: 'AIR', currency: 'EUR', exchange: 'SBF' });
+    await api(`/api/watchlists/${list}/items`, { symbol: 'AAPL', currency: 'USD', exchange: 'NASDAQ' });
+    await open();
+    await page.getByRole('radio', { name: 'Watchlists' }).click();
+    // The main list opens on the open positions, which only their close takes away.
+    const positions = page.getByRole('list', { name: 'Positions en cours' });
+    await positions.waitFor();
+    expect(await positions.getByRole('button', { name: /^Retirer/ }).count()).toBe(0);
+    const rows = page.locator('ul[aria-label^="Valeurs de"] > li');
+    const titles = async () => (await rows.allInnerTexts()).map((text) => text.split('\n')[0]);
+    const symbols = await titles();
+    await page.getByRole('button', { name: 'Changer de watchlist' }).click();
+    await page.getByRole('menuitem', { name: 'Ajouter une section' }).click();
+    await page.getByRole('dialog').getByRole('textbox').fill('Europe');
+    await page.getByRole('dialog').getByRole('button', { name: 'Ajouter' }).click();
+    await expect.poll(titles).toEqual([...symbols, 'Europe']);
+
+    await rows.last().dragTo(rows.first());
+    await expect.poll(titles).toEqual(['Europe', ...symbols]);
+    const section = page.locator('ul[aria-label^="Valeurs de"]').getByRole('button', { name: 'Europe', exact: true });
+    await section.dblclick();
+    await page.getByRole('dialog').getByRole('textbox').fill('Zone euro');
+    await page.getByRole('dialog').getByRole('button', { name: 'Renommer' }).click();
+    await expect.poll(titles).toEqual(['Zone euro', ...symbols]);
+    await rows.first().hover();
+    await page.getByRole('button', { name: 'Retirer la section Zone euro' }).click();
+    await expect.poll(titles).toEqual(symbols);
+  });
+
+  it('resizes the right column by its edge, keeps the width and brings it back with a double click', async () => {
+    await open();
+    const aside = page.getByRole('complementary', { name: 'Colonne de droite' });
+    const width = async () => Math.round((await aside.boundingBox())!.width);
+    expect(await width()).toBe(360);
+    const edge = (await page.getByRole('separator', { name: 'Largeur de la colonne de droite' }).boundingBox())!;
+    await page.mouse.move(edge.x + 4, edge.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(edge.x - 140, edge.y + 300, { steps: 8 });
+    await page.mouse.up();
+    expect(await width()).toBeGreaterThan(480);
+    await page.reload();
+    expect(await width()).toBeGreaterThan(480);
+    await page.getByRole('separator', { name: 'Largeur de la colonne de droite' }).dblclick();
+    expect(await width()).toBe(360);
+  });
+
+  it('sums up the closed trades of one stock in the performance page', async () => {
+    const closedAt = Date.now() - 3_600_000;
+    createExecutionStore(db).record([
+      { execId: 'perf-1', permId: 41, orderRef: null, symbol: 'MC', currency: 'EUR', side: 'BUY', qty: 2, price: 700, executedAt: closedAt - 3_600_000, fxToBase: 1, commission: 1 },
+      { execId: 'perf-2', permId: 42, orderRef: null, symbol: 'MC', currency: 'EUR', side: 'SELL', qty: 2, price: 720, executedAt: closedAt, fxToBase: 1, commission: 1 },
+    ]);
+    await open();
+    await page.getByRole('radio', { name: 'Performance' }).click();
+    await page.getByRole('heading', { name: 'Performance' }).waitFor();
+    // The account as IBKR counts it now, above the period's figures: the simulation's cash and what stands before liquidation.
+    const now = page.getByRole('region', { name: /^Ton compte aujourd/ });
+    await now.getByText('26 850 €').waitFor();
+    await now.getByText('34 260 €').waitFor();
+    await page.getByRole('combobox', { name: 'Valeur' }).selectOption('MC');
+    // 700 to 720 on 2 shares, less 2 € of commissions.
+    await page.getByText('+38 €', { exact: true }).first().waitFor();
+    await page.getByText('1 gagnant, 0 perdant').waitFor();
+    expect(await page.getByRole('img', { name: /^Résultat cumulé : \+38 € après 1 trade$/ }).count()).toBe(1);
+  });
+
+  it('starts the month of observation from the limits, then stops it', async () => {
+    await open();
+    await page.getByRole('radio', { name: 'Règles' }).click();
+    await page.getByRole('button', { name: 'Démarrer' }).click();
+    await page.getByRole('heading', { name: /^Mois d'observation, jour 1 sur 30$/ }).waitFor();
+    await page.getByRole('button', { name: "Arrêter l'observation" }).click();
+    await page.getByRole('heading', { name: "Mois d'observation", exact: true }).waitFor();
+    db.prepare("DELETE FROM desk_setting WHERE key = 'observation'").run();
+  });
+
+  it('reads the account history in the performance page: real return, drawdown and its curve', async () => {
+    const day = (offset: number) => new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+    const insert = db.prepare('INSERT OR REPLACE INTO account_day (day, nav, flows) VALUES (?, ?, ?)');
+    // 10 % up, then a deposit of 500 on a day the account itself lost 500: 1.1 × 10 500 / 11 000, 5 % in all.
+    insert.run(day(3), 10_000, 0);
+    insert.run(day(2), 11_000, 0);
+    insert.run(day(1), 11_000, 500);
+    await open();
+    await page.getByRole('radio', { name: 'Performance' }).click();
+    const account = page.getByRole('region', { name: 'Compte', exact: true });
+    await account.getByText('Rendement réel').waitFor();
+    expect(await account.getByText(/^\+5 %$/).count()).toBe(1);
+    expect(await account.getByText(/^[-−]4,55 %$/).count()).toBe(1);
+    // The year in the fiscal table: 500 made on 10 500 put in; 5 % for the TWR and the IRR, the deposit on the last day.
+    const years = page.getByRole('region', { name: 'Année par année' });
+    await years.getByText('+4,76 %').waitFor();
+    expect(await years.getByText(/^\+5 %$/).count()).toBe(2);
+    // With trades in the window the account's curve is one choice of the selector; without, it stands alone.
+    const curves = page.getByRole('radiogroup', { name: 'Courbe' });
+    if (await curves.count()) await curves.getByRole('radio', { name: 'Compte' }).click();
+    expect(await page.getByRole('img', { name: /^Valeur du compte : de 10/ }).count()).toBe(1);
+    db.prepare('DELETE FROM account_day').run();
+  });
+
+  it('shows a closed trade on its day of the calendar, and lists it once the day is clicked', async () => {
+    // A Wednesday of November 2026, reached from the current month with the arrows.
+    const closedAt = Date.UTC(2026, 10, 4, 15);
+    createExecutionStore(db).record([
+      { execId: 'cal-1', permId: 31, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'BUY', qty: 5, price: 60, executedAt: closedAt - 3_600_000, fxToBase: 1, commission: 1 },
+      { execId: 'cal-2', permId: 32, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'SELL', qty: 5, price: 64, executedAt: closedAt, fxToBase: 1, commission: 1 },
+    ]);
+    await open();
+    await page.getByRole('radio', { name: 'Performance' }).click();
+    await page.getByRole('heading', { name: 'Calendrier' }).scrollIntoViewIfNeeded();
+    const now = new Date();
+    for (let months = (now.getFullYear() - 2026) * 12 + now.getMonth() - 10; months > 0; months--) {
+      await page.getByRole('button', { name: 'Mois précédent' }).click();
+    }
+    await page.getByRole('heading', { name: 'novembre 2026' }).waitFor();
+    // 60 to 64 on 5 shares, less 2 € of commissions. Within the calendar's block: the period's list names TTE too.
+    const calendar = page.getByRole('region', { name: 'Calendrier' });
+    const day = calendar.getByLabel('Calendrier du mois').getByRole('button', { name: /^4 \+18 €/ });
+    await day.click();
+    await calendar.getByRole('heading', { name: 'mercredi 4 novembre' }).waitFor();
+    expect(await calendar.getByRole('listitem').filter({ hasText: 'TTE' }).filter({ hasText: '+18 €' }).count()).toBe(1);
+  });
+
+  it('adopts a rule Hermes proposed, recalls it in the ticket, and retires it', async () => {
+    createRulesStore(db).propose('Pas de nouvelle entrée après deux pertes dans la journée', 'TTE et AIR, perdus le même jour.', Date.now());
+    await open();
+    await page.getByRole('radio', { name: 'Règles' }).click();
+    await page.getByText('TTE et AIR, perdus le même jour.').waitFor();
+    await page.getByRole('button', { name: 'Adopter' }).click();
+    await page.getByText('Proposée par Hermes. Aucun trade jugé').waitFor();
+
+    await page.getByRole('radio', { name: 'Graphique' }).click();
+    await trade();
+    await page.getByText('Tes règles').waitFor();
+    await page.getByText('Pas de nouvelle entrée après deux pertes dans la journée').waitFor();
+
+    await page.getByRole('radio', { name: 'Règles' }).click();
+    await page.getByRole('button', { name: 'Retirer' }).click();
+    await page.getByText('Aucune règle adoptée.').waitFor();
+  });
+
+  it('shows the selected option of a selector on a page as well as on a panel', async () => {
+    await open();
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    const themes = page.getByRole('radiogroup', { name: 'Thème' });
+    const ground = (name: string) => themes.getByRole('radio', { name }).evaluate((button) => getComputedStyle(button).backgroundColor);
+    expect(await ground('Sombre')).not.toBe(await ground('Clair'));
+  });
+
+  it('opens the desk in three tabs of one browser: each holds one live connection, none waits for one', async () => {
+    // One browser profile: its tabs share the six connections it keeps to a host.
+    const context = await browser.newContext({ viewport: VIEWPORT, ...TRADER_BROWSER });
+    await mantraRead(context);
+    const tabs = [await context.newPage(), await context.newPage(), await context.newPage()];
+    for (const tab of tabs) {
+      await tab.goto(url);
+      await tab.getByRole('button', { name: 'Achat', exact: true }).waitFor({ timeout: 10_000 });
+    }
+    // Each tab still live: the account comes on every one.
+    for (const tab of tabs) await tab.getByText('Capital').first().waitFor();
+    await context.close();
+  });
+
+  it("confirms a stop moved on the chart from its line, and asks before closing the position from its cross", async () => {
+    // A bracket of the desk on AIR under the market, its stop within the candles shown (the price axis fits them alone):
+    // the desk's to move.
+    const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
+    const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
+    const [entry, stop] = [floor + 0.6, floor + 0.3].map((price) => Number(price.toFixed(2))) as [number, number];
+    const order = { clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] };
+    const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
+    expect(placed.status, await placed.text()).toBe(200);
+    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+    await open();
+    await page.getByRole('button', { name: /Changer de valeur/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
+    await page.getByRole('option', { name: /^AIR\b/ }).click();
+    await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
+    // Moved, not sent: typed in the ticket without applying it, as a drag on the line would leave it.
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    const stopField = page.getByLabel('Prix stop');
+    const moved = (stop + 0.1).toFixed(2).replace('.', ',');
+    await stopField.fill(moved);
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    // The desk's stop, the lowest line within the candles: the one placed outside the desk sits far under them, at 140.
+    const stopRow = await rowOf(prices!, 'critical', prices!.left + prices!.width / 2, true);
+    expect(stopRow).not.toBeNull();
+    const confirm = await columnOf(prices!, 'good', stopRow!);
+    expect(confirm).not.toBeNull();
+    await page.mouse.click(confirm! - 3, stopRow!);
+    await page.getByText('Ordre déplacé chez IBKR.').waitFor();
+    await expect.poll(() => stopField.inputValue()).toBe(moved);
+
+    // A double click on the desk's stop opens its price and quantity; a part of the position says what it leaves.
+    await page.mouse.dblclick(prices!.left + prices!.width / 2, stopRow!);
+    const edit = page.getByRole('dialog', { name: "Modifier l'ordre" });
+    await edit.getByLabel('Actions').fill('3');
+    await edit.getByText('Ce stop ne protégera que 3 des 30 actions.').waitFor();
+    await edit.getByRole('button', { name: 'Appliquer chez IBKR' }).click();
+    await page.getByText('Stop de AIR modifié chez IBKR.').waitFor();
+    // Cancelled from the same window, whatever it leaves: the desk refuses no cancel.
+    await page.mouse.dblclick(prices!.left + prices!.width / 2, stopRow!);
+    await edit.getByRole('button', { name: "Supprimer l'ordre" }).click();
+    const cancelAsked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
+    await cancelAsked.getByText('Supprimer le stop AIR ?').waitFor();
+    await cancelAsked.getByRole('button', { name: "Supprimer l'ordre" }).click();
+    await page.getByText('Ordre supprimé chez IBKR.').waitFor();
+
+    // The short of 30 AIR held, its cross at the end of its line, past its loss: asked, then refused, its stop having
+    // been placed outside the desk.
+    // Its cost, 149,80, lies under the quarter-hours' candles, which the price axis fits: the hours' take it in.
+    await page.getByRole('radiogroup', { name: 'Unité de temps' }).getByRole('radio', { name: '1 heure' }).click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const positionRow = await rowOf(prices!, 'ink-2', prices!.left + 4);
+    expect(positionRow).not.toBeNull();
+    const cross = await columnOf(prices!, 'critical', positionRow!);
+    expect(cross).not.toBeNull();
+    await page.mouse.click(cross! - 3, positionRow!);
+    const asked = page.getByRole('dialog', { name: 'Clôturer la position' });
+    await asked.getByText('Vendre 30 actions au marché, sur le compte démo', { exact: false }).waitFor();
+    await asked.getByRole('button', { name: 'Clôturer au marché' }).click();
+    await page.getByText('passés hors du poste', { exact: false }).waitFor();
+  });
+
+  it('merges two desk stops of a stock, one dropped on the other, into one after asking', async () => {
+    const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
+    const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
+    const at = (offset: number) => Number((floor + offset).toFixed(2));
+    const bracket = (entry: number, stop: number) => ({ clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] });
+    for (const order of [bracket(at(1), at(0.2)), bracket(at(1.2), at(0.7))]) {
+      const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
+      expect(placed.status, await placed.text()).toBe(200);
+    }
+    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+    await open();
+    await page.getByRole('button', { name: /Changer de valeur/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
+    await page.getByRole('option', { name: /^AIR\b/ }).click();
+    await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const x = prices!.left + prices!.width / 2;
+    const low = await rowOf(prices!, 'critical', x, true);
+    expect(low).not.toBeNull();
+    const high = await rowOf(prices!, 'critical', x, true, low! - 4);
+    expect(high).not.toBeNull();
+    await page.mouse.move(x, low!);
+    await page.mouse.down();
+    await page.mouse.move(x, high!, { steps: 10 });
+    await page.mouse.up();
+    const asked = page.getByRole('dialog', { name: 'Fusionner les ordres' });
+    await asked.getByText('Fusionner en un stop de 10 ?').waitFor();
+    await asked.getByRole('button', { name: 'Fusionner' }).click();
+    await page.getByText('Ordres fusionnés : 10 actions.').waitFor();
+  });
+
+  it('clears every indicator and every drawing from the chart’s context menu', async () => {
+    await open([MA, RSI]);
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const saved = async () => (await (await fetch(`${url}/api/drawings?symbol=${symbol}`)).json()).length as number;
+    const line = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 100 }], text: null };
+    await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
+    const [pane] = await panes();
+    await page.mouse.click(pane!.left + pane!.width / 2, pane!.top + pane!.height / 2, { button: 'right' });
+    const menu = page.getByRole('menu', { name: 'Menu du graphique' });
+    await menu.getByRole('menuitem', { name: /^Retirer tous les indicateurs/ }).click();
+    await expect.poll(() => stored<unknown[]>('indicators')).toEqual([]);
+    await page.getByRole('button', { name: 'Indicateurs', exact: true }).waitFor();
+    await page.mouse.click(pane!.left + pane!.width / 2, pane!.top + pane!.height / 2, { button: 'right' });
+    await menu.getByRole('menuitem', { name: 'Effacer tous les tracés', exact: true }).click();
+    await expect.poll(saved).toBe(0);
+    // Escape closes it without doing anything.
+    await page.mouse.click(pane!.left + pane!.width / 2, pane!.top + pane!.height / 2, { button: 'right' });
+    await page.keyboard.press('Escape');
+    await expect.poll(() => menu.count()).toBe(0);
+  });
+
+  it('undoes the last action on the chart with Cmd+Z: drawings cleared come back, a plan posed goes', async () => {
+    await open();
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const saved = async () => (await (await fetch(`${url}/api/drawings?symbol=${symbol}`)).json()).length as number;
+    const line = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 100 }], text: null };
+    await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
+    await page.reload();
+    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Effacer les tracés de cette valeur' }).click();
+    await page.getByRole('button', { name: 'Effacer', exact: true }).click();
+    await expect.poll(saved).toBe(0);
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(saved).toBe(1);
+
+    await page.getByRole('button', { name: 'Plan de trade : tous les outils' }).click();
+    await page.getByRole('menuitemradio', { name: 'Position longue' }).click();
+    await page.getByRole('button', { name: 'Retirer la position longue' }).waitFor();
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.getByRole('button', { name: 'Poser une position longue', exact: true }).waitFor();
+  });
+
+  it('opens an order alone from the chart, its price dragged on its line; at the market without one; ticked, a trade sized by shares, an order alone again once its tool is taken off', async () => {
+    await open();
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    const order = page.getByRole('dialog', { name: 'Ordre' });
+    await order.getByText('Ordre simple').waitFor();
+    if (process.env.SHOT) {
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: process.env.SHOT });
+    }
+    // Its price, the last one at first, follows its dashed line dragged on the chart, grabbed by its tag on the right.
+    const prix = order.getByRole('textbox', { name: 'Prix' });
+    const typed = async () => Number((await prix.inputValue()).replace(/\s/g, '').replace(',', '.'));
+    const atFirst = await typed();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [pane] = await panes();
+    const tagX = pane!.left + pane!.width - 40;
+    const previewRow = await rowOf(pane!, 'set', tagX);
+    expect(previewRow).not.toBeNull();
+    await page.mouse.move(tagX, previewRow! + 5);
+    await page.mouse.down();
+    await page.mouse.move(tagX, previewRow! - 35, { steps: 8 });
+    await page.mouse.up();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-drag.png') });
+    await expect.poll(typed).toBeGreaterThan(atFirst);
+    // At the market: no price to type, nor a line to drag.
+    await order.getByRole('radio', { name: 'Marché' }).click();
+    await order.getByRole('button', { name: /^Acheter AAPL au marché$/ }).waitFor();
+    expect(await prix.count()).toBe(0);
+    // Its stop ticked: a price to set, from 2 % under the last one, and the order says it leaves with it.
+    await order.getByLabel('Stop', { exact: true }).check();
+    await order.getByRole('textbox', { name: 'Prix stop' }).waitFor();
+    await order.getByText(/^Ouvre une position, stop à /).waitFor();
+    await order.getByLabel('Stop', { exact: true }).uncheck();
+    expect(await order.getByRole('textbox', { name: 'Prix stop' }).count()).toBe(0);
+    // The shares typed, the send button takes a first click straight from the field.
+    await order.getByRole('textbox', { name: 'Actions' }).fill('5');
+    await order.getByRole('button', { name: /^Acheter 5 AAPL au marché$/ }).click();
+    await page.getByRole('button', { name: 'Revenir au ticket' }).click();
+    // « Stop » alone: « Stop limite » is a radio of its own.
+    await order.getByRole('radio', { name: 'Stop', exact: true }).click();
+
+    const tool = order.getByLabel("Ordre avec stop et objectif (outil sur le graphique)");
+    await tool.check();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-trade.png') });
+    // The tool on the chart is selected by a click anywhere in its box, its figures included; a click beside lets it go.
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const entryRow = await rowOf(pane!, 'set', tagX);
+    expect(entryRow).not.toBeNull();
+    await page.mouse.click(tagX - 10, entryRow! + 12);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-select.png') });
+    await page.getByText('Plan sélectionné : Retour arrière pour le retirer').waitFor();
+    await page.mouse.click(pane!.left + pane!.width * 0.6, pane!.top + 10);
+    await expect.poll(() => page.getByText('Plan sélectionné', { exact: false }).count()).toBe(0);
+    // The stop moved keeps the position's size: the risk it makes changes, not the number of shares.
+    const sendLabel = async () => (await page.getByRole('button', { name: /^Acheter / }).textContent()) ?? '';
+    const sizedFirst = await sendLabel();
+    const stopField = order.getByRole('textbox', { name: /^Stop/ });
+    const stopBefore = Number((await stopField.inputValue()).replace(/\s/g, '').replace(',', '.'));
+    await stopField.fill((stopBefore - 1).toFixed(2).replace('.', ','));
+    await stopField.press('Enter');
+    await expect.poll(() => stopField.inputValue()).toBe((stopBefore - 1).toFixed(2).replace('.', ','));
+    expect(await sendLabel()).toBe(sizedFirst);
+    const shares = order.getByRole('textbox', { name: 'Quantité' });
+    await shares.fill('7');
+    await shares.press('Enter');
+    await page.getByRole('button', { name: /^Acheter 7 / }).waitFor();
+    const risk = order.getByRole('radiogroup', { name: 'Risque' });
+    expect(await risk.getByRole('radio', { checked: true }).count()).toBe(0);
+    // A preset sizes by the risk again.
+    await risk.getByRole('radio').first().click();
+    await expect.poll(() => page.getByRole('button', { name: /^Acheter 7 / }).count()).toBe(0);
+
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const x = prices!.left + prices!.width - 40;
+    const entry = await rowOf(prices!, 'set', x);
+    expect(entry).not.toBeNull();
+    await page.mouse.click(x, entry! + 1);
+    await page.keyboard.press('Backspace');
+    // The tool off the chart, the order goes alone.
+    await order.getByText('Ordre simple').waitFor();
+    expect(await tool.isChecked()).toBe(false);
+  });
+
+  it('asks the extended hours from the session switch, and the views stay in the left column', async () => {
+    await open();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    const extended = page.waitForRequest((request) => request.url().includes('/api/bars?') && request.url().includes('session=extended'));
+    const sessions = page.getByRole('radiogroup', { name: 'Séance' });
+    expect(await sessions.getByRole('radio', { name: 'RTH' }).getAttribute('aria-checked')).toBe('true');
+    await sessions.getByRole('radio', { name: 'ETH' }).click();
+    await extended;
+    expect(await sessions.getByRole('radio', { name: 'ETH' }).getAttribute('aria-checked')).toBe('true');
+    await page.getByRole('navigation', { name: 'Vues' }).getByRole('radio', { name: 'Trades' }).click();
+    await page.getByRole('navigation', { name: 'Vues' }).getByRole('radio', { name: 'Graphique' }).click();
+  });
+
+  it('says it loads the trades in the middle of their view', async () => {
+    await open();
+    await page.route(/\/api\/trades$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await page.getByRole('navigation', { name: 'Vues' }).getByRole('radio', { name: 'Trades' }).click();
+    const loading = page.getByRole('status').filter({ hasText: 'Chargement des trades…' });
+    await loading.waitFor();
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    const [box, view] = [await loading.boundingBox(), await page.getByRole('region', { name: 'Trades' }).boundingBox()];
+    expect(Math.abs(box!.x + box!.width / 2 - (view!.x + view!.width / 2))).toBeLessThan(4);
+    await page.getByRole('heading', { name: 'Trades' }).waitFor();
+  });
+
+  it("shows Wall Street's time and the browser's own in the top bar", async () => {
+    await open();
+    const time = (label: string) => page.getByRole('timer', { name: `Heure ${label}` }).locator('span').last().textContent();
+    const [newYork, paris] = [await time('New York'), await time('Paris')];
+    // Opened as a browser in Paris: five or six hours ahead of New York, whatever the day.
+    const hours = (text: string | null) => Number(text!.slice(0, 2));
+    expect([5, 6]).toContain((hours(paris) - hours(newYork) + 24) % 24);
+  });
+
+  it("opens the trade tool's settings on a double click: a change shows at once, cancelling puts the plan back", async () => {
+    await open();
+    await trade();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const x = prices!.left + prices!.width - 40;
+    const entry = await rowOf(prices!, 'set', x);
+    expect(entry).not.toBeNull();
+    await page.mouse.dblclick(x, entry! + 1);
+    const settings = page.getByRole('dialog', { name: 'Plan de trade' });
+    await settings.waitFor();
+    // Caught by its title and moved off the chart, it stays open; pushed past the window, some of it stays on screen.
+    // Measured once its opening slide is over.
+    await page.waitForTimeout(DIALOG_OPENING_MS);
+    const title = settings.getByRole('heading', { name: 'Plan de trade' });
+    const box = (await settings.boundingBox())!;
+    const grip = (await title.boundingBox())!;
+    await page.mouse.move(grip.x + 5, grip.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(grip.x - 200, grip.y + 120, { steps: 6 });
+    await page.mouse.up();
+    const movedBox = (await settings.boundingBox())!;
+    expect(Math.round(movedBox.x - box.x)).toBe(-205);
+    expect(Math.round(movedBox.y - box.y)).toBe(115);
+    // Always caught by its title, as a hand does: a press elsewhere in it moves nothing.
+    const titleThere = (await title.boundingBox())!;
+    await page.mouse.move(titleThere.x + 10, titleThere.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(-2000, -2000, { steps: 4 });
+    await page.mouse.up();
+    const pushed = (await settings.boundingBox())!;
+    expect(pushed.y).toBeGreaterThanOrEqual(0);
+    expect(pushed.x + pushed.width).toBeGreaterThanOrEqual(64);
+    expect(await settings.isVisible()).toBe(true);
+    // Caught again by what is left on screen, and brought back to the middle.
+    const titleLeft = (await title.boundingBox())!;
+    const [fromX, fromY] = [titleLeft.x + titleLeft.width - 10, titleLeft.y + 5];
+    await page.mouse.move(fromX, fromY);
+    await page.mouse.down();
+    await page.mouse.move(fromX + (box.x - pushed.x), fromY + (box.y - pushed.y), { steps: 6 });
+    await page.mouse.up();
+    const back = (await settings.boundingBox())!;
+    expect(Math.abs(back.x - box.x) + Math.abs(back.y - box.y)).toBeLessThan(2);
+    const stopField = settings.getByRole('textbox', { name: /^Stop/ });
+    // The rest of the page is inert while the dialog is open: the ticket is read once it is closed.
+    const ticketStop = page.getByRole('dialog', { name: 'Ordre' }).getByRole('textbox', { name: /^Stop/ });
+    const before = await stopField.inputValue();
+    // Lower by a couple of euros, typed as the trader would.
+    const lower = String(Number(before.replace(/\s/g, '').replace(',', '.')) - 2).replace('.', ',');
+    await stopField.fill(lower);
+    await stopField.press('Enter');
+    await settings.getByRole('button', { name: 'Annuler' }).click();
+    await expect.poll(() => ticketStop.inputValue()).toBe(before);
+
+    await page.mouse.dblclick(x, entry! + 1);
+    await settings.getByLabel('Stop').fill(lower);
+    await settings.getByLabel('Stop').press('Enter');
+    await settings.getByRole('button', { name: 'Valider' }).click();
+    await expect.poll(() => ticketStop.inputValue()).toBe(lower);
+
+    // Every figure hidden, the box keeps its zones and lines: the stop's chip goes, its red with it but the line's.
+    await page.mouse.move(5, 5);
+    const shown = await pixels(prices!, 'critical');
+    await page.mouse.dblclick(x, entry! + 1);
+    for (const figure of ['Prix', 'Montants projetés', 'R', '% depuis l’entrée', 'Écart en ATR', 'Écart en ADR', 'Nombre d’actions']) await settings.getByLabel(figure, { exact: true }).uncheck();
+    await settings.getByRole('button', { name: 'Valider' }).click();
+    await page.mouse.move(5, 5);
+    await expect.poll(() => pixels(prices!, 'critical')).toBeLessThan(shown / 2);
+    await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(0);
+    // One figure back: the stop's chip with it.
+    await page.mouse.dblclick(x, entry! + 1);
+    await settings.getByLabel('R', { exact: true }).check();
+    await settings.getByRole('button', { name: 'Valider' }).click();
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => (await pixels(prices!, 'critical')) > shown / 4).toBe(true);
+  });
+
+  it('finds a followed stock by its ISIN', async () => {
+    await open();
+    await page.getByRole('button', { name: /Changer de valeur/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NL0000235190');
+    await page.getByRole('option', { name: /^AIR\b/ }).waitFor();
+    expect(await page.getByRole('option').count()).toBe(1);
+  });
+
+  it('keeps the plan posed on each stock: another chart and back, then a reload, find it again', async () => {
+    await open();
+    const shown = async () => (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const pick = async (query: string, symbol: string) => {
+      await page.getByRole('button', { name: /Changer de valeur/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill(query);
+      await page.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
+      await page.getByRole('button', { name: new RegExp(`^Valeur : ${symbol}`) }).waitFor();
+    };
+    const first = await shown();
+    const other = first === 'AIR' ? 'TTE' : 'AIR';
+    await trade();
+    const planned = page.getByRole('button', { name: new RegExp(`^Acheter .*${first}`) });
+    await planned.waitFor();
+
+    await pick(other, other);
+    await expect.poll(() => page.getByRole('button', { name: /^Acheter / }).count()).toBe(0);
+    await pick(first, first);
+    await planned.waitFor();
+    // The window closed by the reload, the plan waits in it.
+    await page.reload();
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await planned.waitFor();
+  });
+
+  it('finds a cash index by its ticker, charts it and keeps its ticket closed to orders', async () => {
+    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+    await open();
+    await page.getByRole('button', { name: /Changer de valeur/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('spx');
+    await page.getByRole('option', { name: /SPX\.IND/ }).click();
+    await page.getByRole('button', { name: /^Valeur : SPX\.IND/ }).waitFor();
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByText('SPX.IND est un indice', { exact: false }).waitFor();
+    expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
+    const [prices] = await panes();
+    expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
+  });
+
+  it('finds an index by its name, charts its continuous future and keeps its ticket closed to orders', async () => {
+    // A stock found by the search joins the list on screen: the engine under test starts without one.
+    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+    await open();
+    await page.getByRole('button', { name: /Changer de valeur/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('nasdaq');
+    await page.getByRole('option', { name: /NQ1!/ }).click();
+    await page.getByRole('button', { name: /^Valeur : NQ1!/ }).waitFor();
+    // Its order's window says so, its send button stays shut.
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByText('NQ1! est un future continu', { exact: false }).waitFor();
+    expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
+    const [prices] = await panes();
+    expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
+  });
+
+  it('shows the news as they come, counts the unread ones on the tab, and filters them by category', async () => {
+    // Alpaca's stream played by hand: the feed reads what it is sent, as from the socket.
+    let hear = (_messages: unknown[]) => {};
+    const socket = {
+      send() {},
+      close() {},
+      set onmessage(handler: (event: { data: string }) => void) {
+        hear = (messages) => handler({ data: JSON.stringify(messages) });
+      },
+    };
+    const dir = mkdtempSync(join(tmpdir(), 'news-'));
+    const feed = createNewsFeed({ key: 'k', secret: 's', file: join(dir, 'news.json'), now: Date.now, log: () => {}, connect: () => socket as unknown as WebSocket, fetchNews: async () => ({ news: [], next: null }) });
+    const headline = (id: number, section: string, text: string, symbols = ['AAPL']) => ({ T: 'n', id, headline: text, summary: '', url: `https://www.benzinga.com/${section}/${id}`, symbols, created_at: new Date().toISOString() });
+    hear([{ T: 'success', msg: 'authenticated' }, headline(1, 'markets/market-summary', 'Nasdaq closes at a record high')]);
+    await app.close();
+    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, { news: feed }));
+    await open();
+    const tabs = page.getByRole('radiogroup', { name: 'Colonne de droite' });
+    // Never opened in this browser: the headline already there is unread.
+    await tabs.getByRole('radio', { name: 'News 1 non lue' }).click();
+    const panel = page.getByRole('complementary', { name: 'Colonne de droite' });
+    await panel.getByText('En direct').waitFor();
+    await panel.getByText('Nasdaq closes at a record high').waitFor();
+    hear([headline(2, 'economics/macro-economic-events', 'CPI rises 0.3% in October', ['NVDA'])]);
+    await panel.getByText('CPI rises 0.3% in October').waitFor({ timeout: PUSH_DELAY_MS + 2_000 });
+    await panel.getByRole('button', { name: 'Macro' }).click();
+    await expect.poll(() => panel.getByText('Nasdaq closes at a record high').count()).toBe(0);
+    await panel.getByRole('button', { name: 'Macro ✕' }).click();
+    await panel.getByText('Nasdaq closes at a record high').waitFor();
+    await tabs.getByRole('radio', { name: 'News', exact: true }).waitFor();
+    // Arrived while the lists are on screen: counted on the tab until the news are open again.
+    await tabs.getByRole('radio', { name: 'Watchlists' }).click();
+    hear([headline(3, 'crypto/cryptocurrency', 'Bitcoin slides after CPI', ['BTCUSD'])]);
+    await tabs.getByRole('radio', { name: 'News 1 non lue' }).waitFor({ timeout: PUSH_DELAY_MS + 2_000 });
+    await tabs.getByRole('radio', { name: 'News 1 non lue' }).click();
+    await panel.getByText('Bitcoin slides after CPI').waitFor();
+    await tabs.getByRole('radio', { name: 'News', exact: true }).waitFor();
+    // Lit once as it is read, not again each time the tab comes back.
+    await expect.poll(() => panel.locator('.news-fresh').count(), { timeout: 6_000 }).toBe(0);
+    await tabs.getByRole('radio', { name: 'Watchlists' }).click();
+    await tabs.getByRole('radio', { name: 'News', exact: true }).click();
+    expect(await panel.locator('.news-fresh').count()).toBe(0);
+    // Mes valeurs: AAPL is held; NVDA is in the lists only, BTCUSD in none.
+    await panel.getByRole('button', { name: 'Mes valeurs' }).click();
+    await expect.poll(() => panel.getByText('Bitcoin slides after CPI').count()).toBe(0);
+    expect(await panel.getByText('CPI rises 0.3% in October').count()).toBe(0);
+    await panel.getByText('Nasdaq closes at a record high').waitFor();
+    await panel.getByRole('button', { name: 'Mes valeurs' }).click();
+    await panel.getByText('Bitcoin slides after CPI').waitFor();
+    feed.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('opens on the desk password and closes its session from the settings', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'desk-auth-'));
+    const authPath = join(dir, 'desk-auth.json');
+    setDeskPassword(authPath, 'mot de passe du poste');
+    await app.close();
+    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, { auth: createDeskAuth(authPath, Date.now) }));
+    await page.goto(url);
+    const password = page.getByLabel('Mot de passe');
+    await password.fill('faux');
+    await page.getByRole('button', { name: 'Ouvrir le poste' }).click();
+    await page.getByText('Mot de passe incorrect.').waitFor();
+    // The wrong one is selected again: typing replaces it.
+    await page.keyboard.type('mot de passe du poste');
+    await page.keyboard.press('Enter');
+    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByRole('button', { name: 'Se déconnecter' }).click();
+    await page.getByRole('button', { name: 'Ouvrir le poste' }).waitFor();
+    // Closed at the engine too: a reload asks again.
+    await page.reload();
+    await page.getByRole('button', { name: 'Ouvrir le poste' }).waitFor();
+    rmSync(dir, { recursive: true, force: true });
+  });
+  // The stock on screen: its ticker as the top bar's button reads it.
+  const shownSymbol = async () => (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+  const pickStock = async (symbol: string) => {
+    if ((await shownSymbol()) === symbol) return;
+    await page.getByRole('button', { name: /Changer de valeur/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill(symbol);
+    await page.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
+    await page.getByRole('button', { name: new RegExp(`^Valeur : ${symbol}`) }).waitFor();
+  };
+  const restart = async (options: Parameters<typeof serveDesk>[3]) => {
+    await app.close();
+    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, options));
+  };
+  const dayFromToday = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+  it('comes back on the stock on screen after a reload', async () => {
+    await open();
+    const other = (await shownSymbol()) === 'AIR' ? 'TTE' : 'AIR';
+    await pickStock(other);
+    await page.reload();
+    await page.getByRole('button', { name: new RegExp(`^Valeur : ${other}`) }).waitFor();
+  });
+
+  it('marks the trades still open in the trades view, with nothing to unfold under a row', async () => {
+    const fill = (execId: string, symbol: string, side: 'BUY' | 'SELL', qty: number, price: number, minutesAgo: number) => ({
+      execId, permId: minutesAgo, orderRef: null, symbol, currency: 'EUR' as const, side, qty, price, executedAt: Date.now() - minutesAgo * 60_000, fxToBase: 1, commission: 1,
+    });
+    // TTE bought and sold; AIR bought, the 30 shares the simulated broker holds.
+    createExecutionStore(db).record([fill('t1', 'TTE', 'BUY', 10, 58, 120), fill('t2', 'TTE', 'SELL', 10, 60, 60), fill('a1', 'AIR', 'BUY', 30, 149.8, 30)]);
+    await open();
+    await page.getByRole('radio', { name: 'Trades' }).click();
+    const open_ = page.getByRole('row').filter({ hasText: 'en cours' });
+    await open_.first().waitFor();
+    expect(await open_.filter({ hasText: 'AIR' }).count()).toBe(1);
+    expect(await page.getByRole('row').filter({ hasText: 'TTE' }).filter({ hasText: 'en cours' }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: /Ouvrir la thèse/ }).count()).toBe(0);
+  });
+
+  it('imports the two Fortuneo statements in the Analyse view, reads the PEA apart from the account, and takes them out', async () => {
+    await open();
+    await page.getByRole('radio', { name: 'Performance' }).click();
+    await page.getByRole('radio', { name: 'Fortuneo' }).click();
+    await page.getByText(/Aucun relevé\./).waitFor();
+    const titres = ["libellé;Opération;Place;Date;Qté;Prix d'éxé;Montant brut;Courtage;Montant net;Devise", 'TESTCO;Vente comptant;PAR;01/09/2026;4;150,00;600,00;-2,00;598,00;EUR', 'TESTCO;Taxe sur transactions financieres;PAR;05/01/2026;10;;-3,00;0,00;-3,00;EUR', 'TESTCO;Achat comptant;PAR;05/01/2026;10;100,00;-1 000,00;-2,00;-1 002,00;EUR'].join('\r\n');
+    const cash = ['Date opération;Date valeur;libellé;Débit;Crédit', '02/01/2026;02/01/2026;Versement especes;;5000,00'].join('\r\n');
+    // As Fortuneo writes them: Windows-1252.
+    await page.locator('input[type=file]').setInputFiles([
+      { name: 'HistoriqueOperationsPEATitres.csv', mimeType: 'text/csv', buffer: Buffer.from(titres, 'latin1') },
+      { name: 'HistoriqueOperationsBourse.csv', mimeType: 'text/csv', buffer: Buffer.from(cash, 'latin1') },
+    ]);
+    await page.getByText('2 relevés importés.').waitFor();
+    await page.getByRole('cell', { name: 'Opérations sur titres' }).waitFor();
+    await page.getByRole('cell', { name: 'Espèces' }).waitFor();
+    const tile = (label: string) => page.getByText(label, { exact: true }).locator('xpath=following-sibling::span[1]');
+    expect((await tile('Résultat net').innerText()).replace(/\s/g, ' ')).toBe('+196 €');
+    expect((await tile('Résultat des ventes').innerText()).replace(/\s/g, ' ')).toBe('+196 €');
+    // The deposit, less the purchase and its tax, plus the sale.
+    expect((await tile('Espèces').innerText()).replace(/\s/g, ' ')).toBe('4 593 €');
+    await page.getByRole('row').filter({ hasText: '2026' }).filter({ hasText: '+5 000 €' }).waitFor();
+    // Every operation in one CSV, the link the page offers.
+    expect(await page.getByRole('link', { name: 'Exporter en un CSV' }).getAttribute('href')).toBe('/api/statements/fortuneo/operations.csv');
+    const csv = await (await fetch(`${url}/api/statements/fortuneo/operations.csv`)).text();
+    expect(csv.split('\r\n')).toHaveLength(1 + 4 + 1);
+    expect(csv).toContain('01/09/2026;;Titres;Vente comptant;TESTCO;PAR;4;150;600;-2;598;EUR');
+    // Imported again: kept once.
+    await page.locator('input[type=file]').setInputFiles([{ name: 'again.csv', mimeType: 'text/csv', buffer: Buffer.from(cash, 'latin1') }]);
+    await page.getByText('Déjà importé : again.csv.').waitFor();
+    expect(await page.getByRole('button', { name: 'Retirer' }).count()).toBe(2);
+    for (let left = 2; left > 0; left--) {
+      await page.getByRole('button', { name: 'Retirer' }).first().click();
+      await expect.poll(() => page.getByRole('button', { name: 'Retirer' }).count()).toBe(left - 1);
+    }
+    await page.getByText(/Aucun relevé\./).waitFor();
+  });
+
+  it('says each fill at the foot of the screen as the engine reads it, a stop hit in red', async () => {
+    const pushes = createPushFeed();
+    await restart({ pushes: pushes.feed });
+    await open();
+    const notice = page.getByRole('status').filter({ hasText: 'stop exécuté' });
+    const hit = { execId: 'x', permId: 1, orderRef: null, symbol: 'AIR', currency: 'EUR', side: 'SELL', qty: 30, price: 148.6, executedAt: Date.now(), fxToBase: 1, commission: 1 } satisfies BrokerExecution;
+    // Pushed until the page's stream has it: the stream opens with the page.
+    await expect.poll(async () => (pushes.push(STREAM_EVENT.fill, fillEvent(hit, 'stop')), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    expect((await notice.innerText()).replace(/\s/g, ' ')).toBe('AIR : stop exécuté, 30 actions à 148,60 €.');
+    expect(await notice.getAttribute('class')).toContain('border-critical');
+  });
+
+  it('poses a price alert from the chart menu, moves it on its line, notes it in its window, says it reached in amber, and removes it with its button', async () => {
+    const pushes = createPushFeed();
+    await restart({ pushes: pushes.feed });
+    await open();
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const alerts = async () => (await (await fetch(`${url}/api/price-alerts`)).json()) as PriceAlert[];
+    const [pane] = await panes();
+    const amber = await pixels(pane!, 'warning');
+    const x = pane!.left + pane!.width / 3;
+    const y = Math.round(pane!.top + pane!.height * 0.4);
+    await page.mouse.click(x, y, { button: 'right' });
+    await page.getByRole('menu', { name: 'Menu du graphique' }).getByRole('menuitem', { name: /^Créer une alerte à \d/ }).click();
+    await expect.poll(async () => (await alerts()).length).toBe(1);
+    const [posed] = await alerts();
+    expect(posed!.symbol).toBe(symbol);
+    await expect.poll(() => pixels(pane!, 'warning')).toBeGreaterThan(amber);
+    // Dragged up its line: a higher price.
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 40, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => (await alerts())[0]?.price ?? 0).toBeGreaterThan(posed!.price);
+    // Double-clicked, its window: its price as it is, a note to send with it.
+    await page.mouse.dblclick(x, y - 40);
+    const settings = page.getByRole('dialog', { name: 'Alerte de prix' });
+    await settings.getByLabel('Message').fill('Cassure du range');
+    await settings.getByLabel('À chaque franchissement').check();
+    await settings.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect.poll(async () => (await alerts())[0]).toMatchObject({ note: 'Cassure du range', repeat: true });
+    // Reached: told at the foot of the screen, in amber.
+    const notice = page.getByRole('status').filter({ hasText: `${symbol} : alerte` });
+    const reached = { ...posed!, triggeredAt: Date.now(), triggeredPrice: posed!.price };
+    await expect.poll(async () => (pushes.push(STREAM_EVENT.priceAlert, reached), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    expect(await notice.getAttribute('class')).toContain('border-warning');
+    // Its button, at the line's right end, removes it.
+    const LABEL_INSET = 8;
+    await page.mouse.click(pane!.left + pane!.width - LABEL_INSET - 12, y - 40);
+    await expect.poll(async () => (await alerts()).length).toBe(0);
+  });
+
+  it("opens the next report's details from the top bar: its date, the EPS expected, the last reports", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'company-'));
+    const company = {
+      name: 'Airbus SE', sector: 'Industrials', industry: 'Aerospace & Defense', country: 'NL', employees: null, website: null,
+      earnings: [{ date: dayFromToday(-90), epsActual: 1.41, epsEstimate: 1.2 }, { date: dayFromToday(5), epsActual: null, epsEstimate: 3.01 }],
+      dividends: [], splits: [],
+    };
+    await restart({ company: createCompanyStore(dir, 'k', { fetch: async () => company }) });
+    await open();
+    await pickStock('AIR');
+    await page.getByRole('button', { name: /^Résultats dans 5 jours/ }).click();
+    await page.getByText('BPA attendu 3,01').waitFor();
+    await page.getByText('Industrials · Aerospace & Defense · NL').waitFor();
+    await page.getByText('attendu 1,20').waitFor();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("asks the engine for a stock's fundamentals once the FCF yield is on its chart", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'fundamentals-'));
+    const statements = {
+      currency: 'EUR',
+      quarters: ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31'].map((period) => ({ period, revenue: 1000, eps: 1, ebit: 150, amortization: 50, fcf: 100, netDebt: 1000, shares: 100 })),
+      closes: [{ time: Date.parse('2025-12-31T16:00:00Z'), close: 50 }],
+    };
+    await restart({ fundamentals: createFundamentalsStore(dir, 'k', { fetch: async () => statements }) });
+    const asked = page.waitForResponse((response) => response.url().includes('/api/fundamentals?symbol=AIR') && response.status() === 200);
+    await page.addInitScript(() => localStorage.setItem('flight-desk:layout', JSON.stringify({ symbol: 'AIR' })));
+    await open([setting('FCFY', [], ['series-4'])]);
+    expect(await (await asked).json()).toMatchObject({ currency: 'EUR', chartPriced: true });
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('keeps the Hermes alert route from the settings, and asks for the Flex token the first time', async () => {
+    await open();
+    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByLabel('Envoyer les alertes').check();
+    // The alerts' route comes first, before the observation's.
+    await page.getByLabel('Adresse de la route').first().fill('http://127.0.0.1:8644/webhooks/flight-desk');
+    await page.getByLabel('Secret de la route').first().fill('un-secret-de-route-16');
+    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await page.getByText('Enregistré.', { exact: true }).waitFor();
+    const saved = JSON.parse((db.prepare("SELECT value_json AS v FROM desk_setting WHERE key = 'hermes'").get() as { v: string }).v);
+    expect(saved.alerts).toMatchObject({ enabled: true, url: 'http://127.0.0.1:8644/webhooks/flight-desk' });
+
+    await page.getByLabel('Identifiant de la requête').fill('123456');
+    await page.getByRole('button', { name: 'Enregistrer et relever' }).click();
+    await page.getByText('Donne le jeton du Flex Web Service.').waitFor();
+  });
+
+  it('counts in the month of observation the limits changed during it, with their reasons', async () => {
+    await open();
+    await page.getByRole('radio', { name: 'Règles' }).click();
+    await page.getByRole('button', { name: 'Démarrer' }).click();
+    await page.getByRole('heading', { name: /^Mois d'observation, jour 1 sur 30$/ }).waitFor();
+    // The limit's own row, not the observation's line about it once changed.
+    const limits = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Limites de risque' }) });
+    const dayLoss = limits.getByRole('listitem').filter({ hasText: 'Perte du jour' });
+    await dayLoss.getByRole('button', { name: 'Modifier' }).click();
+    await dayLoss.getByLabel('Nouvelle valeur').fill('2,5');
+    await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
+    await dayLoss.getByLabel('Pourquoi tu la changes').fill('Plus de marge après deux pertes');
+    await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
+    await dayLoss.getByText(/^2,5\s%$/).waitFor();
+    // Counted at once, without a reload.
+    await page.getByText('Limites modifiées').waitFor();
+    await page.getByText('Plus de marge après deux pertes').first().waitFor();
+    db.prepare("DELETE FROM desk_setting WHERE key = 'observation'").run();
+  });
+
+  it('switches the logarithmic scale from the bar and with Alt+L', async () => {
+    await open();
+    const log = page.getByRole('button', { name: 'Échelle logarithmique', exact: true });
+    expect(await log.getAttribute('aria-pressed')).toBe('false');
+    await log.click();
+    await expect.poll(() => log.getAttribute('aria-pressed')).toBe('true');
+    expect(await stored<string>('priceScale')).toBe('logarithm');
+    await page.keyboard.press('Alt+KeyL');
+    await expect.poll(() => stored<string>('priceScale')).toBe('normal');
+    expect(await log.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('takes the chart as an image from the camera or Alt+S, shows it, then downloads it under its name or copies it', async () => {
+    await open([RSI]);
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const preview = page.getByRole('dialog', { name: 'Capture du graphique' });
+    await page.getByRole('button', { name: 'Capture du graphique' }).click();
+    // Seen first: the image itself, under its name.
+    const image = preview.getByRole('img');
+    await image.waitFor();
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-preview.png') });
+    const saved = page.waitForEvent('download');
+    await preview.getByRole('button', { name: 'Télécharger' }).click();
+    const download = await saved;
+    expect(download.suggestedFilename()).toMatch(new RegExp(`^${symbol.replace('.', '\\.')}_15m_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}\\.png$`));
+    const file = await download.path();
+    const png = readFileSync(file);
+    // A PNG, as wide as the chart and taller by its band.
+    expect(png.subarray(1, 4).toString()).toBe('PNG');
+    const [prices] = await panes();
+    expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(Math.floor(prices!.width));
+    if (process.env.SHOT) copyFileSync(file, process.env.SHOT);
+    await expect.poll(() => preview.isVisible()).toBe(false);
+    // Alt+S, as on TradingView: the same preview; closed, nothing leaves.
+    await page.mouse.move(5, 5);
+    await page.keyboard.press('Alt+KeyS');
+    await preview.getByRole('img').waitFor();
+    await preview.getByRole('button', { name: 'Fermer' }).click();
+    await expect.poll(() => preview.isVisible()).toBe(false);
+    // Copied, for pasting elsewhere.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.keyboard.press('Alt+KeyS');
+    await preview.getByRole('button', { name: 'Copier' }).click();
+    await page.getByRole('status').filter({ hasText: 'Image du graphique copiée.' }).waitFor();
+    expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain('image/png');
+  });
+
+  it('arms the ruler from the left bar, and the indicators window lists no tool', async () => {
+    await open();
+    await page.getByRole('button', { name: /^Indicateurs/ }).click();
+    const catalog = page.getByRole('dialog', { name: 'Indicateurs' });
+    await catalog.getByRole('button', { name: 'Sur le graphique' }).waitFor();
+    expect(await catalog.getByRole('button', { name: 'Outils' }).count()).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect.poll(() => catalog.isVisible()).toBe(false);
+    // In its family's menu, the zones' and measures'; picked, it takes the family's button, armed.
+    await page.getByRole('button', { name: 'Zones et mesure : tous les outils' }).click();
+    await page.getByRole('menuitem', { name: 'Mesure : prix, %, bougies et durée' }).or(page.getByRole('menuitemradio', { name: 'Mesure : prix, %, bougies et durée' })).first().click();
+    const ruler = page.getByRole('button', { name: 'Mesure : prix, %, bougies et durée' });
+    await expect.poll(() => ruler.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('glides to the calendar from the row of anchors of the performance page', async () => {
+    await open();
+    await page.getByRole('radio', { name: 'Performance' }).click();
+    await page.getByRole('navigation', { name: 'Parties de la page' }).getByRole('link', { name: 'Calendrier' }).click();
+    const heading = page.getByRole('heading', { name: 'Calendrier', exact: true });
+    await heading.waitFor();
+    await expect.poll(async () => (await heading.boundingBox())?.y ?? 9999).toBeLessThan(VIEWPORT.height / 2);
+  });
+});

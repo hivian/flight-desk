@@ -1,0 +1,21 @@
+name: Feature request
+description: An idea for the desk.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you are trying to do at the desk, and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: How you would like it to work. A sketch or a screenshot helps.
+  - type: textarea
+    id: else
+    attributes:
+      label: Alternatives
+      description: Other ways you thought of, or how another platform does it.

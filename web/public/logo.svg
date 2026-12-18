@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- The desk's mark: an attitude indicator whose horizon is a rising price line, the aircraft symbol over it. It keeps
+       its colours whatever the theme, as a painted marking does. The app and the showcase page draw it from this file;
+       favicon.svg is its simpler cut for 16 pixels. -->
+  <defs><clipPath id="dial"><circle cx="32" cy="32" r="25"/></clipPath></defs>
+  <circle cx="32" cy="32" r="31" fill="#15191c" stroke="#4a535a" stroke-width="1"/>
+  <g clip-path="url(#dial)">
+    <rect width="64" height="64" fill="#3f7fa5"/>
+    <path d="M0 47 L10 45 L17 48 L25 41.5 L32 44 L40 37 L47 39 L64 26 V64 H0 Z" fill="#8b5632"/>
+    <path d="M0 47 L10 45 L17 48 L25 41.5 L32 44 L40 37 L47 39 L64 26" fill="none" stroke="#f3f4ef" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M26 17h12M28.5 22h7" stroke="#f3f4ef" stroke-width="1.2" stroke-linecap="round" opacity="0.8"/>
+  </g>
+  <path d="M32 6.5l-3-4.5h6z" fill="#f3f4ef"/>
+  <!-- The aircraft symbol above the horizon, outlined dark as on the instrument, so that it never melts into the line. -->
+  <path d="M15 29h10l3 4.5M49 29H39l-3 4.5" fill="none" stroke="#15191c" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="29" r="3.4" fill="#15191c"/>
+  <path d="M15 29h10l3 4.5M49 29H39l-3 4.5" fill="none" stroke="#f4c534" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="32" cy="29" r="2.2" fill="#f4c534"/>
+</svg>

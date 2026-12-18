@@ -1,0 +1,16 @@
+# Try Flight Desk without an IBKR account: the desk on the simulated broker, at http://localhost:8650.
+#   docker compose up -d --build
+# Its data (journal, watchlists, settings) stays in the flight-desk-data volume. For the real broker, see ./setup.sh.
+services:
+  flight-desk:
+    build: .
+    image: ghcr.io/hivian/flight-desk:latest
+    container_name: flight-desk
+    restart: unless-stopped
+    ports:
+      # The machine only: the desk has no password until you set one.
+      - "127.0.0.1:8650:8650"
+    volumes:
+      - flight-desk-data:/app/data
+volumes:
+  flight-desk-data:

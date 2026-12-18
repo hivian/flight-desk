@@ -1,0 +1,18 @@
+// Run before every unit test file. jsdom has no dialog methods: the page's dialogs open and close here as in the
+// browser, the close event with them. Nothing in the node environment.
+if (typeof HTMLDialogElement !== 'undefined') {
+  const dialog = HTMLDialogElement.prototype as HTMLDialogElement & { show: () => void; showModal: () => void; close: () => void };
+  dialog.show ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  dialog.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+  };
+  dialog.close ??= function (this: HTMLDialogElement) {
+    if (!this.open) return;
+    this.open = false;
+    this.dispatchEvent(new Event('close'));
+  };
+}
+// Nor any layout: an element scrolled into view stays where it is.
+if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= function () {};

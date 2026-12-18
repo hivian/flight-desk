@@ -1,0 +1,53 @@
+import { useSyncExternalStore } from 'react';
+import { msg, translated } from '../../shared/i18n.ts';
+
+export const THEME_CHOICES = translated({ dark: msg('Sombre'), light: msg('Clair'), system: msg('Système') } as const);
+export type ThemeChoice = keyof typeof THEME_CHOICES;
+type Theme = Exclude<ThemeChoice, 'system'>;
+
+// Per viewer, kept in this browser like the chart settings.
+export const THEME_STORAGE_KEY = 'flight-desk:theme';
+const listeners = new Set<() => void>();
+const systemLight = () => window.matchMedia('(prefers-color-scheme: light)');
+
+function stored(): ThemeChoice {
+  try {
+    const value = localStorage.getItem(THEME_STORAGE_KEY);
+    return value !== null && value in THEME_CHOICES ? (value as ThemeChoice) : 'dark';
+  } catch {
+    return 'dark';
+  }
+}
+
+let choice: ThemeChoice = 'dark';
+const resolve = (): Theme => (choice === 'system' ? (systemLight().matches ? 'light' : 'dark') : choice);
+
+function apply() {
+  document.documentElement.dataset.theme = resolve();
+  for (const listener of listeners) listener();
+}
+
+export function setThemeChoice(next: ThemeChoice) {
+  choice = next;
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, next);
+  } catch {
+    // Not stored: the choice holds until the page reloads.
+  }
+  apply();
+}
+
+// The stored choice on <html>, before the first render, and kept on the system's while it is the one followed.
+export function initTheme() {
+  choice = stored();
+  systemLight().addEventListener('change', () => choice === 'system' && apply());
+  apply();
+}
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+export const useThemeChoice = () => useSyncExternalStore(subscribe, () => choice);
+export const useTheme = () => useSyncExternalStore(subscribe, resolve);

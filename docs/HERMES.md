@@ -1,0 +1,55 @@
+# Hermes and the desk
+
+How the AI assistant is run and connected to the desk. Back to the [README](../README.md).
+
+## The Hermes instance
+
+The repository includes its own Hermes instance in `hermes/`. It serves this project only. Everything it reads from the project is in `hermes/prompts`, which holds the analyst and coach skills with the files they read on demand (the Elliott wave rules of the analyst), the webhook route texts and the scheduled jobs. `hermes/setup.sh` (or `./desk hermes setup`) applies that folder to the running instance. It creates what is missing and updates the rest.
+
+A job file marked `direct: yes` is delivered as written, with no model, at each run. A file named `*.local.md` is yours alone: git ignores it and `hermes/setup.sh` applies it like the others, which is where a personal daily message belongs.
+
+The simplest way is `./setup.sh` at the root of the project: it asks for the model key and the Discord bot, writes `hermes/.env`, runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the model key, a Discord bot of its own and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
+
+One Discord bot token serves one Hermes gateway at a time: two instances started with the same token cut each other off.
+
+The container has no access to the rest of the machine. It only sees its own data folder and the prompts. There is no Docker socket, no new privileges, every kernel capability is dropped except the five needed at start, and the number of processes is capped. It can reach the engine MCP tools (read only), Discord and the model API, nothing else.
+
+The prompts folder is described in [`hermes/prompts/README.md`](../hermes/prompts/README.md).
+
+## What Hermes can see
+
+Through MCP, read only: the bars of any stock the desk follows on any timeframe, every indicator computed by the engine, your drawings with the names you gave them in the object tree, fundamentals and the company calendar, the market context from IBKR (shortable shares, implied volatility and its rank, relative strength against the S&P 500 and the Nasdaq 100, market regime, the move priced by the options), the account and the trades (the real account's whatever account the desk is on, `account: live`: from its journal and the snapshot of positions and value the last live session left, taken every minute while connected), the rules, the alerts sent, the news tab's headlines (`get_news`), and its own track record (each bias scored against the close five and twenty sessions later). With each analysis request it also gets the chart as it was on screen, the conversation on that stock so far and the headlines over the range shown. It writes back analyses, drawings and drawing sets, verdicts, notes and proposed rules; in the lab, orders on the lab's own ledger (`lab_*` tools), never on an account. It has no order tool on the account.
+
+## Settings in the desk
+
+Four webhook routes (alerts, observation review, chart analyses, the lab) and one MCP connection are set in the Settings view (the cog icon), without restarting the desk. `./setup.sh` fills them in for the included instance; the steps below are for doing it by hand or for another Hermes.
+
+1. **Alerts**. Route `flight-desk` in direct delivery (no model). Enter its address and secret in Settings. A test alert button is available. This route also carries the price alerts set on the chart, each sent once when the price is reached.
+2. **MCP**. In Settings, open the connection on the gateway of the Hermes Docker network (`172.30.0.1` for the included instance), port 8652, and generate a token. On the Hermes side, the token goes in `/opt/data/.env` as `FLIGHT_DESK_MCP_TOKEN`, and `config.yaml` declares the server:
+   ```yaml
+   mcp_servers:
+     flight-desk:
+       url: http://172.30.0.1:8652/mcp
+       headers:
+         Authorization: "Bearer ${FLIGHT_DESK_MCP_TOKEN}"
+   ```
+3. **Observation review**. Route `flight-desk-coach`, with a model and the `flight-desk-coach` skill. Enter its address and secret in Settings. It receives one request at the end of an observation month, and nothing per trade.
+4. **Chart analyses**. Route `flight-desk-analyst`, with a model and the `flight-desk-analyst` skill, bound to the Hermes profile `analyst` that runs on Claude Opus 5.5 at the `high` reasoning effort, the desk's tools loaded with the session (no tool search) (`profile:`, `model:` and `reasoning:` in the route file; `hermes/setup.sh` creates the profile, cloned from the main one, and binds the route; its URL is `/p/analyst/webhooks/flight-desk-analyst`). Enter its address and secret in Settings. Each request of the AI tab goes there with its kind: **standard** (the « Analyse standard » button, or a question typed alone), where the chart as the trader sees it is the whole brief, its indicators the only ones readable and recorded as they are, its drawings, its unit and the bars in view; or **Elliott** (the « Analyse Elliott » button). Hermes answers in the desk language through `record_chart_analysis`, in one shape: the verdict, « En bref », « Niveaux » as price and meaning, « Scénarios », « À surveiller », and the technical reading under « ## Détail », which the engine requires and the desk folds. An Elliott analysis reads and carries the indicators of the chart's « Elliott Wave » template (the EWO, the volume bars, the volume profile, with the trader's settings; the EWO alone without such a template), the engine adding them when the analyst leaves them out, and ends on two scenarios, bullish and bearish, each saved as a drawing set in the object tree for the trader to apply in one click. The AI tab's « Analyse Elliott » button asks for it without a word to type. A wave count on the chart, or a question about waves, is checked against the Elliott rules and guidelines the skill carries: a rule broken makes the count wrong, and says which. Hermes counts from the top down on the market's turns that `get_swings` finds over the whole history, at three degrees, and draws every pattern whole. Before writing, it checks every scenario with `check_wave_counts`: each count is held to every pattern its tool draws (impulse or diagonal, zigzag or flat, and so on), by price and by time, on both the linear and the logarithmic price scales, and comes back with the patterns it fits on each, the rules broken with their ratios, and the guidelines met; a count confirmed on one scale alone is named with its scale, the log one trusted on large or long moves. The engine sets each turn on the high or low of the bar nearby, and refuses a drawn count that fits no pattern, so Hermes counts again. The structure inside each wave is left to Hermes' reading of the reference.
+5. **Lab**. Route `flight-desk-trader`, with a model and the `flight-desk-trader` skill. Enter its address and secret in Settings. In the Lab view Hermes trades alone, replaying the real daily history of forty US stocks on a ledger of its own, from a capital, within the desk's risk limits (no waiver). Each turn, the engine posts the run's state to this route; Hermes reads and acts through the `lab_*` MCP tools (bars up to the clock, indicators, swings, a screen of the universe, orders, a versioned strategy, notes, drawings) and ends with `lab_end_turn`, saying when to be woken (after so many bars, at a fill, at a level). The run plays on until its cap of turns, a pause, its last day or the end of the history; a turn without an answer in 15 minutes leaves it stuck. The engine enforces the lab's own rules: a review of the statistics every 20 closed trades or after a 5 % fall of the NAV before any new entry, a liquidity floor, no entry in the three days before a report (company events read from Eulerpool at the harvest, dividends paid to the lab's cash on their ex-date), IBKR's commissions and a tick of slippage. Nothing of the lab reaches a broker: the `lab_*` tools are the one place Hermes places orders, on the lab's ledger only. From a strategy the lab has proved (60 closed trades, drawdown within 10 %), Hermes may write *proposals* for the paper account (`lab_propose_trade`, the daily job `Propositions Flight Desk` at 15:00 Paris on weekdays): the trader opens one in the ticket, where every guard applies, or dismisses it; a proposal is never an order.
+
+## Voice at the desk
+
+Cmd+E on the chart opens a spoken conversation with Hermes about the chart in view (Settings › Hermes turns it off).
+The engine needs three things, set in `.env`:
+
+- `HERMES_API_KEY`: the key of Hermes' OpenAI-format API (the one in `hermes/.env`). Without it the voice is off.
+- `VOICE_STT`: a [Wyoming](https://github.com/rhasspy/wyoming) speech-to-text server, `host:port` (default
+  `127.0.0.1:10300`), such as [wyoming-faster-whisper](https://github.com/rhasspy/wyoming-faster-whisper).
+- `VOICE_TTS`: a Wyoming text-to-speech server (default `127.0.0.1:10200`), such as
+  [wyoming-piper](https://github.com/rhasspy/wyoming-piper), with `VOICE_NAME` the voice to read with
+  (default `charles`, a Pocket TTS voice). A server that takes its text as it streams starts speaking sooner.
+
+The page sends each sentence as 16 kHz audio once you stop speaking; the engine transcribes it, sends it to Hermes'
+`desk` profile (Sonnet) with the chart in view, and streams the spoken answer back. Nothing is written down unless you
+ask Hermes to note the conversation: it then appears in Analysis › Conversations.
+

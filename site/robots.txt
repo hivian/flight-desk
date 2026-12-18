@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://hivian.github.io/flight-desk/sitemap.xml

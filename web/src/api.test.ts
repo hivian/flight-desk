@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { API } from '../../shared/api.ts';
+import { ApiError, closeSession, deleteJson, ENGINE_DOWN, errorText, getJson, listen, listenBars, patchJson, postJson, putJson, SESSION_CLOSED, SESSION_LOST, showList } from './api.ts';
+
+// The page's one stream, as the browser's EventSource: every instance kept, its listeners callable by the test.
+class FakeEventSource {
+  static all: FakeEventSource[] = [];
+  closed = false;
+  handlers = new Map<string, ((event: { data: string }) => void)[]>();
+  url: string;
+  constructor(url: string) {
+    this.url = url;
+    FakeEventSource.all.push(this);
+  }
+  addEventListener(event: string, handler: (event: { data: string }) => void) {
+    this.handlers.set(event, [...(this.handlers.get(event) ?? []), handler]);
+  }
+  emit(event: string, data?: unknown) {
+    for (const handler of this.handlers.get(event) ?? []) handler({ data: JSON.stringify(data ?? null) });
+  }
+  close() {
+    this.closed = true;
+  }
+}
+const live = () => FakeEventSource.all.filter((s) => !s.closed);
+
+describe('API client', () => {
+  let events: string[];
+  beforeEach(() => {
+    events = [];
+    const target = new EventTarget();
+    for (const name of [SESSION_LOST, SESSION_CLOSED]) target.addEventListener(name, () => events.push(name));
+    vi.stubGlobal('window', target);
+    vi.stubGlobal('EventSource', FakeEventSource);
+    FakeEventSource.all = [];
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('reads JSON, nothing from a 204, and the error the engine gave, or its status when it gave none', async () => {
+    const answers = [
+      new Response(JSON.stringify([1, 2])),
+      new Response(null, { status: 204 }),
+      new Response(JSON.stringify({ error: 'Liste introuvable.' }), { status: 404 }),
+      new Response('<html>', { status: 502 }),
+    ];
+    const fetch = vi.fn(async () => answers.shift()!);
+    vi.stubGlobal('fetch', fetch);
+    expect(await getJson('/api/x')).toEqual([1, 2]);
+    expect(await postJson('/api/x', { a: 1 })).toBeUndefined();
+    expect(fetch.mock.calls[1]).toEqual(['/api/x', expect.objectContaining({ method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' } })]);
+    const missing = await putJson('/api/x', {}).catch((e: unknown) => e);
+    expect(missing).toBeInstanceOf(ApiError);
+    expect(missing).toMatchObject({ status: 404, message: 'Liste introuvable.' });
+    expect(errorText(missing)).toBe('Liste introuvable.');
+    await expect(patchJson('/api/x', {})).rejects.toThrow('Le moteur a répondu 502.');
+    expect(errorText(new TypeError('fetch failed'))).toBe(ENGINE_DOWN);
+  });
+
+  it('says the session is lost on a 401 from any route but the session’s own, and says when it closes it', async () => {
+    const unauthorized = (url: string) => Object.defineProperty(new Response(JSON.stringify({ error: 'Connecte-toi.' }), { status: 401 }), 'url', { value: url });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => unauthorized(url)));
+    await expect(getJson(API.trades)).rejects.toThrow('Connecte-toi.');
+    await expect(deleteJson(API.session)).rejects.toThrow();
+    expect(events).toEqual([SESSION_LOST]);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    await closeSession();
+    expect(events).toEqual([SESSION_LOST, SESSION_CLOSED]);
+  });
+
+  it('opens one stream for every listener, routes each event, tells a failure, and closes it with the last listener', () => {
+    const account: unknown[] = [];
+    const quotes: unknown[] = [];
+    const failed = vi.fn();
+    const stopAccount = listen('account', (data) => account.push(data), failed);
+    const stopQuotes = listen('quotes', (data) => quotes.push(data));
+    expect(live()).toHaveLength(1);
+    const [source] = live();
+    expect(source!.url).toBe(API.liveStream);
+    source!.emit('account', { nav: 1 });
+    source!.emit('quotes', [{ symbol: 'AIR' }]);
+    source!.emit('error');
+    expect(account).toEqual([{ nav: 1 }]);
+    expect(quotes).toEqual([[{ symbol: 'AIR' }]]);
+    expect(failed).toHaveBeenCalledTimes(1);
+    stopAccount();
+    expect(live()).toHaveLength(1);
+    stopQuotes();
+    expect(live()).toHaveLength(0);
+  });
+
+  it('opens the stream again with the bars of the chart on screen, and without them once the chart leaves', () => {
+    const stopAccount = listen('account', () => undefined);
+    const bars: unknown[] = [];
+    const stopBars = listenBars('symbol=AIR&period=5m', (bar) => bars.push(bar), 'bar');
+    expect(live().map((s) => s.url)).toEqual([`${API.liveStream}?symbol=AIR&period=5m`]);
+    live()[0]!.emit('bar', { close: 152 });
+    expect(bars).toEqual([{ close: 152 }]);
+    stopBars();
+    expect(live().map((s) => s.url)).toEqual([API.liveStream]);
+    stopAccount();
+  });
+
+  it('opens the stream again with the list open, for the engine to quote its stocks', () => {
+    const stopAccount = listen('account', () => undefined);
+    const stopBars = listenBars('symbol=AIR&period=5m', () => undefined, 'bar');
+    showList('semis 1');
+    expect(live().map((s) => s.url)).toEqual([`${API.liveStream}?symbol=AIR&period=5m&list=semis+1`]);
+    showList(null);
+    expect(live().map((s) => s.url)).toEqual([`${API.liveStream}?symbol=AIR&period=5m`]);
+    stopBars();
+    stopAccount();
+  });
+});

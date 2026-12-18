@@ -1,0 +1,199 @@
+import {
+  registerLocale,
+  utils,
+  type Chart,
+  type DeepPartial,
+  type OverlayFigure,
+  type Styles,
+} from 'klinecharts';
+import { BROWSER_TIME_ZONE, dateFormat, formatNumberText, locale, type DateFormat } from '../format.ts';
+import { withAlpha, type Tokens } from '../tokens.ts';
+import { DEFAULT_WIDTH, SERIES_COLORS } from './indicator-catalog.ts';
+
+export const CANDLE_PANE = 'candle_pane';
+const TAG_PADDING = { x: 4, y: 2 };
+const TAG_RADIUS = 2;
+const TAG_WEIGHT = 700;
+
+const AXIS_DATE_FORMATS: Record<string, DateFormat> = {
+  'HH:mm': dateFormat({ hour: '2-digit', minute: '2-digit' }),
+  'HH:mm:ss': dateFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+  'MM-DD': dateFormat({ day: 'numeric', month: 'short' }),
+  'YYYY-MM': dateFormat({ month: 'short', year: 'numeric' }),
+  YYYY: dateFormat({ year: 'numeric' }),
+};
+const FULL_DATE = dateFormat({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+const FULL_DATE_TIME = dateFormat({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function formatChartDate({ timestamp, template, type }: { timestamp: number; template: string; type: string }) {
+  const axisFormat = type === 'xAxis' ? AXIS_DATE_FORMATS[template] : undefined;
+  return (axisFormat ?? (template.includes('HH') ? FULL_DATE_TIME : FULL_DATE)).format(timestamp);
+}
+
+export function registerFrenchLocale(): void {
+  registerLocale('fr-FR', {
+    time: 'Heure ',
+    open: 'O ',
+    high: 'H ',
+    low: 'B ',
+    close: 'C ',
+    volume: 'Vol. ',
+    change: 'Var. ',
+    turnover: 'Montant ',
+    second: 's',
+    minute: 'min',
+    hour: 'h',
+    day: 'j',
+    week: 'sem.',
+    month: 'mois',
+    year: 'an',
+  });
+}
+
+// The washes of the chart: the area under the line, the volume bars rising and falling, a pane separator grabbed, a
+// drawing's fill.
+const ALPHA = { area: 0.16, volumeUp: 0.55, volumeDown: 0.85, separatorActive: 0.15, drawingFill: 0.06 };
+
+export const chartOptions = (tokens: Tokens) => ({
+  // klinecharts has English built in; French is registered above.
+  locale: locale(),
+  timezone: BROWSER_TIME_ZONE,
+  styles: chartStyles(tokens),
+  formatter: { formatDate: formatChartDate },
+  thousandsSeparator: { format: formatNumberText },
+});
+
+export type TagColors = { fill: string; ink: string; border?: string };
+// The gap between a line's right end and its label.
+export const LABEL_INSET = 8;
+// A label on the chart rather than a tag on the axis: more room around its text.
+export const LABEL_PADDING = { x: 6, y: 3 };
+
+type TagLayout = { align?: CanvasTextAlign; baseline?: CanvasTextBaseline; padding?: { x: number; y: number }; weight?: number };
+
+// A text on a chip of its colour: the axis tags, the plan's labels, the drawings' measures.
+export function tagFigure(x: number, y: number, text: string, { fill, ink, border }: TagColors, t: Tokens, layout: TagLayout = {}): OverlayFigure {
+  const { align = 'left', baseline = 'middle', padding = TAG_PADDING, weight = TAG_WEIGHT } = layout;
+  return {
+    type: 'text',
+    ignoreEvent: true,
+    attrs: { x, y, text, align, baseline },
+    styles: {
+      style: border ? 'stroke_fill' : 'fill',
+      color: ink,
+      size: t.fontSize,
+      family: t.font,
+      weight,
+      backgroundColor: fill,
+      borderColor: border ?? fill,
+      borderSize: border ? 1 : 0,
+      borderRadius: TAG_RADIUS,
+      paddingLeft: padding.x,
+      paddingRight: padding.x,
+      paddingTop: padding.y,
+      paddingBottom: padding.y,
+    },
+  };
+}
+
+export const tagWidth = (text: string, t: Tokens) =>
+  utils.calcTextWidth(text, t.fontSize, TAG_WEIGHT, t.font) + TAG_PADDING.x * 2;
+export const tagHeight = (t: Tokens) => t.fontSize + TAG_PADDING.y * 2;
+
+// Left to measure itself, the price axis widens by a few pixels when a bold plan or order tag appears, and the whole
+// chart shifts. Its width is set instead, for a tag twice the highest price loaded.
+const AXIS_MARGIN = 8;
+// The legend starts under the chart's buy and sell buttons.
+const LEGEND_TOP = 52;
+export function priceAxisWidth(chart: Chart, format: (price: number) => string, t: Tokens): number | null {
+  const high = Math.max(...chart.getDataList().map((bar) => bar.high));
+  return Number.isFinite(high) ? Math.ceil(tagWidth(format(high * 2), t)) + AXIS_MARGIN : null;
+}
+
+function chartStyles(t: Tokens): DeepPartial<Styles> {
+  const text = { family: t.font, size: t.fontSize, color: t.muted, weight: 400 };
+  const legend = { ...text, color: t['ink-2'] };
+  const axis = { axisLine: { color: t.rule }, tickLine: { show: false }, tickText: text };
+  const priceMark = { color: t.muted, textFamily: t.font, textSize: t.fontSize };
+  const crosshairDirection = {
+    line: { color: t.muted, style: 'dashed' as const, dashedValue: [3, 3], size: 1 },
+    text: { family: t.font, size: t.fontSize, color: t.ink, backgroundColor: t.raised, borderColor: t.rule },
+  };
+  return {
+    // No grid: the price axis and the levels drawn say where the prices are.
+    grid: { show: false },
+    candle: {
+      type: 'candle_solid',
+      bar: {
+        upColor: t['candle-up'],
+        downColor: t['candle-down'],
+        noChangeColor: t['candle-up'],
+        upBorderColor: t['candle-up-line'],
+        downBorderColor: t['candle-down-line'],
+        noChangeBorderColor: t['candle-up-line'],
+        upWickColor: t['candle-up-line'],
+        downWickColor: t['candle-down-line'],
+        noChangeWickColor: t['candle-up-line'],
+      },
+      priceMark: {
+        high: priceMark,
+        low: priceMark,
+        last: {
+          upColor: t['ink-2'],
+          downColor: t['ink-2'],
+          noChangeColor: t['ink-2'],
+          line: { style: 'dashed', dashedValue: [2, 3], size: 1 },
+          // The last price's tag sits on the ink-2 grey: the night ink reads on it in both themes.
+          text: { family: t.font, size: t.fontSize, color: t.night, borderRadius: 2 },
+        },
+      },
+      // No line of the candle under the cursor (time, open, high, low, close, volume): the axes and the last price say enough.
+      tooltip: { showRule: 'none', title: { show: false }, legend, offsetTop: LEGEND_TOP },
+      area: {
+        lineColor: t['ink-2'],
+        lineSize: DEFAULT_WIDTH,
+        value: 'close',
+        backgroundColor: [
+          { offset: 0, color: withAlpha(t['ink-2'], ALPHA.area) },
+          { offset: 1, color: withAlpha(t['ink-2'], 0) },
+        ],
+        point: { show: false },
+      },
+    },
+    indicator: {
+      // klinecharts' own defaults, before the desk's colours by role (indicator-catalog.ts) override them.
+      lines: SERIES_COLORS.map((color) => ({ color: t[color], size: DEFAULT_WIDTH })),
+      bars: [
+        {
+          upColor: withAlpha(t['candle-up-line'], ALPHA.volumeUp),
+          downColor: withAlpha(t['candle-down'], ALPHA.volumeDown),
+          noChangeColor: withAlpha(t['candle-up-line'], ALPHA.volumeUp),
+        },
+      ],
+      // Each indicator's value of the day tagged on its pane's axis, in its line's colour, as the last price is.
+      lastValueMark: { show: true, text: { show: true, family: t.font, size: t.fontSize, color: t.night, borderRadius: 2 } },
+      tooltip: { title: legend, legend, features: [] },
+    },
+    xAxis: axis,
+    yAxis: axis,
+    separator: { color: t.rule, size: 1, activeBackgroundColor: withAlpha(t.set, ALPHA.separatorActive) },
+    crosshair: { horizontal: crosshairDirection, vertical: crosshairDirection },
+    overlay: {
+      point: {
+        color: t.set,
+        borderColor: t.night,
+        borderSize: 1,
+        radius: 4,
+        activeColor: t.set,
+        activeBorderColor: t.night,
+        activeBorderSize: 1,
+        activeRadius: 5,
+      },
+      // Free drawings in teal; the plan's cyan stays for the plan and the handles of what is selected.
+      line: { color: t['series-4'], size: DEFAULT_WIDTH },
+      rect: { color: withAlpha(t['series-4'], ALPHA.drawingFill), borderColor: t['series-4'] },
+      polygon: { color: withAlpha(t['series-4'], ALPHA.drawingFill), borderColor: t['series-4'] },
+      text: { family: t.font, size: t.fontSize, color: t.ink, backgroundColor: 'transparent' },
+    },
+  };
+}

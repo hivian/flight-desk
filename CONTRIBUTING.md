@@ -1,0 +1,62 @@
+# Contributing to Flight Desk
+
+Thanks for taking the time. Flight Desk drives a real brokerage account, so changes are held to a simple bar: they are
+tested, they never weaken a safety check, and they keep the desk readable.
+
+## Before you start
+
+- **Bugs**: open an issue with the steps, what you expected and what happened. Say which broker mode you were on
+  (Simulation, Paper or Live) and paste the engine log around the error (`./desk logs "10 minutes ago"`).
+- **Features**: open an issue first to talk it through. A pull request that arrives unannounced with a large change is
+  hard to review.
+- **Security issues**: never in a public issue. See [SECURITY.md](./SECURITY.md).
+
+## Development setup
+
+You need Node 24 or later. Docker is only needed for IB Gateway and Hermes, not for development.
+
+```bash
+git clone https://github.com/hivian/flight-desk.git && cd flight-desk
+npm install
+npm run engine   # engine on http://127.0.0.1:8650, simulated broker, reloads on change
+npm run web      # the page on http://127.0.0.1:5180, with hot reload, /api relayed to the engine
+```
+
+The simulated broker (`DESK_BROKER=fake`, the default) gives you quotes, fills and an account without any IBKR login.
+
+## Checks
+
+Run all three before you open a pull request. CI runs the same ones.
+
+```bash
+npm run typecheck   # three passes: shared, engine (Node), web (browser)
+npm run lint        # oxlint with type-aware rules
+npm test            # unit and integration tests
+```
+
+`npm run test:e2e` drives Chromium against the engine and the simulated broker (`npx playwright install chromium` once).
+`npm run test:paper` places real orders on an IBKR **paper** account and is never run in CI.
+
+Tests are told apart by their file name: `*.test.ts(x)` for pure logic and React views, `*.int.test.ts` for a real
+database, socket or server, `*.e2e.test.ts` for the browser, `*.paper.test.ts` for the IBKR paper account.
+
+## Conventions
+
+- **TypeScript strict**, no build step on the engine: Node 24 runs the `.ts` files directly.
+- **Every environment variable** is read and validated once, in `engine/src/config.ts`.
+- **The journal is insert-only**. Orders, executions and notes are never updated or deleted; the database enforces it
+  with triggers. A schema change is a new numbered file in `engine/src/db/migrations/`.
+- **Two languages**. The interface is written in French and translated through `t()` and `msg()`; every new French
+  text needs its English entry in `shared/i18n-en.ts`. A test fails when one is missing.
+- **Safety checks warn, they do not block**, and they are recorded with the order. Do not turn a warning into a silent
+  block, and do not remove one.
+- **Comments say why**, not what. Small focused commits, with a message in the imperative that names the area first
+  (`Trades: …`, `Lab: …`).
+
+The project notes for contributors and AI coding agents are in [CLAUDE.md](./CLAUDE.md) (in French), the design rules
+in [docs/DESIGN.md](./docs/DESIGN.md) and the operations guide in [docs/OPERATIONS.md](./docs/OPERATIONS.md).
+
+## Licence
+
+Flight Desk is licensed under the [GNU AGPL-3.0](./LICENSE). By contributing, you agree that your contribution is
+released under the same licence.

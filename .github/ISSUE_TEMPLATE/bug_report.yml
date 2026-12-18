@@ -1,0 +1,42 @@
+name: Bug report
+description: Something on the desk does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Security issues go through Security › Report a vulnerability, never here.**
+        Never paste an account number, a password, a token or a Flex query id.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The steps, what you expected and what you saw instead.
+      placeholder: "1. Open the chart on AAPL, 1h\n2. Drag the stop of the position tool\n3. …"
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Account
+      options: [Simulation, Paper, Live, Not account related]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit (`git rev-parse --short HEAD`) or the Docker image tag.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Setup
+      description: How you run it (setup.sh, Docker image, npm run engine), the OS and the browser.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Engine log
+      description: The lines around the error, from `./desk logs "10 minutes ago"` or `docker logs flight-desk`.
+      render: text

@@ -1,0 +1,131 @@
+import { createHmac } from 'node:crypto';
+import { createServer } from 'node:http';
+import { describe, expect, it } from 'vitest';
+import type { Account } from '../../../shared/schemas.ts';
+import { DEFAULT_LIMIT_CONFIG } from '../trading/limit-store.ts';
+import { openDatabase } from '../db/database.ts';
+import { createAlertLog } from './alert-log.ts';
+import type { Alert } from './alerts.ts';
+import { hermesNotifier } from './hermes.ts';
+import { createMonitor, deliver } from './monitor.ts';
+
+const HOUR_MS = 60 * 60_000;
+// A Tuesday morning, local time.
+const TUESDAY = new Date(2026, 10, 3, 10, 0).getTime();
+
+const account = (overrides: Partial<Account> = {}): Account => ({
+  mode: 'paper',
+  connected: true,
+  baseCurrency: 'EUR',
+  nav: 15_000,
+  grossPositionValue: 0,
+  dayPnl: 0,
+  openRiskPct: 0,
+  marginCushion: 0.45,
+  fxToBase: { EUR: 1, USD: 0.9, HKD: 0.11 },
+  positions: [{ symbol: 'DE', currency: 'USD', qty: 31, avgCost: 578, marketPrice: 667, tracked: true }],
+  orders: [],
+  tradesToday: 0,
+  observation: null,
+  ...overrides,
+});
+
+function monitorAt(start: number) {
+  let clock = start;
+  let current = account();
+  const delivered: Alert[] = [];
+  const check = createMonitor({
+    read: () => ({ account: current, limits: DEFAULT_LIMIT_CONFIG.limits }),
+    notify: async (alert) => {
+      delivered.push(alert);
+    },
+    log: createAlertLog(openDatabase(':memory:')),
+    now: () => clock,
+  });
+  return {
+    check,
+    delivered,
+    advance: (ms: number) => (clock += ms),
+    set: (next: Account) => (current = next),
+  };
+}
+
+describe('monitor', () => {
+  it('sends an alert once, and reminds of it a day later if it still holds', async () => {
+    const monitor = monitorAt(TUESDAY);
+    monitor.set(account({ marginCushion: 0.18 }));
+    await monitor.check();
+    monitor.advance(HOUR_MS);
+    await monitor.check();
+    expect(monitor.delivered.map((a) => a.key)).toEqual(['margin-low']);
+
+    monitor.advance(24 * HOUR_MS);
+    await monitor.check();
+    expect(monitor.delivered.map((a) => a.key)).toEqual(['margin-low', 'margin-low']);
+  });
+
+  it('tries again at the next pass when Hermes did not take the alert', async () => {
+    const log = createAlertLog(openDatabase(':memory:'));
+    const failing = createMonitor({
+      read: () => ({ account: account({ marginCushion: 0.18 }), limits: DEFAULT_LIMIT_CONFIG.limits }),
+      notify: async () => {
+        throw new Error('Hermes a répondu 502');
+      },
+      log,
+      now: () => TUESDAY,
+    });
+    expect(await failing()).toEqual([]);
+    expect(log.lastDelivered('margin-low')).toBeNull();
+  });
+
+});
+
+describe('hermesNotifier', () => {
+  it('signs the body with the route secret and its timestamp, and fails on a refused delivery', async () => {
+    const received: { headers: Record<string, string | string[] | undefined>; body: string }[] = [];
+    let status = 200;
+    const server = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        received.push({ headers: request.headers, body });
+        response.writeHead(status).end();
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    const notify = hermesNotifier({ url: `http://127.0.0.1:${port}/webhooks/flight-desk`, secret: 'route-secret' }, () => 1_793_700_000_000);
+
+    await notify({ key: 'no-stop:DE:long', message: 'DE : 31 actions achetées sans stop.' });
+    const [{ headers, body }] = received as [(typeof received)[number]];
+    expect(JSON.parse(body)).toEqual({ message: 'DE : 31 actions achetées sans stop.' });
+    expect(headers['x-webhook-timestamp']).toBe('1793700000');
+    expect(headers['x-webhook-signature-v2']).toBe(createHmac('sha256', 'route-secret').update(`1793700000.${body}`).digest('hex'));
+    // A reminder a day later carries another key, so Hermes does not drop it as a duplicate.
+    expect(headers['x-request-id']).toBe('no-stop:DE:long:1793700000');
+
+    status = 502;
+    await expect(notify({ key: 'k', message: 'm' })).rejects.toThrow('Hermes a répondu 502');
+    server.close();
+  });
+});
+
+describe('deliver', () => {
+  it('waits a few minutes after a failed send instead of trying at every pass', async () => {
+    const log = createAlertLog(openDatabase(':memory:'));
+    const alert: Alert = { key: 'review:t-1', message: 'Trade clôturé à classer : t-1.' };
+    let fail = true;
+    const tries: number[] = [];
+    const notify = async () => {
+      tries.push(tries.length);
+      if (fail) throw new Error('Hermes a répondu 502');
+    };
+    await deliver([alert], notify, log, TUESDAY, HOUR_MS);
+    await deliver([alert], notify, log, TUESDAY + 60_000, HOUR_MS);
+    expect(tries).toHaveLength(1);
+    fail = false;
+    expect(await deliver([alert], notify, log, TUESDAY + 6 * 60_000, HOUR_MS)).toEqual([alert]);
+    expect(await deliver([alert], notify, log, TUESDAY + 30 * 60_000, HOUR_MS)).toEqual([]);
+    expect(await deliver([alert], notify, log, TUESDAY + 7 * 60_000 + HOUR_MS, HOUR_MS)).toEqual([alert]);
+  });
+});

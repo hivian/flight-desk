@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 660" role="img" aria-labelledby="title">
+  <title id="title">Architecture of Flight Desk, left to right: your machine (the engine, two IB Gateways, your browser, Hermes), the Internet (IBKR's servers, the Flex service, the model's API, Discord), then you (IBKR Mobile, your phone). The engine drives IBKR through the gateways and reads the Flex service; Hermes reads the engine and sends its messages through Discord.</title>
+  <!-- The picture of the showcase page, redrawn for the README: the same plate, the same wires, in English. -->
+  <style>
+    text { font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, sans-serif; fill: #b9bfbf; font-size: 12.5px; }
+    .zone { fill: #1f2428; stroke: #434b53; stroke-dasharray: 4 4; }
+    .zone-label { font-family: "B612 Mono", ui-monospace, "SF Mono", Menlo, monospace; font-size: 11px; fill: #8e979b; letter-spacing: 0.05em; }
+    .node { fill: #363d44; stroke: #4d565e; }
+    .node.core { stroke: #52d3ea; stroke-width: 1.6; }
+    .title { font-weight: 700; fill: #e8e9e4; font-size: 14px; }
+    .note { fill: #8e979b; font-size: 11.5px; }
+    .wire { fill: none; stroke: #6c757c; stroke-width: 1.4; }
+    .wire.order { stroke: #52d3ea; }
+    .wire.mcp { stroke: #f3ad3d; }
+    .wire.hook { stroke: #4fd889; }
+    .wire.soft { stroke-dasharray: 4 4; }
+    .label { font-size: 11px; fill: #b9bfbf; }
+    .label.order { fill: #52d3ea; }
+    .label.mcp { fill: #f3ad3d; }
+    .label.hook { fill: #4fd889; }
+    .legend { font-size: 12.5px; fill: #b9bfbf; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6c757c"/></marker>
+    <marker id="arrow-order" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#52d3ea"/></marker>
+    <marker id="arrow-mcp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f3ad3d"/></marker>
+    <marker id="arrow-hook" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4fd889"/></marker>
+  </defs>
+
+  <!-- The plate. -->
+  <rect x="0" y="0" width="1120" height="660" rx="10" fill="#1c2125"/>
+
+  <!-- Three columns, left to right along the data: your machine, the services on the Internet, you. -->
+  <rect class="zone" x="16" y="16" width="604" height="600" rx="8"/>
+  <text class="zone-label" x="32" y="42">YOUR MACHINE</text>
+  <rect class="zone" x="636" y="16" width="244" height="600" rx="8"/>
+  <text class="zone-label" x="652" y="42">INTERNET</text>
+  <rect class="zone" x="896" y="16" width="208" height="600" rx="8"/>
+  <text class="zone-label" x="912" y="42">YOU</text>
+
+  <!-- The engine -->
+  <rect class="node core" x="66" y="96" width="320" height="272" rx="6"/>
+  <text class="title" x="82" y="124">Flight Desk engine</text>
+  <text x="82" y="164">Capital guards and risk limits</text>
+  <text x="82" y="184">Nothing leaves without a confirmed summary</text>
+  <text x="82" y="204">The only module that writes at the broker</text>
+  <text x="82" y="232">SQLite journal per account, never rewritten:</text>
+  <text class="note" x="94" y="250">decisions, fills, verdicts, rules</text>
+  <text x="82" y="278">Watch: missing stop, margin cushion,</text>
+  <text x="82" y="296">day loss, trade without a decision</text>
+  <text x="82" y="324">Observation month, Hermes' notes</text>
+  <text x="82" y="344">Serves the page and the live screens</text>
+
+  <!-- The gateways -->
+  <rect class="node" x="440" y="96" width="164" height="84" rx="6"/>
+  <text class="title" x="454" y="122">IB Gateway paper</text>
+  <text class="note" x="454" y="152">automatic login,</text>
+  <text class="note" x="454" y="166">restarted when silent</text>
+
+  <rect class="node" x="440" y="204" width="164" height="100" rx="6"/>
+  <text class="title" x="454" y="230">IB Gateway live</text>
+  <text class="note" x="454" y="260">no stored credentials,</text>
+  <text class="note" x="454" y="274">login from the desk,</text>
+  <text class="note" x="454" y="288">confirmed on IBKR Mobile</text>
+
+  <!-- Your browser -->
+  <rect class="node" x="440" y="396" width="164" height="100" rx="6"/>
+  <text class="title" x="454" y="422">Your browser</text>
+  <text x="454" y="452">Chart, ticket, lists,</text>
+  <text x="454" y="470">analyses, performance</text>
+  <text class="note" x="454" y="488">the desk's password</text>
+
+  <!-- Hermes -->
+  <rect class="node" x="66" y="500" width="320" height="100" rx="6"/>
+  <text class="title" x="82" y="526">Hermes, AI analyst and coach</text>
+  <text x="82" y="558">Chart analyses, verdicts, weekly review,</text>
+  <text x="82" y="576">proposed rules, observation report, dossiers</text>
+
+  <!-- The Internet -->
+  <rect class="node" x="656" y="96" width="204" height="136" rx="6"/>
+  <text class="title" x="670" y="122">IBKR servers</text>
+  <text x="670" y="154">Quotes, bars</text>
+  <text x="670" y="172">Bracket orders: entry,</text>
+  <text x="670" y="190">stop, target</text>
+  <text x="670" y="208">Positions, fills</text>
+
+  <rect class="node" x="656" y="256" width="204" height="84" rx="6"/>
+  <text class="title" x="670" y="282">Flex Web Service</text>
+  <text class="note" x="670" y="312">the account's value by day,</text>
+  <text class="note" x="670" y="326">trades from before the desk</text>
+
+  <rect class="node" x="656" y="396" width="204" height="84" rx="6"/>
+  <text class="title" x="670" y="422">Anthropic API</text>
+  <text class="note" x="670" y="452">Hermes' model; Eulerpool and</text>
+  <text class="note" x="670" y="466">Alpaca beside it, optional</text>
+
+  <rect class="node" x="656" y="530" width="204" height="70" rx="6"/>
+  <text class="title" x="670" y="556">Discord</text>
+  <text class="note" x="670" y="582">Hermes' messages</text>
+
+  <!-- You -->
+  <rect class="node" x="916" y="204" width="168" height="84" rx="6"/>
+  <text class="title" x="930" y="230">IBKR Mobile</text>
+  <text class="note" x="930" y="260">confirms the live login,</text>
+  <text class="note" x="930" y="274">on the phone</text>
+
+  <rect class="node" x="916" y="530" width="168" height="70" rx="6"/>
+  <text class="title" x="930" y="556">Your phone</text>
+  <text class="note" x="930" y="582">alerts, verdicts, notes</text>
+
+  <!-- Wires: the broker's, in cyan -->
+  <path class="wire order" d="M386 138 H440" marker-end="url(#arrow-order)"/>
+  <path class="wire order" d="M386 254 H440" marker-end="url(#arrow-order)"/>
+  <text class="label order" x="392" y="200">TWS API</text>
+  <path class="wire order" d="M604 138 H630 V150 H656" marker-end="url(#arrow-order)"/>
+  <path class="wire order" d="M604 254 H630 V192 H656" marker-end="url(#arrow-order)"/>
+  <path class="wire" d="M386 340 H630 V298 H656" marker-end="url(#arrow)"/>
+  <text class="label" x="400" y="332">Flex report every 6 h</text>
+  <path class="wire soft" d="M860 164 H888 V246 H916" marker-end="url(#arrow)"/>
+
+  <!-- The page: your browser and the engine. -->
+  <path class="wire" d="M440 446 H413 V360 H386" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text class="label" x="400" y="352">/api, live stream</text>
+
+  <!-- Hermes and the engine -->
+  <path class="wire mcp" d="M176 500 V368" marker-end="url(#arrow-mcp)"/>
+  <text class="label mcp" x="168" y="436" text-anchor="end">MCP</text>
+  <text class="label mcp" x="168" y="452" text-anchor="end">read only,</text>
+  <text class="label mcp" x="168" y="468" text-anchor="end">no order tool</text>
+  <path class="wire hook" d="M276 368 V500" marker-end="url(#arrow-hook)"/>
+  <text class="label hook" x="284" y="436">signed webhooks:</text>
+  <text class="label hook" x="284" y="452">alerts, trades to judge,</text>
+  <text class="label hook" x="284" y="468">analyses asked</text>
+
+  <!-- Hermes to its model, to Discord; Discord to the phone. -->
+  <path class="wire" d="M386 530 H630 V438 H656" marker-end="url(#arrow)"/>
+  <path class="wire hook" d="M386 565 H656" marker-end="url(#arrow-hook)"/>
+  <path class="wire hook" d="M860 565 H916" marker-end="url(#arrow-hook)"/>
+
+  <!-- Legend -->
+  <line x1="32" y1="640" x2="54" y2="640" stroke="#52d3ea" stroke-width="2"/>
+  <text class="legend" x="62" y="644">orders and market data</text>
+  <line x1="236" y1="640" x2="258" y2="640" stroke="#f3ad3d" stroke-width="2"/>
+  <text class="legend" x="266" y="644">Hermes reads the desk (MCP)</text>
+  <line x1="470" y1="640" x2="492" y2="640" stroke="#4fd889" stroke-width="2"/>
+  <text class="legend" x="500" y="644">messages to Hermes, then to the phone</text>
+  <line x1="770" y1="640" x2="792" y2="640" stroke="#6c757c" stroke-width="2"/>
+  <text class="legend" x="800" y="644">screens, reports and the model</text>
+</svg>

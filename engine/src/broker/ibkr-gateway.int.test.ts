@@ -1,0 +1,558 @@
+import { ConnectionState, SecType, type Contract, type ContractDetails, type IBApiNext, type OpenOrder, type Order, type Position } from '@stoqey/ib';
+import { BehaviorSubject, Subject, of } from 'rxjs';
+import { afterEach, describe, expect, it } from 'vitest';
+import { OrderRefused } from './gateway.ts';
+import { IbkrGateway } from './ibkr-gateway.ts';
+
+// The gateway against a fake IB API that answers as IB Gateway does: the paper account, Airbus on Euronext followed,
+// orders that list as working once placed, positions and quotes pushed by the test. The real one is driven by the
+// paper suites (*.paper.test.ts), on the IBKR demo account.
+const ACCOUNT = 'DU1234567';
+const AIR: Contract = { conId: 101, symbol: 'AIR', secType: SecType.STK, currency: 'EUR', primaryExch: 'SBF', exchange: 'SMART' };
+const AIR_DETAILS = {
+  contract: AIR,
+  longName: 'AIRBUS SE',
+  validExchanges: 'SMART,SBF',
+  marketRuleIds: '26,26',
+  minTick: 0.01,
+  // Open all week round the clock: whatever the hour the tests run, a trade is in the regular session.
+  liquidHours: Array.from({ length: 21 }, (_, i) => {
+    const day = new Date(Date.now() + (i - 10) * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '');
+    return `${day}:0000-${day}:2359`;
+  }).join(';'),
+  timeZoneId: 'Europe/Paris',
+  secIdList: [{ tag: 'ISIN', value: 'NL0000235190' }],
+} as unknown as ContractDetails;
+// Bitcoin at Zero Hash, its US venue and its European one, and London gold, as IBKR details them.
+const detailsOf = (contract: Contract, longName: string) => ({ ...AIR_DETAILS, contract, longName, validExchanges: contract.exchange, marketRuleIds: '239', secIdList: [] }) as unknown as ContractDetails;
+const BTC_US = detailsOf({ conId: 541686651, symbol: 'BTC', secType: SecType.CRYPTO, exchange: 'ZEROHASH', currency: 'USD' }, 'Bitcoin cryptocurrency');
+const BTC_EU = detailsOf({ conId: 829325320, symbol: 'BTC', secType: SecType.CRYPTO, exchange: 'ZEROHASHE', currency: 'USD' }, 'Bitcoin cryptocurrency');
+const GOLD = detailsOf({ conId: 69067924, symbol: 'XAUUSD', secType: SecType.CMDTY, exchange: 'SMART', currency: 'USD' }, 'London Gold');
+const bar = (day: number, close: number) => ({ time: String(Math.floor(Date.UTC(2026, 10, day, 16) / 1000)), open: close, high: close + 1, low: close - 1, close, volume: 1000 });
+const ticks = (entries: [number, number][]) => ({ all: new Map(entries.map(([tick, value]) => [tick, { value }])) });
+
+type Placed = { id: number; contract: Contract; order: Order };
+
+class FakeIb {
+  connectionState = new BehaviorSubject<ConnectionState>(ConnectionState.Disconnected);
+  errorSubject = new Subject<{ reqId: number; code: number; error: Error }>();
+  accounts = [ACCOUNT];
+  reachable = true;
+  clientId = 0;
+  placed: Placed[] = [];
+  // What the gateway asked, in order: the close must come after its legs' cancellation.
+  log: string[] = [];
+  open: OpenOrder[] = [];
+  executions: { contract: Contract; execution: Record<string, unknown> }[] = [];
+  refuse = false;
+  // As IBKR does when asked: a leg of a bracket refused while the others are taken (its STP leg), a change of a
+  // standing order refused (error 201, the order as it was), a stop that fills as its cancel arrives (the shares
+  // filled; the whole of it, IBKR answers 10148 "cannot be cancelled, state: Filled").
+  refuseStop = false;
+  refuseChange = false;
+  fillOnCancel = new Map<number, number>();
+  positions = new BehaviorSubject<{ all: Map<string, Position[]> }>({ all: new Map([[ACCOUNT, []]]) });
+  #quotes = new Map<number, BehaviorSubject<ReturnType<typeof ticks>>>();
+  matches: { contract: Contract }[] = [];
+  // The searches asked, and the bars: of which contract, of what (trades, the middle of bid and ask), at which hours.
+  searched: string[] = [];
+  history: { conId?: number; what: string; useRth: number }[] = [];
+  disconnected = false;
+
+  // As the real one, the states come after the call returns: the gateway is listening by then.
+  connect(clientId: number) {
+    this.clientId = clientId;
+    setTimeout(() => {
+      this.connectionState.next(ConnectionState.Connecting);
+      this.connectionState.next(this.reachable ? ConnectionState.Connected : ConnectionState.Disconnected);
+    });
+  }
+  disconnect() {
+    this.disconnected = true;
+    this.connectionState.next(ConnectionState.Disconnected);
+  }
+  getManagedAccounts = async () => this.accounts;
+  getAccountSummary = () =>
+    of({
+      all: new Map([
+        [
+          ACCOUNT,
+          new Map([
+            ['NetLiquidation', new Map([['EUR', { value: '100000' }]])],
+            ['GrossPositionValue', new Map([['EUR', { value: '1530' }]])],
+            ['Cushion', new Map([['EUR', { value: '0.9' }]])],
+            ['TotalCashValue', new Map([['EUR', { value: '98470' }]])],
+          ]),
+        ],
+      ]),
+    });
+  getPnL = () => of({ dailyPnL: -120, unrealizedPnL: 50, realizedPnL: 10 });
+  getAccountUpdates = () =>
+    of({
+      all: {
+        value: new Map([
+          [
+            ACCOUNT,
+            new Map([
+              ['ExchangeRate', new Map([['EUR', { value: '1' }], ['USD', { value: '0.92' }]])],
+              ['$LEDGER-CashBalance', new Map([['BASE', { value: '98470' }], ['USD', { value: '-1000' }], ['EUR', { value: '99390' }], ['HKD', { value: '0' }]])],
+            ]),
+          ],
+        ]),
+      },
+    });
+  getPositions = () => this.positions;
+  getPnLSingle = () => of({ marketValue: 1530, position: 10 });
+  getContractDetails = async (query: Contract & { secIdType?: string; secId?: string }) => {
+    if (query.secIdType === 'ISIN') {
+      if (query.secId !== 'NL0000235190') throw Object.assign(new Error('No security definition'), { code: 200 });
+      return [AIR_DETAILS, { ...AIR_DETAILS, contract: { ...AIR, exchange: 'SBF' } }];
+    }
+    if (query.secType === SecType.CONTFUT) return [];
+    if (query.secType === SecType.CRYPTO) return query.symbol === 'BTC' ? [BTC_US, BTC_EU] : [];
+    if (query.secType === SecType.CMDTY) return query.symbol === 'XAUUSD' ? [GOLD] : [];
+    return query.symbol === 'AIR' || query.conId === AIR.conId ? [AIR_DETAILS] : [];
+  };
+  getMarketRule = async () => [{ lowEdge: 0, increment: 0.02 }];
+  getHistoricalData = async (contract: Contract, end: string | undefined, _duration?: string, _size?: string, what?: string, useRth?: number) => {
+    this.history.push({ conId: contract.conId, what: String(what), useRth: Number(useRth) });
+    if (contract.conId === BTC_EU.contract.conId && what !== 'AGGTRADES') throw { error: new Error('Expected what to show is AGGTRADES, please use that instead of TRADES.') };
+    if (contract.conId === GOLD.contract.conId && what === 'AGGTRADES') throw { error: new Error('Expected what to show is MIDPOINT, please use that instead of AGGTRADES.') };
+    if (end) throw { error: new Error('HMDS query returned no data') };
+    return [bar(12, 150.5), bar(13, 152.4)];
+  };
+  getHistoricalDataUpdates = () => new Subject();
+  setMarketDataType() {}
+  getMarketData = (contract: Contract) => this.quotesOf(contract.conId!);
+  quotesOf(conId: number) {
+    const known = this.#quotes.get(conId) ?? new BehaviorSubject(ticks([[9, 151]]));
+    this.#quotes.set(conId, known);
+    return known;
+  }
+  getMatchingSymbols = async (query: string) => {
+    this.searched.push(query);
+    return this.matches;
+  };
+  getAllOpenOrders = async () => this.open.map((o) => ({ ...o, order: { ...o.order }, orderState: { ...o.orderState } }));
+  getExecutionDetails = async () => this.executions;
+  getCommissionReport = async () => [{ execId: 'x1', commission: 1.25, currency: 'EUR' }];
+  getNextValidOrderId = async () => 1;
+  placeOrder(id: number, contract: Contract, order: Order) {
+    this.log.push(`place:${order.orderRef ?? ''}`);
+    this.placed.push({ id, contract, order });
+    if (this.refuseChange && this.open.some((o) => o.orderId === id)) {
+      this.errorSubject.next({ reqId: id, code: 201, error: new Error('Order rejected - reason: price out of range') });
+      return;
+    }
+    const refused = this.refuse || (this.refuseStop && order.orderType === 'STP');
+    // At the market, filled at once: IBKR lists nothing of it, its fills tell.
+    if (order.orderType === 'MKT' && !refused) {
+      this.fill(id, contract, order, Number(order.totalQuantity));
+      this.open = this.open.filter((o) => o.orderId !== id);
+      this.hold(0);
+      return;
+    }
+    const listed: OpenOrder = {
+      orderId: id,
+      contract,
+      order: { ...order, clientId: this.clientId, permId: 5000 + id },
+      orderState: { status: refused ? 'Inactive' : 'Submitted' },
+      orderStatus: { remaining: order.totalQuantity },
+    } as unknown as OpenOrder;
+    this.open = [...this.open.filter((o) => o.orderId !== id), listed];
+    if (refused) this.errorSubject.next({ reqId: id, code: 201, error: new Error('Order rejected - reason: margin') });
+  }
+  cancelOrder(id: number) {
+    this.log.push(`cancel:${id}`);
+    const filling = this.fillOnCancel.get(id);
+    const listed = this.open.find((o) => o.orderId === id);
+    if (filling !== undefined && listed) {
+      this.fill(id, listed.contract, listed.order, filling);
+      const left = Number(listed.order.totalQuantity) - filling;
+      this.hold(left);
+      if (left <= 0) {
+        this.open = this.open.filter((o) => o.orderId !== id);
+        this.errorSubject.next({ reqId: id, code: 10148, error: new Error(`OrderId ${id} that needs to be cancelled can not be cancelled, state: Filled`) });
+        return;
+      }
+    }
+    this.open = this.open.map((o) => (o.orderId === id ? ({ ...o, orderState: { status: 'Cancelled' } } as OpenOrder) : o));
+  }
+  fill(id: number, contract: Contract, order: Order, shares: number) {
+    this.executions.push({ contract, execution: { execId: `fill-${id}-${this.executions.length}`, orderId: id, permId: 5000 + id, orderRef: order.orderRef, side: String(order.action) === 'BUY' ? 'BOT' : 'SLD', shares, price: 150, time: '20261119-10:00:00' } });
+  }
+  hold(qty: number) {
+    const position = { account: ACCOUNT, contract: AIR, pos: qty, avgCost: 150 } as Position;
+    this.positions.next({ all: new Map([[ACCOUNT, [position]]]), changed: new Map([[ACCOUNT, [position]]]) } as never);
+  }
+}
+
+const gateways: IbkrGateway[] = [];
+afterEach(() => gateways.splice(0).forEach((g) => g.close()));
+const open = async (ib = new FakeIb(), options: { failFast?: boolean } = {}) => {
+  const gateway = await IbkrGateway.connect({
+    host: '127.0.0.1',
+    port: 4002,
+    clientId: 1,
+    watchlist: [{ symbol: 'AIR', currency: 'EUR', primaryExchange: 'SBF' }],
+    api: ib as unknown as IBApiNext,
+    ...options,
+  });
+  gateways.push(gateway);
+  return { gateway, ib };
+};
+const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+describe('IBKR gateway', () => {
+  it('opens the one account of the session, with its summary, P&L, exchange rates and positions', async () => {
+    const ib = new FakeIb();
+    ib.hold(10);
+    const { gateway } = await open(ib);
+    await settle();
+    const account = gateway.account();
+    expect(account).toMatchObject({ mode: 'paper', connected: true, baseCurrency: 'EUR', nav: 100000, dayPnl: -120, marginCushion: 0.9, positionsKnown: true });
+    expect(account.fxToBase).toMatchObject({ EUR: 1, USD: 0.92 });
+    expect(account.balances).toMatchObject({ cash: 98470, unrealizedPnl: 50, realizedPnl: 10 });
+    // Each currency's cash, the base's first, its value in euros; the total and an empty currency left out.
+    expect(account.cashByCurrency).toEqual([
+      { currency: 'EUR', amount: 99390, base: 99390 },
+      { currency: 'USD', amount: -1000, base: -920 },
+    ]);
+    expect(account.positions).toEqual([{ symbol: 'AIR', currency: 'EUR', qty: 10, avgCost: 150, marketPrice: 153, tracked: true }]);
+    expect(gateway.accountId()).toBe(ACCOUNT);
+  });
+
+  it('refuses a session managing several accounts or none, and a gateway nobody is logged into', async () => {
+    const several = new FakeIb();
+    several.accounts = [ACCOUNT, 'DU7654321'];
+    await expect(open(several)).rejects.toThrow('gère 2 comptes');
+    expect(several.disconnected).toBe(true);
+    const none = new FakeIb();
+    none.accounts = [];
+    await expect(open(none)).rejects.toThrow('Aucun compte');
+    const away = new FakeIb();
+    away.reachable = false;
+    await expect(open(away, { failFast: true })).rejects.toThrow('IB Gateway injoignable');
+  });
+
+  it('follows a stock with its tick, its ISIN and its quotes, and publishes each last price with its session', async () => {
+    const { gateway, ib } = await open();
+    expect(gateway.instruments()).toEqual([
+      expect.objectContaining({ symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF', isin: 'NL0000235190', minTick: 0.02, quotes: 'realtime' }),
+    ]);
+    const quotes: unknown[] = [];
+    gateway.onQuote((q) => quotes.push(q));
+    ib.quotesOf(AIR.conId!).next(ticks([[4, 153.2], [9, 151], [45, Math.floor(Date.now() / 1000)]]));
+    expect(quotes.at(-1)).toEqual({ symbol: 'AIR', last: 153.2, previousClose: 151, session: 'regular' });
+    gateway.unfollow('AIR');
+    expect(gateway.instruments()).toEqual([]);
+  });
+
+  it('asks IBKR once for the same history asked again before it answered, as a quarter and its live bar do', async () => {
+    const { gateway, ib } = await open();
+    ib.history = [];
+    const [quarters, months] = await Promise.all([gateway.bars('AIR', '3M'), gateway.bars('AIR', '1M')]);
+    expect(ib.history).toHaveLength(1);
+    expect(months.length).toBeGreaterThan(0);
+    expect(quarters.length).toBeGreaterThan(0);
+    await gateway.bars('AIR', '1M');
+    expect(ib.history).toHaveLength(2);
+  });
+
+  it('keeps a quote line only for the stocks it is told to quote, the others still followed', async () => {
+    const { gateway, ib } = await open();
+    const line = ib.quotesOf(AIR.conId!);
+    expect(line.observed).toBe(true);
+    const quotes: unknown[] = [];
+    gateway.onQuote((q) => quotes.push(q));
+    gateway.quoteOnly(new Set());
+    expect(line.observed).toBe(false);
+    line.next(ticks([[4, 154]]));
+    expect(quotes).toEqual([]);
+    expect(gateway.instruments().map((i) => i.symbol)).toEqual(['AIR']);
+    gateway.quoteOnly(new Set(['AIR']));
+    expect(line.observed).toBe(true);
+    line.next(ticks([[4, 155]]));
+    expect(quotes.at(-1)).toMatchObject({ symbol: 'AIR', last: 155 });
+  });
+
+  it('reads the bars of a stock followed, none past its history, none for a stock it does not follow', async () => {
+    const { gateway } = await open();
+    expect((await gateway.bars('AIR', '1D')).map((b) => b.close)).toEqual([150.5, 152.4]);
+    expect(await gateway.bars('AIR', '1D', Date.UTC(2020, 0, 1))).toEqual([]);
+    expect(await gateway.bars('MC', '1D')).toEqual([]);
+  });
+
+  it('finds stocks and indices by name, a stock by its ISIN once per listing, and nothing for an ISIN IBKR does not know', async () => {
+    const { gateway, ib } = await open();
+    ib.matches = [
+      { contract: { symbol: 'AIR', secType: SecType.STK, currency: 'EUR', primaryExch: 'SBF', description: 'AIRBUS SE' } },
+      // IBKR names an index's exchange as a stock's primary one (20 Nov. 2026: SPX, NDX and DAX came with no exchange).
+      { contract: { symbol: 'SX5E', secType: SecType.IND, currency: 'EUR', primaryExch: 'EUREX', description: 'Euro Stoxx 50' } },
+      { contract: { symbol: 'AIRX', secType: SecType.STK, currency: 'GBP', primaryExch: 'LSE' } },
+    ];
+    expect(await gateway.searchSymbols('air')).toEqual([
+      { symbol: 'SX5E.IND', name: 'Euro Stoxx 50 (indice)', currency: 'EUR', exchange: 'EUREX' },
+      { symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF' },
+      // In pounds: charted only, under its currency.
+      { symbol: 'AIRX.GBP', name: 'AIRX', currency: 'GBP', exchange: 'LSE' },
+    ]);
+    expect(await gateway.searchSymbols('nl0000235190')).toEqual([{ symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF' }]);
+    expect(await gateway.searchSymbols('US0000000000')).toEqual([]);
+
+    // A code found only in another currency: its home listing, charted only under its currency, then the company's
+    // listings in EUR and USD by its name; none of IBKR's listings that do not trade.
+    ib.searched = [];
+    ib.matches = [{ contract: { symbol: '7203', secType: SecType.STK, currency: 'JPY', primaryExch: 'TSEJ', description: 'TOYOTA MOTOR CORP' } }];
+    const byName = [
+      { contract: { symbol: 'TM', secType: SecType.STK, currency: 'USD', primaryExch: 'NYSE', description: 'TOYOTA MOTOR CORP -SPON ADR' } },
+      { contract: { symbol: 'TOM', secType: SecType.STK, currency: 'EUR', primaryExch: 'FWB', description: 'TOYOTA MOTOR CORP' } },
+      { contract: { symbol: 'TM.TEN', secType: SecType.STK, currency: 'USD', primaryExch: 'CORPACT', description: 'TOYOTA MOTOR CORP -SPON ADR - TENDER' } },
+    ];
+    const lookup = ib.getMatchingSymbols;
+    ib.getMatchingSymbols = async (query: string) => (query === 'TOYOTA MOTOR CORP' ? (ib.searched.push(query), byName) : lookup(query));
+    expect((await gateway.searchSymbols('7203')).map((m) => `${m.symbol} ${m.exchange}`)).toEqual(['7203.JPY TSEJ', 'TM NYSE', 'TOM FWB']);
+    expect(ib.searched).toEqual(['7203', 'TOYOTA MOTOR CORP']);
+    // Hong Kong's dollar is traded: 1810 is Xiaomi itself, no other listing looked for.
+    ib.searched = [];
+    ib.matches = [{ contract: { symbol: '1810', secType: SecType.STK, currency: 'HKD', primaryExch: 'SEHK', description: 'XIAOMI CORP-CLASS B' } }];
+    expect((await gateway.searchSymbols('1810')).map((m) => `${m.symbol} ${m.exchange}`)).toEqual(['1810 SEHK']);
+    expect(ib.searched).toEqual(['1810']);
+    ib.getMatchingSymbols = lookup;
+  });
+
+  it('finds a cryptocurrency and a metal, follows them on their own venues, charted round the clock, a metal priced at the middle of bid and ask', async () => {
+    const { gateway, ib } = await open();
+    ib.matches = [
+      { contract: { symbol: 'BTC', secType: SecType.CRYPTO, currency: 'USD', primaryExch: 'ZEROHASHE', description: 'Bitcoin cryptocurrency' } },
+      { contract: { symbol: 'XAUUSD', secType: SecType.CMDTY, currency: 'USD', primaryExch: 'IBCMDTY', description: 'London Gold' } },
+      // A commodity that is no precious metal: left out.
+      { contract: { symbol: 'NGAS', secType: SecType.CMDTY, currency: 'USD', primaryExch: 'IBCMDTY' } },
+    ];
+    expect(await gateway.searchSymbols('btc')).toEqual([
+      { symbol: 'BTC.USD', name: 'Bitcoin cryptocurrency', currency: 'USD', exchange: 'ZEROHASHE' },
+      { symbol: 'XAUUSD', name: 'London Gold', currency: 'USD', exchange: 'IBCMDTY' },
+    ]);
+    // A metal by its name: its IBKR code searched too, what both find given once.
+    ib.searched = [];
+    expect((await gateway.searchSymbols('Gold')).map((m) => m.symbol)).toEqual(['BTC.USD', 'XAUUSD']);
+    expect(ib.searched).toEqual(['Gold', 'XAU']);
+
+    await gateway.follow({ symbol: 'BTC.USD', currency: 'USD', primaryExchange: 'ZEROHASHE' });
+    await gateway.follow({ symbol: 'XAUUSD', currency: 'USD', primaryExchange: 'IBCMDTY' });
+    expect(gateway.instruments()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ symbol: 'BTC.USD', name: 'Bitcoin cryptocurrency', currency: 'USD', exchange: 'ZEROHASHE' }),
+        expect.objectContaining({ symbol: 'XAUUSD', name: 'London Gold', currency: 'USD', exchange: 'IBCMDTY' }),
+      ]),
+    );
+    ib.history = [];
+    expect(await gateway.bars('BTC.USD', '1h')).toHaveLength(2);
+    expect(await gateway.bars('XAUUSD', '1h')).toHaveLength(2);
+    // Bitcoin on Zero Hash's European venue, its aggregated trades; gold, the middle of its bid and ask; both at every
+    // hour.
+    expect(ib.history).toEqual([
+      { conId: BTC_EU.contract.conId, what: 'AGGTRADES', useRth: 0 },
+      { conId: GOLD.contract.conId, what: 'MIDPOINT', useRth: 0 },
+    ]);
+    const quotes: unknown[] = [];
+    gateway.onQuote((q) => quotes.push(q));
+    ib.quotesOf(GOLD.contract.conId!).next(ticks([[1, 3880], [2, 3882], [9, 3870]]));
+    expect(quotes.at(-1)).toEqual({ symbol: 'XAUUSD', last: 3881, previousClose: 3870, session: 'regular' });
+  });
+
+  it('places a bracket as three legs, the entry held until the stop transmits, and never twice for one key', async () => {
+    const { gateway, ib } = await open();
+    const order = { ref: 'ref-1', symbol: 'AIR', side: 'LONG' as const, orderType: 'LMT' as const, entry: 152, stop: 149, target: 160, qty: 40 };
+    const placed = await gateway.placeBracket(order);
+    expect(ib.placed.map(({ id, order: o }) => [id - ib.placed[0]!.id, o.orderType, o.action, o.transmit, o.parentId ?? 0, o.orderRef])).toEqual([
+      [0, 'LMT', 'BUY', false, 0, 'ref-1'],
+      [1, 'LMT', 'SELL', false, ib.placed[0]!.id, 'ref-1'],
+      [2, 'STP', 'SELL', true, ib.placed[0]!.id, 'ref-1'],
+    ]);
+    expect(ib.placed[0]!.id).toBeGreaterThanOrEqual(10_000_000);
+    expect(placed).toEqual({ brokerOrderId: String(ib.placed[0]!.id) });
+    expect(await gateway.placeBracket(order)).toEqual(placed);
+    expect(ib.placed).toHaveLength(3);
+    await gateway.syncOrders();
+    expect(gateway.account().orders.map((o) => o.role).sort()).toEqual(['entry', 'stop', 'target']);
+  });
+
+  it('marks for outside regular hours a limit and a stop limit only, never a market order nor a plain stop', async () => {
+    const { gateway, ib } = await open();
+    const sent = () => ib.placed.map(({ order: o }) => [o.orderType, o.outsideRth ?? false]);
+    await gateway.placeBracket({ ref: 'rth-1', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40, outsideRth: true });
+    expect(sent()).toEqual([['LMT', true], ['LMT', true], ['STP', false]]);
+    ib.placed.length = 0;
+    await gateway.placeBracket({ ref: 'rth-2', symbol: 'AIR', side: 'LONG', orderType: 'MKT', entry: 152, stop: 149, target: 160, qty: 40, outsideRth: true });
+    expect(sent()).toEqual([['MKT', false], ['LMT', true], ['STP', false]]);
+    ib.placed.length = 0;
+    await gateway.placeSingle({ symbol: 'AIR', action: 'SELL', orderType: 'LMT', price: 160, qty: 10, ref: 'rth-3', outsideRth: true, stop: 149, target: 165 });
+    expect(sent().toSorted()).toEqual([['LMT', true], ['LMT', true], ['STP', false]]);
+    ib.placed.length = 0;
+    await gateway.placeSingle({ symbol: 'AIR', action: 'SELL', orderType: 'STP', price: 149, qty: 10, ref: 'rth-4', outsideRth: true });
+    expect(sent()).toEqual([['STP', false]]);
+    ib.placed.length = 0;
+    await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 10, stop: 149, target: 165, ref: 'rth-5', outsideRth: true });
+    expect(sent()).toEqual([['LMT', true], ['STP', false]]);
+  });
+
+  it('places a stop limit as IBKR’s STP LMT, alone and as the stop of a pair, reads it back as one, and moves its limit with its stop', async () => {
+    const { gateway, ib } = await open();
+    await gateway.placeSingle({ symbol: 'AIR', action: 'SELL', orderType: 'STPLMT', price: 149, limitPrice: 148.5, qty: 10, ref: 'sl-1', outsideRth: true });
+    expect(ib.placed.map(({ order: o }) => [o.orderType, o.auxPrice, o.lmtPrice, o.outsideRth])).toEqual([['STP LMT', 149, 148.5, true]]);
+    await gateway.syncOrders();
+    expect(gateway.account().orders.map((o) => [o.orderType, o.price])).toEqual([['STPLMT', 149]]);
+    // Its stop dragged a point lower: the limit keeps its distance.
+    const id = gateway.account().orders[0]!.id;
+    await gateway.changeOrderPrice(id, 148);
+    expect(ib.placed.at(-1)!.order).toMatchObject({ orderType: 'STP LMT', auxPrice: 148, lmtPrice: 147.5 });
+    ib.placed.length = 0;
+    await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 10, stop: 149, stopLimit: 148.2, target: 165, ref: 'sl-2' });
+    expect(ib.placed.map(({ order: o }) => [o.orderType, o.auxPrice ?? null, o.lmtPrice ?? null])).toEqual([['LMT', null, 165], ['STP LMT', 149, 148.2]]);
+  });
+
+  it('says IBKR refused an order, and refuses one on a stock it does not follow', async () => {
+    const { gateway, ib } = await open();
+    ib.refuse = true;
+    await expect(gateway.placeBracket({ ref: 'ref-2', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 })).rejects.toBeInstanceOf(OrderRefused);
+    await expect(gateway.placeSingle({ ref: 'ref-3', symbol: 'MC', action: 'BUY', orderType: 'MKT', price: null, qty: 1 } as never)).rejects.toThrow('Valeur non suivie');
+  });
+
+  it("moves an order's price and quantity, and cancels it", async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    await gateway.placeBracket({ ref: 'ref-4', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    const stop = gateway.account().orders.find((o) => o.role === 'stop')!;
+    await gateway.changeOrderPrice(stop.id, 148.5);
+    expect(ib.placed.at(-1)!.order).toMatchObject({ orderType: 'STP', auxPrice: 148.5, transmit: true });
+    await gateway.changeOrderQty(stop.id, 20);
+    expect(ib.placed.at(-1)!.order).toMatchObject({ totalQuantity: 20 });
+
+    await gateway.cancelOrder(stop.id);
+    await gateway.syncOrders();
+    expect(gateway.account().orders.some((o) => o.id === stop.id)).toBe(false);
+    await expect(gateway.cancelOrder('nope')).rejects.toThrow('Ordre introuvable');
+  });
+
+  it('acknowledges an order at the market by its fills, within a second', async () => {
+    const { gateway, ib } = await open();
+    const started = Date.now();
+    await gateway.placeSingle({ symbol: 'AIR', action: 'BUY', orderType: 'MKT', price: null, qty: 10, ref: 'mkt-1' });
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(ib.placed.at(-1)!.order).toMatchObject({ orderType: 'MKT', totalQuantity: 10 });
+    expect(ib.open.some((o) => o.order.orderRef === 'mkt-1')).toBe(false);
+  });
+
+  it('refuses a change at once when IBKR rejects it, the order standing as it was', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    await gateway.placeBracket({ ref: 'ref-c', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    const stop = gateway.account().orders.find((o) => o.role === 'stop')!;
+    ib.refuseChange = true;
+    const started = Date.now();
+    await expect(gateway.changeOrderPrice(stop.id, 148.5)).rejects.toThrow(/refusé par le courtier/);
+    expect(Date.now() - started).toBeLessThan(2_000);
+    await gateway.syncOrders();
+    expect(gateway.account().orders.find((o) => o.role === 'stop')!.price).toBe(149);
+  });
+
+  it('takes the legs IBKR took down when it refuses one leg of a bracket, and says nothing was placed', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(0);
+    ib.refuseStop = true;
+    await expect(gateway.placeBracket({ ref: 'ref-h', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 })).rejects.toThrow(/refusé par le courtier/);
+    const parentId = ib.placed.find((p) => p.order.orderRef === 'ref-h' && !p.order.parentId)!.id;
+    expect(ib.log.filter((e) => e.startsWith('cancel:'))).toEqual(expect.arrayContaining([`cancel:${parentId}`, `cancel:${parentId + 1}`]));
+  });
+
+  it('closes what is left when the stop fills during its cancel, and sells nothing when nothing is left', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    await gateway.placeBracket({ ref: 'ref-f', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    const stopId = ib.placed.find((p) => p.order.orderRef === 'ref-f' && p.order.orderType === 'STP')!.id;
+    // The stop fills in part as its cancel arrives: the close sells the 25 left, not 40.
+    ib.fillOnCancel.set(stopId, 15);
+    await gateway.closePosition('AIR');
+    expect(ib.placed.find((p) => p.order.orderRef === 'close-AIR')!.order).toMatchObject({ totalQuantity: 25 });
+    // The stop fills whole as its cancel arrives: nothing left to sell, no close goes.
+    ib.hold(40);
+    await gateway.placeBracket({ ref: 'ref-g', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    const secondStop = ib.placed.find((p) => p.order.orderRef === 'ref-g' && p.order.orderType === 'STP')!.id;
+    ib.fillOnCancel.set(secondStop, 40);
+    const closes = ib.placed.filter((p) => p.order.orderRef === 'close-AIR').length;
+    await expect(gateway.closePosition('AIR')).rejects.toThrow(/soldée par son stop/);
+    expect(ib.placed.filter((p) => p.order.orderRef === 'close-AIR')).toHaveLength(closes);
+  });
+
+  it("tells of a target IBKR cancelled on its own after the desk cancelled the stop beside it", async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    await gateway.placeBracket({ ref: 'ref-n', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    const stop = gateway.account().orders.find((o) => o.role === 'stop')!;
+    await gateway.cancelOrder(stop.id);
+    // IBKR's own doing, a moment later: the target cancelled with the position still open.
+    ib.open = ib.open.map((o) => (o.order.orderType === 'LMT' && o.order.parentId ? ({ ...o, orderState: { status: 'Cancelled' } } as OpenOrder) : o));
+    await gateway.syncOrders();
+    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/IBKR a annulé l'objectif de AIR/)]);
+  });
+
+  it('places a stop and a target on shares held as one OCA group that reduces the other on a fill, with no parent', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 40, stop: 149, target: 160, ref: 'pair-1' });
+    const [target, stop] = ib.placed.slice(-2);
+    expect(target!.order).toMatchObject({ action: 'SELL', orderType: 'LMT', lmtPrice: 160, totalQuantity: 40, ocaGroup: 'oca-pair-1', ocaType: 2, transmit: true });
+    expect(stop!.order).toMatchObject({ action: 'SELL', orderType: 'STP', auxPrice: 149, totalQuantity: 40, ocaGroup: 'oca-pair-1', ocaType: 2, transmit: true });
+    expect(target!.order.parentId).toBeUndefined();
+    await gateway.syncOrders();
+    expect(gateway.account().orders.map((o) => o.role).sort()).toEqual(['stop', 'target']);
+  });
+
+  it('cancels the stop and the target, then closes the position at the market', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    await gateway.placeBracket({ ref: 'ref-5', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    await gateway.closePosition('AIR');
+    const close = ib.placed.find((p) => p.order.orderRef === 'close-AIR')!;
+    expect(close.order).toMatchObject({ orderType: 'MKT', action: 'SELL', totalQuantity: 40 });
+    // IBKR counts the working stop and target with the close as shares to sell: cancelled first, the close is the held shares alone.
+    const cancels = ib.log.flatMap((e, i) => (e.startsWith('cancel:') ? [i] : []));
+    expect(cancels.length).toBeGreaterThan(0);
+    expect(ib.log.indexOf('place:close-AIR')).toBeGreaterThan(Math.max(...cancels));
+    await gateway.syncOrders();
+    expect(gateway.account().orders).toEqual([]);
+    await expect(gateway.closePosition('AIR')).rejects.toThrow('Aucune position AIR');
+  });
+
+  it('reads the fills with their commission in the base currency', async () => {
+    const { gateway, ib } = await open();
+    ib.executions = [{ contract: AIR, execution: { execId: 'x1', permId: 7, orderRef: 'ref-1', side: 'BOT', shares: 40, price: 152, time: '20261113-09:30:00', orderId: 1 } }];
+    expect(await gateway.executions()).toEqual([
+      expect.objectContaining({ execId: 'x1', permId: 7, orderRef: 'ref-1', symbol: 'AIR', side: 'BUY', qty: 40, price: 152, fxToBase: 1, commission: 1.25, executedAt: Date.UTC(2026, 10, 13, 9, 30) }),
+    ]);
+  });
+
+  it('tells what IBKR did on its own to an order of the desk: one refused afterwards', async () => {
+    const { gateway, ib } = await open();
+    await gateway.placeBracket({ ref: 'ref-6', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 });
+    await gateway.syncOrders();
+    ib.open = ib.open.map((o, i) => (i === 0 ? ({ ...o, orderState: { status: 'Inactive' } } as OpenOrder) : o));
+    await gateway.syncOrders();
+    expect((gateway.account().notices ?? []).map((n) => n.message)).toEqual([expect.stringMatching(/IBKR a refusé l'entrée de AIR/)]);
+  });
+
+  it('closes for good: disconnected, positions unknown, and every request refused', async () => {
+    const { gateway, ib } = await open();
+    gateway.close();
+    expect(ib.disconnected).toBe(true);
+    expect(gateway.account()).toMatchObject({ connected: false, positionsKnown: false });
+    await expect(gateway.searchSymbols('AIR')).rejects.toThrow();
+  });
+});

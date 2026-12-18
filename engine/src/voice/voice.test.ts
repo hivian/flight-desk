@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import type { Bar } from '../../../shared/schemas.ts';
+import { chartContext, createConversations } from './voice.ts';
+import { encodeEvent, eventReader } from './wyoming.ts';
+
+describe('Wyoming events', () => {
+  it('come out whole however the bytes are cut, data and payload included', () => {
+    const bytes = Buffer.concat([encodeEvent('audio-start', { rate: 24_000, width: 2, channels: 1 }), encodeEvent('audio-chunk', { rate: 24_000 }, Buffer.from([1, 2, 3, 4])), encodeEvent('synthesize-stopped')]);
+    const read = eventReader();
+    const events = [...bytes].flatMap((byte) => read(Buffer.from([byte])));
+    expect(events.map((e) => e.type)).toEqual(['audio-start', 'audio-chunk', 'synthesize-stopped']);
+    expect(events[0]!.data).toEqual({ rate: 24_000, width: 2, channels: 1 });
+    expect([...events[1]!.payload!]).toEqual([1, 2, 3, 4]);
+    expect(events[2]!.payload).toBeNull();
+  });
+
+  it('take their data inline too, as older servers write it', () => {
+    expect(eventReader()(Buffer.from('{"type":"transcript","data":{"text":"bonjour"}}\n'))[0]!.data).toEqual({ text: 'bonjour' });
+  });
+});
+
+const DAY = 86_400_000;
+const bar = (day: number, close: number): Bar => ({ time: Date.UTC(2026, 11, day), open: close, high: close + 1, low: close - 1, close, volume: 1000 });
+
+describe('the chart told to Hermes', () => {
+  const bars = [bar(1, 100), bar(2, 101), bar(3, 102), bar(4, 103)];
+
+  it('holds the bars in view only, the stock, its unit and the position', () => {
+    const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2026, 11, 2), to: Date.UTC(2026, 11, 3), indicators: ['RSI(14)'] }, bars, { symbol: 'AAPL', currency: 'USD', qty: 10, avgCost: 95.5, marketPrice: 103, tracked: true });
+    expect(text).toContain('AAPL en 1D');
+    expect(text).toContain('RSI(14)');
+    expect(text).toContain('10 AAPL à 95.5');
+    expect(text).toContain(' 101 1000');
+    expect(text).toContain(' 102 1000');
+    expect(text).not.toContain(' 100 1000');
+    expect(text).not.toContain(' 103 1000');
+  });
+
+  it('falls back to the latest bars when nothing is in view', () => {
+    const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2027, 0, 1), to: null, indicators: [] }, bars, null);
+    expect(text).toContain('Aucune position sur AAPL');
+    expect(text).toContain(' 103 1000');
+  });
+});
+
+describe('a conversation', () => {
+  it('gives Hermes the chart first, then the words in order; unanswered words are not asked twice', () => {
+    let now = 0;
+    const talks = createConversations(() => now);
+    talks.messages('s', 'graphique', 'bonjour');
+    talks.answered('s', 'salut');
+    talks.messages('s', 'graphique', 'tu es là ?');
+    talks.answered('s', '');
+    const messages = talks.messages('s', 'graphique 2', 'et le RSI ?');
+    expect(messages).toEqual([
+      { role: 'system', content: 'graphique 2' },
+      { role: 'user', content: 'bonjour' },
+      { role: 'assistant', content: 'salut' },
+      { role: 'user', content: 'et le RSI ?' },
+    ]);
+    now += 31 * 60_000 + DAY;
+    expect(talks.messages('s', 'g', 'encore')).toHaveLength(2);
+  });
+});

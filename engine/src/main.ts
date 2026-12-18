@@ -1,0 +1,461 @@
+import { execFile } from 'node:child_process';
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { messageOf } from '../../shared/errors.ts';
+import { MODE_COPY } from '../../shared/copy.ts';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
+import { STREAM_EVENT } from '../../shared/api.ts';
+import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, type AccountChoice } from '../../shared/schemas.ts';
+import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
+import { FakeGateway } from './broker/fake-gateway.ts';
+import { stopGateway } from './broker/gateway-command.ts';
+import type { BrokerGateway } from './broker/gateway.ts';
+import { IbkrGateway } from './broker/ibkr-gateway.ts';
+import { localHostnames, readEngineConfig } from './config.ts';
+import { observationRequest } from './coaching/review-requests.ts';
+import { carrySetUp } from './db/carry-set-up.ts';
+import { openDatabase, type Db } from './db/database.ts';
+import { claimJournal } from './db/journal-owner.ts';
+import { gatherLists } from './db/gather-lists.ts';
+import { createDesk } from './desk.ts';
+import { buildServer } from './server.ts';
+import { createDeskAuth } from './settings/desk-auth.ts';
+import { createLogoStore } from './watchlist/logos.ts';
+import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
+import { createFearGreed } from './sentiment/fear-greed.ts';
+import { awaitsOutcome, companyEvents, createCompanyStore, type CompanyEvents } from './fundamentals/company.ts';
+import { parisDay } from '../../shared/time.ts';
+import { clock } from './monitor/alerts.ts';
+import { scoreAnalyses } from './analysis/analysis-scoring.ts';
+import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, stuckRestart } from './broker/gateway-watchdog.ts';
+import { hermesNotifier } from './monitor/hermes.ts';
+import { analysisBrief, analysisToDiscord, analysisToPhone } from './analysis/analysis-notice.ts';
+import { homeAssistantNotifier } from './monitor/home-assistant.ts';
+import { createMonitor, deliver, ONCE } from './monitor/monitor.ts';
+import { createPriceAlertStore, tellPriceAlerts } from './monitor/price-alerts.ts';
+import { createPushFeed } from './http.ts';
+import { createNewsFeed } from './news/news-feed.ts';
+import { newsSymbols } from '../../shared/news-rules.ts';
+import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
+import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
+import { msg, t } from '../../shared/i18n.ts';
+import { createJournalReader, LIVE_SNAPSHOT_KEY, type AccountSnapshot } from './trades/journal-reader.ts';
+import { createPrefStore } from './settings/pref-store.ts';
+
+const EXECUTIONS_POLL_MS = 15_000;
+const MONITOR_MS = 30_000;
+// The live account's snapshot for the days the desk is elsewhere.
+const SNAPSHOT_MS = 60_000;
+// The live gateway's container log read for a restart stuck.
+const WATCHDOG_MS = MINUTE_MS;
+// Hermes' analyses scored against the daily closes.
+const SCORE_ANALYSES_MS = HOUR_MS;
+// A request without an answer after this is given up: Hermes' session ended without recording (1 Dec. 2026).
+const ANALYSIS_TIMEOUT_MS = 30 * MINUTE_MS;
+const ANALYSIS_SWEEP_MS = MINUTE_MS;
+// A price alert reached is sent to Hermes within this, and tried again for a day while its route fails.
+const PRICE_ALERT_SEND_MS = 5_000;
+const PRICE_ALERT_RETRY_MS = DAY_MS;
+// IBKR's Flex statements are built after each close: a few passes a day catch the new one.
+const FLEX_SYNC_MS = FLEX_SYNC_HOURS * HOUR_MS;
+// How often a sync is considered: due every FLEX_SYNC_HOURS, at once after a failure.
+const FLEX_CHECK_MS = 15 * MINUTE_MS;
+// Time for the answer to the switch request to leave before the server it came through closes.
+const SWITCH_DELAY_MS = 200;
+// How long a switch request, and the start, wait for an account to open: well under Cloudflare's 100 s.
+const SWITCH_ANSWER_MS = 20_000;
+
+// Every file the engine writes (database, journals, password hash) is its owner's alone.
+process.umask(0o077);
+
+const config = readEngineConfig(process.env);
+const auth = createDeskAuth(config.authPath, Date.now);
+if (!auth.required()) console.warn('Poste sans mot de passe : toutes les routes sont ouvertes. Pose-le avec npm run set-password.');
+
+// The account the desk trades, kept across restarts. Each has its own database: trades, decisions and verdicts of the
+// paper account never mix with the live one's.
+const choiceFile = join(dirname(config.dbPath), 'desk-account.json');
+// The paper journal was data/desk.db before it took its account's name: moved once, with its WAL files, before it opens.
+const LEGACY_PAPER_DB = 'desk.db';
+function moveLegacyJournal(path: string): void {
+  const legacy = join(dirname(path), LEGACY_PAPER_DB);
+  if (legacy === path || existsSync(path) || !existsSync(legacy)) return;
+  for (const suffix of ['', '-wal', '-shm']) if (existsSync(`${legacy}${suffix}`)) renameSync(`${legacy}${suffix}`, `${path}${suffix}`);
+}
+moveLegacyJournal(config.dbPath);
+// The lists, common to both accounts: only the positions differ. Gathered once from the journals, which each kept
+// their own before.
+const listsDb = openDatabase(config.listsPath);
+// The lab's bars and runs, apart from every account.
+const labDb = openDatabase(config.labPath);
+gatherLists(listsDb, [config.dbPath, config.liveDbPath]);
+// The stocks of the open account, its positions and lists, whose headlines all pass; none between two accounts.
+const NO_STOCKS: ReadonlySet<string> = new Set();
+let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
+// Alpaca's headlines for the news tab, the same whatever the account: one stream for the engine's whole run.
+const news =
+  config.alpaca &&
+  createNewsFeed({
+    ...config.alpaca,
+    file: join(dirname(config.dbPath), 'news.json'),
+    now: Date.now,
+    log: (message) => console.warn(`News : ${message}`),
+    followed: () => followedStocks(),
+  });
+const logos = createLogoStore(join(dirname(config.dbPath), 'logos'));
+const fundamentals = createFundamentalsStore(join(dirname(config.dbPath), 'fundamentals'), config.eulerpoolKey);
+const company = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), config.eulerpoolKey);
+const savedMode = (): AccountChoice => {
+  try {
+    const { mode } = JSON.parse(readFileSync(choiceFile, 'utf8'));
+    return ACCOUNT_CHOICES.includes(mode) ? mode : 'paper';
+  } catch {
+    return 'paper';
+  }
+};
+const DB_PATH: Record<AccountChoice, string> = { paper: config.dbPath, live: config.liveDbPath, sim: config.simDbPath };
+const ACCOUNT_LOG: Record<AccountChoice, string> = { paper: 'Compte démo ouvert.', live: 'Compte RÉEL ouvert.', sim: 'Simulation ouverte.' };
+// Runs the docker command line, both outputs together: the live gateway's container log, its restart.
+const docker = (...args: string[]) =>
+  new Promise<string>((resolve, reject) => execFile('docker', args, { maxBuffer: 16_000_000 }, (failure, stdout, stderr) => (failure ? reject(failure) : resolve(`${stdout}\n${stderr}`))));
+
+// What the live gateway is given to close before Docker kills it: no graceful close is needed, IBKR ends the session with
+// the connection.
+const LIVE_STOP_SECONDS = 5;
+
+const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le menu du compte, sa fenêtre IB Gateway s’y ouvre.');
+
+type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };
+
+// Opens the account's database and its broker connection, and checks that IBKR names the account as asked: a desk
+// believing it trades paper while connected to the live account is the one mistake this guards against. The simulation
+// opens the simulated broker, whose orders fill as its prices reach them, on its own journal.
+async function prepare(mode: AccountChoice): Promise<Prepared> {
+  if (mode === 'live' && config.broker !== 'ibkr') throw new Error(t('Le courtier simulé n’a pas de compte réel.'));
+  if (mode === 'live' && !auth.required()) {
+    throw new Error(t('Pose d’abord le mot de passe du poste (npm run set-password) : le compte réel ne s’ouvre pas sans.'));
+  }
+  const path = DB_PATH[mode];
+  const fresh = !existsSync(path);
+  const db = openDatabase(path);
+  try {
+    if (fresh && mode !== 'paper' && existsSync(config.dbPath)) carrySetUp(db, config.dbPath);
+    const watchlists = createWatchlistStore(listsDb);
+    // The stocks of the lists, and those a price alert waits on: their quotes are what triggers it.
+    const followed = [...new Map([...watchlists.followed(), ...createPriceAlertStore(listsDb).followed()].map((item) => [item.symbol, item])).values()];
+    if (config.broker !== 'ibkr' || mode === 'sim') {
+      // The simulated broker starts from its own stocks; the ones the lists add to it are followed again here.
+      const gateway = new FakeGateway(mode === 'sim' ? { fills: true, simulated: true } : {});
+      watchlists.seed(FIRST_LIST, gateway.instruments().map((i) => ({ symbol: i.symbol, currency: i.currency, primaryExchange: i.exchange })));
+      for (const item of followed) {
+        if (!gateway.instruments().some((i) => i.symbol === item.symbol)) await gateway.follow(item).catch(() => undefined);
+      }
+      return { mode, db, gateway };
+    }
+    watchlists.seed(FIRST_LIST, FIRST_WATCHLIST);
+    const port = mode === 'live' ? config.ibkr.livePort : config.ibkr.port;
+    // Quoted from the start: nothing, until the desk says what it uses (`createQuoteInterest`).
+    const gateway = await IbkrGateway.connect({ ...config.ibkr, port, watchlist: followed, quoted: new Set(), failFast: mode === 'live' }).catch(async (failure: unknown) => {
+      if (mode !== 'live') throw failure;
+      // Hung on its way out (a STOP sent while it was cut from IBKR, a daily restart gone wrong): restarted now, the
+      // window the page opens is its login window, not « Shutdown progress » until the watchdog's turn.
+      const log = await docker('logs', '--since', LOG_SPAN, config.liveContainer).catch(() => '');
+      if (stuckRestart(log, Date.now(), HUNG_WHEN_PICKED_MS) !== null) await docker('restart', '-t', String(LIVE_STOP_SECONDS), config.liveContainer).catch(() => undefined);
+      throw new NeedsLogin(t(LIVE_NOT_CONNECTED));
+    });
+    if (gateway.account().mode !== mode) {
+      const announced = gateway.account().mode;
+      gateway.close();
+      throw new Error(t("IBKR annonce un compte {announced} sur le port du compte {wanted} : rien n'est ouvert.", { announced: MODE_COPY[announced].account.toLowerCase(), wanted: MODE_COPY[mode].account.toLowerCase() }));
+    }
+    const refusal = claimJournal(db, mode, gateway.accountId());
+    if (refusal) {
+      gateway.close();
+      throw new Error(refusal);
+    }
+    return { mode, db, gateway };
+  } catch (failure) {
+    db.close();
+    throw failure;
+  }
+}
+
+const discard = ({ db, gateway }: Prepared) => {
+  gateway.close?.();
+  db.close();
+};
+
+async function start({ mode, db, gateway }: Prepared): Promise<Running> {
+  // The passes that need the broker stop with it on a logout; the others (Flex, Hermes' requests) run until the desk
+  // closes. A closing desk waits for the passes under way before its database closes.
+  const timers = { broker: [] as NodeJS.Timeout[], desk: [] as NodeJS.Timeout[] };
+  const inFlight = new Set<Promise<void>>();
+  // A company by its symbol, for Hermes: none without the key, none for a stock Eulerpool does not know.
+  const companyOf = async (symbol: string) => {
+    const isin = gateway.instruments().find((i) => i.symbol === symbol)?.isin;
+    return company.configured && isin ? company.get(isin).catch(() => null) : null;
+  };
+  // `chartPriced`, as the chart's route says it: the stock's own closes price the ratios.
+  const fundamentalsOf = async (symbol: string) => {
+    const instrument = gateway.instruments().find((i) => i.symbol === symbol);
+    if (!fundamentals.configured || !instrument?.isin) return null;
+    const found = await fundamentals.get(instrument.isin).catch(() => null);
+    return found && { ...found, chartPriced: found.currency === instrument.currency };
+  };
+  // The crypto Fear & Greed Index, for the chart and Hermes alike.
+  const fearGreed = createFearGreed();
+  // The real account as the desk keeps it for the days it is elsewhere: a snapshot of what IBKR lists (positions,
+  // value), taken every minute of a live session and as it closes, beside the lists; and the real account's journal,
+  // read with that snapshot while the desk is on another account (Hermes' dossier reads it on a Sunday).
+  const snapshots = createPrefStore(listsDb);
+  const snapshotLive = () => {
+    const account = gateway.account();
+    if (mode !== 'live' || !account.connected || account.positionsKnown === false || !Number.isFinite(account.nav)) return;
+    snapshots.set(LIVE_SNAPSHOT_KEY, { takenAt: Date.now(), nav: account.nav, positions: account.positions.map(({ symbol, currency, qty, avgCost }) => ({ symbol, currency, qty, avgCost })) } satisfies AccountSnapshot, Date.now());
+  };
+  const liveJournal = mode !== 'live' && existsSync(config.liveDbPath) ? createJournalReader(openDatabase(config.liveDbPath), () => snapshots.get(LIVE_SNAPSHOT_KEY)) : null;
+  const desk = createDesk(db, gateway, Date.now, {
+    liveJournal,
+    onMcpError: (failure) => app.log.error(failure, 'Appel MCP de Hermes en échec'),
+    warn: (line) => app.log.warn(line),
+    lists: listsDb,
+    lab: labDb,
+    company: companyOf,
+    companyByIsin: async (isin) => (company.configured ? company.get(isin).catch(() => null) : null),
+    fundamentals: fundamentalsOf,
+    fearGreed,
+    news: () => news?.state().items ?? [],
+    // Told to the pages at once: the analysis and its drawings appear. Its result goes to Discord too, through the
+    // alert route, when the Réglages say so: the trader away from the desk reads it on the phone.
+    // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.
+    onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
+    onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
+    onAnalysis: (analysis) => {
+      pushes.push(STREAM_EVENT.analysis, analysis);
+      // The phone reads it aloud, through Home Assistant, when a webhook of its automations is set and the trader left it on.
+      if (config.homeAssistantWebhook && analysis.status !== 'pending' && analysisToPhone(desk.prefs.get('notifications'))) void homeAssistantNotifier(config.homeAssistantWebhook)(analysis).catch((failure: unknown) => app.log.warn(failure, 'Analyse non annoncée à Home Assistant'));
+      const target = desk.hermes.alertTarget();
+      if (analysis.status !== 'done' || !target || !analysisToDiscord(desk.prefs.get('notifications'))) return;
+      deliver([{ key: `analysis-done:${analysis.id}`, message: analysisBrief(analysis) }], hermesNotifier(target), desk.alertLog, Date.now(), ONCE).catch((failure: unknown) =>
+        app.log.warn(failure, 'Résultat d’analyse non envoyé à Hermes'),
+      );
+    },
+  });
+  const { executions, account, limits, alertLog, hermes, mcp, accountHistory, observation } = desk;
+  // The lab's runs left playing or mid-turn at the last stop go on.
+  desk.lab.player.resume();
+  // Each fill read is told to the pages at once, with what it did: the entry, the stop or the target of an order; each
+  // price alert reached too.
+  const pushes = createPushFeed();
+  const roles = createRoleMemory();
+  gateway.onAccount(roles.remember);
+  const app = buildServer({
+    ...desk,
+    auth,
+    pushes: pushes.feed,
+    gatewayScreen: config.gatewayScreen,
+    accountSwitch: { switchTo: session.switchTo, logout: session.logout, state: session.state },
+    maxOrderValue: config.maxOrderValue,
+    news,
+    logos,
+    fundamentals,
+    company,
+    fearGreed,
+    voice: config.voice,
+    webRoot: config.webRoot,
+    allowedHosts: localHostnames(config.extraAllowedHosts),
+  });
+  await app.listen({ host: config.host, port: config.port });
+  followedStocks = () => newsSymbols([...gateway.account().positions, ...desk.watchlists.followed()]);
+  void news?.refill();
+  app.log.info(ACCOUNT_LOG[mode]);
+
+  const opened = await mcp.apply(hermes.current().mcp);
+  if (opened.error) app.log.warn(`MCP pour Hermes : ${opened.error}`);
+
+  // Runs now and then every `ms`, a pass at a time: a slow broker or Hermes never stacks passes that would send the
+  // same message twice. A failure, even a synchronous one, is logged and never stops the engine.
+  function every(kind: keyof typeof timers, ms: number, failed: string, task: () => unknown): Promise<void> {
+    let busy = false;
+    const pass = async () => {
+      if (busy) return;
+      busy = true;
+      const run = (async () => {
+        try {
+          await task();
+        } catch (failure) {
+          app.log.warn(failure, failed);
+        }
+      })();
+      inFlight.add(run);
+      await run;
+      inFlight.delete(run);
+      busy = false;
+    };
+    timers[kind].push(setInterval(pass, ms));
+    return pass();
+  }
+
+  // The day's fills from every client: read again after a reconnection, so nothing missed while the engine was away.
+  await every('broker', EXECUTIONS_POLL_MS, 'Exécutions non relevées', async () => {
+    const now = Date.now();
+    for (const fill of executions.record(await gateway.executions())) {
+      if (fill.executedAt < now - FRESH_FILL_MS) continue;
+      const bracket = fill.orderRef ? desk.store.order(fill.orderRef) : undefined;
+      pushes.push(STREAM_EVENT.fill, fillEvent(fill, fillRole(fill, bracket, roles.roleOf(String(fill.permId)))));
+    }
+  });
+
+  if (config.alertRouteToImport && hermes.importAlertRoute(config.alertRouteToImport)) {
+    app.log.info('Route des alertes reprise du .env dans les réglages : HERMES_WEBHOOK_URL et HERMES_WEBHOOK_SECRET peuvent en être retirés.');
+  }
+
+  // The alert route as set in the Réglages view, read at each send; nothing runs while it is off.
+  // The next report and ex-dividend of each stock held, from the copies kept: a stock without one is asked for in the
+  // background, four requests a week at most; the day of its report, the copy is asked again for the outcome.
+  const heldEvents = (): Record<string, CompanyEvents> => {
+    if (!company.configured) return {};
+    const today = parisDay(Date.now());
+    return Object.fromEntries(
+      account().positions.flatMap((position) => {
+        const isin = gateway.instruments().find((i) => i.symbol === position.symbol)?.isin;
+        const known = isin ? company.peek(isin) : null;
+        if (!known) return [];
+        if (isin && awaitsOutcome(known.data, known.fetchedAt, today)) void company.renew(isin).catch(() => undefined);
+        return [[position.symbol, companyEvents(known.data, today)]];
+      }),
+    );
+  };
+  const check = createMonitor({
+    read: () => ({ account: account(), limits: limits.current().limits, events: heldEvents() }),
+    notify: (alert) => {
+      const target = hermes.alertTarget();
+      if (!target) throw new Error('Route des alertes coupée');
+      return hermesNotifier(target)(alert);
+    },
+    log: alertLog,
+    now: Date.now,
+  });
+  void every('broker', MONITOR_MS, 'Surveillance interrompue', () => (hermes.alertTarget() ? check() : undefined));
+  if (mode === 'live') void every('broker', SNAPSHOT_MS, 'Instantané du compte réel non enregistré', snapshotLive);
+
+  // Each quote checked against the price alerts waiting on its stock: one reached is told to the pages at once, and to
+  // Hermes' alert route within seconds.
+  const stopAlerts = gateway.onQuote((quote) => {
+    for (const alert of desk.priceAlerts.reachedBy(quote, Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
+  });
+  void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D')));
+  // A request Hermes never answers is given up after a while and told to the pages, which would wait for ever.
+  void every('desk', ANALYSIS_SWEEP_MS, 'Analyses sans réponse non closes', () => {
+    const at = Date.now();
+    for (const stale of desk.analyses.stalePending(at - ANALYSIS_TIMEOUT_MS)) {
+      const failed = desk.analyses.fail(stale.id, t('Sans réponse de Hermes en {minutes} minutes : demande abandonnée, à relancer.', { minutes: ANALYSIS_TIMEOUT_MS / MINUTE_MS }), at);
+      if (failed) pushes.push(STREAM_EVENT.analysis, failed);
+    }
+  });
+  void every('broker', PRICE_ALERT_SEND_MS, 'Alerte de prix non envoyée à Hermes', () => {
+    const target = hermes.alertTarget();
+    const at = Date.now();
+    return target ? tellPriceAlerts(desk.priceAlerts, hermesNotifier(target), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
+  });
+
+  // The account's value day by day, once the Flex query is set in the Réglages view: every six hours, again after a
+  // failure (IBKR's report sometimes takes minutes), and not within the hours after a restart.
+  void every('desk', FLEX_CHECK_MS, 'Historique du compte non relevé', () => {
+    const { configured, lastSync, error } = accountHistory.status();
+    const due = error !== null || lastSync === null || Date.now() - lastSync >= FLEX_SYNC_MS;
+    return configured && due ? accountHistory.sync() : undefined;
+  });
+
+  // At the end of the month of observation, Hermes' coaching route is asked once for its assessment: the only message
+  // that route gets, none per trade.
+  void every('desk', MONITOR_MS, 'Bilan d’observation non demandé', async () => {
+    const target = hermes.reviewTarget();
+    const last = observation.last();
+    if (target && last && Date.now() >= last.until) await deliver([observationRequest(last)], hermesNotifier(target), alertLog, Date.now(), ONCE);
+  });
+
+  // The live gateway stuck on its way out (daily restart, or closed while cut from IBKR): its container restarted, said
+  // in the log alone (its Hermes message removed 9 Dec. 2026).
+  if (config.broker === 'ibkr') {
+    const watchdog = createGatewayWatchdog({
+      container: config.liveContainer,
+      docker,
+      now: Date.now,
+      onRestart: (since) => app.log.warn(`Passerelle réelle bloquée sur son redémarrage de ${clock(since)} : conteneur redémarré, connexion à refaire.`),
+    });
+    void every('desk', WATCHDOG_MS, 'Chien de garde de la passerelle réelle en échec', watchdog);
+  }
+
+  const dropBroker = () => {
+    for (const timer of timers.broker) clearInterval(timer);
+    stopAlerts();
+    gateway.close?.();
+  };
+  return {
+    mode,
+    dropBroker,
+    connected: () => gateway.account().connected,
+    stop: async () => {
+      snapshotLive();
+      followedStocks = () => NO_STOCKS;
+      dropBroker();
+      for (const timer of timers.desk) clearInterval(timer);
+      await Promise.allSettled(inFlight);
+      // The server's close hook closes the MCP listener too.
+      await app.close();
+      liveJournal?.close();
+      db.close();
+    },
+  };
+}
+
+const session = createAccountSession<Prepared>({
+  prepare,
+  start,
+  discard,
+  closeSession:
+    config.broker === 'ibkr'
+      ? async (mode) => {
+          if (mode === 'sim') throw new Error(t('La simulation n’a pas de session IBKR.'));
+          if (mode === 'live') {
+            // At its login window it has no session to close: closed, it would only restart, under the window the page
+            // opens on it, which comes up black. Its log, as IBC writes it, tells.
+            if (atLoginWindow(await docker('logs', config.liveContainer).catch(() => ''))) return;
+            // Restarted, never told to stop: cut from IBKR's servers (every morning from 06:26, their maintenance), the
+            // gateway cannot close its API and IBC's STOP leaves it on « Shutdown progress » for good. A restart cannot
+            // hang: the container is back at its login window within seconds, as after a STOP.
+            await docker('restart', '-t', String(LIVE_STOP_SECONDS), config.liveContainer);
+            return;
+          }
+          await stopGateway(config.ibcCommands.host, config.ibcCommands.paper);
+        }
+      : null,
+  remember: (mode) => writeFileSync(choiceFile, JSON.stringify({ mode })),
+  swapDelayMs: SWITCH_DELAY_MS,
+  answerWithinMs: SWITCH_ANSWER_MS,
+  log: (failure, message) => console.error(`${message} : ${messageOf(failure)}`),
+});
+
+// At start, the account last chosen; the paper one if the live gateway is not logged in, the simulation if paper does not
+// open either: the engine always serves, the trader picks the account again from the page.
+await session.open(savedMode());
+
+// systemd's stop and a Ctrl-C: the account's snapshot taken, the timers and the broker closed, within a deadline past
+// which the process goes anyway (a gateway that does not answer). Without this the process died at once, mid-write.
+const STOP_DEADLINE_MS = 15_000;
+let stopping = false;
+for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(signal, () => {
+    if (stopping) return;
+    stopping = true;
+    setTimeout(() => process.exit(1), STOP_DEADLINE_MS).unref();
+    session.close().then(
+      () => process.exit(0),
+      (failure: unknown) => {
+        console.error(`Arrêt du poste en échec : ${messageOf(failure)}`);
+        process.exit(1);
+      },
+    );
+  });
+}

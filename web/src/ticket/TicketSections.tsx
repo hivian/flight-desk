@@ -1,0 +1,282 @@
+import { useState, type ReactNode } from 'react';
+import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
+import { distancePct, RISK_PRESETS, type Exposure, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
+import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type Currency, type TradingMode } from '../../../shared/schemas.ts';
+import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal } from '../format.ts';
+import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
+import { Section, Segmented, WarningIcon } from '../ui.tsx';
+import { useRules } from '../use-rules.ts';
+import { ExposureLines, type LocalCurrency } from './ExposureLines.tsx';
+import { PriceField } from './PriceField.tsx';
+import type { Readiness } from './readiness.ts';
+import type { OrderSubmission } from './use-order-submission.ts';
+import { msg, t } from '../../../shared/i18n.ts';
+
+// Read when the ticket draws, in the desk's language.
+export const sideOptions = () => Side.options.map((side) => ({ value: side, label: SIDE_COPY[side].label }));
+// Market first, as in the order alone: one order of the types whatever the mode.
+const orderTypeOptions = () => (['MKT', 'STP', 'LMT'] as const satisfies readonly OrderType[]).map((type) => ({ value: type, label: ORDER_TYPE_COPY[type].label, title: ORDER_TYPE_COPY[type].title }));
+const primaryButton = 'btn btn-primary w-full py-3';
+
+// The order in a few words, on the send button and atop its summary: « Acheter 40 AIR ».
+export const orderHeadline = (side: Side, qty: number, symbol: string) => `${SIDE_COPY[side].verb} ${formatCount(qty)} ${symbol}`;
+
+export function PlanSection(props: {
+  plan: Plan;
+  orderType: OrderType;
+  tickOf: TickRule;
+  onSideChange: (side: Side) => void;
+  onOrderTypeChange: (type: OrderType) => void;
+  onPlanChange: (plan: Plan) => void;
+  // Eligible outside regular hours: the limit entry and the legs; a market entry never, so the box goes with it.
+  outsideRth?: boolean;
+  onOutsideRthChange?: (outsideRth: boolean) => void;
+}) {
+  const { plan, orderType, tickOf } = props;
+  return (
+    <Section title={t('Plan')}>
+      <div className="grid gap-2">
+        <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
+        <Segmented label={t("Type d'ordre")} options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
+        {props.onOutsideRthChange && <OutsideRthBox checked={props.outsideRth ?? false} market={orderType !== 'LMT'} onChange={props.onOutsideRthChange} />}
+      </div>
+      <div className="mt-3 grid gap-1.5">
+        {LEVELS_TOP_DOWN[plan.side].map((level) => (
+          <PriceField
+            key={level}
+            level={level}
+            value={plan[level]}
+            tickOf={tickOf}
+            hint={level !== 'entry' ? formatPct(distancePct(plan, level), 1, true) : orderType === 'MKT' ? t('estimée') : ''}
+            onCommit={(value) => props.onPlanChange({ ...plan, [level]: value })}
+          />
+        ))}
+      </div>
+    </Section>
+  );
+}
+
+type SizeProps = {
+  sizing: Sizing;
+  exposure: Exposure | null;
+  currency: Currency;
+  local?: LocalCurrency;
+  onRiskPctChange: (riskPct: number) => void;
+  onSharesChange: (shares: number) => void;
+};
+
+// Sized by a risk preset, or by the number of shares typed over the one it gives; a preset sizes by the risk again.
+// « Hors séance » : the order eligible in the pre-market and after the close at IBKR. A market order never is: the
+// box is disabled with it, and says why.
+export function OutsideRthBox({ checked, market, onChange }: { checked: boolean; market: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-2 text-2xs text-ink-2" title={market ? t('Seuls un ordre limite et un stop limite s’exécutent hors séance.') : t('Exécutable aussi la nuit, en pré-marché et après la clôture, aux heures étendues d’IBKR (21 h – 20 h New York) : la limite et l’objectif ; un stop simple reste en séance.')}>
+      <input type="checkbox" checked={checked && !market} disabled={market} onChange={(event) => onChange(event.target.checked)} className="accent-[var(--color-set)]" />
+      {t('Hors séance')}
+    </label>
+  );
+}
+
+export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange, onSharesChange }: SizeProps) {
+  const byShares = sizing.shares !== undefined;
+  return (
+    <Section title={t('Taille')} aside={<span className="text-2xs text-muted">{byShares ? t('en nombre d’actions ; un risque la recalcule') : t('risque en % du capital')}</span>}>
+      <Segmented
+        label={t('Risque')}
+        options={RISK_PRESETS.map((value) => ({ value, label: formatPct(value, 2) }))}
+        value={byShares ? null : sizing.riskPct}
+        onChange={onRiskPctChange}
+        size="sm"
+      />
+      {exposure && (
+        <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
+          <dt className="sr-only">{t('Quantité')}</dt>
+          <dd className="col-span-2 flex items-baseline gap-2 text-figure font-bold">
+            <SharesField shares={exposure.qty} onCommit={onSharesChange} /> {t('actions')}
+          </dd>
+          <ExposureLines exposure={exposure} currency={currency} local={local} />
+        </dl>
+      )}
+    </Section>
+  );
+}
+
+// The quantity, typed over: a whole number of shares, at least one; anything else puts the last one back.
+function SharesField({ shares, onCommit }: { shares: number; onCommit: (shares: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft === null) return;
+    const parsed = parseDecimal(draft);
+    setDraft(null);
+    if (parsed !== null && Number.isInteger(parsed)) onCommit(parsed);
+  };
+  return (
+    <input
+      aria-label={t('Quantité')}
+      inputMode="numeric"
+      value={draft ?? formatCount(shares)}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          commit();
+        }
+        if (event.key === 'Escape') setDraft(null);
+      }}
+      className="field w-28 px-2 py-0.5 text-right tabular-nums"
+    />
+  );
+}
+
+// The adopted rules, under the trade they bear on: what the trader promised to keep.
+export function RulesReminder() {
+  const { rules } = useRules();
+  const adopted = rules?.filter((rule) => rule.status === 'adopted') ?? [];
+  if (adopted.length === 0) return null;
+  return (
+    <div className="mx-4 my-3 grid gap-1 border-l-2 border-set pl-3">
+      <span className="text-2xs text-muted">{t('Tes règles')}</span>
+      <ul className="grid gap-0.5 text-2xs text-ink-2">
+        {adopted.map((rule) => (
+          <li key={rule.id}>{rule.text}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const STATE_LOOK: Record<CheckState, { word: string; className: string; path: string }> = {
+  ok: { word: msg('respectée'), className: 'text-good-ink', path: 'M3 8.5l3 3 7-7' },
+  near: { word: msg('proche'), className: 'text-warning', path: 'M8 3v6M8 12.5v.5' },
+  breached: { word: msg('enfreinte'), className: 'text-critical-ink', path: 'M4 4l8 8M12 4l-8 8' },
+};
+
+function StateMark({ state }: { state: CheckState }) {
+  const look = STATE_LOOK[state];
+  return (
+    <span className={`inline-flex items-center gap-1.5 ${look.className}`}>
+      <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+        <path d={look.path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      </svg>
+      {t(look.word)}
+    </span>
+  );
+}
+
+// Warnings only: a limit past is said and written with the order, it holds nothing. `cautions`: what the trader's own
+// record says against this order now (a loss just closed on the stock, an hour where it trails), said the same way.
+export function LimitsSection({ readiness, cautions = [] }: { readiness: Readiness; cautions?: string[] }) {
+  const { checks, breached } = readiness;
+  if (checks.length === 0 && cautions.length === 0) return null;
+  return (
+    <Section title={t('Limites')} aside={<span className="text-2xs text-muted">{t('après cet ordre')}</span>}>
+      {cautions.map((caution) => (
+        <p key={caution} className="mb-2 text-2xs text-warning">
+          {caution}
+        </p>
+      ))}
+      <ul className="grid gap-1.5">
+        {checks.map((check) => (
+          <li key={check.kind} className="grid grid-cols-[1fr_auto_76px] items-baseline gap-3">
+            <span className="text-ink-2">{LIMIT_COPY[check.kind]}</span>
+            <span className="text-right tabular-nums">
+              {orUnknown(check.measured, LIMIT_FORMAT[check.kind])}
+              <span className="text-muted">
+                {FLOOR_LIMITS.has(check.kind) ? ' / min ' : ' / '}
+                {LIMIT_FORMAT[check.kind](check.limit)}
+              </span>
+            </span>
+            <span className="text-2xs">
+              <StateMark state={check.state} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {breached.length > 0 && (
+        <p className="mt-3 text-2xs text-warning">
+          {breached.length > 1
+            ? t("Avertissement : ces dépassements seront notés avec l'ordre, rien ne bloque l'envoi.")
+            : t("Avertissement : ce dépassement sera noté avec l'ordre, rien ne bloque l'envoi.")}
+        </p>
+      )}
+    </Section>
+  );
+}
+
+type SendBarProps = {
+  blocker: string | null;
+  // The line over the button once nothing blocks: what sending accepts.
+  ready: ReactNode;
+  // The button's words: the order in a few.
+  label: string;
+  mode: TradingMode;
+  submission: OrderSubmission;
+  onReview: () => void;
+};
+
+// The send button and the line above it: what sending accepts, what the last send became.
+export function SendBar({ blocker, ready, label, mode, submission, onReview }: SendBarProps) {
+  const { status } = submission;
+  // An order of unknown fate prepared on the other account: the engine would refuse it here.
+  const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? (status.request.mode === 'live' ? t('réel') : t('démo')) : null;
+  const statusLine = (() => {
+    switch (status.kind) {
+      case 'sending':
+        return <span className="text-ink-2">{t('Envoi en cours…')}</span>;
+      case 'sent':
+        return (
+          <>
+            <span className="text-good-ink">{status.message}</span>
+            {status.warning && <span className="block text-warning">{status.warning}</span>}
+          </>
+        );
+      case 'rejected':
+        return <span className="text-critical-ink">{status.message}</span>;
+      case 'unknown':
+        return otherAccount ? (
+          <span className="text-warning">
+            {status.message}{' '}
+            {t("Cet ordre a été préparé sur le compte {account} : il ne repart pas sur celui-ci. Repasse sur le compte {account} pour le renvoyer, ou abandonne-le si tu as vérifié chez le courtier qu'il n'est pas parti.", { account: otherAccount })}
+          </span>
+        ) : (
+          <span className="text-warning">
+            {status.message} {t("Renvoyer le même ordre ne créera pas de doublon. Si tu as vérifié chez le courtier qu'il n'est pas parti, tu peux abandonner cet envoi.")}
+          </span>
+        );
+      default:
+        if (!blocker) return <span className="text-ink">{ready}</span>;
+        // What holds the order, in the warning's colour with its sign: not a footnote.
+        return (
+          <span className="inline-flex items-start gap-1.5 text-warning">
+            <span className="mt-0.5 shrink-0">
+              <WarningIcon />
+            </span>
+            {blocker}
+          </span>
+        );
+    }
+  })();
+
+  return (
+    <>
+      <p className="mb-2.5 min-h-9 text-2xs" role="status">
+        {statusLine}
+      </p>
+      {status.kind === 'unknown' ? (
+        <div className="grid gap-2">
+          <button type="button" disabled={otherAccount !== null} onClick={submission.resend} className={primaryButton}>
+            {t('Renvoyer le même ordre')}
+          </button>
+          <button type="button" onClick={submission.abandon} className="btn btn-secondary w-full py-2">
+            {t('Abandonner cet envoi')}
+          </button>
+        </div>
+      ) : (
+        <button type="button" disabled={blocker !== null || submission.busy} onClick={onReview} className={primaryButton}>
+          {label}
+        </button>
+      )}
+    </>
+  );
+}

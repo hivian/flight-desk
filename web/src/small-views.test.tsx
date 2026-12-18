@@ -1,0 +1,80 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FiscalYears } from './analysis/FiscalYears.tsx';
+import { PeriodPicker, PeriodPrompt } from './topbar/PeriodPicker.tsx';
+import { Clocks } from './topbar/Clocks.tsx';
+import { ViewNav } from './shell/ViewNav.tsx';
+
+describe('small views', () => {
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it('switches between the views from the left column, the one on screen pressed', () => {
+    const onView = vi.fn();
+    render(<ViewNav view="trades" onView={onView} />);
+    expect(screen.getByRole('radio', { name: 'Trades' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('radio', { name: 'Règles' }));
+    expect(onView).toHaveBeenCalledWith('limits');
+  });
+
+  it('picks a period from the bar, pins one from the full list, and applies a period typed on the chart', () => {
+    const onChange = vi.fn();
+    const onFavorites = vi.fn();
+    render(<PeriodPicker period="15m" favorites={['5m', '15m', '1D']} onChange={onChange} onFavorites={onFavorites} />);
+    const bar = screen.getByRole('radiogroup', { name: 'Unité de temps' });
+    expect(bar.querySelectorAll('[role="radio"]')).toHaveLength(3);
+    fireEvent.click(screen.getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'false')!);
+    expect(onChange).toHaveBeenCalledWith('5m');
+    // The full list lives in a popover jsdom does not open: reached as hidden.
+    fireEvent.click(screen.getByRole('button', { name: /^Épingler 1 heure/, hidden: true }));
+    expect(onFavorites).toHaveBeenCalledWith(['5m', '15m', '1h', '1D']);
+    fireEvent.click(screen.getByRole('button', { name: /^Retirer 15 minutes de la barre/, hidden: true }));
+    expect(onFavorites).toHaveBeenLastCalledWith(['5m', '1D']);
+    cleanup();
+
+    const onTyped = vi.fn();
+    const onClose = vi.fn();
+    render(<PeriodPrompt typed="4" onChange={onTyped} onClose={onClose} />);
+    const field = screen.getByLabelText('Unité de temps');
+    fireEvent.change(field, { target: { value: '4h' } });
+    expect(screen.getByText(/Entrée pour l'appliquer/)).toBeTruthy();
+    fireEvent.submit(field.closest('form')!);
+    expect(onTyped).toHaveBeenCalledWith('4h');
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("shows New York's time and the browser's own, each minute", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.UTC(2026, 10, 13, 14, 30));
+    render(<Clocks />);
+    expect(screen.getByRole('timer', { name: 'Heure New York' }).textContent).toMatch(/09:30/);
+    // Its sessions on its own clock, described for the pointer and the keyboard.
+    const hk = screen.getByRole('timer', { name: 'Heure Hong Kong' }).parentElement!;
+    const hours = document.getElementById(hk.getAttribute('aria-describedby')!)!;
+    expect(hours.getAttribute('role')).toBe('tooltip');
+    expect(hours.textContent).toBe('Bourse de Hong Kongpré-ouverture09:00 – 09:30matin09:30 – 12:00après-midi13:00 – 16:00enchère de clôture16:00 – 16:10');
+    vi.setSystemTime(Date.UTC(2026, 10, 13, 14, 31));
+    vi.advanceTimersByTime(1000);
+  });
+
+  it('writes each fiscal year: its start, flows, end, gain, the part not from trading, and its returns', () => {
+    render(
+      <FiscalYears
+        currency="EUR"
+        years={[
+          { year: 2025, from: '2025-01-01', to: '2025-12-31', start: 10_000, end: 12_500, flows: 1_000, deposits: 1_500, withdrawals: -500, gain: 1_500, other: -40, simple: 0.136, twr: 0.14, irr: 0.13 },
+          { year: 2024, from: '2024-11-05', to: '2024-12-31', start: 0, end: 10_000, flows: 10_000, deposits: 10_000, withdrawals: 0, gain: 0, other: 0, simple: null, twr: 0, irr: null },
+        ]}
+      />,
+    );
+    const rows = screen.getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(rows[1]!.textContent!.replace(/\s/g, ' ')).toMatch(/2025.*10 000 €.*\+1 500 €.*-500 €.*12 500 €.*\+1 500 €.*-40 €.*\+13,6 %.*\+14 %.*\+13 %/);
+    // Dated in the browser's own language.
+    expect(rows[2]!.textContent).toMatch(/ouvert le .*5/);
+  });
+});

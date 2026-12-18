@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import type { Account, TradeSummary } from '../../../shared/schemas.ts';
+import { discreetAccount, discreetBehaviour, discreetReport, discreetTrade, maskAmounts } from './discreet.ts';
+
+const FX = { EUR: 1, USD: 0.9, HKD: 0.11 };
+const account = {
+  mode: 'live',
+  connected: true,
+  baseCurrency: 'EUR',
+  nav: 20_000,
+  grossPositionValue: 36_000,
+  dayPnl: -400,
+  dayRealized: 150,
+  openRiskPct: 1.2,
+  marginCushion: 59,
+  balances: { cash: -8_640, buyingPower: 50_000, availableFunds: 9_000, excessLiquidity: 11_800, initMargin: 9_000, maintMargin: 8_200, unrealizedPnl: -5_360, realizedPnl: 0, accruedCash: Number.NaN },
+  cashByCurrency: [{ currency: 'EUR', amount: 8_005, base: 8_005 }, { currency: 'USD', amount: -18_494, base: -16_645 }],
+  fxToBase: FX,
+  positions: [
+    { symbol: 'ALAB', currency: 'USD', qty: 200, avgCost: 224.4, marketPrice: 195.5, tracked: true },
+    { symbol: 'IBKR', currency: 'USD', qty: -10, avgCost: 50, marketPrice: 45, tracked: false },
+  ],
+  orders: [{ id: 'o1', symbol: 'AAPL', action: 'BUY', role: 'entry', price: 150, qty: 10, ownedByDesk: true, bracket: null }],
+  notices: [{ at: 1, message: 'Appel de marge évité : 1 234 € de liquidités en plus.' }],
+  tradesToday: 2,
+  observation: null,
+} as unknown as Account;
+
+describe('discreetAccount', () => {
+  it('turns every amount into a share of the account and takes the quantities out, the prices kept', () => {
+    const shown = discreetAccount(account);
+    expect(shown).not.toHaveProperty('nav');
+    expect(shown).not.toHaveProperty('grossPositionValue');
+    expect(shown).not.toHaveProperty('cashByCurrency');
+    expect(shown).toMatchObject({ discreet: true, mode: 'live', baseCurrency: 'EUR', exposurePct: 180, dayPnlPct: -2, dayRealizedPct: 0.75, openRiskPct: 1.2, marginCushion: 59, tradesToday: 2 });
+    expect(shown.balancesPct).toMatchObject({ cash: -43.2, excessLiquidity: 59, unrealizedPnl: -26.8, accruedCash: null });
+    expect(shown.cashByCurrencyPct).toEqual([{ currency: 'EUR', pct: 40.03 }, { currency: 'USD', pct: -83.22 }]);
+    expect(shown.positions[0]).toEqual({ symbol: 'ALAB', currency: 'USD', tracked: true, side: 'LONG', avgCost: 224.4, marketPrice: 195.5, weightPct: 175.95, pnlPct: -12.88 });
+    // A short gains when the price falls.
+    expect(shown.positions[1]).toMatchObject({ side: 'SHORT', weightPct: 2.03, pnlPct: 10 });
+    expect(shown.orders[0]).toEqual({ id: 'o1', symbol: 'AAPL', action: 'BUY', role: 'entry', price: 150, ownedByDesk: true, bracket: null });
+    expect(shown.notices?.[0]?.message).toBe('Appel de marge évité : [montant] de liquidités en plus.');
+  });
+
+  it('gives null where the account value or a price is unknown', () => {
+    const unknown = discreetAccount({ ...account, nav: Number.NaN, positions: [{ symbol: 'X', currency: 'EUR', qty: 5, avgCost: Number.NaN, marketPrice: 10, tracked: true }] } as Account);
+    expect(unknown.exposurePct).toBeNull();
+    expect(unknown.positions[0]).toMatchObject({ weightPct: null, pnlPct: null });
+  });
+});
+
+describe('discreetTrade', () => {
+  const trade = { id: 't', symbol: 'AIR', currency: 'EUR', side: 'LONG', openedAt: 1, closedAt: 2, qty: 10, entryPrice: 150, exitPrice: 156, pnl: 58, commissions: 2, r: 2.9, decision: null, review: null } as TradeSummary;
+
+  it('keeps the prices and the R, says the result in percent of the entry, drops the quantity and the commissions', () => {
+    expect(discreetTrade(trade, FX)).toEqual({ id: 't', symbol: 'AIR', currency: 'EUR', side: 'LONG', openedAt: 1, closedAt: 2, entryPrice: 150, exitPrice: 156, r: 2.9, decision: null, review: null, pnlPct: 3.87 });
+    expect(discreetTrade({ ...trade, currency: 'USD' }, FX).pnlPct).toBe(4.3);
+  });
+
+  it('gives no percent for an open trade or one without a recorded entry', () => {
+    expect(discreetTrade({ ...trade, closedAt: null, pnl: null }, FX).pnlPct).toBeNull();
+    expect(discreetTrade({ ...trade, entryPrice: null }, FX).pnlPct).toBeNull();
+  });
+});
+
+describe('discreetBehaviour and discreetReport', () => {
+  it('says each cut and the tails as shares of the account', () => {
+    const cut = { label: 'x', trades: 2, wins: 1, pnl: 300 };
+    const shown = discreetBehaviour({ holds: [cut], hours: [], days: { median: 1, max: 2, busy: cut, quiet: cut }, reentry: cut, tails: { count: 1, wins: 500, losses: -800, without: 1_000 } }, 20_000);
+    expect(shown.holds[0]).toEqual({ label: 'x', trades: 2, wins: 1, pnlPct: 1.5 });
+    expect(shown.days.busy.pnlPct).toBe(1.5);
+    expect(shown.tails).toEqual({ count: 1, winsPct: 2.5, lossesPct: -4, withoutPct: 5 });
+    expect(discreetReport({ trades: { closed: 3, wins: 2, losses: 1, pnl: -200, averageR: 0.5, worstR: -1 } }, 20_000).trades).toEqual({ closed: 3, wins: 2, losses: 1, averageR: 0.5, worstR: -1, pnlPct: -1 });
+  });
+});
+
+describe('maskAmounts', () => {
+  it('takes the amounts and the share counts out of a message, the percents and the prices by themselves left', () => {
+    expect(maskAmounts('Perte du jour : -1 234 € (-2,3 %), marge à 59 %.')).toBe('Perte du jour : [montant] (-2,3 %), marge à 59 %.');
+    expect(maskAmounts('ALAB : 200 actions vendues, $5,700 de moins, soit 12 HK$ et 3 USD.')).toBe('ALAB : [quantité] actions vendues, [montant] de moins, soit [montant] et [montant].');
+    expect(maskAmounts('Cours 195,50 à 16:02, stop à 194.')).toBe('Cours 195,50 à 16:02, stop à 194.');
+  });
+});

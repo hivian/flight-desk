@@ -1,0 +1,40 @@
+# The seed of this Hermes' configuration: copied into ./data/config.yaml by setup.sh on the first start, then Hermes'
+# own (it completes it with its defaults and keeps its versions there). The values below are what Flight Desk needs;
+# everything else is Hermes' default.
+model:
+  default: "claude-opus-5-5"
+  provider: "anthropic"
+
+# The smaller model for Hermes' own housekeeping (compression of long sessions, background review).
+auxiliary:
+  compression:
+    provider: anthropic
+    model: claude-sonnet-5-5
+  background_review:
+    provider: anthropic
+    model: claude-sonnet-5-5
+
+# Scheduled deliveries as the job wrote them: no "Cronjob Response" header nor footer on Discord.
+cron:
+  wrap_response: false
+  catch_up_missed: true
+
+# The desk, read through its MCP tools: the engine's listener on this network's gateway, the token from .env.
+mcp_servers:
+  flight-desk:
+    url: "${FLIGHT_DESK_MCP_URL}"
+    headers:
+      Authorization: "Bearer ${FLIGHT_DESK_MCP_TOKEN}"
+
+# Where it speaks: Discord with its own bot (the token, the users and the channel in .env), and the webhook routes the
+# engine posts to, on the container's port 8644 (published on the loopback by docker-compose.yml).
+platforms:
+  discord:
+    enabled: true
+  webhook:
+    enabled: true
+    extra:
+      port: 8644
+
+discord:
+  auto_thread: false

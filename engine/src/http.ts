@@ -1,0 +1,46 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { z } from 'zod';
+import { firstIssueMessage, type ApiErrorBody } from '../../shared/schemas.ts';
+import { msg, t } from '../../shared/i18n.ts';
+
+export const INVALID_REQUEST = msg('Requête invalide.');
+
+// A request's body or query read through its schema; a refused one is answered 400 with the first issue, and null comes
+// back: the route then returns the reply as is.
+export function parsed<T extends z.ZodType>(schema: T, value: unknown, reply: FastifyReply): z.output<T> | null {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  void reply.code(400).send({ error: firstIssueMessage(result.error, t(INVALID_REQUEST)) } satisfies ApiErrorBody);
+  return null;
+}
+
+// What a page is sent while it watches a part of the desk: `send` it, and the returned function stops it.
+export type LiveFeed = (send: (event: string, data: unknown) => void) => () => void;
+
+// Events pushed to every page's live stream as they come: the fills read, the price alerts reached.
+export function createPushFeed() {
+  const senders = new Set<(event: string, data: unknown) => void>();
+  const feed: LiveFeed = (send) => {
+    senders.add(send);
+    return () => senders.delete(send);
+  };
+  return {
+    feed,
+    push: (event: string, data: unknown) => {
+      for (const send of senders) send(event, data);
+    },
+  };
+}
+
+// A stream of server-sent events, open until the page closes it.
+export function streamEvents(request: FastifyRequest, reply: FastifyReply, subscribe: (send: (event: string, data: unknown) => void) => () => void) {
+  reply.hijack();
+  reply.raw.writeHead(200, {
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+  });
+  const unsubscribe = subscribe((event, data) => reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+  request.raw.on('close', unsubscribe);
+}
+

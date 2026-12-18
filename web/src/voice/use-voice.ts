@@ -1,0 +1,159 @@
+import { useEffect, useRef, useState } from 'react';
+import { API } from '../../../shared/api.ts';
+import { msg, t } from '../../../shared/i18n.ts';
+import type { Period } from '../../../shared/schemas.ts';
+import { ApiError, parse } from '../api.ts';
+import { sentenceFinder, toSpeechRate } from './speech.ts';
+
+// Talking with Hermes at the desk (Cmd+E): the microphone is listened to, each sentence goes to the engine with the
+// chart on screen, and his voice comes back as it is made. While he thinks or speaks the microphone is not heard.
+export type VoiceState = 'off' | 'opening' | 'listening' | 'thinking' | 'speaking';
+export type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
+
+const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
+const NO_MIC = msg('Pas de micro utilisable : {error}');
+// The voice's audio is played a hair ahead, so that the chunks join without a click.
+const LEAD_S = 0.05;
+
+type Live = {
+  context: AudioContext;
+  stream: MediaStream;
+  mic: AnalyserNode;
+  out: AnalyserNode;
+  speaker: GainNode;
+  session: string;
+  turn: AbortController | null;
+  sources: AudioBufferSourceNode[];
+};
+
+export function useVoice(view: () => VoiceView) {
+  const [state, setShown] = useState<VoiceState>('off');
+  const [error, setError] = useState<string | null>(null);
+  const live = useRef<Live | null>(null);
+  // The state as the microphone's callback reads it, between renders.
+  const now = useRef<VoiceState>('off');
+  const setState = (next: VoiceState) => {
+    now.current = next;
+    setShown(next);
+  };
+  const viewNow = useRef(view);
+  useEffect(() => {
+    viewNow.current = view;
+  });
+
+  const close = () => {
+    const current = live.current;
+    live.current = null;
+    if (current) {
+      current.turn?.abort();
+      for (const source of current.sources) source.stop();
+      for (const track of current.stream.getTracks()) track.stop();
+      void current.context.close();
+    }
+    setState('off');
+  };
+
+  // His answer, played as it arrives: 16-bit PCM at the rate the engine names.
+  const play = async (current: Live, response: Response) => {
+    const rate = Number(response.headers.get('x-audio-rate'));
+    const reader = response.body!.getReader();
+    let next = current.context.currentTime + LEAD_S;
+    let carry: Uint8Array = new Uint8Array(0);
+    setState('speaking');
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done || live.current !== current) break;
+      const bytes = new Uint8Array(carry.length + value.length);
+      bytes.set(carry);
+      bytes.set(value, carry.length);
+      const even = bytes.length - (bytes.length % 2);
+      carry = bytes.slice(even);
+      if (even === 0) continue;
+      const samples = new Int16Array(bytes.buffer, 0, even / 2);
+      const buffer = current.context.createBuffer(1, samples.length, rate);
+      buffer.getChannelData(0).set(Float32Array.from(samples, (s) => s / 32_768));
+      const source = current.context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(current.speaker);
+      next = Math.max(next, current.context.currentTime + LEAD_S);
+      source.start(next);
+      next += buffer.duration;
+      current.sources.push(source);
+      source.onended = () => (current.sources = current.sources.filter((s) => s !== source));
+    }
+    // Back to listening once the last word has been said.
+    await new Promise((resolve) => setTimeout(resolve, Math.max(0, next - current.context.currentTime) * 1000));
+  };
+
+  const turn = async (current: Live, speech: Int16Array<ArrayBuffer>) => {
+    const { symbol, period, visible, indicators } = viewNow.current();
+    const query = new URLSearchParams({ session: current.session, symbol, period, indicators: indicators.join(', '), ...(visible ? { from: String(visible.from), to: String(visible.to) } : {}) });
+    current.turn = new AbortController();
+    setState('thinking');
+    setError(null);
+    try {
+      const response = await fetch(`${API.voiceTurn}?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: speech, signal: current.turn.signal });
+      if (response.status === 200) await play(current, response);
+      else await parse(response);
+    } catch (failure) {
+      if (live.current === current && !current.turn.signal.aborted) setError(failure instanceof ApiError ? failure.message : t('Le moteur ne répond pas.'));
+    }
+    if (live.current !== current) return;
+    current.turn = null;
+    setState('listening');
+  };
+
+  const open = async () => {
+    // Made in the key press itself: a browser lets sound start only from a gesture of the trader.
+    const context = new AudioContext();
+    setState('opening');
+    setError(null);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      await context.audioWorklet.addModule('/mic-worklet.js');
+      // Closed again before the browser answered.
+      if (now.current !== 'opening') {
+        for (const track of stream.getTracks()) track.stop();
+        void context.close();
+        return;
+      }
+    } catch (failure) {
+      void context.close();
+      setState('off');
+      setError(failure instanceof DOMException && failure.name === 'NotAllowedError' ? t(MIC_REFUSED) : t(NO_MIC, { error: failure instanceof Error ? failure.message : String(failure) }));
+      return;
+    }
+    const source = context.createMediaStreamSource(stream);
+    // No output: a node that only listens, which the browser still runs.
+    const capture = new AudioWorkletNode(context, 'desk-mic', { numberOfOutputs: 0 });
+    const mic = context.createAnalyser();
+    const out = context.createAnalyser();
+    const speaker = context.createGain();
+    source.connect(capture);
+    source.connect(mic);
+    speaker.connect(context.destination);
+    speaker.connect(out);
+    const current: Live = { context, stream, mic, out, speaker, session: crypto.randomUUID(), turn: null, sources: [] };
+    live.current = current;
+    const finder = sentenceFinder();
+    capture.port.onmessage = (event: MessageEvent<Float32Array>) => {
+      if (now.current !== 'listening') return finder.reset();
+      const speech = finder.push(toSpeechRate(event.data, context.sampleRate));
+      if (speech) void turn(current, speech);
+    };
+    setState('listening');
+  };
+
+  // The bar closed with the page.
+  useEffect(() => close, []);
+
+  return {
+    state,
+    error,
+    // What the bar draws: the trader's voice while he talks, Hermes' while he answers.
+    analyser: () => (state === 'speaking' ? live.current?.out : live.current?.mic) ?? null,
+    toggle: () => (live.current || state === 'opening' ? close() : void open()),
+    dismissError: () => setError(null),
+  };
+}

@@ -1,0 +1,135 @@
+# Operating Flight Desk
+
+What `setup.sh` does for you, step by step, and the commands you use day to day. Back to the [README](../README.md).
+
+## Manual installation
+
+1. **Node 24** through nvm, set as the default version. The service uses it as is.
+   ```bash
+   nvm install 24 && nvm alias default 24
+   ```
+2. **Dependencies and configuration**
+   ```bash
+   npm install
+   cp .env.template .env      # then set DESK_BROKER=ibkr, the VNC password path and the optional keys
+   ```
+3. **Desk password**. Typed at the terminal, with no trace in the shell history. Without it the desk is open to anyone who can reach it, and the live account login window will not open.
+   ```bash
+   read -rs p && printf '%s' "$p" | npm run -s set-password; unset p
+   ```
+4. **IB Gateway**, in the `gateway/` folder. Copy `gateway/.env.template` to `gateway/.env` and set `TWS_USERID` (the paper account login). Write the paper password in `gateway/secrets/tws_password` and the live window password in `gateway/secrets/vnc_password`. Then run `npm run gateway`. In the desk `.env`, point `IBKR_VNC_PASSWORD_FILE` to `gateway/secrets/vnc_password`. See the IB Gateway section below.
+5. **Service**. The engine runs as a systemd user service. It starts with the machine, restarts 10 seconds after a crash and waits for IB Gateway to answer.
+   ```bash
+   npm run build
+   cp deploy/flight-desk.service ~/.config/systemd/user/
+   systemctl --user daemon-reload && systemctl --user enable --now flight-desk
+   loginctl enable-linger "$USER"     # so the service starts without an open session
+   ```
+
+Without IB Gateway or an IBKR account, set `DESK_BROKER=fake` (or leave it empty) to run the desk on the simulated broker.
+
+## Opening the desk
+
+The engine listens on the machine only, at http://127.0.0.1:8650, and serves the built page. To reach it from another computer, put it behind something you trust, such as a VPN, a tunnel or an identity-aware proxy. The desk refuses any request whose host is not the machine.
+
+For interface work, the development server reloads the page on every change without `npm run build`. Run `npm run web` (port 5180, API calls are passed to the engine) and open http://localhost:5180.
+
+Log in with the desk password, then pick an account in the top-right menu. Paper, Live (see below) or Simulation.
+
+## Day to day
+
+`./desk` at the root of the project wraps the usual commands. Run it alone for the list.
+
+| Task | `./desk` | Underneath |
+|---|---|---|
+| Engine, page, gateways and Hermes at a glance | `./desk status` | `systemctl --user is-active flight-desk`, `curl http://127.0.0.1:8650/`, `docker ps` |
+| Start, stop, restart the engine | `./desk start`, `stop`, `restart` | `systemctl --user start flight-desk`, `stop`, `restart` |
+| Follow the log | `./desk logs` | `journalctl --user -u flight-desk -f -o cat` |
+| Read a period of the log | `./desk logs "1 hour ago"` | `journalctl --user -u flight-desk --since "1 hour ago" -o cat` |
+| Warnings and errors only | `./desk errors` | the log without the `"level":30` lines |
+| Update | `./desk update` | `git pull && npm install && npm run build && systemctl --user restart flight-desk` |
+| Development engine (reload on change) | `./desk dev` | stops the service, runs `npm run engine`, restarts the service when you leave |
+| Development interface on port 5180 | `./desk web` | `npm run web` |
+| Tests | `./desk test` | `npm test` |
+| Back up the data | `./desk backup [folder]` | stops the service, copies `data/` to `backups/data-<date>`, restarts |
+| IB Gateways | `./desk gateway start`, `stop`, `restart`, `logs`, `status` | `docker compose -f gateway/docker-compose.yml …` |
+| Hermes | `./desk hermes setup`, `start`, `stop`, `restart`, `logs`, `status` | `hermes/setup.sh`, `docker compose -f hermes/docker-compose.yml …` |
+
+The service and the development engine use the same port, so run only one of them at a time. All data lives in `data/`. That is the SQLite journal of each account, the watchlists, the password, the sessions and the Eulerpool caches. The paper gateway shows `healthy` in `./desk status` when it is connected to IBKR.
+
+## Going live
+
+1. Set the desk password (step 3 above). Without it the desk will not open the login window.
+2. Optionally set a cap per order in `.env` with `DESK_MAX_ORDER_VALUE=<largest order, in the account currency>`.
+3. In the account menu (top right), pick Live and type LIVE. If the gateway is not connected, the IB Gateway window opens. Log in there and confirm on IBKR Mobile. A red line then marks the top of the screen.
+4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
+
+## IB Gateway
+
+The engine talks to IB Gateway through the TWS API. Two gateways run in Docker, from the `ghcr.io/gnzsnz/ib-gateway` image driven by IBC, defined in `gateway/docker-compose.yml` (`npm run gateway`). Both listen on the machine only.
+
+- `ib-gateway` is the paper account, on `127.0.0.1:4002`, with automatic login.
+- `ib-gateway-live` is the live account, on `127.0.0.1:4001`, with no stored credentials. You log in by hand from the account menu. The IB Gateway window appears in the desk, you type your IBKR credentials, then confirm on IBKR Mobile. After a restart of this gateway you log in again.
+
+Switching the desk from the live account to paper also logs the live gateway out. IBKR serves market data to one session per login, and paper would get nothing otherwise. The live gateway is logged out by restarting its container, never by IBC's STOP: cut from IBKR's servers, as every morning during their maintenance, a gateway told to stop hangs on "Shutdown progress".
+
+Both gateways restart daily, paper at 08:00 and live at 09:00, after the IBKR European server reset (06:25 to 07:45). The restart needs a live connection to IBKR. If it starts while the live gateway is still re-authenticating, it hangs on "Shutdown API". A gateway closed while it has lost IBKR's servers, as when you pick the live account again after a cut, hangs the same way. The engine reads the container log every minute, restarts the container after five minutes stuck, and sends "Live gateway restarted" through the alerts route. You then log in again from the account menu. If you pick the live account while the gateway is already at its login window, the desk opens the window without restarting the gateway. The window reconnects on its own if the gateway restarts while it is open.
+
+Known limits:
+
+- Without a market data subscription, IBKR gives 15-minute delayed quotes. The desk shows a badge when this is the case.
+- IBKR allows one session per login. A login dedicated to the API keeps the portal or the mobile app from kicking the gateway out.
+
+## Account history (Flex)
+
+The Performance view reads the daily account value and the trades from before the desk from an IBKR Flex report, fetched every 6 hours. Set it up once per account (paper and live) in the Client Portal:
+
+1. Go to Performance & Reports, then Flex Queries. Create an activity query with the sections **Equity Summary in Base**, **Cash Transactions** and **Trades** (execution level), over the last 365 days, dates as `yyyyMMdd`, times as `HHmmss`, separated by `;`.
+2. Enable the Flex Web Service and generate its token.
+3. In the desk, open Settings, Account history. Enter the query id and the token, then click "Save and fetch". "Fetch the earlier years" goes back to the opening of the account, one report per year. A report from a different account than the one on screen is refused.
+
+## Commands
+
+| Command | Role |
+|---|---|
+| `npm run engine` | engine with automatic reload |
+| `npm run web` | development interface (Vite, port 5180, reloaded on every change) |
+| `npm test` | unit and integration tests together |
+| `npm run test:unit` | unit tests (`*.test.ts`). Pure logic, no database, disk, network or broker. Engine side: risk, schemas, indicators, Fibonacci, Flex parsing, dates, alerts, order outcome messages, completeness of the English texts. Interface side: formats, preferences, API client and its stream, chart overlays and custom indicators (KLineChart is replaced by a recorder that keeps each model and calls it with chosen coordinates). Hooks and views (`*.test.tsx`) are rendered in jsdom with the engine replaced: order submission and retry, plan, single order, cancellation, preferences, watchlists, engine data, login, earnings menu, Trades, language |
+| `npm run test:integration` | integration tests (`*.int.test.ts`). The engine started as the service starts it (`main.ts`, including account switch), SQLite in memory, disk, sockets, server through `inject`, simulated broker, MCP server on a real port, the full life cycle of a trade, each route and its refusals, the IBKR gateway against a fake IB API (connection, account, quotes, search, brackets, refusals, changes, close, fills), the password script as run at the terminal |
+| `npm run test:coverage` | coverage of the two suites above (the e2e suite is not counted) |
+| `npm run test:e2e` | builds the interface, then runs Chromium against the engine and the simulated broker, never the live account. Covers the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the simulated broker and the alerts route set on the paper account. One Discord message per run, skipped without a route |
+| `npm run test:paper` | real orders on the IBKR paper account, far from the price and cancelled at the end. Bracket, resends, simultaneous submissions, refusals, restart |
+| `npm run test:paper-trades` | real trades of one share on the paper account, during the US session (skipped otherwise; `PAPER_TRADES_MARKET=paris` or `xetra` for a European session). Market buy closed at the target, short sale closed at the stop, a target on part of a position paired with the stop on all of it. Values are checked against IBKR fills, orders are cancelled and shares returned at the end. Their decisions are written in the paper journal at submission as desk trades, judged by Hermes like the others and marked "test" |
+| `npm run test:all` | everything above: types, tests, e2e, then the two paper suites |
+| `npm run typecheck` | type check of shared, engine and interface |
+| `npm run build` / `npm start` | build the interface / run the engine that serves it |
+
+## Configuration
+
+Every variable is optional and validated at startup (`engine/src/config.ts`). The engine also reads a `.env` file at the root if there is one (ignored by git). Hermes settings live in the Settings view, not here.
+
+The desk language, English or French, is chosen in the Settings view. The page, the engine messages, the alerts and the Hermes analyses follow it, including number formats (1,234.56 or 1 234,56). The morning mantra is optional and off by default: write your own lines in the same view (Settings › The desk ›
+Morning mantra), or start from the example offered there. They are shown the first time the desk is opened each day,
+before the chart; a line ending in `?` is answered yes or no before you go in. Emptied, nothing is shown. The text is
+kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`, never in the code.
+
+| Variable | Default | Role |
+|---|---|---|
+| `DESK_BROKER` | `fake` | `fake` (simulated broker) or `ibkr` |
+| `IBKR_HOST` / `IBKR_PORT` / `IBKR_CLIENT_ID` | `127.0.0.1` / `4002` / `1` | connection to IB Gateway |
+| `ENGINE_HOST` / `ENGINE_PORT` | `127.0.0.1` / `8650` | engine address |
+| `IBKR_LIVE_PORT` | `4001` | live account IB Gateway |
+| `IBKR_COMMAND_PORT` | `7462` | IBC command server of the paper gateway (logout). The live gateway is logged out by restarting its container |
+| `IBKR_LIVE_CONTAINER` | `ib-gateway-live` | live gateway container, restarted by the engine when it stays stuck on its way out (daily restart, or closed while cut from IBKR) |
+| `IBKR_VNC_PORT` / `IBKR_VNC_PASSWORD_FILE` | `5900` / unset | live IB Gateway window relayed in the desk, and its password file |
+| `DESK_MAX_ORDER_VALUE` | unset | cap per order, in the account currency |
+| `DESK_DB_PATH` | `data/desk-demo.db` | SQLite journal of the paper account (an old `data/desk.db` is renamed at startup) |
+| `DESK_SIM_DB_PATH` | `data/desk-sim.db` | SQLite journal of the Simulation account (simulated broker) |
+| `DESK_LAB_DB_PATH` | `data/desk-lab.db` | the lab: the harvested daily bars and the runs where Hermes trades alone |
+| `DESK_LIVE_DB_PATH` / `DESK_LISTS_PATH` / `DESK_AUTH_PATH` | `data/desk-live.db` / `data/desk-lists.db` / `data/desk-auth.json` | live account journal, watchlists shared by the accounts, desk password |
+| `DESK_WEB_ROOT` | `dist/web` | interface served in production |
+| `DESK_ALLOWED_HOSTS` | the machine addresses | extra host names accepted |
+| `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` | unset | news stream. The Alpaca free plan allows one stream at a time per account |
+| `EULERPOOL_API_KEY` | unset | chart fundamentals (P/E, FCF yield %, EV/EBITDA), company profile and events (earnings, dividends, splits). Free [Eulerpool](https://eulerpool.com/developers/register) key, at most nine requests per stock per week, monthly cap of 20,000 set by the desk |
+| `HERMES_WEBHOOK_URL` / `HERMES_WEBHOOK_SECRET` | unset | former location of the alerts route. Imported into Settings once, then safe to remove |

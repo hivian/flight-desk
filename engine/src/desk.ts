@@ -1,0 +1,213 @@
+import { createAccountHistory, type FetchText } from './account-history/account-history.ts';
+import { createAnalysisStore } from './analysis/analysis-store.ts';
+import { requiredIndicatorsOf } from './analysis/required-indicators.ts';
+import { askHermes } from './analysis/ask-hermes.ts';
+import { readFileSync } from 'node:fs';
+import type { ObservationState } from '../../shared/schemas.ts';
+import type { BrokerGateway } from './broker/gateway.ts';
+import { createCoachingStore } from './coaching/coaching-store.ts';
+import { createRulesStore } from './coaching/rules-store.ts';
+import type { Db } from './db/database.ts';
+import type { ChartAnalysis, Company, Fundamentals, NewsItem } from '../../shared/schemas.ts';
+import { createDrawingSetStore } from './drawings/drawing-set-store.ts';
+import { createDrawingStore } from './drawings/drawing-store.ts';
+import { createFortuneoStore } from './fortuneo/fortuneo-store.ts';
+import { createPrefStore, LANGUAGE_PREF } from './settings/pref-store.ts';
+import { msg, setLanguage, t } from '../../shared/i18n.ts';
+
+import { LanguageSchema, HermesPrefs } from '../../shared/schemas.ts';
+import { createMcpListener } from './mcp/mcp-listener.ts';
+import { createAlertLog } from './monitor/alert-log.ts';
+import { createPriceAlertStore } from './monitor/price-alerts.ts';
+import { createHermesSettings } from './settings/hermes-settings.ts';
+import { currentTrades, testTrades } from './trades/current-trades.ts';
+import { dayRealized } from './trades/day-trades.ts';
+import { createExecutionStore } from './trades/execution-store.ts';
+import { accountView } from './trading/account-view.ts';
+import { createDecisionStore } from './trading/decision-store.ts';
+import { createLimitStore, DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
+import { createObservation, observationReport } from './trading/observation.ts';
+import { createWatchlistStore } from './watchlist/watchlists-store.ts';
+import type { FearGreedSource } from './sentiment/fear-greed.ts';
+import { createHarvester } from './lab/harvest.ts';
+import { createLabStore } from './lab/lab-store.ts';
+import { createPlayer } from './lab/player.ts';
+import type { Lab } from './lab/lab.ts';
+import { hermesNotifier } from './monitor/hermes.ts';
+import type { TradeSummary } from '../../shared/schemas.ts';
+import type { JournalReader } from './trades/journal-reader.ts';
+
+const TRADER_ROUTE_MISSING = msg('Hermes n’a pas de route pour le labo : règle-la dans Réglages, Hermes.');
+
+export type Desk = ReturnType<typeof createDesk>;
+
+type DeskOptions = {
+  onMcpError?: (failure: unknown) => void;
+  // What the desk notes without failing: a Flex cash type it does not count. The engine's log; the console in tests.
+  warn?: (line: string) => void;
+  // IBKR's Flex service; a test passes a scripted one.
+  fetchFlex?: FetchText;
+  // The lists' database, common to both accounts; the account's own journal when none is given, as in the tests.
+  lists?: Db;
+  // A company's profile and events for Hermes, by symbol; none without Eulerpool's key.
+  company?: (symbol: string) => Promise<Company | null>;
+  // A stock's quarters for Hermes' chart analyses, by symbol; none without Eulerpool's key.
+  fundamentals?: (symbol: string) => Promise<Fundamentals | null>;
+  // An analysis Hermes answered: told to the pages.
+  onAnalysis?: (analysis: ChartAnalysis) => void;
+  // A stock's drawings, or its price alerts, changed by Hermes outside an analysis: told to the pages.
+  onDrawings?: (symbol: string) => void;
+  onPriceAlerts?: (symbol: string) => void;
+  // The headlines the news tab holds, newest first: the ones on a stock go with an analysis of it.
+  news?: () => NewsItem[];
+  // The crypto Fear & Greed Index for Hermes' chart analyses; none in the tests.
+  fearGreed?: FearGreedSource;
+  // The lab's database, apart from every account; the journal itself when none is given, as in the tests.
+  lab?: Db;
+  // The live account's journal, read-only, while the desk is on another account: Hermes' dossier reads the real
+  // account from it. Null on the live account itself, and in the tests.
+  liveJournal?: JournalReader | null;
+  // A company's profile and events by ISIN, for the lab's harvest (the stocks are not followed afterwards); none without Eulerpool's key.
+  companyByIsin?: (isin: string) => Promise<Company | null>;
+};
+
+// The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
+// Hermes connects to, which reads the same views.
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null }: DeskOptions = {}) {
+  const watchlists = createWatchlistStore(lists);
+  const priceAlerts = createPriceAlertStore(lists);
+  // The brokers' statements (Fortuneo, DeGiro), apart from the account.
+  const fortuneo = createFortuneoStore(lists);
+  // The page's preferences, the same from every browser.
+  const prefs = createPrefStore(lists);
+  // The desk's language, kept with the page's preferences: the engine's texts follow it from the start.
+  const language = LanguageSchema.safeParse(prefs.get(LANGUAGE_PREF));
+  if (language.success) setLanguage(language.data);
+  const store = createDecisionStore(db);
+  const executions = createExecutionStore(db);
+  const coaching = createCoachingStore(db);
+  const rules = createRulesStore(db);
+  const limits = createLimitStore(db, DEFAULT_LIMIT_CONFIG);
+  const hermes = createHermesSettings(db, now);
+  const accountHistory = createAccountHistory(db, now, { get: fetchFlex, record: executions.record, account: () => gateway.accountId?.() ?? null, log: warn });
+  const observation = createObservation(db, now);
+  const drawings = createDrawingStore(db);
+  const drawingSets = createDrawingSetStore(db);
+  // Common to both accounts, as the lists: a conversation on a stock follows the trader from one to the other.
+  const analyses = createAnalysisStore(lists);
+  const alertLog = createAlertLog(db);
+  // The analyst's Elliott reference, served to it through MCP: the file the skill ships, read once.
+  const waveReference = (() => {
+    try {
+      return readFileSync(new URL('../../hermes/prompts/skills/flight-desk-analyst/references/elliott-wave-rules.md', import.meta.url), 'utf8');
+    } catch {
+      return '';
+    }
+  })();
+  // The lab: Hermes trades alone on the harvested history, told each turn through its trader route. Its ledger is its
+  // own; nothing of it reaches the broker's orders.
+  const labStore = createLabStore(labDb);
+  const lab: Lab = {
+    store: labStore,
+    player: createPlayer({
+      store: labStore,
+      now,
+      notify: async (message, key) => {
+        const target = hermes.traderTarget();
+        if (!target) throw new Error(t(TRADER_ROUTE_MISSING));
+        await hermesNotifier(target, now)({ key, message });
+      },
+      log: warn,
+    }),
+    harvester: createHarvester({ store: labStore, gateway, now, log: warn, company: companyByIsin }),
+  };
+  // Every trade is rebuilt from every recorded fill: done again only once the database or the positions changed, not
+  // at each of the account's pushes. The database changes by this engine (total_changes) or by another process writing
+  // the same journal, a test suite or a script (data_version).
+  const changes = db.prepare<[], { n: number }>('SELECT total_changes() AS n');
+  let built: { key: string; trades: TradeSummary[] } | null = null;
+  const trades = () => {
+    const { positions, positionsKnown } = gateway.account();
+    const key = `${changes.get()!.n} ${String(db.pragma('data_version', { simple: true }))} ${positionsKnown === false ? '?' : positions.map((p) => `${p.symbol}:${p.qty}`).join(',')}`;
+    if (built?.key !== key) built = { key, trades: currentTrades(executions, gateway, store, coaching, new Set(testTrades(db).read() ?? [])) };
+    return built.trades;
+  };
+  // The day's realized, computed again only when a fill or a fee is written, or the day changes: the account is read at
+  // each of the broker's pushes.
+  let kept: { key: string; value: number } | null = null;
+  const dayRealizedOf = (dayStart: number): number => {
+    const key = `${executions.version()}@${dayStart}`;
+    if (kept?.key !== key) kept = { key, value: dayRealized(executions.all(), dayStart) };
+    return kept.value;
+  };
+  const account = () => accountView({ gateway, store, observing: observation.active, dayRealized: dayRealizedOf }, now());
+  const observationState = (): ObservationState => {
+    const last = observation.last();
+    const since = last?.since ?? now();
+    return { active: observation.active(), last, report: last && observationReport(last, now(), store.ordersSince(since), store.changesSince(since), limits.history(), trades()) };
+  };
+  const mcp = createMcpListener({
+    desk: {
+      trades,
+      account,
+      liveJournal,
+      limits: () => limits.current().limits,
+      bars: (symbol, period, to) => gateway.bars(symbol, period, to),
+      alertsSince: alertLog.deliveredSince,
+      coaching,
+      rules,
+      observation: observationState,
+      company,
+      marketContext: async (symbol) => (gateway.marketContext ? gateway.marketContext(symbol, await company(symbol).catch(() => null)) : null),
+      watchlists: () => watchlists.all(),
+      discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
+      now,
+    },
+    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now }, request) },
+    lab: { store: labStore, player: lab.player, now, fxToEur: () => gateway.account().fxToBase },
+    chart: {
+      drawings,
+      priceAlerts,
+      instruments: () => gateway.instruments(),
+      // The last daily close: the side an alert is reached from is read against it.
+      lastPrice: async (symbol) => (await gateway.bars(symbol, '1D').catch(() => [])).at(-1)?.close ?? null,
+      onDrawings,
+      onPriceAlerts,
+      now,
+    },
+    tokenMatches: hermes.tokenMatches,
+    tokenSet: hermes.tokenSet,
+    now,
+    onError: onMcpError,
+  });
+  return {
+    gateway,
+    store,
+    executions,
+    drawings,
+    drawingSets,
+    analyses,
+    watchlists,
+    priceAlerts,
+    fortuneo,
+    prefs,
+    limits,
+    coaching,
+    rules,
+    hermes,
+    accountHistory,
+    observation,
+    observationState,
+    alertLog,
+    lab,
+    mcp,
+    // The desk's listeners and clocks stopped: the MCP server, the lab's turns in flight.
+    close: async () => {
+      await mcp.close();
+      lab.player.close();
+    },
+    now,
+    trades,
+    account,
+  };
+}

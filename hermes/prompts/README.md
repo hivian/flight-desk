@@ -1,0 +1,10 @@
+# What Hermes reads from this project
+
+Every text Hermes gets from Flight Desk is in this folder. `../setup.sh` applies it to the running instance. It creates what is missing and updates the rest. Edit a file, run `hermes/setup.sh`, done.
+
+- `skills/<name>/SKILL.md` are the skills, with the files they read on demand under `skills/<name>/references/` (the Elliott wave rules of the analyst). `../setup.sh` copies them into the instance. `flight-desk-analyst` answers the chart analyses and writes the Sunday dossiers. `flight-desk-coach` judges the closed trades, writes the weekly review and the observation report. `flight-desk-signal` delivers the daily « Signal du jour » (job `signal-du-jour.md`, 08:15 on weekdays): one measured irregularity among the stocks held and watched, or none, and the follow-up of the previous ones. A change is picked up the next time the skill is used, with no restart.
+- `routes/<name>.md` are the webhook routes the engine posts to, one file per route. The header gives `description`, `deliver` (`discord` or `log`), `skills`, and `direct: yes` for a message delivered as written with no model. A route may run on its own model: `profile: <name>` and `model: <id>` (and `reasoning: <effort>`, none to ultra) make `../setup.sh` create that Hermes profile (cloned from the main one, with the model key and the desk's MCP variables, on that model at that effort) and bind the route to it; its URL then starts with `/p/<name>/`. After a blank line comes the prompt template, where `{message}` stands for what the engine sent.
+- `jobs/<file>.md` are the scheduled jobs, one file per job. The header gives `name`, `schedule` (cron syntax), `skill` and `deliver`. After a blank line comes the prompt. A job is matched by its name. Renaming it in the file creates a new job. With `direct: yes` the text is delivered as it is, with no model, at each run.
+- A file named `*.local.md` is yours alone. Git ignores it, `../setup.sh` applies it like the others.
+
+Discord deliveries go to the `DISCORD_HOME_CHANNEL` set in `../.env`.

@@ -1,0 +1,63 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Account, Instrument } from '../../../shared/schemas.ts';
+import { IndicatorCatalog } from './IndicatorCatalog.tsx';
+import { SymbolSearch } from './SymbolSearch.tsx';
+
+const instrument = (symbol: string, name: string): Instrument => ({ symbol, name, currency: 'EUR', exchange: 'SBF', minTick: 0.01, tickBands: [], quotes: 'realtime', isin: null });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+describe('top bar views', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('finds a followed stock at once, the ones held first, a new one at the broker, and adds it to the list before opening it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (url.includes('q=AI') ? json([{ symbol: 'AIRX', name: 'Air Example', currency: 'EUR', exchange: 'SBF' }]) : json([]))));
+    const onPick = vi.fn();
+    const onAddToList = vi.fn(async () => undefined);
+    const account = { baseCurrency: 'EUR', fxToBase: { EUR: 1, USD: 0.92, HKD: 0.11 }, positions: [{ symbol: 'AIR', currency: 'EUR', qty: 30, avgCost: 150, marketPrice: 152, tracked: true }] } as unknown as Account;
+    render(
+      <SymbolSearch open initialQuery="" mode="open" listName="Liste principale" current="TTE" instruments={[instrument('TTE', 'TotalEnergies'), instrument('AIR', 'Airbus')]} account={account} onPick={onPick} onAddToList={onAddToList} onClose={() => undefined} />,
+    );
+    fireEvent.change(screen.getByRole('combobox', { hidden: true }), { target: { value: 'ai' } });
+    const list = screen.getByRole('listbox', { hidden: true });
+    // AIR held, first; AIRX found at the broker, after.
+    await waitFor(() => expect(within(list).getAllByRole('option', { hidden: true }).map((o) => o.textContent)).toEqual([expect.stringMatching(/^AIRAirbus/), expect.stringMatching(/^AIRXAir Example/)]));
+    fireEvent.click(within(list).getAllByRole('option', { hidden: true })[1]!);
+    await waitFor(() => expect(onAddToList).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AIRX', exchange: 'SBF' })));
+    expect(onPick).toHaveBeenCalledWith('AIRX');
+  });
+
+  it('says why the broker search failed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'Recherche impossible : IBKR ne répond pas' }, 503)));
+    render(<SymbolSearch open initialQuery="zz" mode="add" listName="Indices" current="AIR" instruments={[]} account={null} onPick={() => undefined} onAddToList={async () => undefined} onClose={() => undefined} />);
+    expect(screen.getByRole('dialog', { name: 'Ajouter à Indices', hidden: true })).toBeTruthy();
+    await screen.findByText(/IBKR ne répond pas/);
+  });
+
+  it('lists the indicators by family, finds one by name, adds it, and opens or removes one already on the chart', () => {
+    const onAdd = vi.fn();
+    const onRemove = vi.fn();
+    const onSettings = vi.fn();
+    render(<IndicatorCatalog open settings={[{ name: 'RSI', params: [14, 14], colors: [], width: 1.5, visible: true }] as never} onAdd={onAdd} onRemove={onRemove} onSettings={onSettings} onClose={() => undefined} />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Chercher un indicateur', hidden: true }), { target: { value: 'yield' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Ajouter', hidden: true }));
+    expect(onAdd).toHaveBeenCalledWith('FCFY');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Chercher un indicateur', hidden: true }), { target: { value: 'rsi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retirer', hidden: true }));
+    expect(onSettings).toHaveBeenCalledWith('RSI');
+    expect(onRemove).toHaveBeenCalledWith('RSI');
+  });
+
+  it('finds an indicator typed without its accents, and lists no tool', () => {
+    render(<IndicatorCatalog open settings={[]} onAdd={() => undefined} onRemove={() => undefined} onSettings={() => undefined} onClose={() => undefined} />);
+    expect(screen.queryByRole('button', { name: 'Outils', hidden: true })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Chercher un indicateur', hidden: true }), { target: { value: 'moyenne' } });
+    expect(screen.getAllByRole('button', { name: 'Ajouter', hidden: true }).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Règle')).toBeNull();
+  });
+});

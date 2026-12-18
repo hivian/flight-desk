@@ -1,0 +1,622 @@
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { snapToTick, tickDecimals, tickRule, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { SIDE_COPY } from '../../../shared/copy.ts';
+import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
+import { cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
+import { K_PERIOD } from './bar-feed.ts';
+import { ToolRail } from './ToolRail.tsx';
+import { useOrderActions } from './use-order-actions.ts';
+import { useAccountLines } from './use-account-lines.ts';
+import { useSessionLine } from './use-session-line.ts';
+import { useCompanyEvents } from './use-company-events.ts';
+import { useTradeFills } from './use-trade-fills.ts';
+import type { OrderPreview, PreviewLeg } from './account-lines.ts';
+import { isEditable, useDeleteKey } from './use-delete-key.ts';
+import { useClipboardKeys } from './use-clipboard-keys.ts';
+import { useDrawings } from './use-drawings.ts';
+import { useUndo } from './use-undo.ts';
+import { Dialog } from '../ui.tsx';
+import type { CandleStyle, DrawingPrefs, PriceScale } from './chart-prefs.ts';
+import type { IndicatorName, IndicatorSetting } from './indicator-catalog.ts';
+import { indicatorPanes, useIndicators, type LegendAction } from './use-indicators.ts';
+import { useKlineChart } from './use-kline-chart.ts';
+import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
+import { priceAt, resetView, setPriceScale, visiblePrices, type Span } from './price-axis.ts';
+import { chartSnapshot, snapshotName, type Snapshot } from './snapshot.ts';
+import { CANDLE_PANE, chartOptions, priceAxisWidth } from './theme.ts';
+import { HLC_BAND } from './custom-indicators.ts';
+import { sideOptions } from '../ticket/TicketSections.tsx';
+import { ElliottSettings } from './ElliottSettings.tsx';
+import type { ElliottLook } from './elliott.ts';
+import type { LineLook, RectLook, VwapLook } from './rect.ts';
+import { LineSettings } from './LineSettings.tsx';
+import { VwapSettings } from './VwapSettings.tsx';
+import { RectSettings } from './RectSettings.tsx';
+import { useRestyle } from './use-restyle.ts';
+import { FibSettings } from './FibSettings.tsx';
+import { PlanSettings } from './PlanSettings.tsx';
+import { AlertEdit } from './AlertEdit.tsx';
+import { OrderEdit } from './OrderEdit.tsx';
+import { MergeOrdersDialog, type Merge } from './MergeOrdersDialog.tsx';
+import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
+import type { FibKind } from './fib.ts';
+import { t } from '../../../shared/i18n.ts';
+
+// Buy in the gains' green, sell in the losses' red.
+const SIDE_LOOK: Record<Side, string> = {
+  LONG: 'bg-good text-on-fill hover:brightness-110',
+  SHORT: 'bg-critical text-on-critical hover:brightness-110',
+};
+
+type Props = {
+  instrument: Instrument;
+  period: Period;
+  // The hours shown: the regular session, or the extended one.
+  session: ChartSession;
+  plan: Plan | null;
+  sizing: Sizing | null;
+  // The plan's order type: at the market, the box measures from the last price, as the ticket and the engine do.
+  planOrderType: OrderType;
+  indicators: readonly IndicatorSetting[];
+  candleStyle: CandleStyle;
+  onCandleStyle: (style: CandleStyle) => void;
+  priceScale: PriceScale;
+  // The scale switched from the chart's corner or Alt+L, as on TradingView; the style menu keeps it too.
+  onPriceScale: (scale: PriceScale) => void;
+  drawingPrefs: DrawingPrefs;
+  onDrawingPrefs: (prefs: DrawingPrefs) => void;
+  account: Account | null;
+  lastPrice: number | null;
+  // The stock's last trade, with its session: drawn as a line when it lies outside the bars shown.
+  quote: Quote | null;
+  // The stock's profile and events: its reports, ex-dividends and splits marked at the foot of the candles.
+  company: Company | null;
+  orderDrafts: Readonly<Record<string, number>>;
+  // A price dragged to, not sent yet; null puts the order's back.
+  onOrderDrag: (orderId: string, price: number | null) => void;
+  // The order alone being written: its line on the chart, dragged to set its price.
+  orderPreviews: readonly OrderPreview[];
+  onPreviewDrag: (leg: PreviewLeg, price: number) => void;
+  locked: boolean;
+  // Null takes the plan off.
+  onPlanChange: (plan: Plan | null) => void;
+  // The left bar's trade tool: shows the plan of a side, or hides it.
+  onPlan: (side: Side | null) => void;
+  // The buy and sell buttons: the order of a side, in the ticket.
+  onOrder: (side: Side) => void;
+  onPlanShown: (shown: boolean) => void;
+  // The risk that sizes the plan, changed from its settings.
+  onRiskPctChange: (riskPct: number) => void;
+  onSharesChange: (shares: number) => void;
+  visiblePricesRef: RefObject<() => Span | null>;
+  // Filled by the chart: its image, for the top bar's camera.
+  snapshotRef: RefObject<Snapshot | null>;
+  // What an analysis needs from the chart: the bars on screen, its drawings asked again or taken off.
+  analysisRef: RefObject<AnalysisBridge | null>;
+  // The stock's drawings as they stand, for the object tree.
+  onDrawings: (drawings: readonly Drawing[]) => void;
+  // Hermes' drawings of the analyses not on the chart: kept, not shown.
+  hiddenDrawingIds: readonly string[];
+  // Alt+S: the image taken and shown, as the camera does.
+  onSnapshot: () => void;
+  onIndicatorAction: (name: IndicatorName, action: LegendAction) => void;
+  // The chart's context menu: every indicator off at once.
+  onIndicatorsClear: () => void;
+  // The price alerts waiting, every stock's; one posed from the chart's menu, moved or removed on its line.
+  alerts: readonly PriceAlert[];
+  onAlertAdd: (price: number) => void;
+  // Its line dragged (no settings given: they stay), or its window saved.
+  onAlertChange: (alertId: string, price: number, settings?: { note: string; repeat: boolean }) => void;
+  onAlertRemove: (alertId: string) => void;
+  onLastPrice: (symbol: string, price: number) => void;
+};
+
+// A right click on the chart: a price alert at the price clicked, then the two sweeps a trader asks for when a chart is
+// cluttered, each undoable or redoable in its own way (the indicators come back from the menu or a template, the
+// drawings with ⌘Z).
+type MenuAt = { x: number; y: number; alertPrice: string | null };
+function ContextMenu({ at, indicators, onAddAlert, onClearIndicators, onClearDrawings, onClose }: { at: MenuAt; indicators: number; onAddAlert: () => void; onClearIndicators: () => void; onClearDrawings: () => void; onClose: () => void }) {
+  const item = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left text-ink-2 hover:bg-raised hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent';
+  const close = useEffectEvent(onClose);
+  // Escape closes it wherever the focus is: its first item may be disabled, and take none.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  return (
+    <>
+      <div className="absolute inset-0 z-30" onClick={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
+      <div
+        role="menu"
+        aria-label={t('Menu du graphique')}
+        style={{ left: at.x, top: at.y }}
+        className="absolute z-40 w-64 rounded-control border border-rule bg-panel p-1 text-2xs shadow-pop"
+      >
+        <button type="button" role="menuitem" autoFocus disabled={at.alertPrice === null} onClick={() => { onAddAlert(); onClose(); }} className={item}>
+          <span>{at.alertPrice === null ? t('Créer une alerte') : t('Créer une alerte à {price}', { price: at.alertPrice })}</span>
+        </button>
+        <span className="my-1 block h-px bg-rule" aria-hidden="true" />
+        <button type="button" role="menuitem" disabled={indicators === 0} onClick={() => { onClearIndicators(); onClose(); }} className={item}>
+          <span>{t('Retirer tous les indicateurs')}</span>
+          <span className="text-muted">{indicators}</span>
+        </button>
+        <button type="button" role="menuitem" onClick={() => { onClearDrawings(); onClose(); }} className={item}>
+          <span>{t('Effacer tous les tracés')}</span>
+        </button>
+      </div>
+    </>
+  );
+}
+
+export type AnalysisBridge = {
+  visible: () => { from: number; to: number } | null;
+  reloadDrawings: () => void;
+  dropDrawings: (ids: readonly string[]) => void;
+  // The object tree's actions on a drawing of the stock on screen.
+  hideDrawing: (id: string, hidden: boolean) => void;
+  lockDrawing: (id: string, locked: boolean) => void;
+  dashDrawing: (id: string, dash: DrawingDash) => void;
+  renameDrawing: (id: string, name: string) => void;
+  removeDrawing: (id: string) => void;
+  focusDrawing: (id: string) => void;
+};
+
+// What closing the position does, sold or bought back: its stop and target are cancelled once it is flat.
+const closingSale = (p: { qty: string; account: string }) => t('Vendre {qty} au marché, sur le compte {account}. Son stop et son objectif sont annulés une fois la position soldée.', p);
+const closingBuyback = (p: { qty: string; account: string }) => t('Racheter {qty} au marché, sur le compte {account}. Son stop et son objectif sont annulés une fois la position soldée.', p);
+
+export function Chart(props: Props) {
+  const { instrument, period, plan, sizing, indicators, locked } = props;
+  const container = useRef<HTMLDivElement>(null);
+  const { chart, tokens, dataset, loadError, retrying, retry } = useKlineChart(container, props.onLastPrice, props.session);
+  // The drawing selected for deletion.
+  const [selected, setSelected] = useState<string | null>(null);
+  const [note, setNote] = useState<{ id: string; text: string } | null>(null);
+  const [fibEditing, setFibEditing] = useState<FibKind | null>(null);
+  const [contextMenu, setContextMenu] = useState<(MenuAt & { price: number | null }) | null>(null);
+  const [planEditing, setPlanEditing] = useState(false);
+  const undoable = useUndo(instrument.symbol);
+  // The drawing whose settings are open (an Elliott wave, a rectangle, a line, an anchored VWAP); its look saved as its
+  // tool's default on request. A default keeps where a text goes, never the text itself.
+  const saveDefault = (look: object, tool: string) =>
+    props.onDrawingPrefs({ ...props.drawingPrefs, defaults: { ...props.drawingPrefs.defaults, [tool]: 'text' in look ? { ...look, text: '' } : look } });
+  const elliott = useRestyle<ElliottLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
+  const rect = useRestyle<RectLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
+  const line = useRestyle<LineLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
+  const vwap = useRestyle<VwapLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
+  // The plan as its settings opened on it: kept, the dialog closed on another, to undo the change.
+  const planAtOpen = useRef<Plan | null>(null);
+  // The trade tool shows the ticket's plan, at the trader's choice.
+  const shown = props.drawingPrefs.planShown;
+  const shownPlan = shown ? plan : null;
+  // The tool posed or a line dragged, changed here: each change kept with what puts it back.
+  const posePlan = (side: Side | null) => {
+    const before = plan;
+    props.onPlan(side);
+    undoable(() => {
+      props.onPlanChange(before);
+      props.onPlanShown(shown);
+    });
+  };
+  const dragOrder = (orderId: string, price: number | null) => {
+    const before = props.orderDrafts[orderId] ?? null;
+    props.onOrderDrag(orderId, price);
+    undoable(() => props.onOrderDrag(orderId, before));
+  };
+  // What the chart's buttons came to (an order moved at IBKR, a position closed), told a moment at its foot.
+  const [closing, setClosing] = useState(false);
+  // The desk order whose price and quantity are being edited, by id.
+  const [editingOrder, setEditingOrder] = useState<string | null>(null);
+  const [editingAlert, setEditingAlert] = useState<string | null>(null);
+  // The desk order asked to be cancelled, waiting for the trader's confirmation.
+  const [cancellingOrder, setCancellingOrder] = useState<string | null>(null);
+  // Two desk orders a drop asked to make one, waiting for the trader's confirmation.
+  const [merging, setMerging] = useState<Merge | null>(null);
+  const held = props.account?.positions.find((p) => p.symbol === instrument.symbol && p.qty !== 0) ?? null;
+  // A price confirmed or an order cancelled lets its draft go.
+  const actions = useOrderActions(instrument.symbol, (orderId) => props.onOrderDrag(orderId, null));
+  const { outcome, setOutcome } = actions;
+  const tickOf = useMemo(() => tickRule(instrument), [instrument]);
+
+  useEffect(() => {
+    chart?.setSymbol({ ticker: instrument.symbol, pricePrecision: tickDecimals(instrument.minTick), volumePrecision: 0 });
+    setSelected(null);
+  }, [chart, instrument.symbol, instrument.minTick]);
+
+  useEffect(() => {
+    chart?.setPeriod(K_PERIOD[period]);
+  }, [chart, period]);
+
+  useEffect(() => {
+    if (!chart || !tokens) return;
+    // The HLC area: the line of the closes without its wash, over the band of the highs and lows.
+    const style = props.candleStyle;
+    const hlc = style === 'hlc_area';
+    const wash = hlc ? 'transparent' : chartOptions(tokens).styles.candle?.area?.backgroundColor;
+    chart.setStyles({ candle: { type: hlc ? 'area' : style, area: { backgroundColor: wash } } });
+    if (!hlc) chart.removeIndicator({ id: HLC_BAND });
+    else if (chart.getIndicators({ id: HLC_BAND }).length === 0) chart.createIndicator({ name: HLC_BAND, id: HLC_BAND, paneId: CANDLE_PANE }, true);
+  }, [chart, tokens, props.candleStyle]);
+
+  useEffect(() => {
+    if (chart) setPriceScale(chart, props.priceScale);
+  }, [chart, props.priceScale]);
+
+  // Alt+R, as on TradingView, or the rail's button; left to a field being typed in, and to a modal dialog open.
+  const logarithmic = props.priceScale === 'logarithm';
+  const toggleScale = () => props.onPriceScale(logarithmic ? 'normal' : 'logarithm');
+  const reset = () => chart && resetView(chart, props.priceScale);
+  // Alt+L switches the scale, as there too; Alt+S takes the chart as an image, as TradingView's camera.
+  const { snapshotRef } = props;
+  const snapshot: Snapshot = {
+    take: () => (chart && tokens ? chartSnapshot(chart, tokens, `${instrument.symbol}, ${instrument.name.trim()}, ${period}, ${DATE_TIME.format(Date.now())}`, container.current?.clientWidth ?? 0) : Promise.resolve(null)),
+    name: () => snapshotName(instrument.symbol, period),
+  };
+  useEffect(() => {
+    snapshotRef.current = snapshot;
+  });
+  const resetKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!event.altKey || !['KeyR', 'KeyL', 'KeyS'].includes(event.code) || isEditable(event.target) || document.querySelector('dialog:modal') || !chart) return;
+    event.preventDefault();
+    if (event.code === 'KeyL') toggleScale();
+    else if (event.code === 'KeyS') props.onSnapshot();
+    else reset();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => resetKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+
+  useEffect(() => {
+    if (!chart || !tokens || !dataset) return;
+    // The axis writes every price with the decimals of the smallest tick (pricePrecision), not those of its level.
+    const width = priceAxisWidth(chart, (price) => formatFixed(price, tickDecimals(instrument.minTick)), tokens);
+    if (width) chart.setStyles({ yAxis: { size: width } });
+  }, [chart, tokens, dataset, instrument.minTick]);
+
+  const { visiblePricesRef } = props;
+  useEffect(() => {
+    visiblePricesRef.current = () => (chart ? visiblePrices(chart) : null);
+  }, [chart, visiblePricesRef]);
+
+  useIndicators(chart, tokens, indicators, instrument.symbol, period, props.onIndicatorAction);
+
+  const drawings = useDrawings(chart, instrument.symbol, props.drawingPrefs, indicatorPanes(indicators), props.hiddenDrawingIds, {
+    onSelectionChange: (id, isSelected) => setSelected((current) => (isSelected ? id : current === id ? null : current)),
+    onEditText: (id, text) => setNote({ id, text }),
+    onEditFib: setFibEditing,
+    onEditElliott: elliott.open,
+    onEditRect: rect.open,
+    onEditLine: line.open,
+    onEditVwap: vwap.open,
+    onUndoable: undoable,
+  });
+  useEffect(() => {
+    props.analysisRef.current = {
+      visible: () => {
+        const data = chart?.getDataList() ?? [];
+        const range = chart?.getVisibleRange();
+        const from = range ? data[Math.max(0, range.from)]?.timestamp : undefined;
+        const to = range ? data[Math.min(data.length, range.to) - 1]?.timestamp : undefined;
+        return from !== undefined && to !== undefined ? { from, to } : null;
+      },
+      reloadDrawings: drawings.reload,
+      dropDrawings: drawings.drop,
+      hideDrawing: drawings.setHidden,
+      lockDrawing: drawings.setLocked,
+      dashDrawing: drawings.setDash,
+      renameDrawing: drawings.rename,
+      removeDrawing: drawings.remove,
+      focusDrawing: drawings.focus,
+    };
+  });
+  // The stock's drawings, for the object tree beside the chart.
+  const drawingsChanged = useEffectEvent((list: readonly Drawing[]) => props.onDrawings(list));
+  useEffect(() => drawingsChanged(drawings.list), [drawings.list]);
+  // The box describes the ticket's order and nothing else: the same sizing, measured the same way (audit of 23 Nov. 2026).
+  usePlanOverlay(chart, tokens, dataset, {
+    plan: shownPlan,
+    sizing,
+    orderType: props.planOrderType,
+    lastPrice: props.lastPrice,
+    instrument,
+    locked,
+    onPlanChange: props.onPlanChange,
+    onSelectionChange: (isSelected) => setSelected((current) => (isSelected ? PLAN_ID : current === PLAN_ID ? null : current)),
+    onEdit: () => {
+      planAtOpen.current = plan;
+      setPlanEditing(true);
+    },
+    onMoveStart: (before) => undoable(() => props.onPlanChange(before)),
+    info: props.drawingPrefs.planInfo,
+    currency: props.account?.baseCurrency ?? DEFAULT_CURRENCY,
+    period,
+  });
+  useSessionLine(chart, tokens, dataset, { quote: props.quote, shown: props.session, tickOf });
+  useCompanyEvents(chart, tokens, dataset, props.company);
+  useTradeFills(chart, tokens, dataset, instrument.symbol, held?.qty ?? null, tickOf, props.drawingPrefs.fillsShown);
+  useAccountLines(chart, tokens, dataset, {
+    instrument,
+    account: props.account,
+    lastPrice: props.lastPrice,
+    orderDrafts: props.orderDrafts,
+    onOrderDrag: dragOrder,
+    previews: props.orderPreviews,
+    onPreviewDrag: props.onPreviewDrag,
+    onOrderConfirm: actions.confirmPrice,
+    onOrderDiscard: (orderId) => dragOrder(orderId, null),
+    onClosePosition: () => setClosing(true),
+    onOrderEdit: setEditingOrder,
+    onOrderCancel: setCancellingOrder,
+    onOrderMerge: (fromId, intoId) => {
+      const orders = props.account?.orders ?? [];
+      const from = orders.find((o) => o.id === fromId);
+      const into = orders.find((o) => o.id === intoId);
+      if (from && into) setMerging({ from, into });
+    },
+    alerts: props.alerts,
+    onAlertMove: (alertId, price) => props.onAlertChange(alertId, price),
+    onAlertRemove: props.onAlertRemove,
+    onAlertEdit: setEditingAlert,
+  });
+
+  useDeleteKey(
+    selected !== null,
+    () => {
+      // Taken off the chart, the plan stays the ticket's.
+      if (selected === PLAN_ID) {
+        props.onPlanShown(false);
+        undoable(() => props.onPlanShown(true));
+      }
+      else if (selected) drawings.remove(selected);
+      setSelected(null);
+    },
+  );
+
+  useClipboardKeys(
+    () => selected !== null && selected !== PLAN_ID && drawings.copy(selected),
+    () => drawings.paste(),
+  );
+
+  const hint = selected === PLAN_ID ? t('Plan sélectionné : Retour arrière pour le retirer, un clic à côté pour le laisser.') : null;
+
+  return (
+    <div className="flex h-full min-h-0">
+      {/* No drawing on a phone: the rail gives the whole width to the chart. */}
+      <div className="border-r border-rule bg-panel max-desk:hidden">
+        <ToolRail
+          activeTool={drawings.activeTool}
+          planSide={shownPlan?.side ?? null}
+          canPlan={props.lastPrice !== null}
+          prefs={props.drawingPrefs}
+          symbol={instrument.symbol}
+          onPrefs={props.onDrawingPrefs}
+          onTool={drawings.toggleTool}
+          onPlan={posePlan}
+          onClear={drawings.clear}
+          style={{ candleStyle: props.candleStyle, onCandleStyle: props.onCandleStyle, priceScale: props.priceScale, onPriceScale: props.onPriceScale }}
+          onReset={reset}
+        />
+      </div>
+      <div
+        className="relative min-w-0 flex-1"
+        onContextMenu={(event) => {
+          event.preventDefault();
+          const box = event.currentTarget.getBoundingClientRect();
+          const y = event.clientY - box.top;
+          // An alert needs the last price too: it tells the side the price must reach it from.
+          const at = chart && props.lastPrice !== null ? priceAt(chart, y) : null;
+          const price = at === null ? null : snapToTick(at, tickOf);
+          setContextMenu({ x: event.clientX - box.left, y, price, alertPrice: price === null ? null : formatPrice(price, tickOf) });
+        }}
+      >
+        <div ref={container} className="h-full w-full" />
+        {contextMenu && (
+          <ContextMenu
+            at={contextMenu}
+            indicators={indicators.length}
+            onAddAlert={() => contextMenu.price !== null && props.onAlertAdd(contextMenu.price)}
+            onClearIndicators={props.onIndicatorsClear}
+            onClearDrawings={drawings.clear}
+            onClose={() => setContextMenu(null)}
+          />
+        )}
+        {/* Buy and sell, atop the legend as on TradingView: each opens the order of its side, its prices from the last one;
+            the trade tool shows only if the trader asks for it. */}
+        <div className="absolute top-2 left-2 z-10 flex gap-2">
+          {sideOptions().map(({ value }) => (
+            <button
+              key={value}
+              type="button"
+              disabled={props.lastPrice === null || locked}
+              // The order's window on that side; with the tool on, the plan turned or posed, undoable as from the rail.
+              onClick={() => {
+                props.onOrder(value);
+                if (shown) posePlan(value);
+              }}
+              className={`btn h-9 min-w-28 text-base disabled:opacity-50 ${SIDE_LOOK[value]}`}
+            >
+              {SIDE_COPY[value].newPlan}
+            </button>
+          ))}
+        </div>
+        {/* IBKR may take seconds for a long history (weeks, months, quarters of a stock at Xetra): the chart says so. */}
+        {!loadError && dataset !== `${instrument.symbol}|${props.period}` && (
+          <p role="status" className="absolute inset-x-0 top-12 z-10 mx-auto w-fit rounded-control border border-rule bg-panel px-3 py-2 text-2xs text-ink-2">
+            {t('Chargement des bougies…')}
+          </p>
+        )}
+        {/* Cut from IBKR, the caution under the bar already says it: the bars' failure would say it a second time. */}
+        {loadError && props.account?.connected !== false && (
+          <p
+            role="alert"
+            className="absolute inset-x-0 top-12 z-10 mx-auto w-fit max-w-[80%] rounded-control border border-critical bg-panel px-3 py-2 text-critical-ink"
+          >
+            {loadError}{' '}
+            <button type="button" disabled={retrying} aria-busy={retrying} onClick={retry} className="ml-2 text-set underline disabled:text-muted disabled:no-underline">
+              {retrying ? t('Chargement…') : t('Réessayer')}
+            </button>
+          </p>
+        )}
+        {drawings.syncError && (
+          <p role="alert" className="absolute bottom-10 left-1/2 z-10 w-fit max-w-[80%] -translate-x-1/2 rounded-control border border-critical bg-panel px-3 py-2 text-2xs text-critical-ink">
+            {drawings.syncError}
+          </p>
+        )}
+        {outcome && (
+          <p
+            role={outcome.ok ? 'status' : 'alert'}
+            className={`absolute right-14 bottom-20 z-10 w-fit max-w-[70%] rounded-control border bg-panel px-3 py-1.5 text-2xs ${outcome.ok ? 'border-good text-ink' : 'border-critical text-critical-ink'}`}
+          >
+            {outcome.text}
+          </p>
+        )}
+        {hint && (
+          <p
+            role="status"
+            className="absolute right-14 bottom-12 z-10 w-fit max-w-[60%] rounded-control border border-set bg-panel px-3 py-1.5 text-2xs text-ink"
+          >
+            {hint}
+          </p>
+        )}
+      </div>
+      <Dialog open={note !== null} label={t('Texte du tracé')} onClose={() => setNote(null)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
+        {note && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              drawings.setText(note.id, note.text.trim());
+              setNote(null);
+            }}
+            className="grid gap-3 p-4"
+          >
+            <label className="grid gap-1.5">
+              <span className="font-bold">{t('Texte du tracé')}</span>
+              <textarea
+                autoFocus
+                rows={3}
+                value={note.text}
+                onChange={(event) => setNote({ ...note, text: event.target.value })}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Enter' || event.shiftKey) return;
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }}
+                className="field resize-none py-2"
+                placeholder={t('Ce que ce niveau veut dire pour toi')}
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setNote(null)} className="btn btn-secondary">
+                {t('Annuler')}
+              </button>
+              <button type="submit" className="btn btn-primary">
+                {t('Enregistrer')}
+              </button>
+            </div>
+          </form>
+        )}
+      </Dialog>
+      <AlertEdit
+        alert={props.alerts.find((a) => a.id === editingAlert) ?? null}
+        tickOf={tickOf}
+        onSave={(price, settings) => editingAlert && props.onAlertChange(editingAlert, price, settings)}
+        onRemove={() => editingAlert && props.onAlertRemove(editingAlert)}
+        onClose={() => setEditingAlert(null)}
+      />
+      <OrderEdit
+        order={props.account?.orders.find((o) => o.id === editingOrder) ?? null}
+        account={props.account}
+        tickOf={tickOf}
+        onDone={setOutcome}
+        onCancelOrder={setCancellingOrder}
+        onClose={() => setEditingOrder(null)}
+        extendedHours={hasExtendedHours(instrument)}
+      />
+      <MergeOrdersDialog
+        merge={merging}
+        account={props.account}
+        tickOf={tickOf}
+        onConfirm={({ from, into }) => actions.merge(from.id, into.id, from.qty + into.qty)}
+        onClose={() => setMerging(null)}
+      />
+      <CancelOrderDialog
+        order={props.account?.orders.find((o) => o.id === cancellingOrder) ?? null}
+        account={props.account}
+        tickOf={tickOf}
+        onConfirm={(order) => actions.cancel(order.id)}
+        onClose={() => setCancellingOrder(null)}
+      />
+      <Dialog open={closing && held !== null} label={t('Clôturer la position')} onClose={() => setClosing(false)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
+        {held && (
+          <div className="grid gap-4 p-4">
+            <h2 className="font-bold">{t('Clôturer {symbol}', { symbol: instrument.symbol })}</h2>
+            <p className="text-ink-2">
+              {(held.qty > 0 ? closingSale : closingBuyback)({
+                qty: cryptoTicker(instrument.symbol) ? `${formatQty(Math.abs(held.qty))} ${cryptoTicker(instrument.symbol)}` : t('{count} action', { count: Math.abs(held.qty) }),
+                account: props.account?.mode === 'live' ? t('réel') : t('démo'),
+              })}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setClosing(false)} className="btn btn-secondary">
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClosing(false);
+                  actions.closePosition();
+                }}
+                className="btn btn-danger"
+              >
+                {t('Clôturer au marché')}
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
+      <PlanSettings
+        open={planEditing && shown}
+        plan={plan}
+        sizing={sizing}
+        tickOf={tickOf}
+        currency={props.account?.baseCurrency ?? DEFAULT_CURRENCY}
+        locked={locked}
+        onPlanChange={props.onPlanChange}
+        onSideChange={props.onPlan}
+        onRiskPctChange={props.onRiskPctChange}
+        onSharesChange={props.onSharesChange}
+        info={props.drawingPrefs.planInfo}
+        onInfoChange={(planInfo) => props.onDrawingPrefs({ ...props.drawingPrefs, planInfo })}
+        onClose={() => {
+          setPlanEditing(false);
+          const before = planAtOpen.current;
+          if (before && JSON.stringify(before) !== JSON.stringify(plan)) undoable(() => props.onPlanChange(before));
+        }}
+      />
+      <FibSettings
+        kind={fibEditing}
+        settings={props.drawingPrefs.fib}
+        onChange={(kind, style) => props.onDrawingPrefs({ ...props.drawingPrefs, fib: { ...props.drawingPrefs.fib, [kind]: style } })}
+        templates={props.drawingPrefs.templates}
+        onTemplates={(templates) => props.onDrawingPrefs({ ...props.drawingPrefs, templates })}
+        onClose={() => setFibEditing(null)}
+      />
+      <ElliottSettings
+        look={elliott.look}
+        onChange={elliott.onChange}
+        onCancel={elliott.onCancel}
+        onDone={elliott.onDone}
+        tool={elliott.tool}
+        onSaveDefault={elliott.onSaveDefault}
+        templates={props.drawingPrefs.templates}
+        onTemplates={(templates) => props.onDrawingPrefs({ ...props.drawingPrefs, templates })}
+      />
+      <RectSettings look={rect.look} tool={rect.tool} onChange={rect.onChange} onSaveDefault={rect.onSaveDefault} onCancel={rect.onCancel} onDone={rect.onDone} />
+      <LineSettings look={line.look} tool={line.tool} onChange={line.onChange} onSaveDefault={line.onSaveDefault} onCancel={line.onCancel} onDone={line.onDone} />
+      <VwapSettings look={vwap.look} tool={vwap.tool} onChange={vwap.onChange} onSaveDefault={vwap.onSaveDefault} onCancel={vwap.onCancel} onDone={vwap.onDone} />
+    </div>
+  );
+}

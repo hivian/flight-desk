@@ -1,0 +1,965 @@
+import { z } from 'zod';
+import { LANGUAGES, msg, t } from './i18n.ts';
+
+const SIDES = ['LONG', 'SHORT'] as const;
+// STPLMT: a stop that places a limit once triggered, the one stop IBKR fills outside regular hours.
+const ORDER_TYPES = ['LMT', 'STP', 'MKT', 'STPLMT'] as const;
+export const PERIODS = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h', '1D', '1W', '2W', '1M', '3M'] as const;
+export const PLAN_LEVELS = ['target', 'entry', 'stop'] as const;
+export const DRAWING_TOOLS = [
+  'segment',
+  'rayLine',
+  'straightLine',
+  'arrow',
+  'horizontalStraightLine',
+  'horizontalRayLine',
+  'horizontalSegment',
+  'verticalStraightLine',
+  'priceLine',
+  'parallelStraightLine',
+  'priceChannelLine',
+  'pitchfork',
+  'schiffPitchfork',
+  'modifiedSchiffPitchfork',
+  'regressionChannel',
+  'fibonacciLine',
+  'fibRetracement',
+  'fibExtension',
+  'rect',
+  'priceRange',
+  'simpleAnnotation',
+  'simpleTag',
+  'anchoredVwap',
+  'elliottImpulse',
+  'elliottCorrection',
+  'elliottTriangle',
+  'elliottCombo',
+  'elliottTripleCombo',
+] as const;
+// How Hermes judges a closed trade against its decision: the plan, never the outcome alone.
+export const REVIEW_VERDICTS = ['plan_followed', 'early_exit', 'ignored_invalidation', 'wrong_thesis', 'lucky_win'] as const;
+export const COACHING_KINDS = ['weekly', 'note', 'conversation'] as const;
+export const LIMIT_KINDS = [
+  'TRADE_RISK_PCT',
+  'POSITION_PCT',
+  'DAY_LOSS_PCT',
+  'TRADES_PER_DAY',
+  'MARGIN_CUSHION_PCT',
+] as const;
+// Limits that set a minimum rather than a maximum.
+export const FLOOR_LIMITS: ReadonlySet<string> = new Set(['MARGIN_CUSHION_PCT']);
+
+export const TEXT_LENGTH = { min: 3, max: 2000 };
+const COACHING_LENGTH_MAX = 8000;
+
+export const Side = z.enum(SIDES);
+export type Side = z.infer<typeof Side>;
+export const OrderType = z.enum(ORDER_TYPES);
+export type OrderType = z.infer<typeof OrderType>;
+export const Period = z.enum(PERIODS);
+export type Period = z.infer<typeof Period>;
+export const LimitKind = z.enum(LIMIT_KINDS);
+export type LimitKind = z.infer<typeof LimitKind>;
+// The records keep limits since removed (the open risk, the leverage): read back, they are left out.
+export const isLimitKind = (kind: string): kind is LimitKind => (LIMIT_KINDS as readonly string[]).includes(kind);
+export const TradingMode = z.enum(['paper', 'live']);
+export type TradingMode = z.infer<typeof TradingMode>;
+// Whole shares, at least one.
+const Qty = z.number().int().positive({ error: () => t('Il faut au moins une action.') });
+// The account the desk opens: IBKR's paper or live one, or the simulation (a simulated broker, its prices and fills,
+// its own journal). The simulation trades as a paper account: its orders carry `paper`.
+export const ACCOUNT_CHOICES = ['paper', 'live', 'sim'] as const;
+export type AccountChoice = (typeof ACCOUNT_CHOICES)[number];
+// The currencies the desk trades in; a stock in another is charted only (`foreignListing`).
+export const CURRENCIES = ['EUR', 'USD', 'HKD'] as const;
+// The base currency assumed before the broker says: an account in euros.
+export const DEFAULT_CURRENCY: Currency = 'EUR';
+const CurrencySchema = z.enum(CURRENCIES);
+export type Currency = (typeof CURRENCIES)[number];
+export const isCurrency = (value: unknown): value is Currency => CURRENCIES.includes(value as Currency);
+// The currency a listing quotes in: one the desk trades in, or another (HKD, JPY, GBP) for a stock charted only.
+export type ListingCurrency = Currency | (string & {});
+const ListingCurrencySchema = z.string().regex(/^[A-Z]{3}$/, { error: () => t('Devise inconnue.') });
+export type Quotes = 'realtime' | 'delayed' | 'simulated';
+export type PlanLevel = (typeof PLAN_LEVELS)[number];
+
+export type PriceIncrement = { lowEdge: number; increment: number };
+
+export type Instrument = {
+  symbol: string;
+  name: string;
+  currency: ListingCurrency;
+  exchange: string;
+  // The security's ISIN, as the broker names it; null for a future, an index, or a stock without one.
+  isin: string | null;
+  minTick: number;
+  tickBands: PriceIncrement[];
+  quotes: Quotes;
+  // The shares it trades by when more than one (a Hong Kong board lot: 200 for Xiaomi): every order a multiple of it.
+  lotSize?: number;
+};
+// The shares an order of it must be a multiple of.
+export const lotOf = (instrument: Pick<Instrument, 'lotSize'>) => instrument.lotSize ?? 1;
+export const lotMessage = (symbol: string, lot: number) => t('{symbol} se traite par lots de {lot} actions : la quantité doit en être un multiple.', { symbol, lot });
+
+// A stock the broker knows, followed by the desk or not.
+// A continuous future, named as on TradingView (NQ1!, ES1!): its front month, chained from roll to roll. Charted only:
+// a continuous contract cannot be traded, and the sizing knows no futures multiplier.
+const CONTINUOUS = /^([A-Z][A-Z0-9]*)1!$/;
+// An ISIN (DK0062498333): the search looks the stock up by it rather than by name.
+const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
+export const isIsin = (text: string) => ISIN.test(text);
+export const continuousRoot = (symbol: string) => CONTINUOUS.exec(symbol)?.[1] ?? null;
+// What the search reads as one: the root followed by 1, the ! optional (nq1, ES1!).
+export const continuousQuery = (query: string) => /^([A-Z][A-Z0-9]*)1!?$/.exec(query.trim().toUpperCase())?.[1] ?? null;
+export const continuousSymbol = (root: string) => `${root}1!`;
+// A cash index (SPX, NDX, DAX), as IBKR's IND contracts: charted only, nothing is traded on it. Its symbol carries the
+// mark, so the lists and the locks tell it apart from a stock of the same ticker (SPX trades as a stock on the LSE).
+const INDEX_MARK = '.IND';
+export const indexSymbol = (ticker: string) => `${ticker}${INDEX_MARK}`;
+export const indexTicker = (symbol: string) => (symbol.endsWith(INDEX_MARK) ? symbol.slice(0, -INDEX_MARK.length) : null);
+// A cryptocurrency against the dollar, named as IBKR names it (BTC.USD), and a precious metal in spot as IBKR's London
+// commodities (XAUUSD, XAGUSD): charted round the clock or nearly, as the continuous futures are.
+const CRYPTO = /^([A-Z0-9]{2,10})\.USD$/;
+export const cryptoSymbol = (ticker: string) => `${ticker}.USD`;
+export const cryptoTicker = (symbol: string) => CRYPTO.exec(symbol)?.[1] ?? null;
+const METAL = /^X(?:AU|AG|PT|PD)(?:USD|EUR)$/;
+export const isMetal = (symbol: string) => METAL.test(symbol);
+// A stock quoted in a currency the desk does not trade in, its currency after its ticker (1810.HKD, Xiaomi in Hong Kong):
+// charted only, its own market's prices rather than a thin listing in euros or dollars elsewhere.
+const FOREIGN = /^([A-Z0-9]+)\.([A-Z]{3})$/;
+export const foreignSymbol = (ticker: string, currency: string) => `${ticker}.${currency}`;
+export const foreignListing = (symbol: string): { ticker: string; currency: string } | null => {
+  const match = FOREIGN.exec(symbol);
+  return match && !isCurrency(match[2]) && match[2] !== 'IND' ? { ticker: match[1]!, currency: match[2]! } : null;
+};
+// What is followed on the chart only, never ordered: a continuous future, a cash index, a cryptocurrency, a metal.
+export const isCryptoSymbol = (symbol: string) => cryptoTicker(symbol) !== null;
+// A cryptocurrency trades, in fractions, under IBKR's own rules (shared/copy.ts CRYPTO_RULES); the others are charted only.
+export const chartOnly = (symbol: string) => continuousRoot(symbol) !== null || indexTicker(symbol) !== null || isMetal(symbol) || foreignListing(symbol) !== null;
+
+// The US stock exchanges, as IBKR names a listing's primary one: their stocks trade before the open and after the close.
+const US_STOCK_EXCHANGES: ReadonlySet<string> = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS', 'IEX', 'NYSE AMERICAN']);
+// A stock with extended hours at IBKR (pre-market, after-hours): a US listing. Elsewhere (Euronext, Xetra, Hong Kong),
+// on a future, an index, a metal or a cryptocurrency, an order has no « outside regular hours » to ask for.
+export const hasExtendedHours = ({ symbol, currency, exchange }: { symbol: string; currency: string; exchange: string }) =>
+  currency === 'USD' && US_STOCK_EXCHANGES.has(exchange.toUpperCase()) && !chartOnly(symbol) && !isCryptoSymbol(symbol);
+
+// A stock as a list holds it: enough to find it again at the broker.
+export type WatchItem = { symbol: string; currency: ListingCurrency; primaryExchange: string };
+export type SymbolMatch = { symbol: string; name: string; currency: ListingCurrency; exchange: string };
+
+// A row of a list: a stock, or the title of a section that heads the stocks under it.
+export type WatchlistRow = { kind: 'symbol'; symbol: string } | { kind: 'section'; id: string; title: string };
+// A named list of followed stocks, in the trader's order; symbols are its stocks alone, rows add the sections.
+export type Watchlist = { id: string; name: string; symbols: string[]; rows: WatchlistRow[] };
+// How a row is named when the list is reordered: a stock by its ticker, a section by its id behind this prefix.
+export const SECTION_KEY_PREFIX = 'section:';
+export const rowKey = (row: WatchlistRow) => (row.kind === 'symbol' ? row.symbol : `${SECTION_KEY_PREFIX}${row.id}`);
+// What every list change answers: the lists, and the stocks the engine follows now.
+export type WatchlistsState = { watchlists: Watchlist[]; instruments: Instrument[] };
+// The session the last trade belongs to: the exchange's regular one, before it, after it, or IBKR's overnight venue
+// (US stocks, 20:00 to 03:50 New York).
+const QUOTE_SESSIONS = ['regular', 'pre', 'post', 'overnight'] as const;
+export type QuoteSession = (typeof QUOTE_SESSIONS)[number];
+// The last price with its session, and the previous session's close, for the day's change.
+export type Quote = { symbol: string; last: number; previousClose: number | null; session: QuoteSession };
+
+export type Bar = {
+  time: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+};
+
+export type OpenPosition = {
+  symbol: string;
+  currency: Currency;
+  qty: number;
+  avgCost: number;
+  marketPrice: number;
+  tracked: boolean;
+};
+
+export type WorkingOrder = {
+  id: string;
+  symbol: string;
+  action: 'BUY' | 'SELL';
+  role: PlanLevel;
+  // Null for an order at the market waiting for its market (the open): listed still, to be seen and cancelled.
+  price: number | null;
+  // How an entry fills, when IBKR says it in the desk's terms: a stop entry moved past the market would fill at once.
+  orderType?: OrderType;
+  // Its contract's currency, when EUR or USD: an entry on a stock the desk does not follow is measured all the same.
+  currency?: Currency;
+  qty: number;
+  // Sent by this desk: IBKR lets a client cancel or change only its own orders.
+  ownedByDesk: boolean;
+  // Eligible outside regular hours at IBKR (pre-market, after-hours), as IBKR lists it.
+  outsideRth?: boolean;
+  // A stop limit's limit, the price its stop places once triggered; price is then the stop.
+  limitPrice?: number | null;
+  // The bracket it belongs to, shared by its entry, stop and target, and kept once the entry has filled; null alone.
+  bracket: string | null;
+};
+
+export type BrokerAccount = {
+  mode: TradingMode;
+  // Linked to the broker's servers; while false every figure is the last one received.
+  connected: boolean;
+  baseCurrency: Currency;
+  nav: number;
+  grossPositionValue: number;
+  dayPnl: number;
+  openRiskPct: number;
+  marginCushion: number;
+  // The rest of IBKR's account summary, for the Performance page.
+  balances?: AccountBalances;
+  // The cash in each currency held, absent until IBKR has listed it.
+  cashByCurrency?: CurrencyCash[];
+  fxToBase: Record<Currency, number>;
+  positions: OpenPosition[];
+  // False until IBKR has listed them, after each reconnection too: until then no position is not « none held ».
+  positionsKnown?: boolean;
+  // The simulation's account, not IBKR's.
+  simulated?: boolean;
+  orders: WorkingOrder[];
+  // What IBKR did to the desk's orders on its own (a stop cancelled, an entry refused late, a stop cut down to the
+  // position), newest first: none of it would show otherwise.
+  notices?: BrokerNotice[];
+};
+export type BrokerNotice = { at: number; message: string };
+// A currency's cash, in that currency, and its value in the base currency (NaN without IBKR's rate): a negative one is
+// a margin loan in that currency, charged that currency's rate whatever the total of the currencies says.
+export type CurrencyCash = { currency: string; amount: number; base: number };
+// A fill the engine just read, told to the pages: what it did when known (the entry, the stop or the target of an order).
+export type FillEvent = { at: number; symbol: string; currency: Currency; action: 'BUY' | 'SELL'; qty: number; price: number; role: PlanLevel | null };
+// An order on a stock, drawn on its chart where it bought or sold: at its first fill, its quantity filled at its
+// average price.
+export type TradeFill = Pick<FillEvent, 'at' | 'action' | 'qty' | 'price'>;
+
+// A price alert, waiting for the price to reach it from the side it was set on, then said once with its note: on the
+// page and to Hermes. triggeredAt and triggeredPrice: the quote that reached it.
+export type PriceAlert = {
+  id: string;
+  symbol: string;
+  currency: ListingCurrency;
+  price: number;
+  direction: 'above' | 'below';
+  note: string | null;
+  // Triggered again at each crossing, the price crossing back, instead of once then gone.
+  repeat: boolean;
+  createdAt: number;
+  triggeredAt: number | null;
+  triggeredPrice: number | null;
+};
+
+// The month of observation: the limits are measured and kept with each order, none blocks one.
+export type ObservationWindow = { since: number; until: number };
+export const OBSERVATION_DAYS = { default: 30, min: 7, max: 90 } as const;
+export const ObservationStart = z.object({ days: z.number().int().min(OBSERVATION_DAYS.min).max(OBSERVATION_DAYS.max) });
+
+// observation: the window in force, null outside one.
+// dayRealized: the day's realized as the desk matches the trades (the day's purchases and sales with each other first),
+// in the base currency net of fees.
+export type Account = BrokerAccount & { tradesToday: number; observation: ObservationWindow | null; dayRealized?: number };
+
+const Measure = z.number().nullable().transform((value) => value ?? Number.NaN);
+
+// The account's other figures as IBKR sends them, in the base currency, NaN until received. The excess liquidity is
+// what stands between the account and IBKR's forced liquidation: at zero, IBKR sells positions on its own.
+const Balances = z.object({
+  cash: Measure,
+  buyingPower: Measure,
+  availableFunds: Measure,
+  excessLiquidity: Measure,
+  initMargin: Measure,
+  maintMargin: Measure,
+  unrealizedPnl: Measure,
+  realizedPnl: Measure,
+  // The interest accrued since the month began, net of any credit interest: negative when a margin loan is owed. IBKR
+  // posts it early the next month.
+  accruedCash: Measure,
+});
+export type AccountBalances = z.infer<typeof Balances>;
+export const UNKNOWN_BALANCES: AccountBalances = {
+  cash: Number.NaN,
+  buyingPower: Number.NaN,
+  availableFunds: Number.NaN,
+  excessLiquidity: Number.NaN,
+  initMargin: Number.NaN,
+  maintMargin: Number.NaN,
+  unrealizedPnl: Number.NaN,
+  realizedPnl: Number.NaN,
+  accruedCash: Number.NaN,
+};
+
+export const AccountWire = z.object({
+  mode: TradingMode,
+  simulated: z.boolean().optional(),
+  connected: z.boolean(),
+  baseCurrency: CurrencySchema,
+  nav: Measure,
+  grossPositionValue: Measure,
+  dayPnl: Measure,
+  openRiskPct: Measure,
+  marginCushion: Measure,
+  balances: Balances.optional(),
+  cashByCurrency: z.array(z.object({ currency: z.string(), amount: z.number(), base: Measure })).optional(),
+  fxToBase: z.object({ EUR: Measure, USD: Measure, HKD: Measure }),
+  positions: z.array(
+    z.object({
+      symbol: z.string(),
+      currency: CurrencySchema,
+      qty: z.number(),
+      avgCost: Measure,
+      marketPrice: Measure,
+      tracked: z.boolean(),
+    }),
+  ),
+  orders: z.array(
+    z.object({
+      id: z.string(),
+      symbol: z.string(),
+      action: z.enum(['BUY', 'SELL']),
+      role: z.enum(PLAN_LEVELS),
+      price: z.number().nullable(),
+      orderType: OrderType.optional(),
+      currency: CurrencySchema.optional(),
+      qty: z.number(),
+      ownedByDesk: z.boolean(),
+      bracket: z.string().nullable(),
+      // Read here or dropped: a field missing from this schema never reaches the page.
+      outsideRth: z.boolean().optional(),
+      limitPrice: z.number().nullable().optional(),
+    }),
+  ),
+  notices: z.array(z.object({ at: z.number(), message: z.string() })).optional(),
+  tradesToday: z.number().int().nonnegative(),
+  observation: z.object({ since: z.number(), until: z.number() }).nullable(),
+  dayRealized: z.number().optional(),
+});
+
+export type Limits = Record<LimitKind, number>;
+export type LimitConfig = { limits: Limits; nearRatio: number };
+export type CheckState = 'ok' | 'near' | 'breached';
+// `limit` is a maximum, or a minimum for the kinds in FLOOR_LIMITS.
+export type Check = { kind: LimitKind; measured: number; limit: number; state: CheckState };
+
+export const Ticker = z.string().trim().min(1).max(12);
+const Price = z.number({ error: () => t('Prix invalide.') }).positive({ error: () => t('Un prix doit être positif.') });
+// tooShort and label in French (msg), said in the desk's language when the text is refused.
+const text = (tooShort: string, label: string) =>
+  z
+    .string()
+    .trim()
+    .min(TEXT_LENGTH.min, { error: () => t(tooShort) })
+    .max(TEXT_LENGTH.max, { error: () => t('{label} dépasse {max} caractères.', { label: t(label), max: TEXT_LENGTH.max }) });
+
+// The hours a chart shows: the exchange's regular session, or with the pre-market and the after-hours.
+const CHART_SESSIONS = ['regular', 'extended'] as const;
+export const ChartSession = z.enum(CHART_SESSIONS);
+export type ChartSession = z.infer<typeof ChartSession>;
+
+// A stock's fundamentals for the chart, quarter by quarter: the trailing twelve months of earnings per share, the P/E,
+// free cash flow yield and EV/EBITDA at the quarter's last close, in the statements' currency. `chartPriced`: the chart
+// quotes the stock in that currency, so a P/E can follow each bar's close.
+export type FundamentalQuarter = {
+  period: string;
+  epsTtm: number | null;
+  // The quarter's figures at its last close, and what prices them any day: the trailing twelve months of free cash flow
+  // and EBITDA, the shares, the net debt (amounts in millions, as the statements).
+  pe: number | null;
+  fcfYieldPct: number | null;
+  evEbitda: number | null;
+  // The twelve months' revenue against the twelve months a year before, in %: the business growing or shrinking.
+  revenueGrowthPct: number | null;
+  // The twelve months' EBIT over their revenue, in %: what the business keeps of each sale before financing and tax.
+  operatingMarginPct: number | null;
+  // The quarter's revenue against the same quarter a year before, and against the quarter just before, in %: the growth
+  // as it stands, quicker to turn than the twelve months', and whether it speeds up or slows down.
+  quarterGrowthPct: number | null;
+  sequentialGrowthPct: number | null;
+  // The quarter's gross profit over its revenue, in %: what a sale leaves once made, before research and selling; the
+  // first margin to give under a product mix or a price war.
+  grossMarginPct: number | null;
+  // The twelve months' free cash flow over their revenue, in %; and the rule of 40, that and the twelve months' revenue
+  // growth together: 40 and above, a growth company that pays its way.
+  fcfMarginPct: number | null;
+  ruleOf40: number | null;
+  // The twelve months' revenue, and the price paid for it at the quarter's last close: the ratio of a growth stock,
+  // whose earnings are too young to price it.
+  revenueTtm: number | null;
+  ps: number | null;
+  fcfTtm: number | null;
+  ebitdaTtm: number | null;
+  shares: number | null;
+  netDebt: number | null;
+};
+// `closes`: the main listing's daily closes in the statements' currency, to price each day's ratios on a chart quoted
+// in another currency.
+export type Fundamentals = { currency: string; quarters: FundamentalQuarter[]; closes: { time: number; close: number }[]; chartPriced?: boolean };
+export const FundamentalsQuery = z.object({ symbol: Ticker });
+
+// A company as Eulerpool profiles it, with its dated events: earnings reports past (the estimate and the outcome) and
+// announced, dividends by ex-date, splits.
+export type CompanyEarnings = { date: string; epsActual: number | null; epsEstimate: number | null };
+export type CompanyDividend = { exDate: string; payDate: string | null; amount: number };
+export type CompanySplit = { date: string; ratio: string };
+export type Company = {
+  name: string;
+  sector: string | null;
+  industry: string | null;
+  country: string | null;
+  employees: number | null;
+  website: string | null;
+  earnings: CompanyEarnings[];
+  dividends: CompanyDividend[];
+  splits: CompanySplit[];
+};
+export const CompanyQuery = z.object({ symbol: Ticker });
+
+// A preference's key: the chart's settings, the layouts.
+export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => t('Clé de préférence invalide.') });
+// What the desk sends to Discord besides the screen (preference `notifications`): whether an analysis' result goes
+// through Hermes' alert route once recorded, whatever the stock. The page keeps it, the engine reads it.
+// analysisPhone: the verdict read aloud on the phone through Home Assistant (HOMEASSISTANT_WEBHOOK_URL), on until unticked.
+export const NotificationPrefs = z.object({ analysisDiscord: z.boolean().default(false), analysisPhone: z.boolean().default(true) });
+export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
+// What Hermes may read of the account through its tools: everything, or, discreet, proportions only (percent of the
+// account, R), never an amount nor a quantity.
+// discreet: Hermes reads proportions only; voice: Cmd+E opens the spoken conversation on the chart.
+export const HermesPrefs = z.object({ discreet: z.boolean().default(false), voice: z.boolean().default(true) });
+export type HermesPrefs = z.infer<typeof HermesPrefs>;
+// The desk's language, kept under the preference `language`.
+export const LanguageSchema = z.enum(LANGUAGES);
+
+export const BarsQuery = z.object({
+  symbol: Ticker,
+  period: Period,
+  to: z.coerce.number().int().positive().optional(),
+  session: ChartSession.default('regular'),
+});
+
+export const StreamQuery = BarsQuery.omit({ to: true });
+// What the page streaming shows, for the engine to keep its quotes live: the chart's stock, the list open.
+export const StreamShown = z.object({ symbol: Ticker.optional(), list: z.string().min(1).max(64).optional() });
+
+export const SymbolQuery = z.object({ q: z.string().trim().min(1).max(40) });
+
+export const FollowRequest = z.object({
+  symbol: Ticker,
+  currency: ListingCurrencySchema,
+  exchange: z.string().trim().min(1).max(20),
+});
+export type FollowRequest = z.infer<typeof FollowRequest>;
+
+// Accounts read from their brokers' statements apart from the IBKR account, nothing mixed: the PEA at Fortuneo, the
+// account at DeGiro.
+const STATEMENT_BROKERS = ['fortuneo', 'degiro'] as const;
+export type StatementBroker = (typeof STATEMENT_BROKERS)[number];
+export const StatementBrokerParam = z.enum(STATEMENT_BROKERS, { error: () => t('Courtier inconnu.') });
+export const FORTUNEO_FILE_MAX = 4_000_000;
+export const FortuneoFileInput = z.object({ name: z.string().trim().min(1).max(200), content: z.string().min(1).max(FORTUNEO_FILE_MAX, { error: () => t('Relevé trop volumineux.') }) });
+// kind: what the file holds, stock operations, the cash account, or both (the desk's own export).
+export type FortuneoFile = { id: string; name: string; importedAt: number; kind: 'titres' | 'cash' | 'standard' | 'unknown'; rows: number; from: string | null; to: string | null };
+// A sale, matched with the shares bought first; cost and proceeds net of fees.
+export type FortuneoTrade = { symbol: string; openedOn: string; closedOn: string; qty: number; cost: number; proceeds: number; pnl: number };
+export type FortuneoPosition = { symbol: string; qty: number; avgCost: number; cost: number; since: string };
+// A calendar year: the positions at cost at its start and end, what came in and out, what the sales and the dividends
+// made, the fees paid (brokerage and transaction tax, already inside the cost of the shares and the sales' result);
+// `simple`, the net result over the capital engaged (the positions at the start, plus the deposits).
+export type FortuneoYear = { year: number; start: number; end: number; deposits: number; withdrawals: number; realized: number; dividends: number; fees: number; net: number; simple: number | null };
+export type FortuneoStats = { trades: number; wins: number; winRate: number | null; profitFactor: number | null; averageWin: number | null; averageLoss: number | null; best: number | null; worst: number | null; averageDays: number | null };
+export type FortuneoReport = {
+  currency: 'EUR';
+  files: FortuneoFile[];
+  from: string | null;
+  to: string | null;
+  operations: number;
+  // The cash: deposits and withdrawals, less what the stock operations took, plus what they brought; null without a
+  // cash statement.
+  cash: number | null;
+  invested: number;
+  // net: what the sales and the dividends made, fees deducted; the positions still held not counted.
+  totals: { deposits: number; withdrawals: number; realized: number; dividends: number; fees: number; net: number };
+  years: FortuneoYear[];
+  positions: FortuneoPosition[];
+  trades: FortuneoTrade[];
+  stats: FortuneoStats;
+  warnings: string[];
+};
+export type FortuneoImport = { added: boolean; report: FortuneoReport };
+
+// An alert posed or changed: its price, and the last one the chart shows, which tells the side the price must reach it
+// from; a change may set its note too, an empty one taking it off.
+export const PRICE_ALERT_NOTE_MAX = 200;
+const AlertPrices = { price: z.number().positive(), lastPrice: z.number().positive() };
+export const PriceAlertInput = z.object({ symbol: Ticker, ...AlertPrices });
+export const PriceAlertChange = z.object({
+  ...AlertPrices,
+  note: z
+    .string()
+    .trim()
+    .max(PRICE_ALERT_NOTE_MAX, { error: () => t('Message : {max} caractères maximum.', { max: PRICE_ALERT_NOTE_MAX }) })
+    .transform((text) => text || null)
+    .optional(),
+  repeat: z.boolean().optional(),
+});
+
+// A watchlist's name or a section's title.
+export const NAME_LENGTH = 40;
+export const WatchlistName = z.object({
+  name: z.string().trim().min(1, { error: () => t('Donne un nom à la liste.') }).max(NAME_LENGTH, { error: () => t('Nom trop long : {max} caractères au plus.', { max: NAME_LENGTH }) }),
+});
+export const WatchlistOrder = z.object({ rows: z.array(z.string().trim().min(1).max(60)).max(600) });
+export const SectionTitle = z.object({
+  title: z.string().trim().min(1, { error: () => t('Donne un titre à la section.') }).max(NAME_LENGTH, { error: () => t('Titre trop long : {max} caractères au plus.', { max: NAME_LENGTH }) }),
+});
+
+// The most points a drawing holds: an Elliott impulse or triangle, its origin and five turns.
+const MAX_DRAWING_POINTS = 6;
+
+export const DrawingsQuery = z.object({ symbol: Ticker });
+
+// A stock's drawings saved under a name, as the tree lists them; the drawings themselves stay in the engine.
+export const DrawingSet = z.object({ id: z.uuid(), name: z.string(), symbol: Ticker, count: z.number().int(), lastPrice: z.number().nullable(), savedAt: z.number() });
+export type DrawingSet = z.infer<typeof DrawingSet>;
+export const DrawingSetInput = z.object({
+  name: z.string().trim().min(1, { error: () => t('Donne un nom au jeu de tracés.') }).max(NAME_LENGTH, { error: () => t('Nom trop long : {max} caractères au plus.', { max: NAME_LENGTH }) }),
+  symbol: Ticker,
+  // The stock's last price as the set is saved: applied on another stock, the prices are scaled from it.
+  lastPrice: z.number().positive().nullable(),
+});
+export type DrawingSetInput = z.infer<typeof DrawingSetInput>;
+// The set drawn again on a stock, its prices multiplied by `scale` (1: as they were).
+export const DrawingSetApply = z.object({ symbol: Ticker, scale: z.number().positive() });
+export type DrawingSetApply = z.infer<typeof DrawingSetApply>;
+
+export const OrderMerge = z.object({ into: z.string().min(1) });
+
+// A working order moved to a price, or cut to a quantity (a stop or a target for part of the position).
+// A desk order changed at the broker: its price, or its quantity.
+export const OrderChange = z.object({ price: Price }).or(z.object({ qty: Qty }));
+
+export const LimitChange = z
+  .object({
+    kind: LimitKind,
+    value: z.number({ error: () => t('Valeur invalide.') }).positive({ error: () => t('Une limite doit être positive.') }),
+    reason: text(msg('Écris pourquoi tu changes cette limite.'), msg('Le motif')),
+  })
+  .refine((change) => change.kind !== 'TRADES_PER_DAY' || Number.isInteger(change.value), {
+    error: () => t('Le nombre de trades doit être entier.'),
+  });
+export type LimitChange = z.infer<typeof LimitChange>;
+export type LimitChangeRecord = LimitChange & { at: number };
+
+// Elliott's degrees, from the largest to the smallest: a wave's degree names its turns.
+export const ELLIOTT_DEGREES = ['grandSupercycle', 'supercycle', 'cycle', 'primary', 'intermediate', 'minor', 'minute', 'minuette', 'subminuette'] as const;
+const COLOR_LENGTH = 32;
+// An Elliott wave's own look, as TradingView sets it per drawing: its degree, its colour (a theme colour's name or a
+// hex), its line's width, and its path shown or only its turns' names.
+export const ElliottStyle = z.object({
+  degree: z.enum(ELLIOTT_DEGREES),
+  color: z.string().min(1).max(COLOR_LENGTH),
+  width: z.number().min(0.5).max(4),
+  line: z.boolean(),
+});
+export type ElliottStyle = z.infer<typeof ElliottStyle>;
+// How far a drawing's lines run: between its points, or on to an edge of the chart.
+export const DRAWING_EXTENDS = ['none', 'right', 'left', 'both'] as const;
+// A text written on a drawing, placed along it or in it.
+const DRAWING_TEXT_MAX = 500;
+export const TEXT_ALIGNS = ['left', 'center', 'right'] as const;
+const TEXT_BASELINES = ['top', 'middle', 'bottom'] as const;
+const TEXT_POSITIONS = ['above', 'below'] as const;
+// A rectangle's own look, as TradingView sets it per drawing: prolonged to the left, the right, or both, and a text in
+// it, placed at its left, centre or right, top, middle or bottom (absent before the text could be written).
+export const RectStyle = z.object({
+  extend: z.enum(DRAWING_EXTENDS),
+  text: z.string().max(DRAWING_TEXT_MAX).default(''),
+  textAlign: z.enum(TEXT_ALIGNS).default('center'),
+  textBaseline: z.enum(TEXT_BASELINES).default('middle'),
+});
+export type RectStyle = z.infer<typeof RectStyle>;
+// A line's text, as TradingView writes it: at its start, its middle or its end, above or below it.
+export const LineStyle = z.object({
+  text: z.string().max(DRAWING_TEXT_MAX),
+  textAlign: z.enum(TEXT_ALIGNS),
+  textPosition: z.enum(TEXT_POSITIONS),
+});
+export type LineStyle = z.infer<typeof LineStyle>;
+// An anchored VWAP's bands: one and two standard deviations of the price around it, each shown or not.
+export const VwapStyle = z.object({ bands: z.array(z.union([z.literal(1), z.literal(2)])).max(2) });
+export type VwapStyle = z.infer<typeof VwapStyle>;
+
+export const Drawing = z.object({
+  id: z.uuid(),
+  symbol: Ticker,
+  tool: z.enum(DRAWING_TOOLS),
+  points: z
+    .array(z.object({ timestamp: z.number().int().positive(), value: z.number().refine(Number.isFinite) }))
+    .min(1)
+    .max(MAX_DRAWING_POINTS),
+  text: z.string().max(TEXT_LENGTH.max).nullable(),
+  // An Elliott wave's, a rectangle's, a line's or an anchored VWAP's look; absent on the other tools, and on those drawn
+  // before it was settable.
+  style: z.union([ElliottStyle, RectStyle, LineStyle, VwapStyle]).optional(),
+  // The pane it is drawn on, when not the price's: an indicator's (pane_rsi). Absent on those drawn before it was kept.
+  pane: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/).optional(),
+  // The object tree's: a name of the trader's own, hidden or locked by them; absent means none, shown, free.
+  name: z.string().trim().max(NAME_LENGTH).optional(),
+  hidden: z.boolean().optional(),
+  locked: z.boolean().optional(),
+  // Its line dashed or dotted, as the trader set it; absent is a plain line.
+  dash: z.enum(['dashed', 'dotted']).optional(),
+  // The drawing set it was applied from, when it was: the next set applied on the stock takes these away.
+  set: z.string().optional(),
+});
+export type Drawing = z.infer<typeof Drawing>;
+// A drawing's line: plain, dashed, dotted.
+export const DRAWING_DASHES = ['solid', 'dashed', 'dotted'] as const;
+export type DrawingDash = (typeof DRAWING_DASHES)[number];
+export type DrawingTool = Drawing['tool'];
+
+// The ticket asks no thesis any more: a decision of the desk is the order itself, its stop and target. The ones written
+// before keep their thesis and invalidation; a trade placed elsewhere still takes a late thesis.
+const Decision = z.object({
+  thesis: text(msg('Écris pourquoi tu prends ce trade.'), msg('La thèse')).optional(),
+  invalidation: text(msg("Écris ce qui invaliderait l'idée."), msg("L'invalidation")).optional(),
+});
+type Decision = z.infer<typeof Decision>;
+
+export const OrderRequest = z.object({
+  // Absent on the brackets the page sent before the orders alone existed.
+  kind: z.literal('bracket').default('bracket'),
+  clientOrderId: z.uuid(),
+  // The account the order was prepared on: the engine refuses it on the other one, a resend after a switch included.
+  mode: TradingMode,
+  symbol: Ticker,
+  side: Side,
+  orderType: OrderType,
+  entry: Price,
+  stop: Price,
+  target: Price,
+  qty: Qty,
+  decision: Decision.default({}),
+  // The limits past which it went: warnings only, kept with the order.
+  acknowledgedBreaches: z.array(LimitKind).default([]),
+  // Eligible outside regular hours at IBKR (pre-market, after-hours): the limit and the stops; never an order at the market.
+  outsideRth: z.boolean().default(false),
+});
+export type OrderRequest = z.input<typeof OrderRequest>;
+export type ParsedOrderRequest = z.output<typeof OrderRequest>;
+
+// An order alone, outside any plan: a stop or a target added to a position afterwards, an exit, an entry. It carries
+// no decision and no limit checks; a stop or a limit kept until cancelled, or at the market for the day.
+export const SimpleOrderRequest = z.object({
+  kind: z.literal('simple'),
+  clientOrderId: z.uuid(),
+  mode: TradingMode,
+  symbol: Ticker,
+  action: z.enum(['BUY', 'SELL']),
+  orderType: OrderType,
+  // None at the market.
+  price: Price.nullable(),
+  // Whole shares; a cryptocurrency in fractions (IBKR takes 1e-8 of a coin).
+  qty: z.number().positive({ error: () => t('Il faut une quantité.') }),
+  // A cryptocurrency bought at the market is bought for an amount in its currency, as IBKR wants it; the quantity is
+  // then what the amount is worth at the last price, for the page.
+  cashQty: z.number().positive().nullable().default(null),
+  // Ticked on an order that opens a position: its stop and its target, each on its own, attached as IBKR's bracket legs.
+  stop: Price.nullable().default(null),
+  target: Price.nullable().default(null),
+  // Eligible outside regular hours at IBKR (pre-market, after-hours): a limit or a stop, and the legs; never at the market.
+  outsideRth: z.boolean().default(false),
+  // A stop limit's limit: the price the order placed at the stop's trigger may fill at or better. Null on the other types.
+  limitPrice: Price.nullable().default(null),
+})
+  .refine((order) => (order.orderType === 'MKT') === (order.price === null), { error: () => t(MARKET_PRICE_RULE) })
+  .refine((order) => (order.orderType === 'STPLMT') === (order.limitPrice !== null), { error: () => t('Un stop limite a une limite, les autres ordres n’en ont pas.') })
+  .refine((order) => order.orderType !== 'STPLMT' || order.price === null || order.limitPrice === null || (order.action === 'SELL' ? order.limitPrice <= order.price : order.limitPrice >= order.price), {
+    error: () => t('La limite d’un stop limite se place du côté de l’exécution : sous le stop pour une vente, au-dessus pour un achat.'),
+  })
+  .refine((order) => isCryptoSymbol(order.symbol) || Number.isInteger(order.qty), { error: () => t('Il faut au moins une action.') });
+export type SimpleOrderRequest = z.infer<typeof SimpleOrderRequest>;
+
+// What the orders route takes: told apart by `kind`, a bracket when none is given.
+export const AnyOrderRequest = z.union([SimpleOrderRequest, OrderRequest]);
+
+export type TradeDecision = Decision & {
+  stop: number | null;
+  target: number | null;
+};
+
+export type TradeSummary = {
+  // Its first recorded fill (the first one after, for a position opened before the fills were recorded): stable for as
+  // long as the fills are kept.
+  id: string;
+  symbol: string;
+  currency: Currency;
+  side: Side;
+  openedAt: number;
+  closedAt: number | null;
+  qty: number;
+  // Average prices in the stock's currency; no entry for a position opened before the fills were recorded.
+  entryPrice: number | null;
+  exitPrice: number | null;
+  // Base currency, net of commissions, once the trade is closed.
+  pnl: number | null;
+  commissions: number;
+  // Result over the risk to the planned stop, for a trade whose decision names one.
+  r: number | null;
+  decision: TradeDecision | null;
+  review: TradeReview | null;
+  // A trade of the desk's own test suites on the paper account: judged and counted as any other, shown as a test.
+  test?: true;
+};
+
+// Closed, decided, and with a known entry (a position opened before the fills were recorded has none): what Hermes
+// judges. The one rule for the review requests, the MCP tools and the Trades view.
+export const awaitsReview = (trade: TradeSummary) =>
+  trade.closedAt !== null && trade.decision !== null && trade.entryPrice !== null && trade.review === null;
+
+export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
+// brokenRules: ids of the adopted rules the trade broke, as Hermes found.
+export type TradeReview = { verdict: ReviewVerdict; reasons: string; reviewedAt: number; brokenRules: string[] };
+export const TradeReviewInput = z.object({
+  verdict: z.enum(REVIEW_VERDICTS),
+  reasons: z.string().trim().min(TEXT_LENGTH.min).max(TEXT_LENGTH.max),
+});
+
+// A rule of process. judged and broken count the verdicts since its adoption, and how many found it broken.
+const RULE_STATUSES = ['proposed', 'adopted', 'rejected', 'retired'] as const;
+export type RuleStatus = (typeof RULE_STATUSES)[number];
+export type TradingRule = {
+  id: string;
+  text: string;
+  reason: string | null;
+  author: 'hermes' | 'trader';
+  status: RuleStatus;
+  proposedAt: number;
+  decidedAt: number | null;
+  judged: number;
+  broken: number;
+};
+export const RULE_LENGTH = { min: 3, max: 200 };
+const RuleText = z.string().trim().min(RULE_LENGTH.min, { error: () => t('Règle trop courte.') }).max(RULE_LENGTH.max, { error: () => t('Règle trop longue : {max} caractères au plus.', { max: RULE_LENGTH.max }) });
+export const RuleInput = z.object({ text: RuleText });
+export const RuleProposal = z.object({ text: RuleText, reason: z.string().trim().min(3).max(600) });
+// Proposed: adopted or rejected. Adopted: retired.
+export const RuleDecision = z.object({ status: z.enum(['adopted', 'rejected', 'retired']) });
+export type RuleDecision = z.infer<typeof RuleDecision>;
+
+export type CoachingKind = (typeof COACHING_KINDS)[number];
+export type CoachingNote = { id: number; kind: CoachingKind; body: string; writtenAt: number };
+export const CoachingNoteInput = z.object({
+  kind: z.enum(COACHING_KINDS),
+  body: z.string().trim().min(TEXT_LENGTH.min).max(COACHING_LENGTH_MAX),
+});
+
+// The MCP listener Hermes connects to, and Hermes' four webhook routes: the alerts, the trades to classify, the chart
+// analyses, the lab's turns.
+export type McpStatus = { state: 'off' | 'listening' | 'error'; error: string | null; lastCallAt: number | null };
+export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boolean };
+// Switching the account the desk trades: the live one asks for an explicit yes.
+export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional() });
+// The account a desk is on, as the trader picks it.
+export const accountChoice = (account: Pick<BrokerAccount, 'mode' | 'simulated'>): AccountChoice => (account.simulated ? 'sim' : account.mode);
+export type AccountSwitch = z.infer<typeof AccountSwitch>;
+
+// Whether the desk asks for its password, and whether this browser holds a session.
+// mode: the account the desk trades, told to a browser with a session only.
+// switching: the account being opened, which the page waits on after a switch; failure: why the last one picked did not.
+export type SessionState = { required: boolean; authenticated: boolean; mode?: AccountChoice; switching?: AccountChoice | null; failure?: string | null };
+export const LoginRequest = z.object({ password: z.string().min(1).max(200) });
+
+// IBKR's Flex Web Service, which gives the account's value day by day. The token never travels back to the browser.
+export const FLEX_SYNC_HOURS = 6;
+// since: the first day of the account's history kept, null while none.
+export type FlexStatus = { configured: boolean; queryId: string | null; lastSync: number | null; error: string | null; since: string | null };
+export const FlexChange = z.object({
+  queryId: z.string().trim().regex(/^\d{3,12}$/, { error: () => t('L’identifiant de la requête Flex est un nombre.') }),
+  // Absent: the stored token is kept.
+  token: z.string().trim().regex(/^[A-Za-z0-9]{10,64}$/, { error: () => t('Le jeton Flex est une suite de chiffres et de lettres.') }).optional(),
+});
+export type FlexChange = z.infer<typeof FlexChange>;
+// flows: deposits less withdrawals that day; other: what else moved the cash that day besides the trades, interest on
+// the margin loan, dividends, the broker's fees; both in the base currency.
+export type AccountDay = { day: string; nav: number; flows: number; other: number };
+export type AccountHistory = { days: AccountDay[]; flex: FlexStatus };
+
+export type HermesSettings = {
+  mcp: { enabled: boolean; host: string; port: number; tokenSet: boolean; status: McpStatus };
+  alerts: HermesRoute;
+  reviews: HermesRoute;
+  analyses: HermesRoute;
+  trader: HermesRoute;
+};
+const ALL_INTERFACES = '0.0.0.0';
+// This machine as Hermes sees it from its Docker network, flight-desk (hermes/docker-compose.yml): where the MCP connection
+// listens for it.
+export const DOCKER_HOST_IP = '172.30.0.1';
+const RouteChange = z.object({
+  enabled: z.boolean(),
+  url: z.url({ error: () => t('Adresse de la route Hermes invalide.') }).nullable(),
+  // Left out to keep the stored one.
+  secret: z.string().trim().min(16, { error: () => t('Le secret de la route fait au moins 16 caractères.') }).optional(),
+});
+export type RouteChange = z.infer<typeof RouteChange>;
+export const HermesSettingsChange = z.object({
+  mcpEnabled: z.boolean(),
+  mcpHost: z
+    .string()
+    .trim()
+    .refine((host) => z.ipv4().safeParse(host).success || host === 'localhost', { error: () => t('Adresse IPv4 attendue, par exemple {ip}.', { ip: DOCKER_HOST_IP }) })
+    .refine((host) => host !== ALL_INTERFACES, { error: () => t('Choisis une adresse précise : toutes les interfaces exposeraient le poste au réseau.') }),
+  mcpPort: z.number({ error: () => t('Port invalide.') }).int().min(1024, { error: () => t('Port entre 1024 et 65535.') }).max(65_535, { error: () => t('Port entre 1024 et 65535.') }),
+  alerts: RouteChange,
+  reviews: RouteChange,
+  // Added after the first two: a page from before it sends none, and the stored route stays as it is.
+  analyses: RouteChange.optional(),
+  // The lab's trader route, added later again.
+  trader: RouteChange.optional(),
+});
+export type HermesSettingsChange = z.infer<typeof HermesSettingsChange>;
+
+// Hermes' chart analyses: the trader asks about a stock on a unit of time, with a question or none; Hermes reads the
+// desk through its tools (bars, every indicator, the drawings, the company) and writes back its analysis, a bias and
+// drawings on the chart.
+// The one rule of an order's price, told the same way everywhere.
+export const MARKET_PRICE_RULE = msg('Un ordre au marché n’a pas de prix, un stop ou une limite en a un.');
+export const ANALYSIS_BIASES = ['haussier', 'baissier', 'neutre'] as const;
+export type AnalysisBias = (typeof ANALYSIS_BIASES)[number];
+export const QUESTION_MAX = 2000;
+export const ANALYSIS_LENGTH_MAX = 20_000;
+const ANALYSIS_INDICATORS_MAX = 30;
+// Standard: the chart as the trader sees it (its indicators, drawings, unit and range) is the whole brief. Elliott:
+// the Elliott Wave template's indicators, the counting protocol on two units and two scales, the two scenarios.
+// standard and elliott: the full, framed analyses the two buttons launch; chat: a message typed in the conversation,
+// answered in a few plain lines, no fixed shape.
+const ANALYSIS_KINDS = ['standard', 'elliott', 'fundamental', 'chat'] as const;
+export type AnalysisKind = (typeof ANALYSIS_KINDS)[number];
+export const AnalysisRequest = z.object({
+  symbol: Ticker,
+  period: Period,
+  kind: z.enum(ANALYSIS_KINDS).default('standard'),
+  question: z.string().trim().max(QUESTION_MAX).default(''),
+  // The indicators on the trader's chart, with their settings: what Hermes reads first.
+  indicators: z
+    .array(
+      z.object({
+        name: z.string().regex(/^[A-Z]{2,10}$/),
+        params: z.array(z.number().finite()).max(10),
+        // What a comparative strength (RS) is read against.
+        benchmark: z.string().min(1).max(20).optional(),
+      }),
+    )
+    .max(ANALYSIS_INDICATORS_MAX)
+    .default([]),
+  // The bars on screen when asked, first to last: what the trader is looking at.
+  visible: z.object({ from: z.number().int().positive(), to: z.number().int().positive() }).nullable().default(null),
+});
+export type AnalysisRequest = z.infer<typeof AnalysisRequest>;
+export type AnalysisIndicator = AnalysisRequest['indicators'][number];
+// The trade an analysis proposes, in the stock's currency, on the side of its bias: the page makes the ticket's plan
+// of it, its invalidation the decision's.
+const INVALIDATION_MAX = 500;
+export const AnalysisPlan = z.object({ entry: Price, stop: Price, target: Price, invalidation: z.string().trim().max(INVALIDATION_MAX).default('') });
+export type AnalysisPlan = z.infer<typeof AnalysisPlan>;
+export type AnalysisOutcome = { closeAt: number | null; close5: number | null; close20: number | null };
+export type ChartAnalysis = AnalysisRequest & {
+  id: string;
+  // Failed: given up by the engine after a while without an answer, the reason in `answer`.
+  status: 'pending' | 'done' | 'failed';
+  answer: string | null;
+  bias: AnalysisBias | null;
+  // The indicators Hermes chose to read the chart by, with their settings: the trader shows them in one click.
+  chosenIndicators: AnalysisIndicator[];
+  // The drawings Hermes left on the chart with it: deleting the analysis takes them off.
+  drawingIds: string[];
+  // The trade it proposes, when its reading gives one.
+  plan: AnalysisPlan | null;
+  // What the price did after it (shared/analysis-record.ts): the close of its day, five and twenty sessions later.
+  outcome: AnalysisOutcome;
+  requestedAt: number;
+  answeredAt: number | null;
+};
+// The points each drawing tool takes, as the chart draws it: a drawing written without the page holds as many.
+export const DRAWING_POINTS: Record<DrawingTool, number> = {
+  segment: 2,
+  rayLine: 2,
+  straightLine: 2,
+  arrow: 2,
+  horizontalStraightLine: 1,
+  horizontalRayLine: 1,
+  horizontalSegment: 2,
+  verticalStraightLine: 1,
+  priceLine: 1,
+  parallelStraightLine: 3,
+  priceChannelLine: 3,
+  pitchfork: 3,
+  schiffPitchfork: 3,
+  modifiedSchiffPitchfork: 3,
+  regressionChannel: 2,
+  fibonacciLine: 2,
+  fibRetracement: 2,
+  fibExtension: 3,
+  rect: 2,
+  priceRange: 2,
+  simpleAnnotation: 1,
+  simpleTag: 1,
+  anchoredVwap: 1,
+  elliottImpulse: 6,
+  elliottCorrection: 4,
+  elliottTriangle: 6,
+  elliottCombo: 4,
+  elliottTripleCombo: 6,
+};
+
+export type OrderPlaced = { brokerOrderId: string; checks: Check[]; replayed: boolean; journalWarning?: string };
+export type ApiErrorBody = {
+  error: string;
+  // The order is known not to be at the broker (refused for good): no resend can place it, the page lets it go.
+  notPlaced?: boolean;
+  // The live account asked for while its gateway waits for the IBKR login.
+  needsLogin?: boolean;
+  // Refused for now only: another switch of account is under way.
+  busy?: boolean;
+};
+
+export const firstIssueMessage = (error: z.ZodError, fallback: string) => error.issues[0]?.message ?? fallback;
+
+// What a window of observation shows of the trader's habits, from what the desk keeps: the limits each order broke,
+// the risk taken per trade, the stops moved or taken off, the trades' results and the decisions written or not.
+export type ObservationBreach = { kind: LimitKind; orders: number; worst: number; limit: number };
+export type ObservationReport = {
+  window: ObservationWindow;
+  // Whole days gone by and in all, the current one counted.
+  day: number;
+  days: number;
+  orders: number;
+  ordersBreaching: number;
+  breaches: ObservationBreach[];
+  // % of the capital at risk to the stop, over the orders sent.
+  riskPerTrade: { average: number | null; max: number | null };
+  // Orders sent on the busiest day.
+  busiestDay: number;
+  stopMoves: number;
+  stopCancels: number;
+  trades: { closed: number; wins: number; losses: number; pnl: number; averageR: number | null; worstR: number | null };
+  // Trades opened in the window without a decision.
+  undecided: number;
+  // The limits changed within the window, with their reasons: one raised after a loss says something.
+  limitChanges: LimitChangeRecord[];
+};
+export type ObservationState = { active: ObservationWindow | null; last: ObservationWindow | null; report: ObservationReport | null };
+
+// Benzinga's headlines through Alpaca, for the news tab: the section of each, the latest kept, and the stream's state
+// (off without Alpaca keys). `problem` tells why the stream is down when Alpaca said so.
+const NEWS_CATEGORIES = ['macro', 'markets', 'movers', 'analyst', 'crypto', 'other'] as const;
+export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
+export type NewsItem = { id: number; headline: string; summary: string; url: string; symbols: string[]; createdAt: string; category: NewsCategory };
+export type NewsFeedState = { state: 'off' | 'offline' | 'live'; problem: string | null; items: NewsItem[] };

@@ -1,0 +1,58 @@
+// The paths of the desk's API, shared by the engine that serves them and the page that calls them.
+export const API = {
+  // The account, the quotes, the news and the bars of the chart on screen (?symbol=&period=), on one stream for a page: a
+  // browser holds six connections to the desk at most, across its tabs.
+  liveStream: '/api/live/stream',
+  instruments: '/api/instruments',
+  watchlists: '/api/watchlists',
+  limits: '/api/limits',
+  limitChanges: '/api/limits/changes',
+  symbols: '/api/symbols',
+  fundamentals: '/api/fundamentals',
+  // The crypto Fear & Greed Index, every day, oldest first.
+  fearGreed: '/api/fear-greed',
+  company: '/api/company',
+  // POST: a page of rows for the filters; GET /metadata: the universe's countries and sectors; POST /indicators: the
+  // indicators of the ISINs posted.
+  bars: '/api/bars',
+  orders: '/api/orders',
+  // POST /api/positions/:symbol/close: the position closed at the market, its stop and target cancelled.
+  positions: '/api/positions',
+  logos: '/api/logos',
+  trades: '/api/trades',
+  // ?symbol=: that stock's orders at their execution price, held or not, oldest first.
+  tradeFills: '/api/trades/fills',
+  drawings: '/api/drawings',
+  drawingSets: '/api/drawing-sets',
+  priceAlerts: '/api/price-alerts',
+  // The brokers' statements, by broker: /:broker (the report), /:broker/files, /:broker/files/:id, /:broker/operations.csv.
+  statements: '/api/statements',
+  rules: '/api/rules',
+  coaching: '/api/coaching',
+  session: '/api/session',
+  accountSwitch: '/api/account/switch',
+  accountLogout: '/api/account/logout',
+  gatewayScreen: '/api/ibkr/screen',
+  gatewayScreenPassword: '/api/ibkr/screen/password',
+  accountHistory: '/api/account-history',
+  flexSettings: '/api/settings/flex',
+  flexSync: '/api/settings/flex/sync',
+  flexBackfill: '/api/settings/flex/backfill',
+  hermesSettings: '/api/settings/hermes',
+  // A turn of the spoken conversation with Hermes: the trader's words in, his voice out.
+  voiceTurn: '/api/voice/turn',
+  mcpToken: '/api/settings/hermes/token',
+  testAlert: '/api/settings/hermes/test-alert',
+  observation: '/api/observation',
+  // The page's preferences kept by the engine, by key: /:key, read and replaced whole.
+  prefs: '/api/prefs',
+  analyses: '/api/analyses',
+  // A stock's market context from the broker (?symbol=): shortable, implied volatility, relative strength, regime, implied move.
+  marketContext: '/api/market-context',
+  // The lab, where Hermes trades alone on the daily history: /runs, /runs/:id (state, bars, trades, equity, strategy,
+  // notes, turns, drawings, play, pause, step), /symbols, /harvest.
+  lab: '/api/lab',
+} as const;
+// Path of the MCP endpoint on its own listener, which Hermes' config names.
+export const MCP_PATH = '/mcp';
+export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts' } as const;

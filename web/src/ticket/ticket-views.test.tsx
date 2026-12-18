@@ -1,0 +1,115 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.ts';
+import { tickRule } from '../../../shared/risk.ts';
+import { PendingOrders } from './PendingOrders.tsx';
+import { SimpleOrder } from './SimpleOrder.tsx';
+import type { OrderSubmission } from './use-order-submission.ts';
+
+const tickOf = tickRule({ minTick: 0.02, tickBands: [] } as never);
+const AIR = { symbol: 'AIR', name: 'Airbus', currency: 'EUR', exchange: 'SBF', minTick: 0.02, tickBands: [], quotes: 'realtime', isin: null } as Instrument;
+const BTC = { symbol: 'BTC.USD', name: 'Bitcoin', currency: 'USD', exchange: 'ZEROHASH', minTick: 0.25, tickBands: [], quotes: 'realtime', isin: null } as Instrument;
+const account = (held: number, orders: WorkingOrder[] = []) =>
+  ({
+    mode: 'paper', simulated: false, connected: true, baseCurrency: 'EUR', nav: 100_000, fxToBase: { EUR: 1, USD: 0.92, HKD: 0.11 },
+    positions: held === 0 ? [] : [{ symbol: 'AIR', currency: 'EUR', qty: held, avgCost: 150, marketPrice: 152, tracked: true }], orders,
+  }) as unknown as Account;
+const submission = (): OrderSubmission & { send: ReturnType<typeof vi.fn> } =>
+  ({ status: { kind: 'idle' }, busy: false, send: vi.fn(async () => true), resend: vi.fn(), abandon: vi.fn(), dismiss: vi.fn() }) as never;
+
+describe('ticket views', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const simple = (props: Partial<Parameters<typeof SimpleOrder>[0]>) => {
+    const base = {
+      instrument: AIR, account: account(30), lastPrice: 152, tickOf, side: 'SHORT' as const, onSideChange: vi.fn(), orderType: 'STP' as const, onOrderTypeChange: vi.fn(),
+      price: 149, onPriceChange: vi.fn(), legs: { stop: null, target: null }, onLegChange: vi.fn(), submission: submission(), onConfirmed: vi.fn(),
+    };
+    const all = { ...base, ...props };
+    render(<SimpleOrder {...all} />);
+    return all;
+  };
+
+  it('sends a stop against the position held at the click, without summary, its whole quantity by default', async () => {
+    const { submission: sent, onConfirmed } = simple({});
+    expect(screen.getByText('Ferme 30 des 30 actions de ta position.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 AIR/ }));
+    await waitFor(() => expect(sent.send).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(sent.send).mock.calls[0]![0]).toMatchObject({ kind: 'simple', mode: 'paper', symbol: 'AIR', action: 'SELL', orderType: 'STP', price: 149, qty: 30, stop: null, target: null });
+    expect(onConfirmed).toHaveBeenCalled();
+    expect(screen.queryByRole('dialog', { name: "Confirmation de l'ordre" })?.hasAttribute('open') ?? false).toBe(false);
+  });
+
+  it('asks for the summary before an order that opens a position, and shows what its stop and target commit', async () => {
+    const { submission: sent } = simple({ account: account(0), side: 'LONG', orderType: 'LMT', price: 150, legs: { stop: 147, target: 160 } });
+    fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '20' } });
+    expect(screen.getByText('Ouvre une position, stop à 147,00, objectif à 160,00.')).toBeTruthy();
+    expect(screen.getByText('Risque au stop').nextSibling!.textContent!.replace(/\s/g, ' ')).toMatch(/60 €/);
+    fireEvent.click(screen.getByRole('button', { name: /^Acheter 20 AIR/ }));
+    expect(sent.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: "Confirmation de l'ordre", hidden: true }).hasAttribute('open')).toBe(true);
+  });
+
+  it('says what the position is worth in euros, and in the stock’s own currency beside', () => {
+    const XIAOMI = { ...AIR, symbol: '1810', name: 'Xiaomi', currency: 'HKD', exchange: 'SEHK', lotSize: 200 } as Instrument;
+    simple({ instrument: XIAOMI, account: account(0), lastPrice: 29.7, side: 'LONG', orderType: 'LMT', price: 30 });
+    fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '200' } });
+    // 200 × 30 HKD = 6 000 HKD, at 0,11 € the dollar of Hong Kong: 660 €.
+    const size = screen.getByText('Taille de la position').nextSibling!.textContent!.replace(/\s/g, ' ');
+    expect(size).toBe('660 € (6 000 HKD, 1 % du capital)');
+  });
+
+  it('buys a cryptocurrency at the market for an amount, without stop nor legs, and sells it in fractions', async () => {
+    const { submission: sent } = simple({ instrument: BTC, account: account(0), lastPrice: 95_000, side: 'LONG', orderType: 'MKT', price: null, tickOf: tickRule({ minTick: 0.25, tickBands: [] } as never) });
+    expect(screen.queryByRole('radio', { name: 'Stop' })).toBeNull();
+    expect(screen.queryByLabelText(/^Stop/)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Montant (USD)'), { target: { value: '95' } });
+    expect(screen.getByText(/≈ 0,001 BTC au dernier cours/)).toBeTruthy();
+    expect(screen.getByText('Ouvre une position sans stop : IBKR n’en prend pas sur une cryptomonnaie.')).toBeTruthy();
+    // Opening a position: the summary first, which says how IBKR fills it.
+    fireEvent.click(screen.getByRole('button', { name: /^Acheter BTC.USD au marché pour 95 USD/ }));
+    expect(sent.send).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: "Confirmation de l'ordre", hidden: true }).textContent).toMatch(/exécuté tout de suite ou annulé/);
+    cleanup();
+    // The position held sold in fractions, at the click, with the amount left blank.
+    const held = { ...account(0), positions: [{ symbol: 'BTC.USD', currency: 'USD', qty: 0.0025, avgCost: 90_000, marketPrice: 95_000, tracked: true }] } as unknown as Account;
+    const { submission: sale } = simple({ instrument: BTC, account: held, lastPrice: 95_000, side: 'SHORT', orderType: 'LMT', price: 100_000, tickOf: tickRule({ minTick: 0.25, tickBands: [] } as never) });
+    expect(screen.getByLabelText<HTMLInputElement>('Quantité').value).toBe('0,0025');
+    expect(screen.getByText('Ferme 0,0025 des 0,0025 BTC de ta position.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Vendre 0,0025 BTC.USD/ }));
+    await waitFor(() => expect(sale.send).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(sale.send).mock.calls[0]![0]).toMatchObject({ kind: 'simple', symbol: 'BTC.USD', action: 'SELL', orderType: 'LMT', price: 100_000, qty: 0.0025, cashQty: null, stop: null, target: null });
+  });
+
+  it('says what blocks an order: no quantity, IBKR away, a stop past the price', () => {
+    simple({ account: account(0), side: 'LONG' });
+    expect(screen.getByRole('status').textContent).toMatch(/quantité|actions/i);
+    cleanup();
+    simple({ account: { ...account(30), connected: false } as Account });
+    expect(screen.getByRole('status').textContent).toMatch(/déconnecté/);
+    expect(screen.getByRole('button', { name: /^Vendre/ })).toHaveProperty('disabled', true);
+  });
+
+  it("lists the stock's orders: a desk order's price typed and applied or put back, an order placed elsewhere read only", async () => {
+    const stop: WorkingOrder = { id: 's1', symbol: 'AIR', action: 'SELL', role: 'stop', price: 149, qty: 30, ownedByDesk: true, bracket: null };
+    const tws: WorkingOrder = { id: 't1', symbol: 'AIR', action: 'SELL', role: 'target', price: 160, qty: 30, ownedByDesk: false, bracket: null };
+    const asked: unknown[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => (asked.push(JSON.parse(init.body as string)), new Response(null, { status: 204 }))));
+    const onDraft = vi.fn();
+    render(<PendingOrders orders={[stop, tws]} account={account(30, [stop, tws])} drafts={{}} tickOf={tickOf} onDraft={onDraft} />);
+    expect(screen.getByText('passé hors du poste (TWS)')).toBeTruthy();
+    const price = screen.getByLabelText('Prix stop');
+    fireEvent.change(price, { target: { value: '148' } });
+    expect(onDraft).toHaveBeenLastCalledWith('s1', 148);
+    cleanup();
+    render(<PendingOrders orders={[stop]} account={account(30, [stop])} drafts={{ s1: 148 }} tickOf={tickOf} onDraft={onDraft} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Rétablir' }));
+    expect(onDraft).toHaveBeenLastCalledWith('s1', null);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Appliquer' })));
+    await waitFor(() => expect(asked).toEqual([{ price: 148 }]));
+  });
+});

@@ -1,0 +1,11 @@
+.git
+node_modules
+data
+backups
+dist
+coverage
+showcase
+research
+gateway/secrets
+hermes/data
+**/.env

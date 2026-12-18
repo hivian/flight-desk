@@ -1,0 +1,655 @@
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { newsSymbols } from '../../shared/news-rules.ts';
+import { DEFAULT_RISK_PCT, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
+import { DEFAULT_CURRENCY, accountChoice, type Company, type Side, type OrderType, type Drawing } from '../../shared/schemas.ts';
+import { API } from '../../shared/api.ts';
+import type { FootNotice } from './shell/fill-notice.ts';
+import { usePriceAlerts } from './use-price-alerts.ts';
+import { downloadImage, type Snapshot } from './chart/snapshot.ts';
+import { SnapshotPreview } from './chart/SnapshotPreview.tsx';
+import { showList } from './api.ts';
+import { syncLanguageWithEngine } from './language.ts';
+import { AnalysisView } from './analysis/AnalysisView.tsx';
+import { Caution } from './shell/Caution.tsx';
+import type { Span } from './chart/price-axis.ts';
+import { Chart } from './chart/Chart.tsx';
+import { parseChartPrefs, useChartPrefs } from './chart/chart-prefs.ts';
+import { useLayouts, type Layout } from './shell/layouts.ts';
+import { useIndicatorPrefs } from './chart/use-indicator-prefs.ts';
+import { ASIDE_WIDTH, ASIDES, parseLayoutPage, useLayoutPrefs, type Aside } from './shell/layout-prefs.ts';
+import { LimitsView } from './limits/LimitsView.tsx';
+import { NewsPanel, NewsTabLabel, useNews } from './news/NewsPanel.tsx';
+import { SettingsView } from './settings/SettingsView.tsx';
+import { LabView } from './lab/LabView.tsx';
+import { Ticket } from './ticket/Ticket.tsx';
+import { useSimpleOrder } from './ticket/use-simple-order.ts';
+import { isSimple, useOrderSubmission } from './ticket/use-order-submission.ts';
+import { usePlan, type PlanState } from './ticket/use-plan.ts';
+import { IndicatorSettings } from './topbar/IndicatorSettings.tsx';
+import { SymbolSearch } from './topbar/SymbolSearch.tsx';
+import { TopBar } from './topbar/TopBar.tsx';
+import type { View } from './shell/views.ts';
+import { TradesView } from './trades/TradesView.tsx';
+import { ViewNav } from './shell/ViewNav.tsx';
+import { Dialog, Segmented } from './ui.tsx';
+import { linkProblem, useAccount, useEngineData, useEngineSetup } from './use-engine.ts';
+import { useQuotes, useWatchlists } from './watchlist/use-watchlists.ts';
+import { WatchlistPanel } from './watchlist/WatchlistPanel.tsx';
+import { AnalysesPanel, AnalysisBanner, BIAS_LABEL, HermesBubble, HermesWindow } from './analyses/AnalysesPanel.tsx';
+import { MantraGate } from './shell/MantraGate.tsx';
+import { useTrades } from './trades/use-trades.ts';
+import { DATE_TIME } from './format.ts';
+import { useHermesDesk } from './analyses/use-hermes-desk.ts';
+import { useFootNotice } from './shell/use-foot-notice.ts';
+import { useSnapshot } from './chart/use-snapshot.ts';
+import type { AnalysisBridge } from './chart/Chart.tsx';
+import { ObjectsPanel } from './chart/ObjectsPanel.tsx';
+import { useDrawingSets } from './chart/use-drawing-sets.ts';
+import { msg, t, translated } from '../../shared/i18n.ts';
+import { useIncognito } from './incognito.ts';
+import { useHermesPrefs } from './settings/hermes-prefs.ts';
+import { FirstSteps } from './shell/FirstSteps.tsx';
+import { useFirstSteps, type FirstStep } from './shell/first-steps.ts';
+import { useVoice } from './voice/use-voice.ts';
+import { VoiceBar } from './voice/VoiceBar.tsx';
+
+const NO_POSITIONS: never[] = [];
+const ASIDE_LABEL: Record<Exclude<Aside, 'news'>, string> = translated({ watchlist: msg('Watchlists'), objects: msg('Objets') });
+type Search = { query: string; mode: 'open' | 'add' };
+
+// The foot notice's border tells its kind: a fill or an order sent, a stop hit or a refusal, a price alert reached.
+const FOOT_BORDER: Record<FootNotice['tone'], string> = { good: 'border-good', critical: 'border-critical', warning: 'border-warning' };
+
+export function App() {
+  const { account, engineReachable } = useAccount();
+  const { instruments, updateInstruments, limitConfig, replaceLimits, error } = useEngineSetup(account?.positions ?? NO_POSITIONS);
+  const submission = useOrderSubmission();
+  const locked = submission.busy;
+  // An order left unconfirmed by a reload comes back on its own chart, with its plan, ready to be resent.
+  const unknown = submission.status.kind === 'unknown' ? submission.status.request : null;
+  const pending = unknown && !isSimple(unknown) ? unknown : null;
+  const [prefs, setPrefs] = useChartPrefs();
+  const [layout, setLayout] = useLayoutPrefs();
+  // The amounts hidden or shown: the whole page drawn again, every money figure reading the mask or not.
+  const incognito = useIncognito();
+  const layouts = useLayouts();
+  // The stock on screen, kept across reloads; an order of unknown fate brings its own first.
+  const [symbol, setSymbol] = useState<string | null>(unknown?.symbol ?? layout.symbol);
+  const indicatorPrefs = useIndicatorPrefs(prefs, setPrefs);
+  // The stock on screen: the one picked, else the first followed.
+  const shown = (instruments.find((i) => i.symbol === symbol) ?? instruments[0])?.symbol ?? null;
+  const plan = usePlan(shown, pending && { symbol: pending.symbol, plan: { side: pending.side, entry: pending.entry, stop: pending.stop, target: pending.target, shares: pending.qty } }, locked);
+  // Read from the chart when a plan is posed.
+  const visiblePrices = useRef<() => Span | null>(() => null);
+  const snapshot = useRef<Snapshot | null>(null);
+  const analysisBridge = useRef<AnalysisBridge | null>(null);
+  const [quote, setQuote] = useState<{ symbol: string; price: number } | null>(null);
+  const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
+  // The plan's order type, one for the chart's box and the ticket.
+  const [planOrderType, setPlanOrderType] = useState<OrderType>('LMT');
+  const [view, setView] = useState<View>('chart');
+  // Prices dragged on the chart or typed in the ticket, not sent yet, by order id.
+  const [orderDrafts, setOrderDrafts] = useState<Record<string, number>>({});
+  const draftOrder = (orderId: string, price: number | null) =>
+    setOrderDrafts(({ [orderId]: _dropped, ...others }) => (price === null ? others : { ...others, [orderId]: price }));
+  const onLastPrice = useCallback((quoted: string, price: number) => setQuote({ symbol: quoted, price }), []);
+  const lists = useWatchlists(updateInstruments);
+  const quotes = useQuotes();
+  const [search, setSearch] = useState<Search | null>(null);
+  const activeList = lists.watchlists?.find((l) => l.id === layout.watchlist) ?? lists.watchlists?.[0] ?? null;
+  // Its stocks quoted live by the engine, the others' quotes stopped: IBKR serves an account about 100 lines.
+  // The desk's language, as the engine keeps it, over this browser's copy.
+  useEffect(() => void syncLanguageWithEngine(), []);
+  useEffect(() => showList(activeList?.id ?? null), [activeList?.id]);
+  const showAside = (aside: Aside) => setLayout((current) => ({ ...current, aside }));
+  const aside = layout.aside;
+  // Open on an order whose fate is unknown, and left open once it is known: its outcome is read there.
+  const [ticketOpen, setTicketOpen] = useState(unknown !== null);
+  // The reading behind the plan on the chart, from a Hermes analysis: written with the order as its decision.
+  const [planDecision, setPlanDecision] = useState<{ symbol: string; thesis: string; invalidation: string } | null>(null);
+  const trades = useTrades();
+  // The price alerts waiting, every stock's; one reached is told at the foot of the screen and leaves the chart.
+  const priceAlerts = usePriceAlerts();
+  // An order confirmed closes the window: a placed one is told at the foot of the screen, a refused one opens it again
+  // on its reason (one of unknown fate keeps it open).
+  const { footNotice, setFootNotice, alertRefused } = useFootNotice(priceAlerts.reload);
+  useEffect(() => {
+    const { status } = submission;
+    if (status.kind === 'sent') setFootNotice({ text: status.warning ? `${status.message} ${status.warning}` : status.message, tone: 'good' });
+    if (status.kind === 'rejected') setTicketOpen(true);
+  }, [submission.status]);
+  const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unreadAnalyses, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings());
+  const hermesShown = view === 'chart' && hermesOpen;
+  const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
+  const unread = analyses.list?.filter((a) => unreadAnalyses.includes(a.id)).length ?? 0;
+  // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
+  const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
+  const drawingSets = useDrawingSets(() => analysisBridge.current?.reloadDrawings());
+  const news = useNews(view === 'chart' && aside === 'news');
+  const positions = account?.positions ?? NO_POSITIONS;
+  const newsMine = useMemo(() => newsSymbols([...instruments, ...positions]), [instruments, positions]);
+  const newsHeld = useMemo(() => newsSymbols(positions.filter((p) => p.qty !== 0)), [positions]);
+  const asideOptions = ASIDES.map((value) => ({
+    value,
+    label: value === 'news' ? <NewsTabLabel unread={news.unread} /> : ASIDE_LABEL[value],
+  }));
+
+  const instrument = instruments.find((i) => i.symbol === symbol) ?? instruments[0];
+  // The stock's profile and events, from the engine's weekly copy: none without Eulerpool's key.
+  const company = useEngineData<Company>(`${API.company}?symbol=${encodeURIComponent(instrument?.symbol ?? '')}`).data;
+  const sizing = useMemo(() => {
+    if (!account || !instrument) return null;
+    const byRisk = sizingFor(account, instrument, riskPct);
+    // The shares kept with the plan, typed or frozen by a move: the box and the ticket size the same order.
+    const shares = plan.plan?.shares;
+    return shares === undefined ? byRisk : { ...byRisk, shares };
+  }, [account, instrument, riskPct, plan.plan]);
+
+  const heldOfShown = positions.find((p) => p.symbol === shown)?.qty ?? 0;
+  const simple = useSimpleOrder({
+    symbol: shown ?? '',
+    lastPrice: quote?.symbol === shown ? quote.price : null,
+    tickOf: instrument ? tickRule(instrument) : () => 0.01,
+    held: heldOfShown,
+    previewing: ticketOpen && !prefs.drawing.planShown,
+  });
+
+  // Talking with Hermes about the chart on screen (Cmd+E opens and closes it): its stock, unit, indicators and the
+  // bars in view go with each sentence. The microphone stops as soon as the chart is left.
+  const voice = useVoice(() => ({
+    symbol: instrument?.symbol ?? '',
+    period: prefs.period,
+    visible: analysisBridge.current?.visible() ?? null,
+    indicators: indicatorPrefs.indicators.map((s) => `${s.name}(${s.params.join(', ')})`),
+  }));
+  // Off in Settings, Cmd+E is the browser's again.
+  const [{ voice: voiceAllowed }] = useHermesPrefs();
+  const onVoiceKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!voiceAllowed || view !== 'chart' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'e') return;
+    event.preventDefault();
+    voice.toggle();
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onVoiceKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
+  const voiceOn = voice.state !== 'off';
+  useEffect(() => {
+    if ((view !== 'chart' || !voiceAllowed) && voiceOn) voice.toggle();
+  }, [view, voiceOn, voice, voiceAllowed]);
+
+  // A new desk's first steps, ticked as the trader does them: another stock opened, the ticket opened, an order sent (or
+  // trades already in the journal), the limits seen, an analysis of Hermes on the desk.
+  const firstSteps = useFirstSteps();
+  const markStep = useEffectEvent((step: FirstStep) => firstSteps.mark(step));
+  const firstSymbol = useRef(symbol);
+  useEffect(() => {
+    if (symbol !== firstSymbol.current) markStep('stock');
+  }, [symbol]);
+  useEffect(() => {
+    if (ticketOpen) markStep('plan');
+  }, [ticketOpen]);
+  useEffect(() => {
+    if (view === 'limits') markStep('limits');
+  }, [view]);
+  const hasTrades = (trades.trades?.length ?? 0) > 0;
+  useEffect(() => {
+    if (hasTrades) markStep('order');
+  }, [hasTrades]);
+  const hasAnalyses = (analyses.list?.length ?? 0) > 0;
+  useEffect(() => {
+    if (hasAnalyses) markStep('hermes');
+  }, [hasAnalyses]);
+
+  if (!instrument || !limitConfig) {
+    return <main className="grid h-full place-items-center text-ink-2">{error ?? t('Connexion au moteur…')}</main>;
+  }
+
+  const baseCurrency = account?.baseCurrency ?? DEFAULT_CURRENCY;
+  const tickOf = tickRule(instrument);
+  const lastPrice = quote?.symbol === instrument.symbol ? quote.price : null;
+  // The plan of the side asked: from the last price, or turned; the trade tool on the chart stays as the trader left it.
+  const planFor = (side: Side) => {
+    if (plan.plan) plan.flip(side, tickOf);
+    else if (lastPrice !== null) plan.create(side, lastPrice, visiblePrices.current(), tickOf);
+  };
+  // The side set, the plan turned or posed when the tool is on: through the chart's undoable path.
+  const openOrder = (side: Side) => {
+    simple.setSide(side);
+    setTicketOpen(true);
+  };
+  // Ticked in the ticket or posed from the left bar, the trade tool brings the plan; taken off, the order goes alone. The
+  // bar's tool leaves the order's window as it is: the chart is where it is worked.
+  const setPlanShown = (planShown: boolean) => {
+    if (planShown && !plan.plan) planFor(simple.side);
+    setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown } }));
+  };
+  const toggleTool = (side: Side | null) => {
+    if (side === null) return setPlanShown(false);
+    simple.setSide(side);
+    planFor(side);
+    setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: true } }));
+  };
+  const sizeByRisk = (pct: number) => {
+    setRiskPct(pct);
+    plan.edit((current) => (current?.shares === undefined ? current : { ...current, shares: undefined }));
+  };
+  const sizeByShares = (qty: number) => plan.edit((current) => current && { ...current, shares: qty });
+  // The entry or the stop moved keeps the position's size: the risk it makes changes, shown in the ticket. A risk preset
+  // sizes it again. A plan changed keeps the shares that sized it.
+  const editPlan = (next: PlanState | null) => {
+    const before = plan.plan;
+    if (!next) return plan.edit(null);
+    let shares = next.shares ?? before?.shares;
+    if (before && shares === undefined && sizing && (next.entry !== before.entry || next.stop !== before.stop)) {
+      const sized = sizePlan(before, sizing);
+      if (sized && sized.qty > 0) shares = sized.qty;
+    }
+    plan.edit(shares === undefined ? next : { ...next, shares });
+  };
+  // A plan from Hermes (an analysis, a lab proposal): on the chart, sized by the risk, and in the ticket, its words as
+  // the order's decision.
+  const openHermesPlan = (levels: { side: Side; entry: number; stop: number; target: number }, decision: { symbol: string; thesis: string; invalidation: string }) => {
+    plan.edit(levels);
+    setPlanShown(true);
+    setPlanDecision(decision);
+    setTicketOpen(true);
+  };
+  const pickSymbol = (next: string) => {
+    if (next === instrument.symbol) return;
+    setSymbol(next);
+    setLayout((current) => ({ ...current, symbol: next }));
+  };
+  // The views beside the chart, each over the whole width.
+  const views: Record<Exclude<View, 'chart'>, { label: string; content: () => ReactNode }> = {
+    trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} /> },
+    analysis: {
+      label: t('Performance'),
+      content: () => <AnalysisView baseCurrency={baseCurrency} account={account} />,
+    },
+    lab: {
+      label: t('Labo'),
+      content: () => (
+        <LabView
+          // Hermes' proposal from the lab: its plan on the chart and in the ticket, its thesis as the order's decision.
+          // At the market it has no entry: the plan takes the midpoint, to be set by the trader.
+          onProposal={(proposal) => {
+            pickSymbol(proposal.symbol);
+            openHermesPlan({ side: proposal.side, entry: proposal.entry ?? (proposal.stop + proposal.target) / 2, stop: proposal.stop, target: proposal.target }, { symbol: proposal.symbol, thesis: t('Proposition de Hermes (labo, run « {name} », setup {setup}) : {thesis}', { name: proposal.runName, setup: proposal.setup, thesis: proposal.thesis }), invalidation: proposal.invalidation });
+            setView('chart');
+          }}
+        />
+      ),
+    },
+    settings: { label: t('Réglages'), content: () => <SettingsView /> },
+    limits: { label: t('Règles'), content: () => <LimitsView config={limitConfig} onChanged={replaceLimits} currency={baseCurrency} /> },
+  };
+  const other = view === 'chart' ? null : views[view];
+
+  return (
+    <div
+      data-incognito={incognito || undefined}
+      style={{ '--aside': `${layout.asideWidth}px` } as CSSProperties}
+      className="grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-auto max-desk:grid-cols-1 max-desk:grid-rows-[auto_auto_auto_auto]"
+    >
+      {/* On the live account a red line runs along the top of every view. */}
+      {account?.mode === 'live' && <span aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[3px] bg-critical" />}
+      <MantraGate />
+      <TopBar
+        caution={<Caution link={linkProblem(account, engineReachable)} notice={account?.notices?.[0] ?? null} />}
+        view={view}
+        onView={setView}
+        instrument={instrument}
+        account={account}
+        locked={locked}
+        company={company}
+        onSearch={(query) => setSearch({ query, mode: 'open' })}
+        periods={{
+          period: prefs.period,
+          favorites: prefs.favoritePeriods,
+          onPeriod: (period) => setPrefs((current) => ({ ...current, period })),
+          onFavorites: (favoritePeriods) => setPrefs((current) => ({ ...current, favoritePeriods })),
+          session: prefs.session,
+          onSession: (session) => setPrefs((current) => ({ ...current, session })),
+        }}
+        indicators={indicatorPrefs.controls}
+        templates={indicatorPrefs.templates}
+        layouts={{
+          list: layouts.layouts,
+          // The screen as it is, the templates (the indicators' and the tools') left to their own lists.
+          onSave: (name) => {
+            const {
+              templates: _templates,
+              drawing: { templates: _toolTemplates, ...drawing },
+              ...chart
+            } = prefs;
+            layouts.save({ name, chart: { ...chart, drawing }, page: { aside: layout.aside, asideWidth: layout.asideWidth, watchlist: layout.watchlist, symbol: layout.symbol } });
+          },
+          onApply: (saved: Layout) => {
+            setPrefs((current) => {
+              const chart = parseChartPrefs({ ...saved.chart, templates: current.templates });
+              return { ...chart, templates: current.templates, indicatorDefaults: current.indicatorDefaults, drawing: { ...chart.drawing, templates: current.drawing.templates } };
+            });
+            setLayout((current) => ({ ...current, ...parseLayoutPage(saved.page) }));
+            // A stock the engine does not follow (out of the lists, or its contract not found) cannot be opened: said,
+            // rather than the chart left on the stock before in silence.
+            const stock = saved.page.symbol;
+            if (stock && instruments.some((i) => i.symbol === stock)) pickSymbol(stock);
+            else if (stock) setFootNotice({ text: t('{symbol} n’est pas suivi par le moteur : « {layout} » appliquée sans changer de valeur.', { symbol: stock, layout: saved.name }), tone: 'critical' });
+          },
+          onRemove: layouts.remove,
+        }}
+        onSnapshot={() => void takeSnapshot()}
+      />
+      <SymbolSearch
+        open={search !== null}
+        initialQuery={search?.query ?? ''}
+        mode={search?.mode ?? 'open'}
+        listName={activeList?.name ?? ''}
+        current={instrument.symbol}
+        instruments={instruments}
+        account={account}
+        onPick={pickSymbol}
+        onAddToList={(stock) => (activeList ? lists.add(activeList.id, stock) : Promise.reject(new Error(t('Aucune watchlist.'))))}
+        onClose={() => setSearch(null)}
+      />
+      <IndicatorSettings {...indicatorPrefs.settings} benchmarks={instruments} />
+      <SnapshotPreview
+        shot={shot}
+        onDownload={() => {
+          if (shot) downloadImage(shot.image, shot.name);
+          setShot(null);
+        }}
+        onCopy={() => shot && void copyShot(shot)}
+        onClose={() => setShot(null)}
+      />
+      <ViewNav view={view} onView={setView} />
+
+      {other && (
+        <section aria-label={other.label} className="col-span-2 flex min-h-0 flex-col max-desk:col-span-1">
+          {other.content()}
+        </section>
+      )}
+
+      {/* Hidden rather than unmounted: the chart keeps its drawings, zoom and plan. */}
+      {/* On a phone the chart takes most of the screen and the page scrolls to the column under it; the other views run as
+          long as they are. */}
+      <main className={view === 'chart' ? 'relative min-h-0 min-w-0 max-desk:h-[70vh]' : 'hidden'}>
+        <VoiceBar voice={voice} />
+        <FirstSteps
+          steps={firstSteps}
+          account={account ? accountChoice(account) : null}
+          actions={{ plan: () => openOrder(simple.side), limits: () => setView('limits'), hermes: () => openHermes(true) }}
+        />
+        <Chart
+          instrument={instrument}
+          period={prefs.period}
+          session={prefs.session}
+          plan={plan.plan}
+          sizing={sizing}
+          planOrderType={planOrderType}
+          indicators={indicatorPrefs.indicators}
+          candleStyle={prefs.candleStyle}
+          onCandleStyle={(candleStyle) => setPrefs((current) => ({ ...current, candleStyle }))}
+          priceScale={prefs.priceScale}
+          onPriceScale={(priceScale) => setPrefs((current) => ({ ...current, priceScale }))}
+          drawingPrefs={prefs.drawing}
+          onDrawingPrefs={(drawing) => setPrefs((current) => ({ ...current, drawing }))}
+          account={account}
+          lastPrice={lastPrice}
+          quote={quotes[instrument.symbol] ?? null}
+          company={company}
+          orderDrafts={orderDrafts}
+          onOrderDrag={draftOrder}
+          orderPreviews={simple.previews}
+          onPreviewDrag={(leg, price) => (leg === 'order' ? simple.setPrice(price) : simple.setLeg(leg, price))}
+          locked={locked}
+          onPlanChange={editPlan}
+          onRiskPctChange={sizeByRisk}
+          onSharesChange={sizeByShares}
+          visiblePricesRef={visiblePrices}
+          snapshotRef={snapshot}
+          analysisRef={analysisBridge}
+          onDrawings={setDrawingList}
+          hiddenDrawingIds={hiddenDrawingIds}
+          onSnapshot={() => void takeSnapshot()}
+          onPlan={toggleTool}
+          onOrder={openOrder}
+          onPlanShown={setPlanShown}
+          onIndicatorAction={indicatorPrefs.onLegendAction}
+          onIndicatorsClear={indicatorPrefs.clearIndicators}
+          alerts={priceAlerts.alerts}
+          onAlertAdd={(price) => lastPrice !== null && void priceAlerts.add(instrument.symbol, price, lastPrice).catch(alertRefused)}
+          onAlertChange={(id, price, settings) => lastPrice !== null && void priceAlerts.change(id, price, lastPrice, settings).catch(alertRefused)}
+          onAlertRemove={(id) => void priceAlerts.remove(id).catch(alertRefused)}
+          onLastPrice={onLastPrice}
+        />
+      </main>
+
+      <aside
+        aria-label={t('Colonne de droite')}
+        className={view === 'chart' ? 'relative flex min-h-0 flex-col border-l border-rule bg-aside max-desk:h-[60vh] max-desk:border-t max-desk:border-l-0' : 'hidden'}
+      >
+        <AsideHandle width={layout.asideWidth} onWidth={(asideWidth) => setLayout((current) => ({ ...current, asideWidth }))} />
+        <div className="border-b border-rule px-3 py-2">
+          <Segmented label={t('Colonne de droite')} options={asideOptions} value={aside} onChange={showAside} size="sm" />
+        </div>
+        {aside === 'watchlist' && (
+          <WatchlistPanel
+            lists={lists}
+            activeId={activeList?.id ?? null}
+            onActive={(watchlist) => setLayout((current) => ({ ...current, watchlist }))}
+            instruments={instruments}
+            quotes={quotes}
+            positions={account?.positions ?? NO_POSITIONS}
+            current={instrument.symbol}
+            onPick={pickSymbol}
+            onAdd={() => setSearch({ query: '', mode: 'add' })}
+          />
+        )}
+        <ObjectsPanel
+          hidden={aside !== 'objects'}
+          symbol={instrument.symbol}
+          tickOf={tickOf}
+          lastPrice={lastPrice}
+          drawings={drawingList}
+          hermesIds={hermesDrawingIds}
+          onHide={(id, isHidden) => analysisBridge.current?.hideDrawing(id, isHidden)}
+          onLock={(id, isLocked) => analysisBridge.current?.lockDrawing(id, isLocked)}
+          onDash={(id, dash) => analysisBridge.current?.dashDrawing(id, dash)}
+          onRename={(id, name) => analysisBridge.current?.renameDrawing(id, name)}
+          onRemove={(id) => analysisBridge.current?.removeDrawing(id)}
+          onFocus={(id) => analysisBridge.current?.focusDrawing(id)}
+          sets={drawingSets.sets}
+          setsError={drawingSets.error}
+          onSaveSet={(name) => drawingSets.save(name, instrument.symbol, lastPrice)}
+          onApplySet={(set, scale) => drawingSets.apply(set, instrument.symbol, scale)}
+          onRemoveSet={drawingSets.remove}
+        />
+        <NewsPanel news={news} hidden={aside !== 'news'} mine={newsMine} held={newsHeld} />
+      </aside>
+
+      {/* Hermes, a bubble at the foot of the screen on the right; his window opens over it, on the conversation about
+          the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed. */}
+      {view === 'chart' && <HermesBubble ref={bubble} open={hermesOpen} pending={hermesPending} unread={unread} onToggle={() => openHermes(!hermesOpen)} />}
+      <HermesWindow open={hermesShown} onClose={() => openHermes(false)}>
+        <AnalysesPanel
+          hidden={!hermesShown}
+          symbol={instrument.symbol}
+          period={prefs.period}
+          shownIndicators={indicatorPrefs.indicators.length}
+          list={analyses.list}
+          error={analyses.error}
+          asking={analyses.asking}
+          // The chart on screen goes with each question: its stock, unit of time, indicators and the bars in view.
+          onAsk={(question, kind) =>
+            void analyses.ask({
+              symbol: instrument.symbol,
+              period: prefs.period,
+              kind,
+              question,
+              indicators: indicatorPrefs.indicators.map((s) => ({ name: s.name, params: [...s.params], ...(s.benchmark ? { benchmark: s.benchmark } : {}) })),
+              visible: analysisBridge.current?.visible() ?? null,
+            })
+          }
+          shownId={shownAnalysisId}
+          onClear={() => void analyses.clear((ids) => analysisBridge.current?.dropDrawings(ids))}
+          onRemove={(analysis) => void analyses.remove(analysis, (ids) => analysisBridge.current?.dropDrawings(ids))}
+          // Its indicators in place of the chart's, its drawings shown and the other analyses' hidden.
+          onShow={(analysis) => {
+            setShownAnalysis(analysis.id);
+            indicatorPrefs.showIndicators(analysis.chosenIndicators);
+          }}
+          // Its plan on the chart and in the ticket, its reading and its invalidation as the order's decision.
+          onPlan={(analysis) => {
+            if (!analysis.plan || !analysis.bias || analysis.bias === 'neutre') return;
+            const { entry, stop, target, invalidation } = analysis.plan;
+            openHermesPlan({ side: analysis.bias === 'haussier' ? 'LONG' : 'SHORT', entry, stop, target }, {
+              symbol: analysis.symbol,
+              thesis: t('Analyse de Hermes du {when}, biais {bias} : {reading}', { when: DATE_TIME.format(analysis.requestedAt), bias: BIAS_LABEL[analysis.bias], reading: (analysis.answer ?? '').split('\n')[0] ?? '' }),
+              invalidation,
+            });
+          }}
+        />
+      </HermesWindow>
+
+      {/* The order, a window over the chart opened by its buy and sell buttons, on the older candles and moved where it
+          hides nothing; not modal, the chart stays live under it. Closed, it keeps what was typed. An order whose fate is
+          unknown keeps it open. */}
+      <Dialog
+        open={view === 'chart' && (ticketOpen || unknown !== null)}
+        modal={false}
+        keepMounted
+        movable
+        label={t('Ordre')}
+        onClose={() => setTicketOpen(false)}
+        // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
+        // Stacked under 1100 px, under the bar and the row of views. Its bar is a handle: it is moved where wanted.
+        className="top-0! right-auto! left-28! z-40 mx-0! mt-24 w-[min(380px,calc(100vw-32px))] max-desk:left-4! max-desk:mt-14"
+      >
+        <div className="flex max-h-[calc(100vh-112px)] flex-col">
+          {/* Its title bar, where it is caught to be moved, out of the scroll. */}
+          <div data-handle className="flex shrink-0 items-center justify-between border-b border-rule py-1 pr-1.5 pl-4">
+            <h2 className="flex items-center gap-2 text-2xs text-muted">
+              {/* The grip: the bar is where the window is caught and moved. */}
+              <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="currentColor">
+                <circle cx="2" cy="2" r="1" /><circle cx="2" cy="5" r="1" /><circle cx="2" cy="8" r="1" />
+                <circle cx="6" cy="2" r="1" /><circle cx="6" cy="5" r="1" /><circle cx="6" cy="8" r="1" />
+              </svg>
+              {t('Ordre')}
+            </h2>
+            <button
+              type="button"
+              aria-label={t("Fermer l'ordre")}
+              disabled={unknown !== null}
+              onClick={() => setTicketOpen(false)}
+              className="grid size-7 place-items-center rounded-control text-muted hover:text-ink disabled:invisible"
+            >
+              ✕
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <Ticket
+              key={instrument.symbol}
+              instrument={instrument}
+              company={company}
+              lastPrice={lastPrice}
+              account={account}
+              sizing={sizing}
+              limitConfig={limitConfig}
+              plan={plan.plan}
+              submission={submission}
+              orderDrafts={orderDrafts}
+              onOrderDraft={draftOrder}
+              onRiskPctChange={sizeByRisk}
+              onSharesChange={sizeByShares}
+              onPlanChange={editPlan}
+              planOrderType={planOrderType}
+              onPlanOrderTypeChange={setPlanOrderType}
+              planShown={prefs.drawing.planShown}
+              onPlanShown={setPlanShown}
+              side={simple.side}
+              onTicketSide={simple.setSide}
+              onConfirmed={() => {
+                firstSteps.mark('order');
+                setTicketOpen(false);
+                setPlanDecision(null);
+              }}
+              decision={planDecision?.symbol === instrument.symbol ? planDecision : null}
+              trades={trades.trades}
+              orderType={simple.orderType}
+              onOrderTypeChange={simple.setOrderType}
+              price={simple.price}
+              onPriceChange={simple.setPrice}
+              legs={simple.legs}
+              onLegChange={simple.setLeg}
+              // The side set in the ticket: the plan turned, and the order alone on that side too.
+              onSideChange={(side) => {
+                simple.setSide(side);
+                plan.flip(side, tickOf);
+              }}
+            />
+          </div>
+        </div>
+      </Dialog>
+      {banner && (
+        <AnalysisBanner
+          analysis={banner}
+          // The chart of the stock on the analysis' unit of time, Hermes' window open on it; a stock the engine no
+          // longer follows leaves the chart where it is.
+          onOpen={() => {
+            setBanner(null);
+            if (instruments.some((i) => i.symbol === banner.symbol)) pickSymbol(banner.symbol);
+            setPrefs((current) => ({ ...current, period: banner.period }));
+            setView('chart');
+            setShownAnalysis(banner.id);
+            openHermes(true);
+          }}
+          onClose={() => setBanner(null)}
+        />
+      )}
+      {footNotice && (
+        <p role="status" className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-control border bg-panel px-4 py-2 text-ink shadow-dialog ${FOOT_BORDER[footNotice.tone]}`}>
+          {footNotice.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// The right column's left edge, dragged to set its width; the chart takes the rest. A double click brings the default back.
+function AsideHandle({ width, onWidth }: { width: number; onWidth: (width: number) => void }) {
+  const clamp = (value: number) => Math.round(Math.min(ASIDE_WIDTH.max, Math.max(ASIDE_WIDTH.min, value)));
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('Largeur de la colonne de droite')}
+      aria-valuenow={width}
+      aria-valuemin={ASIDE_WIDTH.min}
+      aria-valuemax={ASIDE_WIDTH.max}
+      tabIndex={0}
+      title={t("Glisse pour élargir ou rétrécir la colonne ; double-clic pour revenir à la largeur d'origine")}
+      onPointerDown={(event) => {
+        const handle = event.currentTarget;
+        handle.setPointerCapture(event.pointerId);
+        const move = (moved: PointerEvent) => onWidth(clamp(window.innerWidth - moved.clientX));
+        const stop = () => {
+          handle.removeEventListener('pointermove', move);
+          handle.removeEventListener('pointerup', stop);
+          handle.removeEventListener('pointercancel', stop);
+        };
+        handle.addEventListener('pointermove', move);
+        handle.addEventListener('pointerup', stop);
+        handle.addEventListener('pointercancel', stop);
+      }}
+      onDoubleClick={() => onWidth(ASIDE_WIDTH.initial)}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft') onWidth(clamp(width + ASIDE_WIDTH.step));
+        if (event.key === 'ArrowRight') onWidth(clamp(width - ASIDE_WIDTH.step));
+      }}
+      className="absolute inset-y-0 -left-1 z-20 w-2 cursor-col-resize hover:bg-set/30 focus-visible:bg-set/30 max-desk:hidden"
+    />
+  );
+}
