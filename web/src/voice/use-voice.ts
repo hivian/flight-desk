@@ -1,19 +1,28 @@
 import { useEffect, useRef, useState } from 'react';
-import { API } from '../../../shared/api.ts';
+import { API, STREAM_EVENT } from '../../../shared/api.ts';
+import { VoiceEvent, type DeskCommand } from '../../../shared/desk-voice.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 import type { Period } from '../../../shared/schemas.ts';
-import { ApiError, parse } from '../api.ts';
+import { ApiError, listen, parse } from '../api.ts';
 import { sentenceFinder, toSpeechRate } from './speech.ts';
 
 // Talking with Hermes at the desk (Cmd+E): the microphone is listened to, each sentence goes to the engine with the
 // chart on screen, and his voice comes back as it is made. While he thinks or speaks the microphone is not heard.
+// What he heard and what he did on the desk come back on the live stream, for this page's conversation alone: the
+// words shown, each command carried out on the page and shown as a card.
 export type VoiceState = 'off' | 'opening' | 'listening' | 'thinking' | 'speaking';
+// A card under the bar: something done on the desk (done), or an order prepared that waits for the trader (prepared).
+export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared' };
 export type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
 
 const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
 const NO_MIC = msg('Pas de micro utilisable : {error}');
 // The voice's audio is played a hair ahead, so that the chunks join without a click.
 const LEAD_S = 0.05;
+// The cards shown at once, and how long each stays: an order prepared stays until it is surely seen.
+const MAX_CARDS = 4;
+const CARD_MS = { done: 10_000, prepared: 30_000 };
+const PREPARING: ReadonlySet<DeskCommand['kind']> = new Set(['plan', 'order', 'move', 'cancel']);
 
 type Live = {
   context: AudioContext;
@@ -26,9 +35,12 @@ type Live = {
   sources: AudioBufferSourceNode[];
 };
 
-export function useVoice(view: () => VoiceView) {
+export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand) => void = () => undefined) {
   const [state, setShown] = useState<VoiceState>('off');
   const [error, setError] = useState<string | null>(null);
+  const [heard, setHeard] = useState<string | null>(null);
+  const [cards, setCards] = useState<VoiceCard[]>([]);
+  const nextCard = useRef(0);
   const live = useRef<Live | null>(null);
   // The state as the microphone's callback reads it, between renders.
   const now = useRef<VoiceState>('off');
@@ -37,9 +49,31 @@ export function useVoice(view: () => VoiceView) {
     setShown(next);
   };
   const viewNow = useRef(view);
+  const commandNow = useRef(onCommand);
   useEffect(() => {
     viewNow.current = view;
+    commandNow.current = onCommand;
   });
+
+  const card = (text: string, tone: VoiceCard['tone']) => {
+    const id = nextCard.current++;
+    setCards((shown) => [...shown, { id, text, tone }].slice(-MAX_CARDS));
+    setTimeout(() => setCards((shown) => shown.filter((each) => each.id !== id)), CARD_MS[tone]);
+  };
+  // The turn's news on the live stream, kept to this page's conversation: another tab's is not ours.
+  const talking = state !== 'off';
+  useEffect(() => {
+    if (!talking) return;
+    return listen<unknown>(STREAM_EVENT.voice, (data) => {
+      const event = VoiceEvent.safeParse(data);
+      if (!event.success || event.data.session !== live.current?.session) return;
+      const news = event.data;
+      if (news.kind === 'heard') return setHeard(news.text);
+      if (news.kind === 'done') return card(news.text, 'done');
+      commandNow.current(news.command);
+      card(news.text, PREPARING.has(news.command.kind) ? 'prepared' : 'done');
+    });
+  }, [talking]);
 
   const close = () => {
     const current = live.current;
@@ -51,6 +85,8 @@ export function useVoice(view: () => VoiceView) {
       void current.context.close();
     }
     setState('off');
+    setHeard(null);
+    setCards([]);
   };
 
   // His answer, played as it arrives: 16-bit PCM at the rate the engine names.
@@ -151,6 +187,10 @@ export function useVoice(view: () => VoiceView) {
   return {
     state,
     error,
+    heard,
+    cards,
+    // The conversation's id, which the engine's news names.
+    session: () => live.current?.session ?? null,
     // What the bar draws: the trader's voice while he talks, Hermes' while he answers.
     analyser: () => (state === 'speaking' ? live.current?.out : live.current?.mic) ?? null,
     toggle: () => (live.current || state === 'opening' ? close() : void open()),

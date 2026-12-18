@@ -27,6 +27,7 @@ import { registerHermesRoutes } from './settings/hermes-routes.ts';
 import { registerPrefRoutes } from './settings/pref-routes.ts';
 import { registerTradeRoutes } from './trades/trade-routes.ts';
 import { registerVoiceRoutes, type VoiceConfig } from './voice/voice-routes.ts';
+import type { DeskVoice } from './voice/desk-voice.ts';
 import { registerLabRoutes } from './lab/lab-routes.ts';
 import { registerTradingRoutes } from './trading/trading-routes.ts';
 import { registerWatchlistRoutes } from './watchlist/watchlist-routes.ts';
@@ -58,6 +59,8 @@ type ServerOptions = Desk & {
   pushes?: LiveFeed | null;
   // The spoken conversation with Hermes; absent in the tests.
   voice?: VoiceConfig | null;
+  // The page talking with Hermes, told what he hears and does; none in the tests of the other routes.
+  deskVoice?: DeskVoice | null;
   logger?: boolean;
   webRoot?: string;
 };
@@ -82,7 +85,7 @@ const hostnameOf = (url: string) => {
 };
 
 // The desk's API and its page: who may call it (origin, password, session), then each part's routes.
-export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, ...desk }: ServerOptions) {
+export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, ...desk }: ServerOptions) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -179,7 +182,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewa
   registerHermesRoutes(app, desk);
   registerAccountHistoryRoutes(app, desk.accountHistory);
   registerLabRoutes(app, desk);
-  registerVoiceRoutes(app, { voice, gateway: desk.gateway, now: desk.now });
+  registerVoiceRoutes(app, { voice, gateway: desk.gateway, now: desk.now, deskVoice });
   // An SVG logo is a document: served from the desk's origin, it may run nothing, alone or opened by its address.
   app.get<{ Params: { symbol: string }; Querystring: { exchange?: string } }>(`${API.logos}/:symbol`, async (request, reply) => {
     const logo = logos && (await logos(request.params.symbol, request.query.exchange ?? ''));

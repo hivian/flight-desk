@@ -57,6 +57,9 @@ type Props = {
   // The plan's order type, shared with the chart's box.
   planOrderType: OrderType;
   onPlanOrderTypeChange: (orderType: OrderType) => void;
+  // Asked by voice through Hermes, each at its moment: the order alone's shares, a working order's cancel to confirm.
+  presetQty?: { qty: number; at: number } | null;
+  cancelAsked?: { orderId: string; at: number } | null;
 };
 
 // The order of the stock on screen, from its plan to its sending: plan, size, the limits as warnings, then a summary
@@ -145,7 +148,7 @@ export function Ticket(props: Props) {
         </div>
       </header>
 
-      <PendingOrders orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} />
+      <PendingOrders orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />
 
       {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
           A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
@@ -172,6 +175,7 @@ export function Ticket(props: Props) {
           onLegChange={props.onLegChange}
           submission={submission}
           onConfirmed={props.onConfirmed}
+          presetQty={props.presetQty ?? null}
         />
       ) : (
         <>

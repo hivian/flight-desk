@@ -5,6 +5,7 @@ import { msg, t } from '../../../shared/i18n.ts';
 import { Period, Ticker } from '../../../shared/schemas.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import { parsed } from '../http.ts';
+import type { DeskVoice } from './desk-voice.ts';
 import type { WyomingAddress } from './wyoming.ts';
 import { ask, chartContext, createConversations, speak, transcribe, type HermesVoice } from './voice.ts';
 
@@ -27,7 +28,7 @@ const HERMES_SILENT = msg('Hermes ne répond pas de vive voix : {error}');
 
 // One turn of the conversation: the trader's words (PCM, 16 bits mono at 16 kHz) in, Hermes' voice out as it is made
 // (PCM, 16 bits mono, at the rate of the `x-audio-rate` header). Nothing heard, or nothing answered: 204.
-export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now }: { voice: VoiceConfig | null; gateway: BrokerGateway; now: () => number }): void {
+export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now, deskVoice = null }: { voice: VoiceConfig | null; gateway: BrokerGateway; now: () => number; deskVoice?: DeskVoice | null }): void {
   const conversations = createConversations(now);
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_SPEECH_BYTES }, (_request, body, done) => done(null, body));
 
@@ -52,6 +53,8 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now 
       return failed('oreille', failure);
     }
     if (!said) return reply.code(204).send();
+    // The words shown on the page as heard; what Hermes does on the desk until he has answered reaches that page.
+    deskVoice?.begin(query.session, said);
     const bars = await gateway.bars(query.symbol, query.period).catch(() => []);
     const position = gateway.account().positions.find((p) => p.symbol === query.symbol) ?? null;
     const view = { symbol: query.symbol, period: query.period, from: query.from ?? null, to: query.to ?? null, indicators: query.indicators.split(',').map((s) => s.trim()).filter(Boolean) };
@@ -75,6 +78,7 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now 
       request.log.warn({ err: failure }, 'voix : réponse coupée');
     } finally {
       conversations.answered(query.session, cut.signal.aborted ? '' : answer);
+      deskVoice?.end(query.session);
     }
     if (!started) return reply.code(204).send();
     reply.raw.end();

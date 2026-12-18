@@ -1,0 +1,135 @@
+/// <reference lib="dom" />
+import { existsSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium, type Browser, type Page } from 'playwright';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { API, STREAM_EVENT } from '../../shared/api.ts';
+import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
+import { openDatabase } from './db/database.ts';
+import { createDesk } from './desk.ts';
+import { createPushFeed } from './http.ts';
+import { fakeServer } from './mcp/fake-mcp-server.ts';
+import { registerVoiceTools } from './mcp/voice-tools.ts';
+import { buildServer } from './server.ts';
+import { ScriptedBroker } from './test-fixtures.ts';
+import { createDeskVoice, type DeskVoice } from './voice/desk-voice.ts';
+
+// The desk driven by voice, in a real browser: Hermes' tools called as the MCP server would during a voice turn, their
+// commands carried by the live stream to the page that talks, which brings up the stock, adds the indicator, prepares
+// the order in the ticket. The microphone is Chromium's fake one; the turns it would send are answered « nothing heard »,
+// the words being given here. Run with `npm run test:e2e`; E2E_SHOTS=<folder> keeps a screenshot of each step.
+const RUN = process.env.E2E_TESTS === '1';
+const WEB_ROOT = fileURLToPath(new URL('../../dist/web', import.meta.url));
+const SHOTS = process.env.E2E_SHOTS;
+const VIEWPORT = { width: 1440, height: 900 };
+const SETTLE_MS = 800;
+const STEP_TIMEOUT_MS = 10_000;
+
+describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
+  let browser: Browser;
+  let app: ReturnType<typeof buildServer>;
+  let page: Page;
+  let voice: DeskVoice;
+  let broker: ScriptedBroker;
+  let call: ReturnType<typeof fakeServer>['call'];
+
+  const shot = async (name: string) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  };
+  // The trader speaks: the words the engine heard, told to the page whose conversation it is.
+  const said = async (words: string) => {
+    const session = await page.locator('[role=status][data-session]').getAttribute('data-session');
+    voice.begin(session!, words);
+  };
+  const cards = () => page.getByRole('list', { name: 'Ce que Hermes a fait' }).getByRole('listitem');
+  const stock = () => page.evaluate(() => JSON.parse(localStorage.getItem('flight-desk:layout') ?? '{}').symbol as string | undefined);
+  const chart = <T,>(field: string) => page.evaluate((f) => JSON.parse(localStorage.getItem('flight-desk:chart') ?? '{}')[f], field) as Promise<T>;
+
+  beforeAll(async () => {
+    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+    browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
+  });
+  afterAll(() => browser?.close());
+
+  beforeEach(async () => {
+    const db = openDatabase(':memory:');
+    broker = new ScriptedBroker({ now: Date.now });
+    const pushes = createPushFeed();
+    voice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
+    const desk = createDesk(db, broker, Date.now, { voice });
+    app = buildServer({ ...desk, allowedHosts: new Set(['127.0.0.1']), logger: false, webRoot: WEB_ROOT, pushes: pushes.feed });
+    const url = await app.listen({ host: '127.0.0.1', port: 0 });
+    const tools = fakeServer();
+    registerVoiceTools(tools.server, { voice, instruments: () => broker.instruments(), account: desk.account, watchlists: () => desk.watchlists.all(), lastPrice: async () => 112 });
+    call = tools.call;
+
+    const context = await browser.newContext({ viewport: VIEWPORT, permissions: ['microphone'], ...TRADER_BROWSER });
+    page = await context.newPage();
+    page.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await mantraRead(page);
+    await page.addInitScript(() => localStorage.setItem('flight-desk:first-steps', JSON.stringify({ done: [], hidden: true })));
+    // The fake microphone's tone is no sentence: nothing heard, the words come from the test.
+    await page.route(`**${API.voiceTurn}**`, (route) => route.fulfill({ status: 204 }));
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.waitForTimeout(SETTLE_MS);
+    await page.keyboard.press('ControlOrMeta+e');
+    await page.locator('[role=status][data-session]').waitFor();
+  });
+  afterEach(async () => {
+    await page.context().close();
+    await app.close();
+  });
+
+  it('brings up the stock, its unit and an indicator said aloud, and shows the words and what was done', async () => {
+    await said('Mets Nvidia en quinze minutes avec le RSI');
+    await call('show_on_desk', { symbol: 'NVDA', period: '15m' });
+    await call('set_indicators', { add: ['RSI'] });
+    await page.getByLabel('Ce que Hermes a entendu').getByText('« Mets Nvidia en quinze minutes avec le RSI »').waitFor();
+    await expect.poll(() => cards().allTextContents()).toEqual(['✓NVDA · 15m', '✓+ RSI']);
+    await expect.poll(stock).toBe('NVDA');
+    await expect.poll(() => chart<string>('period')).toBe('15m');
+    await expect.poll(async () => (await chart<{ name: string }[]>('indicators')).map((each) => each.name)).toContain('RSI');
+    await shot('1-show');
+  });
+
+  it('prepares a trade in the ticket, sized as the engine said, and sends nothing', async () => {
+    await said('Achète Nvidia à 112, stop 108, objectif 125');
+    const answer = (await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 })) as { qty: number };
+    const order = page.getByRole('dialog', { name: 'Ordre' });
+    await order.getByRole('button', { name: new RegExp(`^Acheter ${answer.qty} NVDA à 112`) }).waitFor();
+    await expect.poll(() => page.locator('[data-tone=prepared]').count()).toBe(1);
+    await shot('2-trade');
+    expect(broker.calls).toEqual([]);
+  });
+
+  it('prepares the exit of half a position, then the cancel of a working order, each waiting for the trader', async () => {
+    const placed = await broker.placeSingle({ symbol: 'NVDA', action: 'BUY', orderType: 'LMT', price: 100, qty: 10, ref: 'voice-e2e' });
+    await said('Sors la moitié d’Apple');
+    await call('prepare_exit', { symbol: 'AAPL', fraction: 0.5 });
+    const order = page.getByRole('dialog', { name: 'Ordre' });
+    await order.getByRole('button', { name: /^Vendre 10 AAPL au marché$/ }).waitFor();
+    await shot('3-exit');
+
+    await said('Annule mon ordre d’achat sur Nvidia');
+    await call('prepare_cancel', { symbol: 'NVDA', level: 'entry' });
+    await expect.poll(stock).toBe('NVDA');
+    await page.getByRole('dialog', { name: "Supprimer l'ordre" }).getByText("Supprimer l'entrée NVDA ?").waitFor();
+    await shot('4-cancel');
+    expect(broker.calls).toEqual(['voice-e2e']);
+    expect(placed.brokerOrderId).toBeTruthy();
+  });
+
+  it('leaves the page alone when another conversation is the one talking', async () => {
+    voice.begin('another-page', 'Montre Apple');
+    expect(voice.command({ kind: 'show', symbol: 'AIR', view: 'chart' }, 'AIR')).toBe(true);
+    await said('Et Nvidia ?');
+    await call('show_on_desk', { symbol: 'NVDA' });
+    await expect.poll(stock).toBe('NVDA');
+    expect(await cards().allTextContents()).toEqual(['✓NVDA']);
+  });
+});

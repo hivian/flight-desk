@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { actionOf } from '../../../shared/orders.ts';
@@ -43,14 +43,19 @@ type Props = {
   onLegChange: (leg: keyof AttachedLegs, price: number | null) => void;
   submission: OrderSubmission;
   onConfirmed: () => void;
+  // The shares named by voice, at their moment: typed in for the trader to check.
+  presetQty?: { qty: number; at: number } | null;
 };
 
 // An order alone, without the trade tool: a stop or a target added to a position afterwards, an exit in part, or an
 // entry with its stop and target ticked. No limits; against a position held, its whole quantity by default. Its prices
 // show as dashed lines on the chart, dragged there as well as typed here; at the market the order itself has none.
 export function SimpleOrder(props: Props) {
-  const { instrument, account, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed } = props;
-  const [typedQty, setTypedQty] = useState<number | null>(null);
+  const { instrument, account, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null } = props;
+  const [typedQty, setTypedQty] = useState<number | null>(presetQty?.qty ?? null);
+  useEffect(() => {
+    if (presetQty) setTypedQty(presetQty.qty);
+  }, [presetQty?.at]);
   const [amount, setAmount] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [typedLimit, setTypedLimit] = useState<number | null>(null);

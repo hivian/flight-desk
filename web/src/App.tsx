@@ -51,9 +51,13 @@ import { useHermesPrefs } from './settings/hermes-prefs.ts';
 import { FirstSteps } from './shell/FirstSteps.tsx';
 import { useFirstSteps, type FirstStep } from './shell/first-steps.ts';
 import { useVoice } from './voice/use-voice.ts';
+import type { DeskCommand } from '../../shared/desk-voice.ts';
+import { isIndicatorName } from './chart/indicator-catalog.ts';
 import { VoiceBar } from './voice/VoiceBar.tsx';
 
 const NO_POSITIONS: never[] = [];
+// How long the ticket stays lit when an order is prepared in it by voice.
+const VOICE_GLOW_MS = 2_400;
 const ASIDE_LABEL: Record<Exclude<Aside, 'news'>, string> = translated({ watchlist: msg('Watchlists'), objects: msg('Objets') });
 type Search = { query: string; mode: 'open' | 'add' };
 
@@ -154,18 +158,31 @@ export function App() {
     previewing: ticketOpen && !prefs.drawing.planShown,
   });
 
-  // Talking with Hermes about the chart on screen (Cmd+E opens and closes it): its stock, unit, indicators and the
-  // bars in view go with each sentence. The microphone stops as soon as the chart is left.
-  const voice = useVoice(() => ({
-    symbol: instrument?.symbol ?? '',
-    period: prefs.period,
-    visible: analysisBridge.current?.visible() ?? null,
-    indicators: indicatorPrefs.indicators.map((s) => `${s.name}(${s.params.join(', ')})`),
-  }));
+  // Talking with Hermes about the chart (Cmd+E opens and closes it, on any page): its stock, unit, indicators and the
+  // bars in view go with each sentence. What he does on the desk meanwhile comes back as commands, carried out below.
+  const deskCommand = useRef<(command: DeskCommand) => void>(() => undefined);
+  const voice = useVoice(
+    () => ({
+      symbol: instrument?.symbol ?? '',
+      period: prefs.period,
+      visible: analysisBridge.current?.visible() ?? null,
+      indicators: indicatorPrefs.indicators.map((s) => `${s.name}(${s.params.join(', ')})`),
+    }),
+    (command) => deskCommand.current(command),
+  );
+  // Asked by voice, each at its moment: an order alone's shares, a working order's cancel, the ticket lit as it opens.
+  const [voiceQty, setVoiceQty] = useState<{ symbol: string; qty: number; at: number } | null>(null);
+  const [cancelAsked, setCancelAsked] = useState<{ orderId: string; at: number } | null>(null);
+  const [voiceGlow, setVoiceGlow] = useState(0);
+  useEffect(() => {
+    if (voiceGlow === 0) return;
+    const off = setTimeout(() => setVoiceGlow(0), VOICE_GLOW_MS);
+    return () => clearTimeout(off);
+  }, [voiceGlow]);
   // Off in Settings, Cmd+E is the browser's again.
   const [{ voice: voiceAllowed }] = useHermesPrefs();
   const onVoiceKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!voiceAllowed || view !== 'chart' || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'e') return;
+    if (!voiceAllowed || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'e') return;
     event.preventDefault();
     voice.toggle();
   });
@@ -176,8 +193,8 @@ export function App() {
   }, []);
   const voiceOn = voice.state !== 'off';
   useEffect(() => {
-    if ((view !== 'chart' || !voiceAllowed) && voiceOn) voice.toggle();
-  }, [view, voiceOn, voice, voiceAllowed]);
+    if (!voiceAllowed && voiceOn) voice.toggle();
+  }, [voiceOn, voice, voiceAllowed]);
 
   // A new desk's first steps, ticked as the trader does them: another stock opened, the ticket opened, an order sent (or
   // trades already in the journal), the limits seen, an analysis of Hermes on the desk.
@@ -250,9 +267,10 @@ export function App() {
   };
   // A plan from Hermes (an analysis, a lab proposal): on the chart, sized by the risk, and in the ticket, its words as
   // the order's decision.
-  const openHermesPlan = (levels: { side: Side; entry: number; stop: number; target: number }, decision: { symbol: string; thesis: string; invalidation: string }) => {
-    plan.edit(levels);
-    setPlanShown(true);
+  // Set for its own stock, which may not be on screen yet (the lab's, one named by voice): the trade tool shown with it.
+  const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }) => {
+    plan.editFor(decision.symbol, levels);
+    setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: true } }));
     setPlanDecision(decision);
     setTicketOpen(true);
   };
@@ -260,6 +278,57 @@ export function App() {
     if (next === instrument.symbol) return;
     setSymbol(next);
     setLayout((current) => ({ ...current, symbol: next }));
+  };
+  // What Hermes does on the desk by voice, as the trader's own clicks would: a stock, a unit, a page or a list brought
+  // up, indicators added or taken off, an order prepared in the ticket and lit there. Nothing is sent from here: the
+  // engine checked the command, the trader sends.
+  const prepared = () => {
+    setView('chart');
+    setTicketOpen(true);
+    setVoiceGlow(Date.now());
+  };
+  deskCommand.current = (command: DeskCommand) => {
+    switch (command.kind) {
+      case 'show': {
+        const { symbol: stock, period, watchlist, view: page } = command;
+        if (stock && instruments.some((i) => i.symbol === stock)) pickSymbol(stock);
+        if (period) setPrefs((current) => ({ ...current, period }));
+        if (watchlist) setLayout((current) => ({ ...current, watchlist, aside: 'watchlist' }));
+        if (page) setView(page);
+        return;
+      }
+      case 'indicators':
+        for (const name of command.add) if (isIndicatorName(name)) indicatorPrefs.controls.onAdd(name);
+        for (const name of command.remove) if (isIndicatorName(name)) indicatorPrefs.controls.onRemove(name);
+        return;
+      case 'plan': {
+        const { symbol: stock, side, entry, stop, target, riskPct: risk, shares, thesis } = command;
+        pickSymbol(stock);
+        if (risk !== undefined) setRiskPct(risk);
+        openHermesPlan({ side, entry, stop, target, ...(shares ? { shares } : {}) }, { symbol: stock, thesis, invalidation: t('Le stop à {stop}.', { stop }) });
+        return prepared();
+      }
+      case 'order':
+        pickSymbol(command.symbol);
+        setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: false } }));
+        simple.setSide(command.side);
+        simple.setOrderType(command.orderType);
+        if (command.price !== null) simple.setPrice(command.price, command.symbol);
+        setVoiceQty({ symbol: command.symbol, qty: command.qty, at: Date.now() });
+        return prepared();
+      case 'move':
+        pickSymbol(command.symbol);
+        draftOrder(command.orderId, command.price);
+        return prepared();
+      case 'cancel':
+        pickSymbol(command.symbol);
+        setCancelAsked({ orderId: command.orderId, at: Date.now() });
+        return prepared();
+      default: {
+        const unknown: never = command;
+        return unknown;
+      }
+    }
   };
   // The views beside the chart, each over the whole width.
   const views: Record<Exclude<View, 'chart'>, { label: string; content: () => ReactNode }> = {
@@ -367,7 +436,8 @@ export function App() {
       <ViewNav view={view} onView={setView} />
 
       {other && (
-        <section aria-label={other.label} className="col-span-2 flex min-h-0 flex-col max-desk:col-span-1">
+        <section aria-label={other.label} className="relative col-span-2 flex min-h-0 flex-col max-desk:col-span-1">
+          <VoiceBar voice={voice} />
           {other.content()}
         </section>
       )}
@@ -376,7 +446,7 @@ export function App() {
       {/* On a phone the chart takes most of the screen and the page scrolls to the column under it; the other views run as
           long as they are. */}
       <main className={view === 'chart' ? 'relative min-h-0 min-w-0 max-desk:h-[70vh]' : 'hidden'}>
-        <VoiceBar voice={voice} />
+        {view === 'chart' && <VoiceBar voice={voice} />}
         <FirstSteps
           steps={firstSteps}
           account={account ? accountChoice(account) : null}
@@ -526,7 +596,7 @@ export function App() {
         onClose={() => setTicketOpen(false)}
         // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
         // Stacked under 1100 px, under the bar and the row of views. Its bar is a handle: it is moved where wanted.
-        className="top-0! right-auto! left-28! z-40 mx-0! mt-24 w-[min(380px,calc(100vw-32px))] max-desk:left-4! max-desk:mt-14"
+        className={`top-0! right-auto! left-28! z-40 mx-0! mt-24 w-[min(380px,calc(100vw-32px))] max-desk:left-4! max-desk:mt-14 ${voiceGlow ? 'voice-prepared' : ''}`}
       >
         <div className="flex max-h-[calc(100vh-112px)] flex-col">
           {/* Its title bar, where it is caught to be moved, out of the scroll. */}
@@ -589,6 +659,8 @@ export function App() {
                 simple.setSide(side);
                 plan.flip(side, tickOf);
               }}
+              presetQty={voiceQty?.symbol === instrument.symbol ? voiceQty : null}
+              cancelAsked={cancelAsked}
             />
           </div>
         </div>
