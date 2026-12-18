@@ -2,7 +2,7 @@
 # without an IBKR account; DESK_BROKER=ibkr with IBKR_HOST pointing at an IB Gateway for the real thing.
 #   docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 # The full image: python and a compiler, for SQLite's native module when no prebuilt one matches.
-FROM node:24-bookworm AS build
+FROM node:25-bookworm AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # No install scripts (ffmpeg's download is only for the showcase film) but SQLite's native module.
@@ -10,7 +10,7 @@ RUN npm ci --ignore-scripts && npm rebuild better-sqlite3
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM node:24-bookworm-slim
+FROM node:25-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production ENGINE_HOST=0.0.0.0 ENGINE_PORT=8650 DESK_BROKER=fake
 COPY --from=build --chown=node:node /app/package.json ./
