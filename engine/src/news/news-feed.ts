@@ -264,6 +264,39 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
 
 const NO_FEED: NewsFeedState = { state: 'off', problem: null, items: [] };
 
+// The news tab's feed under keys given while the engine runs (Réglages › Données): made again from the new keys, its
+// watchers carried over and told at once. Without keys, the tab is off.
+export function createSwitchableNews(make: () => NewsFeed | null) {
+  const watchers = new Set<(state: NewsFeedState) => void>();
+  let current: NewsFeed | null = null;
+  let unwatch: () => unknown = () => undefined;
+  const state = () => current?.state() ?? NO_FEED;
+  const remake = () => {
+    unwatch();
+    current?.close();
+    current = make();
+    unwatch = current?.watch((next) => watchers.forEach((watcher) => watcher(next))) ?? (() => undefined);
+    for (const watcher of watchers) watcher(state());
+    void current?.refill();
+  };
+  current = make();
+  unwatch = current?.watch((next) => watchers.forEach((watcher) => watcher(next))) ?? (() => undefined);
+  return {
+    state,
+    refill: () => current?.refill() ?? Promise.resolve(),
+    watch(watcher: (state: NewsFeedState) => void) {
+      watchers.add(watcher);
+      return () => watchers.delete(watcher);
+    },
+    close: () => {
+      unwatch();
+      current?.close();
+    },
+    // The keys changed: the feed made again from them.
+    remake,
+  };
+}
+
 // The news tab's feed, for the page's live stream: the headlines kept at once, then again at each change.
 export const newsLiveFeed =
   (feed: NewsFeed | null): LiveFeed =>

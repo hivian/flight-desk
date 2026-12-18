@@ -596,8 +596,9 @@ describe('IB Gateway window', () => {
         logger: false,
       });
     const open = screenOf(createDeskAuth(authPath, Date.now));
+    // Without its account the whole desk is shut.
     const refused = await open.inject({ url: API.gatewayScreenPassword });
-    expect(refused.statusCode).toBe(403);
+    expect(refused.statusCode).toBe(401);
     expect(refused.body).not.toContain('vnc-secret');
     await open.close();
 

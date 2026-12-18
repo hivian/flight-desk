@@ -30,6 +30,8 @@ export const API = {
   rules: '/api/rules',
   coaching: '/api/coaching',
   session: '/api/session',
+  // POST: the desk's account created from the browser, on a desk without one, while its window is open.
+  setup: '/api/setup',
   accountSwitch: '/api/account/switch',
   accountLogout: '/api/account/logout',
   gatewayScreen: '/api/ibkr/screen',
@@ -39,6 +41,8 @@ export const API = {
   flexSync: '/api/settings/flex/sync',
   flexBackfill: '/api/settings/flex/backfill',
   hermesSettings: '/api/settings/hermes',
+  // The optional data sources' keys (Alpaca, Eulerpool): GET their state, PUT a change; the keys never come back.
+  dataSettings: '/api/settings/data',
   // A turn of the spoken conversation with Hermes: the trader's words in, his voice out.
   voiceTurn: '/api/voice/turn',
   mcpToken: '/api/settings/hermes/token',

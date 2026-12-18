@@ -35,7 +35,8 @@ import { homeAssistantNotifier } from './monitor/home-assistant.ts';
 import { createMonitor, deliver, ONCE } from './monitor/monitor.ts';
 import { createPriceAlertStore, tellPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
-import { createNewsFeed } from './news/news-feed.ts';
+import { createNewsFeed, createSwitchableNews } from './news/news-feed.ts';
+import { createDataKeys } from './settings/data-keys.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
@@ -71,7 +72,8 @@ process.umask(0o077);
 
 const config = readEngineConfig(process.env);
 const auth = createDeskAuth(config.authPath, Date.now);
-if (!auth.required()) console.warn('Poste sans mot de passe : toutes les routes sont ouvertes. Pose-le avec npm run set-password.');
+// Without its account, the desk is shut and the first to open it creates it.
+if (!auth.required()) console.warn('Poste sans compte : ouvre-le dans ton navigateur pour le créer (ou npm run set-password).');
 
 // The account the desk trades, kept across restarts. Each has its own database: trades, decisions and verdicts of the
 // paper account never mix with the live one's.
@@ -93,19 +95,26 @@ gatherLists(listsDb, [config.dbPath, config.liveDbPath]);
 // The stocks of the open account, its positions and lists, whose headlines all pass; none between two accounts.
 const NO_STOCKS: ReadonlySet<string> = new Set();
 let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
-// Alpaca's headlines for the news tab, the same whatever the account: one stream for the engine's whole run.
-const news =
-  config.alpaca &&
-  createNewsFeed({
-    ...config.alpaca,
-    file: join(dirname(config.dbPath), 'news.json'),
-    now: Date.now,
-    log: (message) => console.warn(`News : ${message}`),
-    followed: () => followedStocks(),
-  });
+// The optional sources' keys, from .env or given in the page: read at each use, so that a key given takes effect at once.
+const dataKeys = createDataKeys(join(dirname(config.authPath), 'data-keys.json'), { alpaca: config.alpaca, eulerpool: config.eulerpoolKey });
+// Alpaca's headlines for the news tab, the same whatever the account: one stream for the engine's whole run, made again
+// when its keys change.
+const news = createSwitchableNews(() => {
+  const keys = dataKeys.alpaca();
+  return (
+    keys &&
+    createNewsFeed({
+      ...keys,
+      file: join(dirname(config.dbPath), 'news.json'),
+      now: Date.now,
+      log: (message) => console.warn(`News : ${message}`),
+      followed: () => followedStocks(),
+    })
+  );
+});
 const logos = createLogoStore(join(dirname(config.dbPath), 'logos'));
-const fundamentals = createFundamentalsStore(join(dirname(config.dbPath), 'fundamentals'), config.eulerpoolKey);
-const company = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), config.eulerpoolKey);
+const fundamentals = createFundamentalsStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
+const company = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
 const savedMode = (): AccountChoice => {
   try {
     const { mode } = JSON.parse(readFileSync(choiceFile, 'utf8'));
@@ -219,6 +228,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   const deskVoice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
   const desk = createDesk(db, gateway, Date.now, {
     voice: deskVoice,
+    fundamentalsReady: () => dataKeys.eulerpool() !== null,
     liveJournal,
     onMcpError: (failure) => app.log.error(failure, 'Appel MCP de Hermes en échec'),
     warn: (line) => app.log.warn(line),
@@ -256,6 +266,8 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   const app = buildServer({
     ...desk,
     auth,
+    broker: config.broker,
+    dataSources: { keys: dataKeys, remakeNews: news.remake },
     pushes: pushes.feed,
     gatewayScreen: config.gatewayScreen,
     accountSwitch: { switchTo: session.switchTo, logout: session.logout, state: session.state },

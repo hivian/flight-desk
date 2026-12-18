@@ -28,6 +28,8 @@ import { usePlan, type PlanState } from './ticket/use-plan.ts';
 import { IndicatorSettings } from './topbar/IndicatorSettings.tsx';
 import { SymbolSearch } from './topbar/SymbolSearch.tsx';
 import { TopBar } from './topbar/TopBar.tsx';
+import { OnboardingSteps } from './shell/Onboarding.tsx';
+import { OPEN_SETTINGS } from './shell/open-settings.ts';
 import type { View } from './shell/views.ts';
 import { TradesView } from './trades/TradesView.tsx';
 import { ViewNav } from './shell/ViewNav.tsx';
@@ -190,6 +192,27 @@ export function App() {
     const listener = (event: KeyboardEvent) => onVoiceKey(event);
     window.addEventListener('keydown', listener);
     return () => window.removeEventListener('keydown', listener);
+  }, []);
+  // A link to a block of Réglages from elsewhere on the page: the view, then the block once drawn, kept in view while
+  // the blocks above it fill in as their settings arrive.
+  // ponytail: kept for a fixed 2 s; watch the loads themselves if a block ever takes longer.
+  useEffect(() => {
+    const open = (event: Event) => {
+      setView('settings');
+      const id = (event as CustomEvent<string>).detail;
+      // The block's title carries its id; the block stops under the row of anchors.
+      const block = () => document.getElementById(id)?.closest('section');
+      const keep = () => block()?.scrollIntoView({ block: 'start' });
+      const growing = new ResizeObserver(keep);
+      requestAnimationFrame(() => {
+        const blocks = block()?.parentElement;
+        if (blocks) growing.observe(blocks);
+        keep();
+      });
+      setTimeout(() => growing.disconnect(), 2000);
+    };
+    window.addEventListener(OPEN_SETTINGS, open);
+    return () => window.removeEventListener(OPEN_SETTINGS, open);
   }, []);
   const voiceOn = voice.state !== 'off';
   useEffect(() => {
@@ -362,6 +385,7 @@ export function App() {
       style={{ '--aside': `${layout.asideWidth}px` } as CSSProperties}
       className="grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-auto max-desk:grid-cols-1 max-desk:grid-rows-[auto_auto_auto_auto]"
     >
+      <OnboardingSteps limitConfig={limitConfig} onLimitsChanged={replaceLimits} />
       {/* On the live account a red line runs along the top of every view. */}
       {account?.mode === 'live' && <span aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[3px] bg-critical" />}
       <MantraGate />

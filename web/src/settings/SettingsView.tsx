@@ -12,7 +12,9 @@ import { Block } from '../analysis/performance-pieces.tsx';
 import { AnchorNav } from '../shell/anchor-nav.tsx';
 import { Segmented, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
+import { DataSourcesForm } from './DataSourcesForm.tsx';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
+import { DATA_SETTINGS_BLOCK } from '../shell/open-settings.ts';
 import { HermesSettingsForm } from './HermesSettingsForm.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
 import { VOICE_KEY } from '../voice/use-voice.ts';
@@ -27,6 +29,7 @@ const BLOCKS = translated([
   { id: 'settings-desk', label: msg('Le poste') },
   { id: 'settings-notifications', label: msg('Notifications') },
   { id: 'settings-hermes', label: msg('Hermes') },
+  { id: DATA_SETTINGS_BLOCK, label: msg('Données') },
   { id: 'settings-ibkr', label: msg('Compte IBKR') },
 ]);
 
@@ -37,7 +40,7 @@ export function SettingsView() {
   return (
     <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl pt-5">
-        <ViewHeader title={t('Réglages')}>{t('Le poste et ce navigateur, la liaison avec Hermes, et l’historique du compte chez IBKR.')}</ViewHeader>
+        <ViewHeader title={t('Réglages')}>{t('Le poste et ce navigateur, la liaison avec Hermes, les sources de données, et l’historique du compte chez IBKR.')}</ViewHeader>
         <AnchorNav anchors={BLOCKS} scroller={scroller} />
         <div className="grid divide-y divide-rule-strong">
           <Block id="settings-desk" title={t('Le poste')} lead={t('Son apparence, sa langue, le mantra lu chaque matin, et la session de ce navigateur.')}>
@@ -76,6 +79,9 @@ export function SettingsView() {
           >
             <VoiceSection />
             <HermesSettingsForm />
+          </Block>
+          <Block id={DATA_SETTINGS_BLOCK} title={t('Données')} lead={t('Les sources facultatives : chaque clé, gratuite, ajoute une fonction au poste. Gardées sur cette machine, jamais réaffichées.')}>
+            <DataSourcesForm />
           </Block>
           <Block id="settings-ibkr" title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
             <FlexSettingsForm />

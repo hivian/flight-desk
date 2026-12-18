@@ -5,6 +5,7 @@ import type { NewsCategory, NewsFeedState, NewsItem } from '../../../shared/sche
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../../shared/time.ts';
 import { listen } from '../api.ts';
 import { Annunciator } from '../shell/Brand.tsx';
+import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
 import { storiesOf } from './similar-headlines.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
@@ -35,7 +36,7 @@ const CLOCK_MS = 30_000;
 // The header's toggles, as chips: ruled while off, in the selection's cyan while on, the colour of the trader's tickers.
 const chip = (on: boolean) =>
   `flex items-center gap-1 rounded-control border px-1.5 py-0.5 text-2xs ${on ? 'border-set bg-set/15 text-ink' : 'border-rule text-ink-2 hover:border-rule-strong hover:text-ink'}`;
-const NO_KEYS = msg('News coupées : renseigne ALPACA_API_KEY_ID et ALPACA_API_SECRET_KEY dans le .env du poste, puis relance le moteur.');
+const NO_KEYS = msg('News coupées : elles demandent une clé Alpaca, gratuite.');
 
 const ageOf = (iso: string, now: number) => {
   const ms = Math.max(0, now - Date.parse(iso));
@@ -281,7 +282,12 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
         {!feed ? (
           <p className="px-3 py-6 text-muted">{t('Connexion aux news…')}</p>
         ) : feed.state === 'off' ? (
-          <p className="px-3 py-6 text-muted">{t(NO_KEYS)}</p>
+          <div className="grid justify-items-start gap-2 px-3 py-6 text-muted">
+            <p>{t(NO_KEYS)}</p>
+            <button type="button" className="text-set underline" onClick={() => openSettings(DATA_SETTINGS_BLOCK)}>
+              {t('Ajouter la clé Alpaca dans Réglages › Données')}
+            </button>
+          </div>
         ) : shown.length === 0 ? (
           <p className="px-3 py-6 text-muted">{onlyMine ? t('Aucune news sur tes positions en cours.') : filter ? t('Aucune news dans cette catégorie.') : t('En attente des premières news.')}</p>
         ) : (

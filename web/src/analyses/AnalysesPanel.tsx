@@ -10,6 +10,8 @@ import { API } from '../../../shared/api.ts';
 import { moveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
 import { locale } from '../../../shared/i18n.ts';
 import { getJson } from '../api.ts';
+import { useDataSources } from '../settings/DataSourcesForm.tsx';
+import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
 
 // A move after an analysis, signed its bias' way: +3,2 %.
 const movePercent = (move: number) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, signDisplay: 'always' }).format(move)} %`;
@@ -181,14 +183,14 @@ type Props = {
 
 // One choice of the menu, the message or a framed analysis: its name, what it reads in a few words, the whole in its
 // tooltip. Picking it only chooses what the button sends.
-function AnalysisChoice({ menu, name, hint, title, picked, onPick }: { menu: string; name: string; hint: string; title: string; picked: boolean; onPick: () => void }) {
+function AnalysisChoice({ menu, name, hint, title, picked, locked = false, onPick }: { menu: string; name: string; hint: string; title: string; picked: boolean; locked?: boolean; onPick: () => void }) {
   return (
     <button type="button" role="menuitemradio" aria-checked={picked} popoverTarget={menu} popoverTargetAction="hide" onClick={onPick} title={title} className={`grid rounded-control px-2 py-1.5 text-left hover:bg-raised ${picked ? 'bg-raised' : ''}`}>
-      <span className="text-ink">
+      <span className={locked ? 'text-muted' : 'text-ink'}>
         {picked ? '✓ ' : ''}
         {name}
       </span>
-      <span className="text-2xs text-muted">{hint}</span>
+      <span className={`text-2xs ${locked ? 'text-warning' : 'text-muted'}`}>{hint}</span>
     </button>
   );
 }
@@ -217,6 +219,8 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
   // What the button sends: a message of the conversation, or one of the framed analyses picked in the menu, for one
   // send; then back to the message, so that Enter never launches a whole analysis by surprise.
   const [kind, setKind] = useState<AnalysisKind>('chat');
+  // Unknown yet, taken as given: the engine refuses the analysis anyway without the key.
+  const fundamentalsReady = useDataSources()?.fundamentals.configured ?? true;
   const KIND_NAME: Record<AnalysisKind, string> = { chat: t('Message'), standard: t('Analyse standard'), elliott: t('Analyse Elliott'), fundamental: t('Analyse fondamentale') };
   const [clearing, setClearing] = useState(false);
   const analysisMenu = `${useId()}-analysis`;
@@ -438,13 +442,19 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                   picked={kind === 'elliott'}
                   onPick={() => setKind('elliott')}
                 />
+                {/* Without Eulerpool's key, still in the menu: it says what it needs and leads to where it is given. */}
                 <AnalysisChoice
                   menu={analysisMenu}
                   name={t('Analyse fondamentale')}
-                  hint={t('Valorisation, croissance, rentabilité')}
-                  title={t('L’entreprise et son prix, lus avec les indicateurs du modèle Fonda : valorisation au cours du jour, croissance et son accélération, marges, résultats et surprises, risques, et ce qu’il faut surveiller au prochain rapport.')}
+                  hint={fundamentalsReady ? t('Valorisation, croissance, rentabilité') : t('Demande la clé Eulerpool : Réglages › Données')}
+                  title={
+                    fundamentalsReady
+                      ? t('L’entreprise et son prix, lus avec les indicateurs du modèle Fonda : valorisation au cours du jour, croissance et son accélération, marges, résultats et surprises, risques, et ce qu’il faut surveiller au prochain rapport.')
+                      : t('Les chiffres de l’entreprise viennent d’Eulerpool : ajoute sa clé, gratuite, dans Réglages › Données.')
+                  }
                   picked={kind === 'fundamental'}
-                  onPick={() => setKind('fundamental')}
+                  locked={!fundamentalsReady}
+                  onPick={() => (fundamentalsReady ? setKind('fundamental') : openSettings(DATA_SETTINGS_BLOCK))}
                 />
               </div>
             </Menu>

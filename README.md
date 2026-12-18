@@ -73,8 +73,10 @@ No IBKR account needed: the image starts on a **simulated broker** with live-loo
 docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 ```
 
-Open **http://localhost:8650**. The *First steps* guide on the chart walks you through opening a stock, planning a
-trade, sending it and setting your limits. From a clone, `docker compose up -d --build` does the same.
+Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then picks the
+broker, your risk limits and the optional data keys. The *First steps* guide on the chart then walks you through
+opening a stock, planning a trade, sending it and setting your limits. From a clone, `docker compose up -d --build`
+does the same.
 
 ## Install
 
@@ -89,14 +91,16 @@ git clone https://github.com/hivian/flight-desk.git && cd flight-desk
 ./setup.sh
 ```
 
-`setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, asks for the desk password, starts the two
+`setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, starts the two
 IB Gateways (paper and live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes and
 connects it, builds the page and installs the engine as a user service. Run it again after a pull: it skips what is
 already done.
 
-Then open **http://127.0.0.1:8650**, log in with the desk password and pick an account in the top-right menu:
-**Simulation**, **Paper** or **Live** (type `LIVE` to confirm; log in to IBKR in the gateway window and approve on IBKR
-Mobile). A red line runs along the top of the screen while you are on the live account.
+Then open **http://127.0.0.1:8650**: the page creates the desk's account and walks you through the broker, your risk
+limits and the data keys. The first to open a desk without its account creates it: do so before exposing the desk
+beyond this machine. The account menu, top right, switches between **Simulation**, **Paper** and **Live** (log in to
+IBKR in the gateway window and approve on IBKR Mobile). A red line runs along the top of the screen while you are on
+the live account.
 
 Day to day, one command:
 
@@ -129,7 +133,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   report.
 
 **Hermes** (optional, on Claude, through [Hermes Agent](https://github.com/NousResearch/hermes-agent) and MCP)
-- **Analyses**: standard or Elliott wave, levels and scenarios drawn on the chart, a plan loaded into the ticket; every
+- **Analyses**: standard, Elliott wave or fundamental (with the Eulerpool key), levels and scenarios drawn on the chart, a plan loaded into the ticket; every
   call scored 5 and 20 days later.
 - **Coaching**: a verdict on each trade, a weekly review, the observation month report.
 - **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its
@@ -154,13 +158,15 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
 
 ## Data sources
 
-Only IBKR is needed; each other source adds a feature, with a free key, and the desk runs without it.
+Only IBKR is needed; each other source adds a feature, with a free key, and the desk runs without it. Enter the keys
+during the setup or in **Settings › Data**: they apply at once and stay on your machine (`data/data-keys.json`,
+readable by you only, never shown again). A key set in `.env` takes precedence.
 
 | Source | What it adds | Key in `.env` | Free plan |
 |---|---|---|---|
 | [Interactive Brokers](https://www.interactivebrokers.com) | prices, bars, orders, account | your IBKR login | quotes 15 minutes late without a market data subscription |
 | [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines) | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | news included, 200 requests a minute, one news stream per account |
-| [Eulerpool](https://eulerpool.com/developers) | fundamentals, earnings, dividends and splits on the chart, earnings alerts | `EULERPOOL_API_KEY` | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
+| [Eulerpool](https://eulerpool.com/developers) | Hermes' fundamental analysis, fundamentals, earnings, dividends and splits on the chart, earnings alerts | `EULERPOOL_API_KEY` | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
 | [Anthropic](https://console.anthropic.com) | Hermes, through your own key | in `hermes/.env` | paid per use |
 
 The free plans were checked in December 2026; providers change them, see their pricing pages.

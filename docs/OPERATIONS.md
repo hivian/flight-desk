@@ -13,7 +13,7 @@ What `setup.sh` does for you, step by step, and the commands you use day to day.
    npm install
    cp .env.template .env      # then set DESK_BROKER=ibkr, the VNC password path and the optional keys
    ```
-3. **Desk password**. Typed at the terminal, with no trace in the shell history. Without it the desk is open to anyone who can reach it, and the live account login window will not open.
+3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then the broker, the limits and the optional data keys): the first to open a desk without its account creates it, so do it before exposing the desk beyond this machine (a tunnel, a reverse proxy). Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
    ```bash
    read -rs p && printf '%s' "$p" | npm run -s set-password; unset p
    ```
@@ -59,9 +59,9 @@ The service and the development engine use the same port, so run only one of the
 
 ## Going live
 
-1. Set the desk password (step 3 above). Without it the desk will not open the login window.
+1. The desk account (step 3 above). Without it the desk will not open the login window.
 2. Optionally set a cap per order in `.env` with `DESK_MAX_ORDER_VALUE=<largest order, in the account currency>`.
-3. In the account menu (top right), pick Live and type LIVE. If the gateway is not connected, the IB Gateway window opens. Log in there and confirm on IBKR Mobile. A red line then marks the top of the screen.
+3. In the account menu (top right), pick Live. If the gateway is not connected, the IB Gateway window opens. Log in there and confirm on IBKR Mobile. A red line then marks the top of the screen.
 4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
 
 ## IB Gateway
@@ -98,7 +98,7 @@ The Performance view reads the daily account value and the trades from before th
 | `npm run test:unit` | unit tests (`*.test.ts`). Pure logic, no database, disk, network or broker. Engine side: risk, schemas, indicators, Fibonacci, Flex parsing, dates, alerts, order outcome messages, completeness of the English texts. Interface side: formats, preferences, API client and its stream, chart overlays and custom indicators (KLineChart is replaced by a recorder that keeps each model and calls it with chosen coordinates). Hooks and views (`*.test.tsx`) are rendered in jsdom with the engine replaced: order submission and retry, plan, single order, cancellation, preferences, watchlists, engine data, login, earnings menu, Trades, language |
 | `npm run test:integration` | integration tests (`*.int.test.ts`). The engine started as the service starts it (`main.ts`, including account switch), SQLite in memory, disk, sockets, server through `inject`, simulated broker, MCP server on a real port, the full life cycle of a trade, each route and its refusals, the IBKR gateway against a fake IB API (connection, account, quotes, search, brackets, refusals, changes, close, fills), the password script as run at the terminal |
 | `npm run test:coverage` | coverage of the two suites above (the e2e suite is not counted) |
-| `npm run test:e2e` | builds the interface, then runs Chromium against the engine and the simulated broker, never the live account. Covers the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the simulated broker and the alerts route set on the paper account. One Discord message per run, skipped without a route |
+| `npm run test:e2e` | builds the interface, then runs Chromium against the engine and the simulated broker, never the live account. Covers the first opening (account, broker, limits, data keys, the closed window), the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the simulated broker and the alerts route set on the paper account. One Discord message per run, skipped without a route |
 | `npm run test:paper` | real orders on the IBKR paper account, far from the price and cancelled at the end. Bracket, resends, simultaneous submissions, refusals, restart |
 | `npm run test:paper-trades` | real trades of one share on the paper account, during the US session (skipped otherwise; `PAPER_TRADES_MARKET=paris` or `xetra` for a European session). Market buy closed at the target, short sale closed at the stop, a target on part of a position paired with the stop on all of it. Values are checked against IBKR fills, orders are cancelled and shares returned at the end. Their decisions are written in the paper journal at submission as desk trades, judged by Hermes like the others and marked "test" |
 | `npm run test:all` | everything above: types, tests, e2e, then the two paper suites |
@@ -130,6 +130,6 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 | `DESK_LIVE_DB_PATH` / `DESK_LISTS_PATH` / `DESK_AUTH_PATH` | `data/desk-live.db` / `data/desk-lists.db` / `data/desk-auth.json` | live account journal, watchlists shared by the accounts, desk password |
 | `DESK_WEB_ROOT` | `dist/web` | interface served in production |
 | `DESK_ALLOWED_HOSTS` | the machine addresses | extra host names accepted |
-| `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` | unset | news stream. The Alpaca free plan allows one stream at a time per account |
-| `EULERPOOL_API_KEY` | unset | chart fundamentals (P/E, FCF yield %, EV/EBITDA), company profile and events (earnings, dividends, splits). Free [Eulerpool](https://eulerpool.com/developers/register) key, at most nine requests per stock per week, monthly cap of 20,000 set by the desk |
+| `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` | unset | news stream. The Alpaca free plan allows one stream at a time per account. Can also be entered in Settings › Data (kept in `data/data-keys.json`); the `.env` value wins |
+| `EULERPOOL_API_KEY` | unset | chart fundamentals (P/E, FCF yield %, EV/EBITDA), company profile and events (earnings, dividends, splits). Free [Eulerpool](https://eulerpool.com/developers/register) key, at most nine requests per stock per week, monthly cap of 20,000 set by the desk. Without it, Hermes' fundamental analysis is refused. Can also be entered in Settings › Data; the `.env` value wins |
 | `HERMES_WEBHOOK_URL` / `HERMES_WEBHOOK_SECRET` | unset | former location of the alerts route. Imported into Settings once, then safe to remove |

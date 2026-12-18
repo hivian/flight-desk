@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Flight Desk installed from a clone in one go, step by step, each step skipped when already done, so it can be run
 # again after a pull: the prerequisites checked, the dependencies installed, the configuration written from its
-# template, the desk's password set, IB Gateway's two containers up (paper and live), the desk's own Hermes up and
+# template, IB Gateway's two containers up (paper and live), the desk's own Hermes up and
 # wired to the desk (its routes and its MCP token), the page built, the engine installed as a user service. Secrets
-# are typed without echo and written to files nobody else reads; nothing is printed back.
+# are typed without echo and written to files nobody else reads; nothing is printed back. The desk's account is not
+# asked here: the page creates it at the first opening, with the broker, the limits and the data keys.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -40,19 +41,10 @@ else
   broker=$(ask "Broker: ibkr (IB Gateway) or fake (simulated)? [ibkr]" ibkr)
   set_var .env DESK_BROKER "$broker"
   [ "$broker" = ibkr ] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
-  echo ".env written; the optional keys (Alpaca news, Eulerpool fundamentals) are yours to add."
+  echo ".env written; the optional keys (Alpaca news, Eulerpool fundamentals) go in the page, Settings › Data, or in .env."
 fi
 broker=$(sed -n 's/^DESK_BROKER=//p' .env)
 broker=${broker:-fake}
-
-say "Desk password"
-if [ -f data/desk-auth.json ]; then
-  echo "Set already (npm run set-password to change it)."
-else
-  p=$(ask_secret "Password of the desk (asked on every browser, required for the live account):")
-  printf '%s' "$p" | npm run -s set-password
-  unset p
-fi
 
 if [ "$broker" = ibkr ] && $docker_ok; then
   say "IB Gateway (paper and live)"
@@ -119,8 +111,13 @@ else
 fi
 
 say "Done"
-cat <<EOF
-The desk: http://127.0.0.1:8650.
-Log in with the desk's password, then pick the account in the top-right menu. The live account's gateway asks for
-your IBKR login in its window, with the IBKR Mobile confirmation.
-EOF
+echo "The desk: http://127.0.0.1:8650."
+if [ -f data/desk-auth.json ]; then
+  echo "Log in with the desk's password (npm run set-password to change it)."
+else
+  # The first to open a desk without its account creates it: open it before exposing it to anyone else.
+  echo "Open it now to create the desk's account; it then walks you through the broker, your risk limits and the data keys."
+fi
+echo "The live account opens from the account menu (top right): log in to IBKR in the gateway window, then confirm on"
+echo "IBKR Mobile."
+

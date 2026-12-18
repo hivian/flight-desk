@@ -17,10 +17,11 @@ type Deps = {
   drawings: ReturnType<typeof createDrawingStore>;
   hermes: { analysisTarget: () => RouteTarget | null };
   now: () => number;
+  fundamentalsReady?: () => boolean;
 };
 
 // The trader's requests of analyses: sent to Hermes' analysis route at once, answered later through the MCP tools.
-export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawings, hermes, now }: Deps): void {
+export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawings, hermes, now, fundamentalsReady }: Deps): void {
   // Hermes' record: its biases against the closes five and twenty sessions later, and the last calls scored.
   app.get(`${API.analyses}/record`, async () => {
     const scored = analyses.scored();
@@ -37,7 +38,7 @@ export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawing
     const body = parsed(AnalysisRequest, request.body, reply);
     if (!body) return reply;
     if (body.kind === 'chat' && body.question.trim() === '') return reply.code(400).send({ error: t('Écris un message avant de l’envoyer.') });
-    const asked = await askHermes({ analyses, hermes, now }, body);
+    const asked = await askHermes({ analyses, hermes, now, fundamentalsReady }, body);
     if ('error' in asked) {
       if (asked.status === 502) request.log.warn(asked.error);
       return reply.code(asked.status).send({ error: asked.error });
