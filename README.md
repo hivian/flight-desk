@@ -1,6 +1,7 @@
 <p align="center"><img src="web/public/logo.svg" width="88" alt="Flight Desk logo"></p>
 <h1 align="center">Flight Desk</h1>
 <p align="center"><strong>The open-source trading desk for Interactive Brokers.</strong><br>
+A free alternative to TradingView, wired to your own IBKR account.<br>
 Chart, plan, order and journal on one screen, the risk measured before every order,<br>and an AI analyst you can <b>talk to</b>.</p>
 
 <p align="center">
@@ -179,7 +180,7 @@ Issues and pull requests are welcome: start with [CONTRIBUTING.md](./CONTRIBUTIN
 
 Flight Desk is a tool, not advice. Trading involves the risk of losing money, and you are responsible for every order
 you send. The software is provided **as is, without warranty** (see the licence). Flight Desk is not affiliated with,
-endorsed by or sponsored by Interactive Brokers. Try it on the simulated broker and a paper account first.
+endorsed by or sponsored by Interactive Brokers or TradingView. Try it on the simulated broker and a paper account first.
 
 ## Licence
 
