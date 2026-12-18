@@ -56,6 +56,10 @@ de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure 
   dans les deux thèmes ; une seule ligne d'état sous le champ (faute en rouge, moteur ou session en ambre,
   « Vérification… » et verrouillage des majuscules en gris), le bouton jamais grisé, le mot de passe faux resélectionné.
   Rien tant que le moteur n'a pas répondu : un poste déjà ouvert ne voit pas passer l'écran.
+- Mise en route (`Onboarding.tsx`) : le même ciel de nuit, les six étapes numérotées au-dessus (cochées une fois
+  passées, l'étape en cours en cyan), une plaque vissée par étape, titre, phrase d'intention, contenu, puis les boutons à
+  droite, l'action principale en dernier. Les deux premières (accueil, compte) avant que le compte existe ; les autres
+  par-dessus le poste, en dialogue plein écran, gardées en préférence pour qu'un rechargement y revienne.
 - Voyants (`Annunciator`, classe `annunciator`) : verre sombre allumé dans la couleur de l'état, identique dans les deux
   thèmes. Vert compte démo, rouge compte réel, ambre mois d'observation (« Obs. J5/30 »), ambre aussi pendant un
   changement de compte. Réservés aux états qui doivent rester visibles en permanence.

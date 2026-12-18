@@ -40,7 +40,7 @@ else
   broker=$(ask "Broker: ibkr (IB Gateway) or fake (simulated)? [ibkr]" ibkr)
   set_var .env DESK_BROKER "$broker"
   [ "$broker" = ibkr ] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
-  echo ".env written; the optional keys (Alpaca news, Eulerpool fundamentals) are yours to add."
+  echo ".env written; the optional keys (Alpaca news, Eulerpool fundamentals) go in the page, Settings › Data, or in .env."
 fi
 broker=$(sed -n 's/^DESK_BROKER=//p' .env)
 broker=${broker:-fake}
