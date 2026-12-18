@@ -1,7 +1,7 @@
 <p align="center"><img src="web/public/logo.svg" width="88" alt="Flight Desk logo"></p>
 <h1 align="center">Flight Desk</h1>
 <p align="center"><strong>The open-source trading desk for Interactive Brokers.</strong><br>
-Chart, plan, order and journal on one screen, with the risk measured before every order,<br>and an AI analyst you can <b>talk to</b>, who reads the same chart you do.</p>
+Chart, plan, order and journal on one screen, the risk measured before every order,<br>and an AI analyst you can <b>talk to</b>.</p>
 
 <p align="center">
   <a href="https://github.com/hivian/flight-desk/actions/workflows/ci.yml"><img src="https://github.com/hivian/flight-desk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -12,10 +12,11 @@ Chart, plan, order and journal on one screen, with the risk measured before ever
 
 <p align="center">
   <a href="https://hivian.github.io/flight-desk/">Website</a> ·
-  <a href="#what-sets-it-apart">Highlights</a> ·
+  <a href="#talk-to-your-desk">Highlights</a> ·
   <a href="#try-it-in-two-minutes">Try it</a> ·
   <a href="#install">Install</a> ·
   <a href="#features">Features</a> ·
+  <a href="#limits">Limits</a> ·
   <a href="./docs/OPERATIONS.md">Docs</a> ·
   <a href="https://github.com/hivian/flight-desk/discussions">Discussions</a>
 </p>
@@ -25,56 +26,36 @@ Chart, plan, order and journal on one screen, with the risk measured before ever
   <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the one-minute demo</a> · simulated broker, seeded data</sub>
 </p>
 
-## Why Flight Desk
+Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
+drawn on the chart, the size follows your risk, and you see what is at stake before anything reaches IBKR. It runs on
+your machine, against your own account: no cloud, no telemetry.
 
-Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: you draw the
-plan on the chart, the size follows the risk you choose, and before anything reaches your broker you see what is at
-stake. Every order is kept with the limits measured at that moment, so you can review your decisions, not only
-their results. Hermes, an AI analyst on Claude, reads the same desk and talks it through with you, but never places
-an order. It all runs on your own machine, against your own Interactive Brokers account: no cloud, no telemetry.
+## Talk to your desk
 
-## What sets it apart
-
-### Talk to your desk
-
-Press **Cmd+E** and say what you see. Hermes reads the same chart you do (the bars on screen, your indicators, your
-position) and answers **aloud, within seconds**, sentence by sentence, like a trader sitting beside you. Ask him to draw a
-level, set a price alert or run a full analysis, and it is on the chart. An exchange like this one:
+Press **Cmd+E** and talk. Hermes sees the chart you see and answers aloud within seconds; ask, and he draws a level,
+sets an alert or runs a full analysis.
 
 > **You** (NVDA, 15 min): *What do you make of this pullback?*<br>
-> **Hermes**, aloud: *Three clean legs down to the fifty-day, on falling volume. That looks like a pause, not a top. I would want a close back above 115 before buying.*<br>
+> **Hermes:** *Three clean legs down to the fifty-day, on falling volume. A pause, not a top. I would want a close back above 115 before buying.*<br>
 > **You:** *Draw that level and set an alert on it.*<br>
-> **Hermes:** *Done: a line at 115 on your chart, and an alert when the price crosses it.*
+> **Hermes:** *Done: a line at 115, and an alert when the price crosses it.*
 
-English or French. Speech recognition and the voice run on your own machine (any [Wyoming](https://github.com/rhasspy/wyoming)
-server); nothing is recorded unless you ask him to note the conversation. Setup: [docs/HERMES.md](docs/HERMES.md#voice-at-the-desk).
+English or French; speech recognition and the voice run on your own machine ([setup](docs/HERMES.md#voice-at-the-desk)).
 
 <table>
   <tr>
-    <td width="55%"><img src="docs/media/plan-and-ticket.webp" alt="A long trade planned on the chart, with the order ticket sized from the risk"></td>
-    <td><sub><b>RISK FIRST</b></sub><h3>The plan before the button</h3><p>Drag the entry, the stop and the target on the chart; the quantity follows the risk you choose. Before any order that opens a position you see the loss at the stop, the gain at the target, the money committed and every limit it breaks. No order reaches IBKR without your confirmation, and none is sent twice.</p></td>
+    <td width="50%"><img src="docs/media/plan-and-ticket.webp" alt="A long trade planned on the chart, with the order ticket sized from the risk"><br><b>Plan and ticket</b></td>
+    <td width="50%"><img src="docs/media/order-summary.webp" alt="The order summary: loss at the stop, gain at the target, limits broken"><br><b>Before you send</b></td>
   </tr>
   <tr>
-    <td><sub><b>AI ANALYST</b></sub><h3>An analyst that draws on your chart</h3><p>Ask Hermes, on Claude, for a standard or Elliott wave reading of the chart in front of you: a verdict, the levels that matter, two scenarios drawn as drawing sets. His trade plan loads into the ticket in one click. Every call is scored against the closes 5 and 20 days later.</p></td>
-    <td width="55%"><img src="docs/media/ai-analysis.webp" alt="Hermes Elliott wave analysis of NVDA beside the chart"></td>
+    <td><img src="docs/media/ai-analysis.webp" alt="Hermes Elliott wave analysis of NVDA beside the chart"><br><b>Hermes, the analyst</b></td>
+    <td><img src="docs/media/lab.webp" alt="The lab: the account Hermes traded alone, its curve and its figures"><br><b>The AI lab</b></td>
   </tr>
   <tr>
-    <td width="55%"><img src="docs/media/lab.webp" alt="The lab: the account Hermes traded alone, its curve and its figures"></td>
-    <td><sub><b>AI LAB</b></sub><h3>An AI that trades alone, safely</h3><p>Hermes starts from $10,000 and trades the real daily history of forty US stocks on his own, under your limits, on a ledger that never reaches the broker. He revises his strategy from his own numbers, then replays a year out of sample with it frozen.</p></td>
-  </tr>
-  <tr>
-    <td><sub><b>COACHING</b></sub><h3>A month to watch yourself trade</h3><p>For a month no limit blocks an order: every breach is noted with the decision you made. Hermes gives a verdict on each closed trade and a weekly review, then writes a psychological and technical report and proposes the limits and rules that fit how you really trade.</p></td>
-    <td width="55%"><img src="docs/media/observation-month.webp" alt="The observation month: limits measured without blocking orders"></td>
-  </tr>
-  <tr>
-    <td width="55%"><img src="docs/media/performance.webp" alt="The performance view: net result, win rate, profit factor and drawdown"></td>
-    <td><sub><b>JOURNAL</b></sub><h3>Your record, as IBKR keeps it</h3><p>Fills from the desk, TWS or your phone grouped into trades with net P&amp;L and R; every order frozen in an insert-only journal with the limits measured at that moment. Performance adds TWR and IRR by fiscal year, profit factor, expectancy, drawdown and a P&amp;L calendar.</p></td>
+    <td><img src="docs/media/observation-month.webp" alt="The observation month: limits measured without blocking orders"><br><b>Observation month</b></td>
+    <td><img src="docs/media/performance.webp" alt="The performance view: net result, win rate, profit factor and drawdown"><br><b>Performance</b></td>
   </tr>
 </table>
-
-**And the small things:** a discreet mode that hides every amount for screen sharing; price alerts with a right click;
-margin, day loss and earnings alerts on Discord; Bitcoin in the same ticket; stocks by ticker, name or ISIN; a morning
-mantra of your own; the whole desk in English or French.
 
 ## Try it in two minutes
 
@@ -122,51 +103,46 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 
 ## Features
 
-Everything above, plus the chart and order tools you expect from a desk: about twenty indicators, real drawing tools,
-bracket and extended-hours orders, a live account view, and the whole interface in English or French.
+**Trading**
+- **Chart**: 1 minute to 3 months, extended hours drawn live, about twenty indicators (anchored VWAP, volume profile,
+  relative strength, Elliott Wave Oscillator…), drawing tools with an object tree.
+- **Any instrument IBKR quotes**: stocks by ticker, name or ISIN, Bitcoin; metals, futures and indices on the chart.
+- **Orders from the plan**: entry, stop and target dragged on the chart, the quantity from the risk you choose;
+  brackets, market, stop, limit, extended hours, partial exits.
+- **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning
+  recorded with the order, never a silent block; no order is sent twice.
 
-<details>
-<summary><b>The full feature list</b></summary>
+**Record**
+- **Journal**: insert-only; each order frozen with the limits of that moment, fills from any client grouped into trades
+  with net P&L and R.
+- **Performance**, as IBKR reports it: TWR and IRR by fiscal year, win rate, profit factor, expectancy, drawdown, a P&L
+  calendar.
+- **Rules**: risk limits with a change log, process rules, and an observation month that blocks nothing and ends in a
+  report.
 
-### Trading
-- **Chart** (KLineChart): 1 minute to 3 months, regular or extended session with pre-market, after-hours and overnight
-  prices drawn live, log scale, screenshots.
-- **Any instrument IBKR quotes**: stocks by ticker, name or ISIN (Hong Kong board lots included), crypto such as
-  BTC.USD; spot metals, continuous futures and cash indices on the chart.
-- **About twenty indicators**: VWAP and anchored VWAP, ATR, ADR, relative volume, relative strength, Elliott Wave
-  Oscillator, MFI, volume profile, fundamentals; ex-dividend dates, splits and earnings on the chart; templates.
-- **Drawing tools**: lines, channels, pitchforks, regression, Fibonacci, rectangles, notes, Elliott waves; an object
-  tree to hide, lock, rename and save drawing sets.
-- **Position tool and order ticket**: bracket orders dragged on the chart, single orders at market, stop, limit or stop
-  limit, partial exits, extended-hours orders, working orders moved on the chart, price alerts.
-- **No duplicate order**: each submission carries a key reused on retry.
-
-### Money and risk
-- **Live account view**: positions and P&L, working orders from any client (desk, TWS, mobile), fills as they come.
-- **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. Warnings,
-  recorded with the order, never a silent block.
-- **Journal**: insert-only SQLite. Orders frozen at submission, IBKR fills grouped into trades with net P&L and R, on
-  top of the Flex history. A shareable picture for each closed trade.
-- **Performance**: the account as IBKR reports it, TWR and IRR by fiscal year, win rate, profit factor, expectancy,
-  drawdown, Sharpe ratio, result by stock, a P&L calendar.
-- **Rules**: risk limits with a log of changes, process rules, an observation month with its report.
-- **Morning mantra** (optional, off by default): your own lines, read once a day before the chart. Write them in
-  Settings › The desk › Morning mantra, or start from the example (two Warren Buffett quotes and a question). A line
-  ending in `?` is answered yes or no before you go in; empty, nothing is shown.
-
-### Hermes, the AI assistant (optional)
-[Hermes](https://github.com/NousResearch/hermes-agent) reads the desk through [MCP](https://modelcontextprotocol.io)
-and writes back into it. It has **no tool to place, change or cancel an order** on your account.
-- **Chart analyses**: a standard or an Elliott wave reading of the chart as you see it, with a verdict, levels,
-  scenarios drawn as drawing sets, and a trade plan loaded into the ticket in one click.
-- **Live voice** (Cmd+E): talk about the chart in front of you, aloud; Hermes answers within seconds, draws levels,
-  sets alerts and launches analyses on request. English or French, speech servers of your choice.
+**Hermes** (optional, on Claude, through [Hermes Agent](https://github.com/NousResearch/hermes-agent) and MCP)
+- **Analyses**: standard or Elliott wave, levels and scenarios drawn on the chart, a plan loaded into the ticket; every
+  call scored 5 and 20 days later.
 - **Coaching**: a verdict on each trade, a weekly review, the observation month report.
-- **Lab**: Hermes trades alone on the real daily history of forty US stocks, on a ledger that never reaches the broker,
-  and revises its own strategy from its statistics.
-- **Alerts on Discord**: low margin cushion, day loss reached, earnings on a position, IBKR unreachable.
+- **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its
+  strategy, then replays a year out of sample.
+- **No order tool**: Hermes reads and draws; it cannot place, change or cancel an order.
 
-</details>
+**Also**: a discreet mode for screen sharing, price alerts, Discord alerts (margin, day loss, earnings, IBKR down), an
+optional morning mantra, English or French.
+
+## Limits
+
+Flight Desk sees the market through your IBKR account, and inherits its limits.
+
+- **IBKR is the only price source.** Quotes and bars come from your market data subscriptions; without one, quotes are
+  15 minutes late (the desk shows it).
+- **About 100 live quotes at once.** That is what IBKR serves most accounts. The desk keeps them for your positions,
+  orders, alerts and what is on screen; the rest of a long watchlist is followed without a live price.
+- **Human speed, not tick speed.** IBKR sends sampled quotes, a few a second, not every trade, and paces history
+  requests. Built for planned trades, not scalping.
+- **One session per login.** TWS or the mobile app on the same login takes the data away; a login dedicated to the API
+  avoids it. The live gateway asks you to log in again after its daily restart.
 
 ## How it works
 
