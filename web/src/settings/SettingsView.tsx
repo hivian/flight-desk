@@ -15,6 +15,7 @@ import { useEngineData } from '../use-engine.ts';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
 import { HermesSettingsForm } from './HermesSettingsForm.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
+import { VOICE_KEY } from '../voice/use-voice.ts';
 
 const themeOptions = () => (Object.keys(THEME_CHOICES) as ThemeChoice[]).map((value) => ({ value, label: THEME_CHOICES[value] }));
 // Each language in its own name: the one to come back to reads whatever is shown.
@@ -165,12 +166,12 @@ function VoiceSection() {
       <div>
         <h3 className="font-bold text-ink">{t('Conversation vocale')}</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t('Cmd+E sur le graphique ouvre le micro : Hermes écoute, regarde le graphique avec toi et répond à voix haute. Décoché, le raccourci revient au navigateur.')}
+          {t('{key}, sur n’importe quelle page, ouvre le micro : Hermes écoute, regarde le graphique avec toi, répond à voix haute et agit sur le poste. Décoché, le raccourci revient au navigateur.', { key: VOICE_KEY })}
         </p>
       </div>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.voice} onChange={(event) => setPrefs((current) => ({ ...current, voice: event.target.checked }))} />
-        {t('Parler à Hermes avec Cmd+E')}
+        {t('Parler à Hermes avec {key}', { key: VOICE_KEY })}
       </label>
     </section>
   );

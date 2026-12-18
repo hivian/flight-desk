@@ -10,6 +10,8 @@ import { sentenceFinder, toSpeechRate } from './speech.ts';
 // chart on screen, and his voice comes back as it is made. While he thinks or speaks the microphone is not heard.
 // What he heard and what he did on the desk come back on the live stream, for this page's conversation alone: the
 // words shown, each command carried out on the page and shown as a card.
+// The shortcut as the trader's keyboard names it: Cmd on a Mac, Ctrl elsewhere (both open the voice everywhere).
+export const VOICE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘E' : 'Ctrl+E';
 export type VoiceState = 'off' | 'opening' | 'listening' | 'thinking' | 'speaking';
 // A card under the bar: something done on the desk (done), or an order prepared that waits for the trader (prepared).
 export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared' };

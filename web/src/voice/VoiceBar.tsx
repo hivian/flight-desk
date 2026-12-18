@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
-import type { useVoice, VoiceState } from './use-voice.ts';
+import { VOICE_KEY, type useVoice, type VoiceState } from './use-voice.ts';
 
 const STATE_LABEL = translated<Record<Exclude<VoiceState, 'off'>, string>>({
   opening: msg('Hermes ouvre le micro…'),
@@ -55,8 +55,8 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoice> }) {
         </span>
         {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" />}
         <span className="whitespace-nowrap">{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
-        <kbd className="text-2xs opacity-70" title={t('Cmd+E ferme la conversation')}>
-          ⌘E
+        <kbd className="text-2xs opacity-70" title={t('{key} ferme la conversation', { key: VOICE_KEY })}>
+          {VOICE_KEY}
         </kbd>
       </div>
       {heard && (

@@ -39,7 +39,7 @@ Four webhook routes (alerts, observation review, chart analyses, the lab) and on
 
 ## Voice at the desk
 
-Cmd+E, on any page, opens a spoken conversation with Hermes about the chart (Settings › Hermes turns it off).
+Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation with Hermes about the chart (Settings › Hermes turns it off).
 The engine needs three things, set in `.env`:
 
 - `HERMES_API_KEY`: the key of Hermes' OpenAI-format API (the one in `hermes/.env`). Without it the voice is off.
