@@ -72,7 +72,8 @@ SEO, déployée par `pages.yml`). Médias : `SHOWCASE_LANG=en npm run showcase <
 `scripts/showcase/publish-media.sh <dossier>` (captures WebP, film, GIF du README) ; aperçu social par
 `scripts/showcase/social-preview.html`. Le guide des premiers pas (`web/src/shell/first-steps.ts`, `FirstSteps.tsx`) se
 coche seul ; la démo le masque (préférence `first-steps`). Le mantra du matin est coupé tant qu'il est vide (aucun texte par défaut) ;
-les Réglages proposent un exemple (deux citations de Warren Buffett et une question), la démo l'écrit pour sa capture. Aucun texte français en dur dans un attribut JSX : le test
+les Réglages proposent un exemple (deux citations de Warren Buffett et une question), la démo l'écrit pour sa capture. Dépendances mises à jour à la main (`npm outdated`, `npm update`, une PR `build(deps): …`), quand on le décide ;
+Dependabot n'ouvre de PR que pour une faille connue (réglage du dépôt, pas de `.github/dependabot.yml`). Aucun texte français en dur dans un attribut JSX : le test
 d'i18n le refuse.
 
 ## Structure
