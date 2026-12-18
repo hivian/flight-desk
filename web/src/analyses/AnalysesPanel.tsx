@@ -397,7 +397,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           // goes without a text.
           required={kind === 'chat'}
           maxLength={QUESTION_MAX}
-          placeholder={kind === 'chat' ? t('Écris à Hermes : Entrée envoie, il répond court dans la conversation. Pour une analyse complète, choisis-la dans le menu puis lance-la.') : t('{kind} choisie : le bouton la lance, ton texte en plus s’il y en a un.', { kind: KIND_NAME[kind] })}
+          placeholder={kind === 'chat' ? t('Écris à Hermes…') : t('{kind} : une précision ?', { kind: KIND_NAME[kind] })}
           className="field resize-y px-2 py-1.5"
         />
         {scoredHorizons.length > 0 && (
