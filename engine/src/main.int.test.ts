@@ -50,7 +50,7 @@ const answering = async (path: string, until = Date.now() + 20_000): Promise<Res
   throw new Error(`Le moteur ne répond pas sur ${path}.`);
 };
 
-// The desk's account created as the first page does, within the window the engine opens at its start: its cookie.
+// The desk's account created as the first page does: its cookie.
 const createAccount = async () => {
   const created = await fetch(`${BASE}${API.setup}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Ada', password: 'un mot de passe' }) });
   expect(created.status).toBe(204);
@@ -61,8 +61,8 @@ describe('the engine, started as the service starts it', () => {
   it('opens the paper account on the simulated broker, seeds the first list, and keeps its files to its owner', async () => {
     const output = start();
     const session = await answering(API.session);
-    // Shut until its account exists, which the first page creates within a quarter of an hour.
-    expect(await session.json()).toEqual({ required: true, authenticated: false, setup: { open: true, closesAt: expect.any(Number) } });
+    // Shut until its account exists, which the first page creates.
+    expect(await session.json()).toEqual({ required: true, authenticated: false, setup: true });
     expect(output()).toMatch(/Poste sans compte/);
     expect((await fetch(`${BASE}${API.instruments}`)).status).toBe(401);
     const cookie = await createAccount();

@@ -58,7 +58,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   if (state && (!state.required || state.authenticated)) return children;
   // A desk without its account yet: created here, its session opened at once.
-  if (state?.setup) return <SetupScreen setup={state.setup} onCreated={() => void getJson<SessionState>(API.session).then(setState, () => undefined)} />;
+  if (state?.setup) return <SetupScreen onCreated={() => void getJson<SessionState>(API.session).then(setState, () => undefined)} />;
   // The engine's answer a round trip away and nothing wrong yet: the night alone, the desk perhaps right behind it.
   const shown = retryAt === null ? notice : engineRetrying(seconds);
   const booting = state === null && shown === null;

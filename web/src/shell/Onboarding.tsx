@@ -6,7 +6,7 @@ import { DEFAULT_RISK_PCT } from '../../../shared/risk.ts';
 import { z } from 'zod';
 import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, putJson } from '../api.ts';
-import { dateFormat, formatNumberText, parseDecimal } from '../format.ts';
+import { formatNumberText, parseDecimal } from '../format.ts';
 import { previewLanguage, useLanguage } from '../language.ts';
 import { DataSourcesForm } from '../settings/DataSourcesForm.tsx';
 import { THEME_CHOICES, setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme.ts';
@@ -46,7 +46,6 @@ const load = (): Onboarding => {
 export const useOnboarding = () => useRemotePrefs<Onboarding>('onboarding', STORAGE_KEY, load, parse);
 
 const LANGUAGE_NAMES: Record<Language, string> = { fr: 'Français', en: 'English' };
-const TIME = dateFormat({ hour: '2-digit', minute: '2-digit' });
 
 // The panel every step stands on: the night sky, the steps on top, the step's plate.
 function Panel({ step, children }: { step: Step; children: ReactNode }) {
@@ -88,11 +87,10 @@ function Plate({ title, lead, children, footer }: { title: string; lead: ReactNo
   );
 }
 
-// Before the account: the welcome (language, look), then the account itself; or, past the window, how to open it again.
-export function SetupScreen({ setup, onCreated }: { setup: NonNullable<SessionState['setup']>; onCreated: () => void }) {
+// Before the account: the welcome (language, look), then the account itself.
+export function SetupScreen({ onCreated }: { onCreated: () => void }) {
   const [step, setStep] = useState<'welcome' | 'account'>('welcome');
-  if (!setup.open) return <SetupClosed onRetry={onCreated} />;
-  return step === 'welcome' ? <Welcome onNext={() => setStep('account')} /> : <AccountStep closesAt={setup.closesAt} onBack={() => setStep('welcome')} onCreated={onCreated} />;
+  return step === 'welcome' ? <Welcome onNext={() => setStep('account')} /> : <AccountStep onBack={() => setStep('welcome')} onCreated={onCreated} />;
 }
 
 function Welcome({ onNext }: { onNext: () => void }) {
@@ -124,7 +122,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
   );
 }
 
-function AccountStep({ closesAt, onBack, onCreated }: { closesAt: number | null; onBack: () => void; onCreated: () => void }) {
+function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () => void }) {
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
@@ -177,11 +175,6 @@ function AccountStep({ closesAt, onBack, onCreated }: { closesAt: number | null;
             <p role="alert" className="min-h-5 text-sm text-critical-ink">
               {error}
             </p>
-            {closesAt !== null && (
-              <p className="text-2xs text-muted">
-                {t('Création ouverte jusqu’à {time} : le premier à ouvrir le poste crée son compte, puis plus personne.', { time: TIME.format(closesAt) })}
-              </p>
-            )}
           </div>
         </Plate>
       </form>
@@ -198,27 +191,6 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
       </span>
       {children}
     </label>
-  );
-}
-
-function SetupClosed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <Panel step="account">
-      <Plate
-        title={t('Création du compte fermée')}
-        lead={t('Pour qu’un inconnu ne s’approprie pas un poste oublié, son compte ne se crée que dans le quart d’heure qui suit le démarrage du moteur. Redémarre-le, puis recharge cette page.')}
-        footer={
-          <button type="button" className="btn btn-primary" onClick={onRetry}>
-            {t('Réessayer')}
-          </button>
-        }
-      >
-        <pre className="overflow-x-auto rounded-control bg-[#0a121d] p-3 font-mono text-xs text-ink-2">
-          {'docker restart flight-desk\n# ' + t('ou, installé comme service :') + '\nsystemctl --user restart flight-desk'}
-        </pre>
-        <p className="text-2xs text-muted">{t('Ou pose le mot de passe depuis le terminal : npm run set-password.')}</p>
-      </Plate>
-    </Panel>
   );
 }
 

@@ -106,22 +106,17 @@ if command -v systemctl >/dev/null && systemctl --user show-environment >/dev/nu
   loginctl enable-linger "$USER" 2>/dev/null || echo "loginctl enable-linger $USER failed: the service stops with your session."
   systemctl --user restart flight-desk
   echo "Service flight-desk installed and started (journalctl --user -u flight-desk -f)."
-  started=true
 else
   echo "No systemd user session: start the desk with npm start."
-  started=false
 fi
 
 say "Done"
 echo "The desk: http://127.0.0.1:8650."
 if [ -f data/desk-auth.json ]; then
   echo "Log in with the desk's password (npm run set-password to change it)."
-elif $started; then
-  # The engine opens the account's creation for a quarter of an hour after its start.
-  echo "Open it before $(date -d '+15 min' +%H:%M) to create the desk's account; it then walks you through the broker,"
-  echo "your risk limits and the data keys. Missed it: systemctl --user restart flight-desk, and open it again."
 else
-  echo "Open it within 15 minutes of npm start to create the desk's account."
+  # The first to open a desk without its account creates it: open it before exposing it to anyone else.
+  echo "Open it now to create the desk's account; it then walks you through the broker, your risk limits and the data keys."
 fi
 echo "The live account opens from the account menu (top right): log in to IBKR in the gateway window, then confirm on"
 echo "IBKR Mobile."

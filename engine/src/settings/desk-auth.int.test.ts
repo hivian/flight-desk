@@ -88,12 +88,11 @@ const TRADER = '127.0.0.1';
 const GUESSER = '192.168.1.50';
 
 describe('the API behind the password', () => {
-  // The desk at SIMULATED_NOW, its account creatable until `setupUntil`.
-  const serve = (file: string, setupUntil: number | null = SIMULATED_NOW + 60_000) =>
+  // The desk at SIMULATED_NOW, without its account until the first page creates it.
+  const serve = (file: string) =>
     buildServer({
       ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW),
       auth: createDeskAuth(file, Date.now),
-      setupUntil,
       allowedHosts: new Set(['localhost']),
       logger: false,
     });
@@ -104,7 +103,7 @@ describe('the API behind the password', () => {
     const file = fileIn();
     const app = serve(file);
     expect((await app.inject(API.instruments)).statusCode).toBe(401);
-    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false, setup: { open: true, closesAt: SIMULATED_NOW + 60_000 } });
+    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false, setup: true });
 
     expect((await create(app, { name: 'Ada', password: 'court' })).json()).toEqual({ error: 'Au moins 8 caractères.' });
     expect((await create(app, { name: ' ', password: PASSWORD })).json()).toEqual({ error: 'Ton prénom ?' });
@@ -120,15 +119,6 @@ describe('the API behind the password', () => {
     // Created once: a second page, or a stranger later, signs in or nothing.
     expect((await create(app, { name: 'Eve', password: 'un autre mot de passe' })).statusCode).toBe(409);
     expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false });
-    await app.close();
-  });
-
-  it('refuses the account past its window: a restart of the engine opens it again', async () => {
-    const app = serve(fileIn(), SIMULATED_NOW - 1);
-    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false, setup: { open: false, closesAt: SIMULATED_NOW - 1 } });
-    const refused = await create(app, { name: 'Ada', password: PASSWORD });
-    expect(refused.statusCode).toBe(403);
-    expect(refused.json().error).toMatch(/redémarre le poste/);
     await app.close();
   });
 

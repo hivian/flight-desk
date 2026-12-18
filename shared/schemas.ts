@@ -778,7 +778,8 @@ export type AccountSwitch = z.infer<typeof AccountSwitch>;
 export type SessionState = {
   required: boolean;
   authenticated: boolean;
-  setup?: { open: boolean; closesAt: number | null };
+  // A desk without its account yet: the page creates it.
+  setup?: boolean;
   name?: string | null;
   broker?: DeskBroker;
   mode?: AccountChoice;

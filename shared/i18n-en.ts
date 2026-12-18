@@ -1946,11 +1946,6 @@ export const EN: Record<string, string | Plural> = {
   'Prénom': 'First name',
   '8 caractères au moins.': '8 characters at least.',
   'Encore une fois': 'Once more',
-  'Création ouverte jusqu’à {time} : le premier à ouvrir le poste crée son compte, puis plus personne.': 'Open until {time}: the first to open the desk creates its account, then no one else can.',
-  'Création du compte fermée': 'Account creation closed',
-  'Pour qu’un inconnu ne s’approprie pas un poste oublié, son compte ne se crée que dans le quart d’heure qui suit le démarrage du moteur. Redémarre-le, puis recharge cette page.': 'So that a stranger cannot claim a forgotten desk, its account can only be created within a quarter of an hour of the engine\'s start. Restart it, then reload this page.',
-  'ou, installé comme service :': 'or, installed as a service:',
-  'Ou pose le mot de passe depuis le terminal : npm run set-password.': 'Or set the password from the terminal: npm run set-password.',
   'Mise en route du poste': 'Desk setup',
   'Plus tard': 'Later',
   'Un courtier simulé : des cours qui bougent, des ordres qui s’exécutent, de l’argent fictif. Tout essayer sans compte IBKR.': 'A simulated broker: moving prices, orders that fill, play money. Try everything without an IBKR account.',
@@ -1994,5 +1989,4 @@ export const EN: Record<string, string | Plural> = {
   'L’analyse fondamentale demande la clé Eulerpool : ajoute-la dans Réglages › Données.': 'A fundamental analysis needs the Eulerpool key: add it in Settings › Data.',
   'Crée d’abord le compte du poste.': 'Create the desk\'s account first.',
   'Le compte du poste existe déjà : connecte-toi.': 'The desk\'s account already exists: sign in.',
-  'La création du compte est fermée : redémarre le poste, puis crée-le dans le quart d’heure.': 'Account creation is closed: restart the desk, then create it within a quarter of an hour.',
 };

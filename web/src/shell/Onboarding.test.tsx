@@ -37,11 +37,10 @@ describe('the desk’s first opening', () => {
   it('welcomes, then creates the one account, its two passwords matching, and opens the steps after it', async () => {
     const calls = engine({ [`POST ${API.setup}`]: noContent, [`PUT ${API.prefs}/onboarding`]: noContent });
     const created = vi.fn();
-    render(<SetupScreen setup={{ open: true, closesAt: Date.now() + 600_000 }} onCreated={created} />);
+    render(<SetupScreen onCreated={created} />);
     expect(screen.getByRole('heading', { name: 'Bienvenue' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Commencer' }));
 
-    expect(screen.getByText(/le premier à ouvrir le poste crée son compte/)).toBeTruthy();
     type('Prénom', 'Ada');
     type(/^Mot de passe/, 'un mot de passe');
     type('Encore une fois', 'un autre');
@@ -59,9 +58,9 @@ describe('the desk’s first opening', () => {
     expect(created).toHaveBeenCalledOnce();
   });
 
-  it('says the engine’s refusal, and past the window how to open it again', async () => {
+  it('says the engine’s refusal', async () => {
     engine({ [`POST ${API.setup}`]: () => json({ error: 'Le compte du poste existe déjà : connecte-toi.' }, 409) });
-    const { unmount } = render(<SetupScreen setup={{ open: true, closesAt: null }} onCreated={vi.fn()} />);
+    render(<SetupScreen onCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Commencer' }));
     type('Prénom', 'Eve');
     type(/^Mot de passe/, 'un mot de passe');
@@ -69,11 +68,6 @@ describe('the desk’s first opening', () => {
     fireEvent.submit(screen.getByRole('button', { name: 'Créer mon compte' }).closest('form')!);
     await settle();
     expect(screen.getByRole('alert').textContent).toContain('existe déjà');
-    unmount();
-
-    render(<SetupScreen setup={{ open: false, closesAt: 0 }} onCreated={vi.fn()} />);
-    expect(screen.getByRole('heading', { name: 'Création du compte fermée' })).toBeTruthy();
-    expect(screen.getByText(/systemctl --user restart flight-desk/)).toBeTruthy();
   });
 
   it('sets the limits changed, with their reason, then moves on; a desk set up before shows no step', async () => {

@@ -13,7 +13,7 @@ What `setup.sh` does for you, step by step, and the commands you use day to day.
    npm install
    cp .env.template .env      # then set DESK_BROKER=ibkr, the VNC password path and the optional keys
    ```
-3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then the broker, the limits and the optional data keys), within 15 minutes of the engine's start; past that, restart the engine. Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
+3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then the broker, the limits and the optional data keys): the first to open a desk without its account creates it, so do it before exposing the desk beyond this machine (a tunnel, a reverse proxy). Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
    ```bash
    read -rs p && printf '%s' "$p" | npm run -s set-password; unset p
    ```

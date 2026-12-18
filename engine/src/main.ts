@@ -72,11 +72,8 @@ process.umask(0o077);
 
 const config = readEngineConfig(process.env);
 const auth = createDeskAuth(config.authPath, Date.now);
-// Without its account, the desk is shut and the first to open it creates it, within a quarter of an hour of the start:
-// an install forgotten on the network does not wait for a stranger. A restart opens the window again.
-const SETUP_WINDOW_MS = 15 * 60_000;
-const setupUntil = auth.required() ? null : Date.now() + SETUP_WINDOW_MS;
-if (setupUntil !== null) console.warn(`Poste sans compte : ouvre-le dans ton navigateur et crée-le avant ${new Date(setupUntil).toLocaleTimeString()} (ou npm run set-password).`);
+// Without its account, the desk is shut and the first to open it creates it.
+if (!auth.required()) console.warn('Poste sans compte : ouvre-le dans ton navigateur pour le créer (ou npm run set-password).');
 
 // The account the desk trades, kept across restarts. Each has its own database: trades, decisions and verdicts of the
 // paper account never mix with the live one's.
@@ -269,7 +266,6 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   const app = buildServer({
     ...desk,
     auth,
-    setupUntil,
     broker: config.broker,
     dataSources: { keys: dataKeys, remakeNews: news.remake },
     pushes: pushes.feed,

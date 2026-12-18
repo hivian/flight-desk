@@ -18,14 +18,13 @@ import { ScriptedBroker } from './test-fixtures.ts';
 
 // A new desk's first opening, in a real browser, on a simulated broker and with no network: the welcome, the account,
 // the broker, the limits, the optional sources, then the desk; the fundamental analysis shown without Eulerpool's key
-// and leading to it; a second browser asked for the password; a desk whose window has closed. Run with
+// and leading to it; a second browser asked for the password. Run with
 // `npm run test:e2e`; E2E_SHOTS=<folder> keeps a screenshot of each step.
 const RUN = process.env.E2E_TESTS === '1';
 const WEB_ROOT = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const SHOTS = process.env.E2E_SHOTS;
 const VIEWPORT = { width: 1440, height: 900 };
 const STEP_TIMEOUT_MS = 10_000;
-const WINDOW_MS = 15 * 60_000;
 const ALPACA = { key: 'PKTESTKEY0001', secret: 'secretsecret0001' };
 const EULERPOOL = 'eulerpool-key-0001';
 
@@ -46,8 +45,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, `onboarding-${name}.png`) });
   };
-  // The desk as the engine starts it on a machine of its own: no account yet, the window open until `setupUntil`.
-  const serve = async (setupUntil: number) => {
+  // The desk as the engine starts it on a machine of its own: no account yet.
+  const serve = async () => {
     dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
     const broker = new ScriptedBroker({ now: Date.now });
     // The account the trader picks: the simulated broker tells it as the engine would once switched.
@@ -60,7 +59,6 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     app = buildServer({
       ...desk,
       auth: createDeskAuth(join(dir, 'desk-auth.json'), Date.now),
-      setupUntil,
       broker: 'fake',
       news,
       dataSources: { keys, remakeNews: news.remake },
@@ -99,7 +97,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   });
 
   it('walks a newcomer from the welcome to the desk, and the next browser to the password', async () => {
-    const url = await serve(Date.now() + WINDOW_MS);
+    const url = await serve();
     await open(url);
 
     // Welcome: the language and the look, before any account; the steps counted on top.
@@ -206,14 +204,5 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     expect(await stranger.getByRole('region', { name: 'Bienvenue' }).count()).toBe(0);
     expect((await stranger.request.post(`${url}${API.setup}`, { data: { name: 'Eve', password: 'un mot de passe' } })).status()).toBe(409);
     await other.close();
-  });
-
-  it('closes the account’s creation a quarter of an hour after the start, and says how to open it again', async () => {
-    const url = await serve(Date.now() - 1);
-    await open(url);
-    const closed = step('Création du compte fermée');
-    await closed.getByText(/systemctl --user restart flight-desk/).waitFor();
-    await shot('10-closed');
-    expect((await page.request.post(`${url}${API.setup}`, { data: { name: 'Ada', password: 'un mot de passe' } })).status()).toBe(403);
   });
 });

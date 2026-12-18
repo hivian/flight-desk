@@ -73,10 +73,10 @@ No IBKR account needed: the image starts on a **simulated broker** with live-loo
 docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 ```
 
-Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password, within a
-quarter of an hour of the engine's start), then picks the broker, your risk limits and the optional data keys. The
-*First steps* guide on the chart then walks you through opening a stock, planning a trade, sending it and setting your
-limits. From a clone, `docker compose up -d --build` does the same.
+Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then picks the
+broker, your risk limits and the optional data keys. The *First steps* guide on the chart then walks you through
+opening a stock, planning a trade, sending it and setting your limits. From a clone, `docker compose up -d --build`
+does the same.
 
 ## Install
 
@@ -96,10 +96,11 @@ IB Gateways (paper and live; the logins are asked once and kept in `gateway/secr
 connects it, builds the page and installs the engine as a user service. Run it again after a pull: it skips what is
 already done.
 
-Then open **http://127.0.0.1:8650** within 15 minutes (the script prints the time): the page creates the desk's
-account and walks you through the broker, your risk limits and the data keys. The account menu, top right, switches
-between **Simulation**, **Paper** and **Live** (log in to IBKR in the gateway window and approve on IBKR Mobile). A red
-line runs along the top of the screen while you are on the live account.
+Then open **http://127.0.0.1:8650**: the page creates the desk's account and walks you through the broker, your risk
+limits and the data keys. The first to open a desk without its account creates it: do so before exposing the desk
+beyond this machine. The account menu, top right, switches between **Simulation**, **Paper** and **Live** (log in to
+IBKR in the gateway window and approve on IBKR Mobile). A red line runs along the top of the screen while you are on
+the live account.
 
 Day to day, one command:
 
