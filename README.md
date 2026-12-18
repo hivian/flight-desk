@@ -91,13 +91,15 @@ git clone https://github.com/hivian/flight-desk.git && cd flight-desk
 ./setup.sh
 ```
 
-`setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, asks for the desk password, starts the two
+`setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, starts the two
 IB Gateways (paper and live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes and
 connects it, builds the page and installs the engine as a user service. Run it again after a pull: it skips what is
 already done.
 
-Then open **http://127.0.0.1:8650**, log in with the desk password and pick an account in the top-right menu:
-**Simulation**, **Paper** or **Live** (log in to IBKR in the gateway window and approve on IBKR Mobile). A red line runs along the top of the screen while you are on the live account.
+Then open **http://127.0.0.1:8650** within 15 minutes (the script prints the time): the page creates the desk's
+account and walks you through the broker, your risk limits and the data keys. The account menu, top right, switches
+between **Simulation**, **Paper** and **Live** (log in to IBKR in the gateway window and approve on IBKR Mobile). A red
+line runs along the top of the screen while you are on the live account.
 
 Day to day, one command:
 
