@@ -725,8 +725,8 @@ export const EN: Record<string, string | Plural> = {
   'Réponds-lui simplement, en quelques lignes, dans la continuité des échanges, sans refaire une analyse complète ; lis la demande avec get_analysis_request et enregistre ta réponse avec record_chart_analysis, en texte libre, dans la langue de la demande.':
     'Answer plainly, in a few lines, in the continuity of the exchanges, without a full analysis again; read the request with get_analysis_request and record your answer with record_chart_analysis, as free text, in the request’s language.',
   'Écris un message avant de l’envoyer.': 'Write a message before sending it.',
-  'Écris à Hermes : Entrée envoie, il répond court dans la conversation. Pour une analyse complète, choisis-la dans le menu puis lance-la.': 'Write to Hermes: Enter sends, he answers briefly in the conversation. For a full analysis, pick it in the menu, then launch it.',
-  '{kind} choisie : le bouton la lance, ton texte en plus s’il y en a un.': '{kind} picked: the button launches it, your text as a focus if there is one.',
+  'Écris à Hermes…': 'Write to Hermes…',
+  '{kind} : une précision ?': '{kind}: anything to focus on?',
   'Choisir ce que le bouton envoie': 'Choose what the button sends',
   'Message': 'Message',
   'Une réponse courte dans la conversation': 'A short answer in the conversation',
