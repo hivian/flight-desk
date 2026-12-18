@@ -12,10 +12,7 @@ Chart, plan, order and journal on one screen, the risk measured before every ord
 </p>
 
 <p align="center">
-  <sub>POWERED BY</sub><br>
-  <a href="https://www.interactivebrokers.com"><img src="https://img.shields.io/badge/Interactive_Brokers-IB_Gateway-D81222?style=for-the-badge" alt="Interactive Brokers, through IB Gateway"></a>
-  <a href="https://github.com/NousResearch/hermes-agent"><img src="https://img.shields.io/badge/Hermes_Agent-Nous_Research-1A1A1A?style=for-the-badge" alt="Hermes Agent by Nous Research"></a>
-  <a href="https://www.anthropic.com/claude"><img src="https://img.shields.io/badge/Claude-Anthropic-D97757?style=for-the-badge&logo=anthropic&logoColor=white" alt="Claude by Anthropic"></a>
+  <sub>Works with <a href="https://www.interactivebrokers.com">Interactive Brokers</a> · <a href="https://github.com/NousResearch/hermes-agent">Hermes Agent</a> · <a href="https://www.anthropic.com/claude">Claude</a></sub>
 </p>
 
 <p align="center">
