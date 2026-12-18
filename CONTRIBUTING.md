@@ -50,11 +50,12 @@ database, socket or server, `*.e2e.test.ts` for the browser, `*.paper.test.ts` f
   text needs its English entry in `shared/i18n-en.ts`. A test fails when one is missing.
 - **Safety checks warn, they do not block**, and they are recorded with the order. Do not turn a warning into a silent
   block, and do not remove one.
-- **Comments say why**, not what. Small focused commits, with a message in the imperative that names the area first
-  (`Trades: …`, `Lab: …`).
+- **Comments say why**, not what. Small focused pull requests, titled as a Conventional Commit (`feat(trades): …`,
+  `fix(lab): …`): the squash merge keeps the title, and the changelog and version are built from it.
+- **Dependencies are updated by hand** (`npm outdated`, then a `build(deps): …` pull request). Dependabot only opens a
+  pull request for a known vulnerability.
 
-The project notes for contributors and AI coding agents are in [CLAUDE.md](./CLAUDE.md) (in French), the design rules
-in [docs/DESIGN.md](./docs/DESIGN.md) and the operations guide in [docs/OPERATIONS.md](./docs/OPERATIONS.md).
+The design rules are in [docs/DESIGN.md](./docs/DESIGN.md) and the operations guide in [docs/OPERATIONS.md](./docs/OPERATIONS.md).
 
 ## Licence
 

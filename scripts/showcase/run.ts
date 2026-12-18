@@ -8,10 +8,9 @@ import { setDeskPassword } from '../../engine/src/settings/desk-auth.ts';
 import { architecturePicture, DEMO_PASSWORD, film, launch, stills } from './capture.ts';
 import { FLEX_SYNC_HOURS } from '../../shared/schemas.ts';
 import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
-import { writeMusic } from './music.ts';
 
 // npm run showcase [dossier] : a throwaway demo engine (simulated broker, seeded trades) and web server, the pictures and
-// the film shot on them (an MP4 with a pad of music, through the machine's ffmpeg or the project's), the showcase page as index.html beside them and the
+// the film shot on them (a silent MP4, through the machine's ffmpeg or the project's), the showcase page as index.html beside them and the
 // architecture's picture cut from it. Nothing touches data/ nor the engines already running.
 
 // The page as it is published (a fragment the host wraps), wrapped here to open on its own.
@@ -67,31 +66,24 @@ const works = (command: string, args: string[]) => {
   }
 };
 
-// The film from the app drawn on, as an MP4 that QuickTime reads, a quiet pad under it, fading at both ends. The
-// machine's ffmpeg, or the project's own (ffmpeg-static) when it has none.
-function toMp4(webm: string, start: number, seconds: number): string {
+// The film from the app drawn on, as a silent MP4 that QuickTime reads. The machine's ffmpeg, or the project's own
+// (ffmpeg-static) when it has none.
+function toMp4(webm: string, start: number): string {
   const ffmpeg = works('ffmpeg', ['-version']) ? 'ffmpeg' : ffmpegStatic;
   if (!ffmpeg) {
-    console.warn('Pas de ffmpeg : la vidéo reste en WebM, sans musique.');
+    console.warn('Pas de ffmpeg : la vidéo reste en WebM.');
     return webm;
   }
-  const music = join(OUT, 'music.wav');
-  writeMusic(music, seconds + 10);
   const mp4 = webm.replace(/\.webm$/, '.mp4');
   execFileSync(
     ffmpeg,
     [
-      '-hide_banner', '-loglevel', 'error', '-y',
-      '-ss', String(start), '-i', webm, '-i', music,
-      '-map', '0:v', '-map', '1:a', '-shortest',
-      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow',
-      '-c:a', 'aac', '-b:a', '96k', '-af', `afade=t=in:d=2,afade=t=out:st=${Math.max(0, seconds - 3).toFixed(1)}:d=3`,
-      '-movflags', '+faststart', mp4,
+      '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(start), '-i', webm, '-an',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', mp4,
     ],
     { stdio: 'inherit' },
   );
   rmSync(webm);
-  rmSync(music);
   return mp4;
 }
 
@@ -134,8 +126,8 @@ try {
     console.log('Captures…');
     await stills(browser, url, OUT);
     console.log('Vidéo…');
-    const { file, start: drawnAt, seconds } = await film(browser, url, OUT);
-    const video = basename(toMp4(file, drawnAt, seconds));
+    const { file, start: drawnAt } = await film(browser, url, OUT);
+    const video = basename(toMp4(file, drawnAt));
     const index = join(OUT, 'index.html');
     // The page leaves to the run its film's name, the engine's Flex pace and the app's logo.
     const page = readFileSync(join(import.meta.dirname, 'page.html'), 'utf8')

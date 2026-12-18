@@ -13,7 +13,7 @@ import { parisDay } from '../../shared/time.ts';
 import { formatPct } from '../../shared/format.ts';
 import { isLanguage, setLanguage, t } from '../../shared/i18n.ts';
 import { PERIOD_TITLE } from '../../web/src/topbar/periods.ts';
-import { monthsBackToSeededWeek } from './seed.ts';
+import { LAB_RUN_NAME, monthsBackToSeededWeek } from './seed.ts';
 
 // The desk's language in the pictures and the film (SHOWCASE_LANG=en for the English ones): the labels clicked here are
 // read in it too.
@@ -327,10 +327,10 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     // The lab: the run Hermes traded alone, its curve, its figures, its chart and its trades.
     const { page, context } = await open(browser, url, [MA], { scale: STILL_SCALE });
     await nav(page, 'Labo');
-    await page.getByRole('radio', { name: /Rejeu 2024/ }).click();
-    await heading(page, 'Rejeu 2024');
+    await page.getByRole('radio', { name: new RegExp(LAB_RUN_NAME) }).click();
+    await heading(page, LAB_RUN_NAME);
     // The run's own page at the top of the screen: its figures, its curves and its chart in view.
-    await page.getByRole('heading', { name: 'Rejeu 2024' }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.getByRole('heading', { name: LAB_RUN_NAME }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.waitForTimeout(CHART_SETTLE_MS * 2);
     await shot(page, '18-labo');
     await context.close();
@@ -347,62 +347,125 @@ export async function stills(browser: Browser, url: string, out: string): Promis
   }
 }
 
-// The film, unhurried: each step held a moment. Returns its file, where the app is drawn and how long it runs.
+// A caption over the film, in the showcase's language: what the step shows, read at a glance. A popover, in the top
+// layer: raised again at each caption, it stays above the dialogs opened since. Null puts it away.
+async function caption(page: Page, text: string | null) {
+  await page.evaluate((text) => {
+    let box = document.getElementById('showcase-caption');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'showcase-caption';
+      box.popover = 'manual';
+      box.style.cssText =
+        'inset:auto;left:50%;bottom:36px;transform:translateX(-50%);margin:0;border:0;padding:12px 26px;border-radius:12px;' +
+        'background:rgba(8,12,18,.9);color:#fff;font-family:inherit;font-weight:600;font-size:26px;line-height:1.3;' +
+        'letter-spacing:.01em;white-space:nowrap;outline:1px solid rgba(255,255,255,.16);' +
+        'box-shadow:0 8px 32px rgba(0,0,0,.45);pointer-events:none';
+      document.body.append(box);
+    }
+    if (box.matches(':popover-open')) box.hidePopover();
+    box.textContent = text ?? '';
+    if (text) box.showPopover();
+  }, text);
+}
+
+// The film's last card, over the whole page: the logo, what the desk is, where to find it.
+async function endCard(page: Page, lines: { title: string; tagline: string; link: string }) {
+  await page.evaluate((lines) => {
+    const card = document.createElement('div');
+    card.popover = 'manual';
+    card.style.cssText =
+      'inset:0;width:100vw;height:100vh;max-width:none;max-height:none;margin:0;border:0;padding:0;display:grid;place-content:center;' +
+      'justify-items:center;gap:18px;background:rgba(8,12,18,.94);color:#fff;font-family:inherit;text-align:center';
+    const logo = document.createElement('img');
+    logo.src = '/logo.svg';
+    logo.style.cssText = 'width:120px;height:120px';
+    const title = document.createElement('div');
+    title.textContent = lines.title;
+    title.style.cssText = 'font-size:64px;font-weight:800;letter-spacing:.06em;text-transform:uppercase';
+    const tagline = document.createElement('div');
+    tagline.textContent = lines.tagline;
+    tagline.style.cssText = 'font-size:28px;color:#c9d1d6';
+    const link = document.createElement('div');
+    link.textContent = lines.link;
+    link.style.cssText = 'margin-top:10px;font-size:26px;font-weight:600;color:#52d3ea';
+    card.append(logo, title, tagline, link);
+    document.body.append(card);
+    card.showPopover();
+  }, lines);
+}
+
+// The film, unhurried and captioned: each step says what it shows, then holds a moment. Returns its file, where the
+// app is drawn and how long it runs.
 export async function film(browser: Browser, url: string, out: string): Promise<{ file: string; start: number; seconds: number }> {
   const openedAt = Date.now();
   const { page, context, loadedAfter } = await open(browser, url, [MA, BOLL, RSI, VOLUME_BARS], {
     video: out,
     theme: 'dark',
     atGate: async (gate) => {
-      await gate.getByLabel(t('Mot de passe')).pressSequentially(DEMO_PASSWORD, { delay: 110 });
-      await gate.waitForTimeout(1500);
+      await gate.getByLabel(t('Mot de passe')).pressSequentially(DEMO_PASSWORD, { delay: 70 });
+      await gate.waitForTimeout(700);
     },
   });
   await breathe(page);
   const hold = (seconds: number) => page.waitForTimeout(seconds * 1000);
-  const glide = (x: number, y: number) => page.mouse.move(x, y, { steps: 40 });
+  const glide = (x: number, y: number) => page.mouse.move(x, y, { steps: 30 });
 
-  await glide(400, 420);
-  await glide(1100, 330);
-  await glide(1300, 700);
-  await hold(1.5);
+  await caption(page, say('Ton compte IBKR en direct : graphique, positions, ordres', 'Your IBKR account, live: chart, positions, orders'));
+  await glide(700, 380);
+  await glide(1150, 330);
   // Both among the favourites the bar shows, named by their title.
   await page.getByRole('radio', { name: PERIOD_TITLE['1h'], exact: true }).click();
-  await hold(2);
+  await hold(1.5);
   await page.getByRole('radio', { name: PERIOD_TITLE['15m'], exact: true }).click();
   await page.mouse.move(RESTING_MOUSE.x, RESTING_MOUSE.y);
-  await hold(1.2);
   await openWatchlist(page);
-  await hold(3.5);
+  await hold(2.5);
 
+  await caption(page, say('1 · Le plan sur le graphique : entrée, stop, objectif', '1 · Plan on the chart: entry, stop, target'));
   await posePlan(page);
   await hoverPlan(page);
   await hold(3.5);
+  await caption(page, say('2 · La quantité suit le risque choisi', '2 · The size follows the risk you choose'));
   await chooseRisk(page);
-  await hold(3);
+  await hold(3.5);
   await openRecap(page);
-  await hold(4);
+  await caption(page, say('3 · Tout ce qui est en jeu, avant l’envoi', '3 · Everything at stake, before you send'));
+  await hold(4.5);
   await page.getByRole('button', { name: t('Revenir au ticket') }).click();
+  await page.getByRole('button', { name: t("Fermer l'ordre") }).click();
 
-  // Halfway, the day: the same desk in its light theme, from the settings.
-  await page.getByRole('button', { name: t('Réglages') }).click();
-  await hold(1.5);
-  await page.getByRole('radiogroup', { name: t('Thème') }).getByRole('radio', { name: t('Clair') }).click();
-  await hold(1.5);
-  await nav(page, 'Graphique');
+  await caption(page, say('4 · Hermes, l’analyste IA, lit le même graphique', '4 · Hermes, the AI analyst, reads the same chart'));
   await page.mouse.move(RESTING_MOUSE.x, RESTING_MOUSE.y);
-  await hold(3);
+  await page.keyboard.type('NVDA', { delay: 90 });
+  await page.getByRole('option', { name: /Nvidia/ }).click();
+  await page.getByRole('button', { name: new RegExp(`${VALUE_LABEL.source}NVDA`) }).waitFor();
+  await hold(1);
+  await page.getByRole('button', { name: t('Demander à Hermes') }).click();
+  await page.getByText(t('Niveaux'), { exact: true }).waitFor();
+  await hold(5.5);
+  await page.getByRole('button', { name: t('Fermer la fenêtre de Hermes') }).click();
 
   await openAnalysis(page, 'Performance');
+  await caption(page, say('5 · Tes résultats, tels qu’IBKR les relève', '5 · Your results, as IBKR reports them'));
   await hold(4);
+  await caption(page, say('6 · Le calendrier des gains et des pertes', '6 · The P&L calendar'));
   await openAnalysis(page, 'Calendrier');
-  await hold(3);
-
-  await startObservation(page);
-  await hold(4.5);
-  await page.getByRole('button', { name: t("Arrêter l'observation") }).click();
-  await nav(page, 'Graphique');
   await hold(3.5);
+  await nav(page, 'Règles');
+  await heading(page, 'Règles');
+  // The limits themselves at the top, the observation month above them out of view.
+  await page.getByRole('heading', { name: t('Limites de risque') }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+  await caption(page, say('7 · Des limites vérifiées à chaque ordre', '7 · Limits checked on every order'));
+  await hold(4);
+
+  await caption(page, null);
+  await endCard(page, {
+    title: 'Flight Desk',
+    tagline: say('Le poste de trading libre pour Interactive Brokers', 'The open-source trading desk for Interactive Brokers'),
+    link: 'github.com/hivian/flight-desk',
+  });
+  await hold(4.5);
 
   const video = page.video()!;
   const seconds = (Date.now() - openedAt) / 1000 - loadedAfter;
