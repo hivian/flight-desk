@@ -43,6 +43,12 @@ export function setLanguageChoice(next: Language) {
   void putJson(PREF_URL, next).catch(() => undefined);
 }
 
+// Picked before the desk has its account (the onboarding's first screen): applied and kept in this browser; the
+// engine, shut until then, takes it from here once the session opens.
+export function previewLanguage(next: Language) {
+  if (next !== choice) apply(next);
+}
+
 // Once the session is open: the engine's choice wins over this browser's copy; this browser's seeds an engine without one.
 export async function syncLanguageWithEngine() {
   try {

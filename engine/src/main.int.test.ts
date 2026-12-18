@@ -50,16 +50,28 @@ const answering = async (path: string, until = Date.now() + 20_000): Promise<Res
   throw new Error(`Le moteur ne répond pas sur ${path}.`);
 };
 
+// The desk's account created as the first page does, within the window the engine opens at its start: its cookie.
+const createAccount = async () => {
+  const created = await fetch(`${BASE}${API.setup}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Ada', password: 'un mot de passe' }) });
+  expect(created.status).toBe(204);
+  return created.headers.get('set-cookie')!.split(';')[0]!;
+};
+
 describe('the engine, started as the service starts it', () => {
   it('opens the paper account on the simulated broker, seeds the first list, and keeps its files to its owner', async () => {
     const output = start();
     const session = await answering(API.session);
-    expect(await session.json()).toEqual({ required: false, authenticated: true, mode: 'paper', switching: null, failure: null });
-    expect(output()).toMatch(/Poste sans mot de passe/);
-    expect((await (await fetch(`${BASE}${API.instruments}`)).json()).length).toBeGreaterThan(0);
-    const { watchlists } = await (await fetch(`${BASE}${API.watchlists}`)).json();
+    // Shut until its account exists, which the first page creates within a quarter of an hour.
+    expect(await session.json()).toEqual({ required: true, authenticated: false, setup: { open: true, closesAt: expect.any(Number) } });
+    expect(output()).toMatch(/Poste sans compte/);
+    expect((await fetch(`${BASE}${API.instruments}`)).status).toBe(401);
+    const cookie = await createAccount();
+    const headers = { cookie };
+    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toEqual({ required: true, authenticated: true, name: 'Ada', broker: 'fake', mode: 'paper', switching: null, failure: null });
+    expect((await (await fetch(`${BASE}${API.instruments}`, { headers })).json()).length).toBeGreaterThan(0);
+    const { watchlists } = await (await fetch(`${BASE}${API.watchlists}`, { headers })).json();
     expect(watchlists.map((l: { name: string }) => l.name)).toEqual(['Watchlist']);
-    const stream = await fetch(`${BASE}${API.liveStream}`);
+    const stream = await fetch(`${BASE}${API.liveStream}`, { headers });
     expect(stream.status).toBe(200);
     expect(stream.headers.get('content-type')).toMatch(/text\/event-stream/);
     await stream.body!.cancel();
@@ -70,15 +82,16 @@ describe('the engine, started as the service starts it', () => {
   it('switches to the simulation, keeps the choice for the next start, and refuses the real account on the simulated broker', async () => {
     start();
     await answering(API.session);
-    const live = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'live', confirmLive: true }) });
+    const headers = { 'content-type': 'application/json', cookie: await createAccount() };
+    const live = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers, body: JSON.stringify({ mode: 'live', confirmLive: true }) });
     expect(live.status).toBe(409);
-    const sim = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'sim' }) });
+    const sim = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers, body: JSON.stringify({ mode: 'sim' }) });
     expect(sim.status).toBe(202);
     // The server closes and opens again on the new account.
     const until = Date.now() + 20_000;
     let mode = '';
     while (Date.now() < until && mode !== 'sim') {
-      mode = ((await (await answering(API.session)).json().catch(() => ({}))) as { mode?: string }).mode ?? '';
+      mode = ((await (await fetch(`${BASE}${API.session}`, { headers }).catch(() => answering(API.session))).json().catch(() => ({}))) as { mode?: string }).mode ?? '';
       if (mode !== 'sim') await new Promise((resolve) => setTimeout(resolve, 300));
     }
     expect(mode).toBe('sim');

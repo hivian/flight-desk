@@ -8,12 +8,14 @@ type Options = { fetch?: typeof fetchStatements; now?: () => number };
 
 // A stock's fundamentals for the chart, by ISIN: the statements kept a week in data/fundamentals/<ISIN>.json, the
 // quarters worked out at each read.
-export function createFundamentalsStore(dir: string, key: string | null, { fetch = fetchStatements, now }: Options = {}) {
+export function createFundamentalsStore(dir: string, key: string | null | (() => string | null), { fetch = fetchStatements, now }: Options = {}) {
   const cache = createIsinCache(dir, key, { suffix: '', fetch, cost: REQUESTS_PER_FETCH, now });
   return {
     get: async (isin: string): Promise<Fundamentals> => quarterSeries(await cache.get(isin)),
     requestsThisMonth: cache.requestsThisMonth,
-    configured: cache.configured,
+    get configured() {
+      return cache.configured;
+    },
   };
 }
 export type FundamentalsStore = ReturnType<typeof createFundamentalsStore>;

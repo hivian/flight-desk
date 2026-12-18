@@ -4,8 +4,9 @@ import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { HOUR_MS, MINUTE_MS } from '../../../shared/time.ts';
 
-// The desk's own password, set from the machine's terminal, never from the browser: the API it guards sends orders.
-// Only a scrypt hash is kept, in a file of its own readable by its owner alone. The sessions outlive a restart of the
+// The desk's one account: the trader's first name and the password, set from the machine's terminal or, on a desk that
+// has none yet, created in the browser by the first to open it within its window (setup). Only a scrypt hash is kept,
+// in a file of its own readable by its owner alone. The sessions outlive a restart of the
 // engine in a file beside it, as SHA-256 digests of their tokens: reading it opens none.
 
 export const SESSION_COOKIE = 'desk_session';
@@ -20,20 +21,32 @@ const SALT_BYTES = 16;
 const TOKEN_BYTES = 32;
 const OWNER_ONLY = 0o600;
 
-const Stored = z.object({ salt: z.string(), hash: z.string() });
+const Stored = z.object({ salt: z.string(), hash: z.string(), name: z.string().optional() });
+// The account's password: long enough not to be guessed from the network, short enough to type.
+export const PASSWORD_LENGTH = { min: 8, max: 200 };
 const Sessions = z.record(z.string(), z.number());
 const sessionsFileOf = (file: string) => join(dirname(file), 'desk-sessions.json');
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
 const derive = (password: string, salt: Buffer) => scryptSync(password, salt, KEY_LENGTH);
 
-export function setDeskPassword(file: string, password: string): void {
+// The name kept when none is given: a password changed from the terminal leaves the trader's name as it was.
+export function setDeskPassword(file: string, password: string, name?: string): void {
   if (password.length === 0) throw new Error('Mot de passe vide.');
+  const kept = name ?? readName(file);
   const salt = randomBytes(SALT_BYTES);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  writeFileSync(file, JSON.stringify({ salt: salt.toString('base64'), hash: derive(password, salt).toString('base64') }), { mode: OWNER_ONLY });
+  writeFileSync(file, JSON.stringify({ salt: salt.toString('base64'), hash: derive(password, salt).toString('base64'), ...(kept ? { name: kept } : {}) }), { mode: OWNER_ONLY });
   chmodSync(file, OWNER_ONLY);
   // A new password closes the sessions opened with the old one, from the engine's next start.
   rmSync(sessionsFileOf(file), { force: true });
+}
+
+function readName(file: string): string | undefined {
+  try {
+    return Stored.parse(JSON.parse(readFileSync(file, 'utf8'))).name;
+  } catch {
+    return undefined;
+  }
 }
 
 type LoginResult = { kind: 'ok'; token: string } | { kind: 'wrong' } | { kind: 'locked'; retryInMs: number };
@@ -59,9 +72,24 @@ export function createDeskAuth(file: string, now: () => number) {
   const tries = new Map<string, { failures: number; lockedUntil: number }>();
   const stored = () => (existsSync(file) ? Stored.parse(JSON.parse(readFileSync(file, 'utf8'))) : null);
 
+  const open = (at: number) => {
+    const token = randomBytes(TOKEN_BYTES).toString('base64url');
+    for (const [key, expires] of sessions) if (expires <= at) sessions.delete(key);
+    sessions.set(digest(token), at + SESSION_MS);
+    save();
+    return token;
+  };
+
   return {
     // Read at each request: a password set while the engine runs takes effect at once.
     required: () => existsSync(file),
+    name: () => stored()?.name ?? null,
+    // The account created from the browser, signed in at once; refused once one exists (the terminal changes it).
+    create(name: string, password: string): { kind: 'ok'; token: string } | { kind: 'exists' } {
+      if (existsSync(file)) return { kind: 'exists' };
+      setDeskPassword(file, password, name);
+      return { kind: 'ok', token: open(now()) };
+    },
     login(password: string, from: string): LoginResult {
       const at = now();
       const lockedUntil = tries.get(from)?.lockedUntil ?? 0;
@@ -75,11 +103,7 @@ export function createDeskAuth(file: string, now: () => number) {
         return { kind: 'wrong' };
       }
       tries.delete(from);
-      const token = randomBytes(TOKEN_BYTES).toString('base64url');
-      for (const [key, expires] of sessions) if (expires <= at) sessions.delete(key);
-      sessions.set(digest(token), at + SESSION_MS);
-      save();
-      return { kind: 'ok', token };
+      return { kind: 'ok', token: open(at) };
     },
     valid(token: string | undefined): boolean {
       if (!token) return false;

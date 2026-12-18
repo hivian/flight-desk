@@ -87,7 +87,7 @@ export function awaitsOutcome(company: Company, fetchedAt: number, today: string
 }
 
 // A company's events kept a week in data/fundamentals/<ISIN>.company.json.
-export function createCompanyStore(dir: string, key: string | null, { fetch = fetchCompany, now }: { fetch?: typeof fetchCompany; now?: () => number } = {}) {
+export function createCompanyStore(dir: string, key: string | null | (() => string | null), { fetch = fetchCompany, now }: { fetch?: typeof fetchCompany; now?: () => number } = {}) {
   return createIsinCache<Company>(dir, key, { suffix: '.company', fetch: (k, isin) => fetch(k, isin), cost: COMPANY_REQUESTS, now });
 }
 export type CompanyStore = ReturnType<typeof createCompanyStore>;

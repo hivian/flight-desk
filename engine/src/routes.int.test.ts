@@ -157,7 +157,8 @@ describe("IB Gateway's window", () => {
   it('stays shut on a desk without a password, then gives the window password once one is set and its file is there', async () => {
     const passwordFile = join(tempDir('vnc-'), 'vnc_password');
     const { app, authFile } = guarded({ port: 5900, passwordFile });
-    expect((await app.inject(API.gatewayScreenPassword)).statusCode).toBe(403);
+    // Without its account the whole desk is shut.
+    expect((await app.inject(API.gatewayScreenPassword)).statusCode).toBe(401);
     setDeskPassword(authFile, PASSWORD);
     const cookie = await login(app);
     expect((await app.inject({ url: API.gatewayScreenPassword, headers: { cookie } })).statusCode).toBe(503);

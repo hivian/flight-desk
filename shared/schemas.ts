@@ -773,8 +773,26 @@ export type AccountSwitch = z.infer<typeof AccountSwitch>;
 // Whether the desk asks for its password, and whether this browser holds a session.
 // mode: the account the desk trades, told to a browser with a session only.
 // switching: the account being opened, which the page waits on after a switch; failure: why the last one picked did not.
-export type SessionState = { required: boolean; authenticated: boolean; mode?: AccountChoice; switching?: AccountChoice | null; failure?: string | null };
+// setup: on a desk without its account yet, whether the browser may create it and until when (null: no window).
+// name and broker once signed in: the trader's first name, and the broker the engine runs on (fake: simulated only).
+export type SessionState = {
+  required: boolean;
+  authenticated: boolean;
+  setup?: { open: boolean; closesAt: number | null };
+  name?: string | null;
+  broker?: DeskBroker;
+  mode?: AccountChoice;
+  switching?: AccountChoice | null;
+  failure?: string | null;
+};
+export const DESK_BROKERS = ['fake', 'ibkr'] as const;
+export type DeskBroker = (typeof DESK_BROKERS)[number];
 export const LoginRequest = z.object({ password: z.string().min(1).max(200) });
+// The desk's account created from the browser: a first name, and a password long enough not to be guessed.
+export const SetupRequest = z.object({
+  name: z.string().trim().min(1, { error: () => t('Ton prénom ?') }).max(40, { error: () => t('Un prénom de 40 caractères au plus.') }),
+  password: z.string().min(8, { error: () => t('Au moins 8 caractères.') }).max(200),
+});
 
 // IBKR's Flex Web Service, which gives the account's value day by day. The token never travels back to the browser.
 export const FLEX_SYNC_HOURS = 6;
@@ -963,3 +981,19 @@ const NEWS_CATEGORIES = ['macro', 'markets', 'movers', 'analyst', 'crypto', 'oth
 export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
 export type NewsItem = { id: number; headline: string; summary: string; url: string; symbols: string[]; createdAt: string; category: NewsCategory };
 export type NewsFeedState = { state: 'off' | 'offline' | 'live'; problem: string | null; items: NewsItem[] };
+// The optional data sources, as the page shows them: set or not, from .env (not changed from the page) or the page,
+// and the news stream's state. The keys themselves never travel back to the browser.
+export type DataSourcesStatus = {
+  news: { configured: boolean; fromEnv: boolean; state: NewsFeedState['state']; problem: string | null };
+  fundamentals: { configured: boolean; fromEnv: boolean };
+};
+const DataKey = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_-]{10,128}$/, { error: () => t('Une clé est une suite de lettres et de chiffres, sans espace.') });
+// A source's keys given (a key, or Alpaca's pair), or taken off (null); absent, left as they are.
+export const DataKeysChange = z.object({
+  alpaca: z.object({ key: DataKey, secret: DataKey }).nullable().optional(),
+  eulerpool: DataKey.nullable().optional(),
+});
+export type DataKeysChange = z.infer<typeof DataKeysChange>;

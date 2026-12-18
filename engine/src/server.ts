@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, LoginRequest, StreamShown, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, LoginRequest, SetupRequest, StreamShown, type ApiErrorBody, type DeskBroker, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -18,6 +18,7 @@ import { registerPriceAlertRoutes } from './monitor/price-alert-routes.ts';
 import { registerFortuneoRoutes } from './fortuneo/fortuneo-routes.ts';
 import { INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
 import { cookieValue, SESSION_COOKIE, SESSION_MS, type DeskAuth } from './settings/desk-auth.ts';
+import type { DataKeys } from './settings/data-keys.ts';
 import { newsLiveFeed, type NewsFeed } from './news/news-feed.ts';
 import type { LogoStore } from './watchlist/logos.ts';
 import type { FundamentalsStore } from './fundamentals/fundamentals-store.ts';
@@ -38,8 +39,17 @@ const LOGO_CACHE_S = (7 * DAY_MS) / 1000;
 
 type ServerOptions = Desk & {
   allowedHosts: ReadonlySet<string>;
-  // The desk's password; without it every route is open, as in the tests. The engine always passes it.
+  // The desk's account; without it every route is open, as in the tests. The engine always passes it: while the
+  // account does not exist, every route but the session's and the setup's is shut.
   auth?: DeskAuth;
+  // Until when the account may be created from the browser, while none exists: the engine's start and a quarter of an
+  // hour. Past it, a restart of the engine opens the window again. Null: never from the browser.
+  setupUntil?: number | null;
+  // The broker the engine runs on: the simulated one alone (fake), or IBKR's gateways.
+  broker?: DeskBroker;
+  // The optional data sources' keys given in the page, and the news feed made again when Alpaca's change; absent in
+  // the tests of the other routes.
+  dataSources?: { keys: DataKeys; remakeNews: () => void } | null;
   // IB Gateway's window, relayed for the IBKR login; absent in the tests.
   gatewayScreen?: GatewayScreen;
   // The most one order may commit (DESK_MAX_ORDER_VALUE); unset, no cap.
@@ -69,6 +79,9 @@ const SCREEN_NEEDS_PASSWORD = msg('Pose d’abord le mot de passe du poste (npm 
 const INTERNAL_ERROR = msg('Erreur interne du moteur.');
 const FORBIDDEN_ORIGIN = msg('Origine de la requête refusée.');
 const LOGIN_REQUIRED = msg('Connexion au poste requise.');
+const ACCOUNT_FIRST = msg('Crée d’abord le compte du poste.');
+const ACCOUNT_EXISTS = msg('Le compte du poste existe déjà : connecte-toi.');
+const SETUP_CLOSED = msg('La création du compte est fermée : redémarre le poste, puis crée-le dans le quart d’heure.');
 const NO_SESSION = msg('Aucune session IBKR à fermer.');
 // Scripts and styles from the desk alone; nothing may frame it, so no other page can click its buttons.
 // Images: the desk's, the chart's own (data:) and its capture shown before it is saved (blob:).
@@ -85,7 +98,7 @@ const hostnameOf = (url: string) => {
 };
 
 // The desk's API and its page: who may call it (origin, password, session), then each part's routes.
-export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, ...desk }: ServerOptions) {
+export function buildServer({ logger = true, webRoot, allowedHosts, auth, setupUntil = null, broker = 'fake', dataSources = null, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, ...desk }: ServerOptions) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -95,10 +108,12 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewa
     if (!trusted) return reply.code(403).send({ error: t(FORBIDDEN_ORIGIN) } satisfies ApiErrorBody);
   });
 
-  // Every route of the API but the session's own needs a session once the desk has a password.
+  // Every route of the API but the session's and the setup's needs a session; none opens before the account exists.
   const sessionOf = (request: FastifyRequest) => cookieValue(request.headers.cookie, SESSION_COOKIE);
+  const ownPath = (url: string) => [API.session, API.setup].includes(url.split('?')[0] as typeof API.session);
   app.addHook('onRequest', async (request, reply) => {
-    if (!auth || !auth.required() || !request.url.startsWith(API_PREFIX) || request.url.split('?')[0] === API.session) return;
+    if (!auth || !request.url.startsWith(API_PREFIX) || ownPath(request.url)) return;
+    if (!auth.required()) return reply.code(401).send({ error: t(ACCOUNT_FIRST) } satisfies ApiErrorBody);
     const token = sessionOf(request);
     if (!token || !auth.valid(token)) return reply.code(401).send({ error: t(LOGIN_REQUIRED) } satisfies ApiErrorBody);
     // In use: renewed, with the cookie, before it ends.
@@ -118,13 +133,40 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, gatewa
     if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', CSP);
   });
 
+  const setupOpen = () => setupUntil !== null && desk.now() < setupUntil;
   app.get(API.session, async (request): Promise<SessionState> => {
-    const authenticated = !auth?.required() || auth.valid(sessionOf(request));
+    if (auth && !auth.required()) return { required: true, authenticated: false, setup: { open: setupOpen(), closesAt: setupUntil } };
+    const authenticated = !auth || auth.valid(sessionOf(request));
     return {
-      required: auth?.required() ?? false,
+      required: auth !== undefined,
       authenticated,
-      ...(authenticated ? { mode: accountChoice(desk.gateway.account()), ...accountSwitch?.state() } : {}),
+      ...(authenticated ? { name: auth?.name() ?? null, broker, mode: accountChoice(desk.gateway.account()), ...accountSwitch?.state() } : {}),
     };
+  });
+  // The optional data sources: their state, and their keys given or taken off; the news feed made again at once, the
+  // fundamentals read the key at each call.
+  if (dataSources) {
+    const status = () => dataSources.keys.status(news?.state() ?? { state: 'off', problem: null, items: [] });
+    app.get(API.dataSettings, async () => status());
+    app.put(API.dataSettings, async (request, reply) => {
+      const body = DataKeysChange.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (dataSources.keys.change(body.data).news) dataSources.remakeNews();
+      return status();
+    });
+  }
+  // The first to open a desk without its account creates it, within the window after the engine's start.
+  app.post(API.setup, async (request, reply) => {
+    if (!auth) return reply.code(404).send({ error: t(INVALID_REQUEST) });
+    if (auth.required()) return reply.code(409).send({ error: t(ACCOUNT_EXISTS) });
+    if (!setupOpen()) return reply.code(403).send({ error: t(SETUP_CLOSED) });
+    const body = SetupRequest.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+    const created = auth.create(body.data.name, body.data.password);
+    if (created.kind === 'exists') return reply.code(409).send({ error: t(ACCOUNT_EXISTS) });
+    request.log.info({ name: body.data.name }, 'Compte du poste créé depuis le navigateur');
+    reply.header('set-cookie', sessionCookie(created.token, SESSION_MS));
+    return reply.code(204).send();
   });
   app.post(API.session, async (request, reply) => {
     // Refused in a word: the schema's own messages are not the trader's language.

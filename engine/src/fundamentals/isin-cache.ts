@@ -56,7 +56,9 @@ function createBudget(dir: string, now: () => number = Date.now) {
   };
 }
 
-export function createIsinCache<T>(dir: string, key: string | null, { suffix, fetch, cost, now = Date.now }: Options<T>) {
+// The key read at each call: given in the page while the engine runs, it takes effect at once.
+export function createIsinCache<T>(dir: string, key: string | null | (() => string | null), { suffix, fetch, cost, now = Date.now }: Options<T>) {
+  const keyOf = typeof key === 'function' ? key : () => key;
   const budget = createBudget(dir, now);
   const fileOf = (isin: string) => join(dir, `${isin}${suffix}.json`);
   const failedAt = new Map<string, { at: number; failure: unknown }>();
@@ -71,7 +73,8 @@ export function createIsinCache<T>(dir: string, key: string | null, { suffix, fe
   // The data of a stock: the copy kept while it is fresh, Eulerpool's past that and within the budget. `renew` asks
   // Eulerpool although the copy is fresh: the day of a report, for its outcome.
   async function get(isin: string, renew = false): Promise<T> {
-    if (!key) throw new Error(t(NO_KEY));
+    const current = keyOf();
+    if (!current) throw new Error(t(NO_KEY));
     const copy = kept(isin);
     const failed = failedAt.get(isin);
     const failedLately = failed !== undefined && failed.at > now() - RETRY_MS;
@@ -86,7 +89,7 @@ export function createIsinCache<T>(dir: string, key: string | null, { suffix, fe
     const loading = (async () => {
       budget.spend(cost);
       try {
-        const data = await fetch(key, isin);
+        const data = await fetch(current, isin);
         writeFileSync(fileOf(isin), JSON.stringify({ fetchedAt: now(), data } satisfies Kept<T>));
         failedAt.delete(isin);
         return data;
@@ -110,7 +113,7 @@ export function createIsinCache<T>(dir: string, key: string | null, { suffix, fe
   // look.
   function peek(isin: string): { data: T; fetchedAt: number } | null {
     const copy = kept(isin);
-    if (!fresh(copy) && key) void get(isin).catch(() => undefined);
+    if (!fresh(copy) && keyOf()) void get(isin).catch(() => undefined);
     return copy?.data ? { data: copy.data, fetchedAt: copy.fetchedAt } : null;
   }
 
@@ -121,6 +124,8 @@ export function createIsinCache<T>(dir: string, key: string | null, { suffix, fe
     // Whether a fresh copy is kept: asking for it costs nothing.
     has: (isin: string) => fresh(kept(isin)),
     requestsThisMonth: budget.requests,
-    configured: key !== null,
+    get configured() {
+      return keyOf() !== null;
+    },
   };
 }

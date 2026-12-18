@@ -88,29 +88,63 @@ const TRADER = '127.0.0.1';
 const GUESSER = '192.168.1.50';
 
 describe('the API behind the password', () => {
-  const serve = (file: string) =>
+  // The desk at SIMULATED_NOW, its account creatable until `setupUntil`.
+  const serve = (file: string, setupUntil: number | null = SIMULATED_NOW + 60_000) =>
     buildServer({
       ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW),
       auth: createDeskAuth(file, Date.now),
+      setupUntil,
       allowedHosts: new Set(['localhost']),
       logger: false,
     });
+  const create = (app: ReturnType<typeof serve>, payload: object) => app.inject({ method: 'POST', url: API.setup, payload });
+  const cookieOf = (answer: { headers: Record<string, unknown> }) => `${SESSION_COOKIE}=${cookieValue(String(answer.headers['set-cookie']).split(';')[0], SESSION_COOKIE)}`;
 
-  it('stays open while no password is set, then asks for a session on every route but its own', async () => {
+  it('stays shut until its account exists, which the first page creates and is signed in to, named', async () => {
     const file = fileIn();
     const app = serve(file);
-    expect((await app.inject(API.instruments)).statusCode).toBe(200);
-    setDeskPassword(file, PASSWORD);
+    expect((await app.inject(API.instruments)).statusCode).toBe(401);
+    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false, setup: { open: true, closesAt: SIMULATED_NOW + 60_000 } });
+
+    expect((await create(app, { name: 'Ada', password: 'court' })).json()).toEqual({ error: 'Au moins 8 caractères.' });
+    expect((await create(app, { name: ' ', password: PASSWORD })).json()).toEqual({ error: 'Ton prénom ?' });
+    const created = await create(app, { name: '  Ada ', password: PASSWORD });
+    expect(created.statusCode).toBe(204);
+    const cookie = cookieOf(created);
+    expect((await app.inject({ url: API.session, headers: { cookie } })).json()).toMatchObject({ required: true, authenticated: true, name: 'Ada', broker: 'fake' });
+    expect((await app.inject({ url: API.instruments, headers: { cookie } })).statusCode).toBe(200);
+    // Owner only, and the password kept as a hash alone.
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(readFileSync(file, 'utf8')).not.toContain(PASSWORD);
+
+    // Created once: a second page, or a stranger later, signs in or nothing.
+    expect((await create(app, { name: 'Eve', password: 'un autre mot de passe' })).statusCode).toBe(409);
+    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false });
+    await app.close();
+  });
+
+  it('refuses the account past its window: a restart of the engine opens it again', async () => {
+    const app = serve(fileIn(), SIMULATED_NOW - 1);
+    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false, setup: { open: false, closesAt: SIMULATED_NOW - 1 } });
+    const refused = await create(app, { name: 'Ada', password: PASSWORD });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json().error).toMatch(/redémarre le poste/);
+    await app.close();
+  });
+
+  it('keeps the name when the password changes from the terminal, and asks for a session on every route but its own', async () => {
+    const file = fileIn();
+    const app = serve(file);
+    await create(app, { name: 'Ada', password: PASSWORD });
+    setDeskPassword(file, 'nouveau mot de passe');
+    expect(createDeskAuth(file, Date.now).name()).toBe('Ada');
     expect((await app.inject(API.instruments)).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: API.orders, payload: {} })).statusCode).toBe(401);
-    expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false });
-
     expect((await app.inject({ method: 'POST', url: API.session, payload: { password: 'wrong' } })).statusCode).toBe(401);
-    const login = await app.inject({ method: 'POST', url: API.session, payload: { password: PASSWORD } });
+    const login = await app.inject({ method: 'POST', url: API.session, payload: { password: 'nouveau mot de passe' } });
     expect(login.statusCode).toBe(204);
-    const setCookie = String(login.headers['set-cookie']);
-    expect(setCookie).toMatch(/HttpOnly; SameSite=Strict/);
-    const cookie = `${SESSION_COOKIE}=${cookieValue(setCookie.split(';')[0], SESSION_COOKIE)}`;
+    expect(String(login.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict/);
+    const cookie = cookieOf(login);
     const opened = await app.inject({ url: API.instruments, headers: { cookie } });
     expect(opened.statusCode).toBe(200);
     expect(opened.headers['x-frame-options']).toBe('DENY');

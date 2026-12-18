@@ -72,11 +72,13 @@ type DeskOptions = {
   companyByIsin?: (isin: string) => Promise<Company | null>;
   // The page talking with Hermes (Cmd+E): what he does on the desk reaches its screen; none in the tests.
   voice?: DeskVoice;
+  // Whether Eulerpool's key is given, for a fundamental analysis; taken as given in the tests.
+  fundamentalsReady?: () => boolean;
 };
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -168,7 +170,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
       now,
     },
-    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now }, request), told: voice?.did },
+    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },
     lab: { store: labStore, player: lab.player, now, fxToEur: () => gateway.account().fxToBase },
     chart: {
       drawings,
@@ -212,6 +214,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       await mcp.close();
       lab.player.close();
     },
+    fundamentalsReady,
     now,
     trades,
     account,
