@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Bar } from '../../../shared/schemas.ts';
+import { setLanguage } from '../../../shared/i18n.ts';
 import { chartContext, createConversations } from './voice.ts';
 import { encodeEvent, eventReader } from './wyoming.ts';
 
@@ -40,6 +41,17 @@ describe('the chart told to Hermes', () => {
     const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2027, 0, 1), to: null, indicators: [] }, bars, null);
     expect(text).toContain('Aucune position sur AAPL');
     expect(text).toContain(' 103 1000');
+  });
+
+  it('tells Hermes to answer in English on an English desk, and nothing on a French one', () => {
+    const view = { symbol: 'AAPL', period: '1D' as const, from: null, to: null, indicators: [] };
+    expect(chartContext(view, bars, null)).not.toContain('anglais');
+    setLanguage('en');
+    try {
+      expect(chartContext(view, bars, null)).toContain('réponds-lui en anglais');
+    } finally {
+      setLanguage('fr');
+    }
   });
 });
 
