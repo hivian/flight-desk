@@ -471,6 +471,54 @@
       0 0 18px color-mix(in oklab, var(--lamp) 35%, transparent);
   }
 
+  /* Under the voice's lamp: the words heard, then what Hermes did, each card sliding in. An order prepared stays lit:
+     it waits for the trader in the ticket. */
+  .hermes-voice-heard {
+    color: var(--lamp, #d4b36a);
+    background: color-mix(in oklab, #2b2416 82%, transparent);
+    font-style: italic;
+  }
+  .hermes-voice-card {
+    --lamp: #d4b36a;
+    border-color: color-mix(in oklab, var(--lamp) 45%, transparent);
+    background: color-mix(in oklab, #2b2416 92%, black);
+    color: color-mix(in oklab, var(--lamp) 80%, white);
+    box-shadow: var(--shadow-pop);
+    animation: hermes-card-in 260ms ease-out;
+  }
+  .hermes-voice-card[data-tone='prepared'] {
+    border-color: var(--lamp);
+    color: #fff3d6;
+    box-shadow:
+      var(--shadow-pop),
+      0 0 0 1px color-mix(in oklab, var(--lamp) 50%, transparent),
+      0 0 22px color-mix(in oklab, var(--lamp) 45%, transparent);
+  }
+  @keyframes hermes-card-in {
+    from {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+    }
+  }
+  /* The ticket an order was prepared in by voice, lit for a moment where it opens. */
+  .desk-dialog[open].voice-prepared {
+    animation:
+      desk-dialog-in 140ms ease-out,
+      voice-prepared 2.4s ease-out;
+  }
+  @keyframes voice-prepared {
+    0%,
+    30% {
+      box-shadow: 0 0 0 2px #d4b36a, 0 0 32px color-mix(in oklab, #d4b36a 55%, transparent);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hermes-voice-card,
+    .desk-dialog[open].voice-prepared {
+      animation: none;
+    }
+  }
+
   /* Hermes' window grows out of his bubble, from the corner it sits in. */
   .desk-dialog.hermes-window[open] {
     transform-origin: 100% 100%;

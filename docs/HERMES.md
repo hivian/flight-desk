@@ -39,7 +39,7 @@ Four webhook routes (alerts, observation review, chart analyses, the lab) and on
 
 ## Voice at the desk
 
-Cmd+E on the chart opens a spoken conversation with Hermes about the chart in view (Settings › Hermes turns it off).
+Cmd+E, on any page, opens a spoken conversation with Hermes about the chart (Settings › Hermes turns it off).
 The engine needs three things, set in `.env`:
 
 - `HERMES_API_KEY`: the key of Hermes' OpenAI-format API (the one in `hermes/.env`). Without it the voice is off.
@@ -55,4 +55,10 @@ answers in it, and the text-to-speech voice should speak it.
 The page sends each sentence as 16 kHz audio once you stop speaking; the engine transcribes it, sends it to Hermes'
 `desk` profile (Sonnet) with the chart in view, and streams the spoken answer back. Nothing is written down unless you
 ask Hermes to note the conversation: it then appears in Analysis › Conversations.
+
+While you talk, Hermes drives the desk through the engine's MCP tools: `show_on_desk` (a stock, a unit of time, a page,
+a watchlist), `set_indicators`, `draw_on_chart`, `set_price_alert`, `request_analysis` (the answer comes in his window),
+and `prepare_order`, `prepare_exit`, `prepare_order_change`, `prepare_cancel`. Those four only fill the ticket: the
+order, its new price or its cancel leaves when you confirm it. Each act shows as a card under the voice bar, on the page
+that talks and no other; out of a voice conversation the tools refuse.
 

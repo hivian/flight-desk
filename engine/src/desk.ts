@@ -1,3 +1,4 @@
+import type { DeskVoice } from './voice/desk-voice.ts';
 import { createAccountHistory, type FetchText } from './account-history/account-history.ts';
 import { createAnalysisStore } from './analysis/analysis-store.ts';
 import { requiredIndicatorsOf } from './analysis/required-indicators.ts';
@@ -69,11 +70,13 @@ type DeskOptions = {
   liveJournal?: JournalReader | null;
   // A company's profile and events by ISIN, for the lab's harvest (the stocks are not followed afterwards); none without Eulerpool's key.
   companyByIsin?: (isin: string) => Promise<Company | null>;
+  // The page talking with Hermes (Cmd+E): what he does on the desk reaches its screen; none in the tests.
+  voice?: DeskVoice;
 };
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -146,6 +149,8 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     const since = last?.since ?? now();
     return { active: observation.active(), last, report: last && observationReport(last, now(), store.ordersSince(since), store.changesSince(since), limits.history(), trades()) };
   };
+  // The last daily close: the side an alert is reached from is read against it, and a trade at the market starts there.
+  const lastPrice = async (symbol: string) => (await gateway.bars(symbol, '1D').catch(() => [])).at(-1)?.close ?? null;
   const mcp = createMcpListener({
     desk: {
       trades,
@@ -163,18 +168,19 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
       now,
     },
-    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now }, request) },
+    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now }, request), told: voice?.did },
     lab: { store: labStore, player: lab.player, now, fxToEur: () => gateway.account().fxToBase },
     chart: {
       drawings,
       priceAlerts,
       instruments: () => gateway.instruments(),
-      // The last daily close: the side an alert is reached from is read against it.
-      lastPrice: async (symbol) => (await gateway.bars(symbol, '1D').catch(() => [])).at(-1)?.close ?? null,
+      lastPrice,
       onDrawings,
       onPriceAlerts,
+      told: voice?.did,
       now,
     },
+    ...(voice ? { voice: { voice, instruments: () => gateway.instruments(), account, watchlists: () => watchlists.all(), lastPrice } } : {}),
     tokenMatches: hermes.tokenMatches,
     tokenSet: hermes.tokenSet,
     now,

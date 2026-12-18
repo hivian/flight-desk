@@ -40,13 +40,16 @@ your machine, against your own account: no cloud, no telemetry.
 
 ## Talk to your desk
 
-Press **Cmd+E** and talk. Hermes sees the chart you see and answers aloud within seconds; ask, and he draws a level,
-sets an alert or runs a full analysis.
+Press **Cmd+E** and talk. Hermes sees the chart you see and answers aloud within seconds. Ask, and he drives the desk:
+brings up a stock or a watchlist, adds an indicator, draws a level, sets an alert, runs a full analysis, or prepares an
+order in the ticket, sized by your risk. He never sends it: you do.
 
 > **You** (NVDA, 15 min): *What do you make of this pullback?*<br>
 > **Hermes:** *Three clean legs down to the fifty-day, on falling volume. A pause, not a top. I would want a close back above 115 before buying.*<br>
 > **You:** *Draw that level and set an alert on it.*<br>
-> **Hermes:** *Done: a line at 115, and an alert when the price crosses it.*
+> **Hermes:** *Done: a line at 115, and an alert when the price crosses it.*<br>
+> **You:** *Buy it at 112, stop 108, target 125.*<br>
+> **Hermes:** *69 shares, 248 euros at risk. The ticket is waiting for you.*
 
 English or French; speech recognition and the voice run on your own machine ([setup](docs/HERMES.md#voice-at-the-desk)).
 
@@ -134,7 +137,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 - **Coaching**: a verdict on each trade, a weekly review, the observation month report.
 - **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its
   strategy, then replays a year out of sample.
-- **No order tool**: Hermes reads and draws; it cannot place, change or cancel an order.
+- **Never sends an order**: by voice Hermes prepares one in the ticket; it leaves only when you confirm it.
 
 **Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts, Discord alerts (margin, day loss, earnings, IBKR down), an
 optional morning mantra, English or French.

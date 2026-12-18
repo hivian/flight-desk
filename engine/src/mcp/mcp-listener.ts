@@ -8,12 +8,13 @@ import { registerAnalysisTools, type AnalysisDesk } from './analysis-tools.ts';
 import { registerChartTools, type ChartDesk } from './chart-tools.ts';
 import { registerDeskTools, type DeskReader } from './desk-tools.ts';
 import { registerLabTools, type LabDesk } from './lab-tools.ts';
+import { registerVoiceTools, type VoiceDesk } from './voice-tools.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const BEARER = /^Bearer (.+)$/;
 const SERVER_INFO = { name: 'flight-desk', version: '1.0.0' };
 const INSTRUCTIONS =
-  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It cannot place, change or cancel orders on the account. The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.";
+  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a voice conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself. The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.";
 
 type ListenerDeps = {
   desk: DeskReader;
@@ -23,6 +24,8 @@ type ListenerDeps = {
   lab?: LabDesk;
   // The chart's tools: drawings and price alerts outside an analysis; absent in the tests of the other tools.
   chart?: ChartDesk;
+  // The desk driven by voice: the screen of the page in conversation; absent in the tests of the other tools.
+  voice?: VoiceDesk;
   tokenMatches: (token: string) => boolean;
   tokenSet: () => boolean;
   now: () => number;
@@ -35,7 +38,7 @@ const send = (res: ServerResponse, status: number, error: string) => {
 
 // Its own listener, apart from the desk's API: the order routes do not exist here, whatever the token allows.
 // Stateless: each request gets a fresh server, nothing kept between Hermes' calls.
-export function createMcpListener({ desk, analysis, lab, chart, tokenMatches, tokenSet, now, onError }: ListenerDeps) {
+export function createMcpListener({ desk, analysis, lab, chart, voice, tokenMatches, tokenSet, now, onError }: ListenerDeps) {
   let server: Server | null = null;
   // Where the server listens, to leave it be when asked the same again.
   let bound: Pick<McpEndpoint, 'host' | 'port'> | null = null;
@@ -53,6 +56,7 @@ export function createMcpListener({ desk, analysis, lab, chart, tokenMatches, to
     if (analysis) registerAnalysisTools(mcp, analysis);
     if (lab) registerLabTools(mcp, lab);
     if (chart) registerChartTools(mcp, chart);
+    if (voice) registerVoiceTools(mcp, voice);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();

@@ -11,11 +11,12 @@ const STATE_LABEL = translated<Record<Exclude<VoiceState, 'off'>, string>>({
 });
 const BARS = 28;
 
-// The spoken conversation, a lamp at the top of the chart: the sound heard or said as bars of gold, what Hermes is
-// doing, the key that closes it. Nothing of the words is written.
+// The spoken conversation, a lamp at the top right of the page, clear of the ticket and of the price axis: the sound heard or said as bars of gold, what Hermes is
+// doing, the key that closes it. Under it, the trader's last words as Hermes heard them, and a card for each thing he
+// did on the desk: an order prepared waits in the ticket, lit until it is surely seen. Nothing of it is kept.
 export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoice> }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { state, error, analyser } = voice;
+  const { state, error, analyser, heard, cards } = voice;
 
   useEffect(() => {
     const target = canvas.current;
@@ -47,15 +48,32 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoice> }) {
 
   if (state === 'off' && !error) return null;
   return (
-    <div role="status" aria-live="polite" className="hermes-voice pointer-events-auto absolute top-2 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-full border px-4 py-1.5 text-xs">
-      <span aria-hidden="true" className={state === 'thinking' ? 'motion-safe:animate-pulse' : ''}>
-        <Caduceus size={16} />
-      </span>
-      {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" />}
-      <span className="whitespace-nowrap">{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
-      <kbd className="text-2xs opacity-70" title={t('Cmd+E ferme la conversation')}>
-        ⌘E
-      </kbd>
+    <div className="pointer-events-none absolute top-2 right-16 z-30 flex w-[min(520px,calc(100%-88px))] flex-col items-end gap-1.5">
+      <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex items-center gap-3 rounded-full border px-4 py-1.5 text-xs">
+        <span aria-hidden="true" className={state === 'thinking' ? 'motion-safe:animate-pulse' : ''}>
+          <Caduceus size={16} />
+        </span>
+        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" />}
+        <span className="whitespace-nowrap">{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
+        <kbd className="text-2xs opacity-70" title={t('Cmd+E ferme la conversation')}>
+          ⌘E
+        </kbd>
+      </div>
+      {heard && (
+        <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">
+          « {heard} »
+        </p>
+      )}
+      {cards.length > 0 && (
+        <ul aria-label={t('Ce que Hermes a fait')} aria-live="polite" className="grid max-w-full justify-items-end gap-1">
+          {cards.map((card) => (
+            <li key={card.id} data-tone={card.tone} className="hermes-voice-card pointer-events-auto flex max-w-full items-center gap-2 rounded-control border px-3 py-1 text-2xs">
+              <span aria-hidden="true">{card.tone === 'prepared' ? '◆' : '✓'}</span>
+              <span className="min-w-0">{card.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

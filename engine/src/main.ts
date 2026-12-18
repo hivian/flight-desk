@@ -1,3 +1,4 @@
+import { createDeskVoice } from './voice/desk-voice.ts';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -214,7 +215,10 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     snapshots.set(LIVE_SNAPSHOT_KEY, { takenAt: Date.now(), nav: account.nav, positions: account.positions.map(({ symbol, currency, qty, avgCost }) => ({ symbol, currency, qty, avgCost })) } satisfies AccountSnapshot, Date.now());
   };
   const liveJournal = mode !== 'live' && existsSync(config.liveDbPath) ? createJournalReader(openDatabase(config.liveDbPath), () => snapshots.get(LIVE_SNAPSHOT_KEY)) : null;
+  // The page talking with Hermes: the words heard and what he does on the desk, told to it on the live stream.
+  const deskVoice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
   const desk = createDesk(db, gateway, Date.now, {
+    voice: deskVoice,
     liveJournal,
     onMcpError: (failure) => app.log.error(failure, 'Appel MCP de Hermes en échec'),
     warn: (line) => app.log.warn(line),
@@ -262,6 +266,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     company,
     fearGreed,
     voice: config.voice,
+    deskVoice,
     webRoot: config.webRoot,
     allowedHosts: localHostnames(config.extraAllowedHosts),
   });

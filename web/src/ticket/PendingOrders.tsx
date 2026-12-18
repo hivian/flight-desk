@@ -132,14 +132,20 @@ type Props = {
   drafts: Readonly<Record<string, number>>;
   tickOf: TickRule;
   onDraft: (id: string, price: number | null) => void;
+  // A cancel asked by voice, at its moment: the same question as the button's.
+  cancelAsked?: { orderId: string; at: number } | null;
 };
 
 // Orders of the stock on screen, from every client; the desk changes only its own. A price typed here or dragged on
 // the chart is the order's one draft, applied or put back from here.
-export function PendingOrders({ orders, account, drafts, tickOf, onDraft }: Props) {
+export function PendingOrders({ orders, account, drafts, tickOf, onDraft, cancelAsked = null }: Props) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<WorkingOrder | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
+  useEffect(() => {
+    const order = cancelAsked && orders.find((o) => o.id === cancelAsked.orderId);
+    if (order) setAsking(order);
+  }, [cancelAsked?.at]);
   if (orders.length === 0) return null;
 
   const change: Change = (call, done, after) => {

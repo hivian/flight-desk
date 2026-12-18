@@ -126,6 +126,8 @@ export type AnalysisDesk = {
   onAnswer: (analysis: ChartAnalysis) => void;
   // An analysis asked of Hermes as the desk's buttons ask one: kept as pending and sent to his analysis route.
   ask: (request: AnalysisRequest) => Promise<Asked>;
+  // An analysis asked by voice, told to the page talking with Hermes, if one is.
+  told?: (text: string) => void;
   now: () => number;
 };
 
@@ -205,6 +207,9 @@ export function parseDrawings(drawings: readonly DrawingInput[], symbol: string)
 
 // Hermes' chart analyses: what it reads (the request, bars, any indicator of the chart on any unit of time, the
 // trader's drawings, the fundamentals) and the one thing it writes, its answer with its drawings. Nothing reaches orders.
+// The kinds of analysis as the page names them.
+const ANALYSIS_KIND_LABEL = translated({ standard: msg('Analyse standard'), elliott: msg('Analyse Elliott'), fundamental: msg('Analyse fondamentale') });
+
 export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): void {
   const noBars = (symbol: string) => refusal(t('Aucune bougie pour {symbol} : le poste ne suit que les valeurs de ses watchlists.', { symbol }));
 
@@ -297,6 +302,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       if (bars.length === 0) return noBars(symbol);
       const asked = await desk.ask({ symbol, period, kind, question: question ?? '', indicators: [], visible: null });
       if ('error' in asked) return refusal(asked.error);
+      desk.told?.(t('{kind} de {symbol} en {period} demandée : la réponse arrivera dans la fenêtre de Hermes.', { kind: ANALYSIS_KIND_LABEL[kind], symbol, period }));
       return readable({ asked: { id: asked.analysis.id, symbol, period, kind }, note: t('Hermes répond sur le poste dans quelques minutes ; le trader en est prévenu.') });
     },
   );

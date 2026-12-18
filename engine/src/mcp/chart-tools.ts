@@ -24,6 +24,8 @@ export type ChartDesk = {
   // The pages told that the stock's drawings, or its alerts, changed.
   onDrawings: (symbol: string) => void;
   onPriceAlerts: (symbol: string) => void;
+  // What was done, told to the page talking with Hermes, if one is.
+  told?: (text: string) => void;
   now: () => number;
 };
 
@@ -41,6 +43,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
       const at = desk.now();
       for (const drawing of built.drawings) desk.drawings.save(drawing, at);
       desk.onDrawings(symbol);
+      desk.told?.(t('{count} tracé(s) sur {symbol}.', { count: built.drawings.length, symbol }));
       return readable({ drawn: built.drawings.map(({ id, tool }) => ({ id, tool })) });
     },
   );
@@ -87,6 +90,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
       const alert = desk.priceAlerts.add({ symbol: stock.symbol, currency: stock.currency, primaryExchange: stock.exchange }, price, lastPrice, desk.now());
       if (note) desk.priceAlerts.change(alert.id, price, lastPrice, { note });
       desk.onPriceAlerts(symbol);
+      desk.told?.(t('Alerte posée sur {symbol} à {price}.', { symbol, price }));
       return readable({ ...alert, note: note || null, lastPrice });
     },
   );

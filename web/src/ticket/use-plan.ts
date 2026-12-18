@@ -45,6 +45,12 @@ export function usePlan(symbol: string | null, pending: { symbol: string; plan: 
   return {
     plan,
     edit,
+    // The plan of a named stock, on screen or not yet: one brought up with its plan (by voice, from the lab) gets it
+    // before the page has drawn its chart.
+    editFor: (target: string, next: PlanState) => {
+      if (locked) return;
+      setPlans((current) => ({ ...current, [target]: next }));
+    },
     // From the last price, its stop and target within the prices the chart shows.
     create: (side: Side, lastPrice: number, inView: Span | null, tickOf: TickRule) =>
       edit(planAt(lastPrice, side, distanceInView(inView, lastPrice, side) ?? NEW_PLAN_DISTANCE, tickOf)),

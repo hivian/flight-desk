@@ -51,7 +51,8 @@ export function useSimpleOrder({ symbol, lastPrice, tickOf, held, previewing }: 
     orderType,
     setOrderType,
     price,
-    setPrice: (next: number) => setKept({ symbol, price: next }),
+    // For the stock on screen, or a named one about to be.
+    setPrice: (next: number, forSymbol = symbol) => setKept({ symbol: forSymbol, price: next }),
     legs,
     setLeg: (leg: keyof AttachedLegs, next: number | null) => setKeptLegs({ ...legs, symbol, [leg]: next }),
     previews,

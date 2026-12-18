@@ -55,4 +55,4 @@ export const API = {
 } as const;
 // Path of the MCP endpoint on its own listener, which Hermes' config names.
 export const MCP_PATH = '/mcp';
-export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts' } as const;
+export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice' } as const;
