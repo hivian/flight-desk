@@ -179,12 +179,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       },
       [before.toString('base64'), after.toString('base64')] as const,
     );
-  // A line of the chart double-clicked where it is now: the simulated quotes keep moving and the price axis follows
-  // them, so a row measured a few steps before may sit a few pixels off by then.
+  // A line of the chart double-clicked where it is now, until a dialog opens: the simulated quotes keep moving and the
+  // price axis follows them, so a row measured even a moment before may sit a few pixels off; a double click that
+  // misses a line does nothing, and is made again.
+  // ponytail: three tries; seen missing on CI's runners only, the cause not pinned down. Look again if it ever needs more.
   const dblclickLine = async (pane: Rect, token: string, x: number, { fromBottom = false, dy = 0 } = {}) => {
-    const row = await rowOf(pane, token, x, fromBottom);
-    expect(row, `no ${token} line at x=${x}`).not.toBeNull();
-    await page.mouse.dblclick(x, row! + dy);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await rowOf(pane, token, x, fromBottom);
+      expect(row, `no ${token} line at x=${x}`).not.toBeNull();
+      await page.mouse.dblclick(x, row! + dy);
+      if (await page.getByRole('dialog').first().waitFor({ timeout: DIALOG_WAIT_MS }).then(() => true, () => false)) return;
+      await page.mouse.move(5, 5);
+    }
   };
   // The dialog's title once it has opened, given a moment to; null when none opens.
   const dialogTitle = async () => {
@@ -456,20 +462,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('button', { name: 'Valider' }).click();
 
     // On the price pane, the double click has to land on a line.
-    const line = await rowOf(prices!, 'series-1', prices!.left + 400);
-    await page.evaluate(() => {
-      const w = window as unknown as { dbl: unknown[] };
-      w.dbl = [];
-      for (const type of ['mousedown', 'mouseup', 'dblclick']) document.addEventListener(type, (e) => w.dbl.push([type, (e as MouseEvent).detail, (e.target as Element).tagName, (e.target as Element).className?.toString().slice(0, 40), Math.round(performance.now())]), true);
-    });
-    const dialogsBefore = await page.evaluate(() => [...document.querySelectorAll('dialog')].filter((d) => d.open || getComputedStyle(d).display !== 'none').map((d) => d.getAttribute('aria-label')));
-    await page.mouse.dblclick(prices!.left + 400, line!);
-    const title = await dialogTitle();
-    if (title === null) {
-      await page.screenshot({ path: 'e2e-failures/ma-line.png' }).catch(() => undefined);
-      console.log('DBGX', JSON.stringify({ prices, line, again: await rowOf(prices!, 'series-1', prices!.left + 400), dialogsBefore, dbl: await page.evaluate(() => (window as unknown as { dbl: unknown[] }).dbl), at: await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.outerHTML.slice(0, 160), [prices!.left + 400, line!]) }));
-    }
-    expect(title).toContain('Moyennes mobiles');
+    await dblclickLine(prices!, 'series-1', prices!.left + 400);
+    expect(await dialogTitle()).toContain('Moyennes mobiles');
     await page.keyboard.press('Escape');
     await page.mouse.dblclick(prices!.left + 400, prices!.top + 20);
     expect(await dialogTitle()).toBeNull();
@@ -478,8 +472,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('hides one moving average from its box, and brings back one taken off', async () => {
     await open([MA]);
     const [prices] = await panes();
-    const line = await rowOf(prices!, 'series-1', prices!.left + 400);
-    await page.mouse.dblclick(prices!.left + 400, line!);
+    await dblclickLine(prices!, 'series-1', prices!.left + 400);
     const orange = () => pixels(prices!, 'series-1');
     expect(await orange()).toBeGreaterThan(0);
     await page.getByRole('checkbox', { name: 'Afficher la période 1' }).uncheck();
