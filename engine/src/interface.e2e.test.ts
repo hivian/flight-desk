@@ -442,8 +442,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it("opens an indicator's settings on a double click, and hides then shows one of its lines live", async () => {
     await open([MA, RSI]);
     const [prices, rsi] = await panes();
-    await page.mouse.dblclick(rsi!.left + 200, rsi!.top + rsi!.height / 2);
-    expect(await dialogTitle()).toContain('RSI');
+    const dx = rsi!.left + 200, dy = rsi!.top + rsi!.height / 2;
+    await page.evaluate(() => {
+      const w = window as unknown as { dbl: unknown[] };
+      w.dbl = [];
+      for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) document.addEventListener(type, (e) => w.dbl.push([type, (e as MouseEvent).detail, (e.target as Element).tagName, Math.round(performance.now())]), true);
+    });
+    await page.mouse.dblclick(dx, dy);
+    const title = await dialogTitle();
+    if (title === null) console.log('DBGX', JSON.stringify({ rsi, panesNow: await panes(), dbl: await page.evaluate(() => (window as unknown as { dbl: unknown[] }).dbl), at: await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.outerHTML.slice(0, 200), [dx, dy]), dialogs: await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.getAttribute('aria-label'))) }));
+    expect(title).toContain('RSI');
     const average = page.getByRole('checkbox', { name: 'Moyenne' });
     const orange = () => pixels(rsi!, 'series-1');
     expect(await orange()).toBeGreaterThan(0);
