@@ -97,8 +97,8 @@ git clone https://github.com/hivian/flight-desk.git && cd flight-desk
 ```
 
 `setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, starts the two
-IB Gateways (paper and live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes and
-connects it, builds the page and installs the engine as a user service. Run it again after a pull: it skips what is
+IB Gateways (paper and live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes (Discord
+optional) and the voice at the desk and connects them, builds the page and installs the engine as a user service. Run it again after a pull: it skips what is
 already done.
 
 Then open **http://127.0.0.1:8650**: the page creates the desk's account and walks you through the broker, your risk

@@ -8,9 +8,9 @@ The repository includes its own Hermes instance in `hermes/`. It serves this pro
 
 A job file marked `direct: yes` is delivered as written, with no model, at each run. A file named `*.local.md` is yours alone: git ignores it and `hermes/setup.sh` applies it like the others, which is where a personal daily message belongs.
 
-The simplest way is `./setup.sh` at the root of the project: it asks for the model key and the Discord bot, writes `hermes/.env`, runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the model key, a Discord bot of its own and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
+The simplest way is `./setup.sh` at the root of the project: it asks for the model key, Discord if you want it, and whether to run the voice at the desk, writes `hermes/.env` (with the key of Hermes' API, which it also gives the desk), runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the model key and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
 
-One Discord bot token serves one Hermes gateway at a time: two instances started with the same token cut each other off.
+Discord is optional. Without a bot and a channel in `hermes/.env`, the alerts, reviews, dossiers and the daily signal go to Hermes' log, and all of them are recorded in the desk as well. To add Discord later, fill in `DISCORD_BOT_TOKEN`, `DISCORD_ALLOWED_USERS` and `DISCORD_HOME_CHANNEL`, then run `./setup.sh` again: it turns Discord on and sends the routes and jobs there. One Discord bot token serves one Hermes gateway at a time: two instances started with the same token cut each other off.
 
 The container has no access to the rest of the machine. It only sees its own data folder and the prompts. There is no Docker socket, no new privileges, every kernel capability is dropped except the five needed at start, and the number of processes is capped. It can reach the engine MCP tools (read only), Discord and the model API, nothing else.
 
@@ -40,7 +40,11 @@ Four webhook routes (alerts, observation review, chart analyses, the lab) and on
 ## Voice at the desk
 
 Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation with Hermes about the chart (Settings › Hermes turns it off).
-The engine needs three things, set in `.env`:
+`./setup.sh` sets it up when you say yes to the voice: it starts two speech servers with Hermes (the `voice` profile of
+`hermes/docker-compose.yml`: NVIDIA's Canary 1B v2 to hear you, Kyutai's Pocket TTS to speak, both on the CPU, about
+4 GB of memory, the models downloaded at the first start) and gives the desk the key of Hermes' API. Its voice speaks
+`VOICE_LANGUAGE` of `hermes/.env`, the desk's language: change it there, then `./desk hermes start`. By hand, the engine
+needs three things, set in `.env`:
 
 - `HERMES_API_KEY`: the key of Hermes' OpenAI-format API (the one in `hermes/.env`). Without it the voice is off.
 - `VOICE_STT`: a [Wyoming](https://github.com/rhasspy/wyoming) speech-to-text server, `host:port` (default

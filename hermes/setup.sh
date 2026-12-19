@@ -8,14 +8,13 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 if [ ! -f .env ]; then
-  echo "Copy .env.template to .env and fill it in first (the model's key, the Discord bot, the desk's MCP token)." >&2
+  echo "Copy .env.template to .env and fill it in first (the model's key, the desk's MCP token; Discord if you want it)." >&2
   exit 1
 fi
 set -a
 # shellcheck disable=SC1091
 . ./.env
 set +a
-: "${DISCORD_HOME_CHANNEL:?DISCORD_HOME_CHANNEL missing in .env}"
 port="${HERMES_WEBHOOK_PORT:-8645}"
 
 # ./data belongs to Hermes' own account (PUID), not to the trader's: what lands in it goes through a throwaway
@@ -44,7 +43,11 @@ done
 # A prompt file: `key: value` header lines, a blank line, the text. `header FILE KEY` and `body FILE`.
 header() { awk -v key="$2" 'NF == 0 { exit } index($0, key ":") == 1 { sub("^" key ": *", ""); print; exit }' "$1"; }
 body() { awk 'found { print; next } NF == 0 { found = 1 }' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }
-target() { [ "$1" = discord ] && echo "discord:${DISCORD_HOME_CHANNEL}" || echo "$1"; }
+# Discord is optional: without its bot and its channel in .env, what would go there goes to Hermes' log (everything is
+# also recorded in the desk). Filled in later, the next run turns Discord on and sends the routes and jobs there.
+discord=false
+[ -n "${DISCORD_BOT_TOKEN:-}" ] && [ -n "${DISCORD_HOME_CHANNEL:-}" ] && discord=true
+target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHANNEL}" || echo log; } || echo "$1"; }
 
 # A route on its own model runs as a profile of its own: cloned from the main one (config, skills), given the model key
 # and the desk's MCP variables the main one reads from the container's environment, set on that model. Created once;
@@ -53,6 +56,16 @@ target() { [ "$1" = discord ] && echo "discord:${DISCORD_HOME_CHANNEL}" || echo 
 # to the container's interfaces, so the Home Assistant container reaches it over the flight-desk network, and the engine
 # on the host's loopback (127.0.0.1:8642, published there alone; a profile's key is required).
 hermes config set platforms.api_server.extra.host 0.0.0.0 >/dev/null
+# The gateway reads its platforms at start: restarted when Discord is turned on or off.
+if [ "$(hermes config get platforms.discord.enabled 2>/dev/null | tr 'A-Z' 'a-z')" != "$discord" ]; then
+  hermes config set platforms.discord.enabled "$discord" >/dev/null
+  docker compose restart hermes >/dev/null
+  for _ in $(seq 1 20); do
+    if hermes cron status >/dev/null 2>&1; then break; fi
+    sleep 3
+  done
+  echo "Discord: $($discord && echo on || echo "off (DISCORD_BOT_TOKEN and DISCORD_HOME_CHANNEL of .env: fill them in, then run this again)")."
+fi
 profiles=$(hermes profile list 2>/dev/null || true)
 # A variable of a profile's own secret store (profiles/<name>/.env), replaced if there. exec runs as root: the file
 # stays the profile's, owner and mode as the profile folder has them.
@@ -127,6 +140,7 @@ routes=$(hermes webhook list 2>/dev/null || true)
 for file in prompts/routes/*.md; do
   name=$(basename "$file" .md)
   deliver=$(header "$file" deliver)
+  [ "$deliver" = discord ] && ! $discord && deliver=log
   args=(--description "$(header "$file" description)" --prompt "$(body "$file")" --deliver "${deliver:-log}")
   [ "$deliver" = discord ] && args+=(--deliver-chat-id "$DISCORD_HOME_CHANNEL")
   skills=$(header "$file" skills)
