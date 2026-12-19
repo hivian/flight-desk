@@ -183,12 +183,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   // price axis follows them, so a row measured even a moment before may sit a few pixels off; a double click that
   // misses a line does nothing, and is made again.
   // ponytail: three tries; seen missing on CI's runners only, the cause not pinned down. Look again if it ever needs more.
-  const dblclickLine = async (pane: Rect, token: string, x: number, { fromBottom = false, dy = 0 } = {}) => {
+  // dialog: the one awaited by name, when another (the order ticket) is already open.
+  const dblclickLine = async (pane: Rect, token: string, x: number, { fromBottom = false, dy = 0, dialog = '' } = {}) => {
     for (let attempt = 0; attempt < 3; attempt++) {
       const row = await rowOf(pane, token, x, fromBottom);
       expect(row, `no ${token} line at x=${x}`).not.toBeNull();
       await page.mouse.dblclick(x, row! + dy);
-      if (await page.getByRole('dialog').first().waitFor({ timeout: DIALOG_WAIT_MS }).then(() => true, () => false)) return;
+      const opened = page.getByRole('dialog', dialog ? { name: dialog } : {}).first();
+      if (await opened.waitFor({ timeout: DIALOG_WAIT_MS }).then(() => true, () => false)) return;
       await page.mouse.move(5, 5);
     }
   };
@@ -1044,7 +1046,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const x = prices!.left + prices!.width - 40;
     const entry = await rowOf(prices!, 'set', x);
     expect(entry).not.toBeNull();
-    await dblclickLine(prices!, 'set', x, { dy: 1 });
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
     const settings = page.getByRole('dialog', { name: 'Plan de trade' });
     await settings.waitFor();
     // Caught by its title and moved off the chart, it stays open; pushed past the window, some of it stays on screen.
@@ -1090,7 +1092,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await settings.getByRole('button', { name: 'Annuler' }).click();
     await expect.poll(() => ticketStop.inputValue()).toBe(before);
 
-    await dblclickLine(prices!, 'set', x, { dy: 1 });
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
     await settings.getByLabel('Stop').fill(lower);
     await settings.getByLabel('Stop').press('Enter');
     await settings.getByRole('button', { name: 'Valider' }).click();
@@ -1099,14 +1101,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Every figure hidden, the box keeps its zones and lines: the stop's chip goes, its red with it but the line's.
     await page.mouse.move(5, 5);
     const shown = await pixels(prices!, 'critical');
-    await dblclickLine(prices!, 'set', x, { dy: 1 });
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
     for (const figure of ['Prix', 'Montants projetés', 'R', '% depuis l’entrée', 'Écart en ATR', 'Écart en ADR', 'Nombre d’actions']) await settings.getByLabel(figure, { exact: true }).uncheck();
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);
     await expect.poll(() => pixels(prices!, 'critical')).toBeLessThan(shown / 2);
     await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(0);
     // One figure back: the stop's chip with it.
-    await dblclickLine(prices!, 'set', x, { dy: 1 });
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
     await settings.getByLabel('R', { exact: true }).check();
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);
