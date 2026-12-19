@@ -97,7 +97,7 @@ git clone https://github.com/hivian/flight-desk.git && cd flight-desk
 docker compose up -d
 ```
 
-Open **http://localhost:8650**. The page creates the desk's account, then asks for your IBKR **paper** login and your
+The first start builds the desk from the clone, a few minutes. Then open **http://localhost:8650**. The page creates the desk's account, then asks for your IBKR **paper** login and your
 Anthropic key, and Discord if you want it: nothing to type in a terminal or a file. They stay on your machine, in a
 Docker volume, and are never shown again. The live account opens from the account menu, in IB Gateway's window. One
 compose file runs the desk, the two IB Gateways, Hermes and the run that sets him up; `COMPOSE_PROFILES=voice` in an
