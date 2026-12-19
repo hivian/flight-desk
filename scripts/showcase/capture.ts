@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
-import { renameSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { renameSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
@@ -20,7 +22,7 @@ import { LAB_RUN_NAME, monthsBackToSeededWeek } from './seed.ts';
 export const SHOWCASE_LANG = isLanguage(process.env.SHOWCASE_LANG) ? process.env.SHOWCASE_LANG : 'fr';
 setLanguage(SHOWCASE_LANG);
 // The demo's own words (drawings, alerts), not the desk's: in the showcase's language too.
-const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
+export const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
 
 // The showcase's pictures and film, shot on the demo engine (simulated broker, seeded trades): the pictures in the
 // light theme, the film in the night one, switched to the day one halfway, from the settings.
@@ -29,7 +31,7 @@ const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
 // The throwaway engine's password: the login screen opens the film and the gallery.
 export const DEMO_PASSWORD = 'poste-demo';
 
-const VIEWPORT = { width: 1600, height: 1000 };
+export const VIEWPORT = { width: 1600, height: 1000 };
 // Pixels per CSS pixel of the still pictures: sharp on a Retina screen.
 const STILL_SCALE = 2;
 // The stock button's label, up to its symbol: « Valeur : » in French, « Symbol: » in English.
@@ -349,7 +351,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
 
 // A caption over the film, in the showcase's language: what the step shows, read at a glance. A popover, in the top
 // layer: raised again at each caption, it stays above the dialogs opened since. Null puts it away.
-async function caption(page: Page, text: string | null) {
+export async function caption(page: Page, text: string | null) {
   await page.evaluate((text) => {
     let box = document.getElementById('showcase-caption');
     if (!box) {
@@ -370,7 +372,7 @@ async function caption(page: Page, text: string | null) {
 }
 
 // The film's last card, over the whole page: the logo, what the desk is, where to find it.
-async function endCard(page: Page, lines: { title: string; tagline: string; link: string }) {
+export async function endCard(page: Page, lines: { title: string; tagline: string; link: string }) {
   await page.evaluate((lines) => {
     const card = document.createElement('div');
     card.popover = 'manual';
@@ -473,6 +475,38 @@ export async function film(browser: Browser, url: string, out: string): Promise<
   const file = join(out, `${FILM}.webm`);
   renameSync(await video.path(), file);
   return { file, start: loadedAfter, seconds };
+}
+
+// The project's own ffmpeg (ffmpeg-static), a path or null where it has no build for the machine.
+const ffmpegStatic = createRequire(import.meta.url)('ffmpeg-static') as string | null;
+const works = (command: string, args: string[]) => {
+  try {
+    execFileSync(command, args, { stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// A film from the app drawn on, as a silent MP4 that QuickTime reads, from `start` seconds in. The machine's ffmpeg,
+// or the project's own (ffmpeg-static) when it has none.
+export function toMp4(webm: string, start: number): string {
+  const ffmpeg = works('ffmpeg', ['-version']) ? 'ffmpeg' : ffmpegStatic;
+  if (!ffmpeg) {
+    console.warn('Pas de ffmpeg : la vidéo reste en WebM.');
+    return webm;
+  }
+  const mp4 = webm.replace(/\.webm$/, '.mp4');
+  execFileSync(
+    ffmpeg,
+    [
+      '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(start), '-i', webm, '-an',
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', mp4,
+    ],
+    { stdio: 'inherit' },
+  );
+  rmSync(webm);
+  return mp4;
 }
 
 // The architecture's picture, cut from the showcase page itself.

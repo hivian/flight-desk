@@ -45,6 +45,7 @@
     "set-hermes": "node --env-file-if-exists=.env engine/src/set-hermes.ts",
     "setup": "./setup.sh",
     "showcase": "node scripts/showcase/run.ts",
+    "showcase:voice": "node scripts/showcase/voice.ts",
     "gateway": "docker compose -f gateway/docker-compose.yml up -d",
     "gateway:stop": "docker compose -f gateway/docker-compose.yml stop",
     "gateway:logs": "docker compose -f gateway/docker-compose.yml logs -f",

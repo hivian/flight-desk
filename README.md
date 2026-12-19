@@ -27,8 +27,8 @@ Chart, plan, order and journal on one screen, the risk measured before every ord
 </p>
 
 <p align="center">
-  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Flight Desk in one minute: a plan drawn on the chart, the risk chosen, the order summary, then the performance and the calendar"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the one-minute demo</a> · simulated broker, seeded data</sub>
+  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the voice bar listens, shows the words heard, then Hermes answers aloud while he brings up NVDA, adds the RSI and prepares the order in the ticket"></a><br>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the demos</a> · simulated broker, seeded data, a voice turn replayed</sub>
 </p>
 
 Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
@@ -56,7 +56,7 @@ English or French; speech recognition and the voice run on your own machine ([se
     <td width="50%"><img src="docs/media/order-summary.webp" alt="The order summary: loss at the stop, gain at the target, limits broken"><br><b>Before you send</b></td>
   </tr>
   <tr>
-    <td><img src="docs/media/ai-analysis.webp" alt="Hermes Elliott wave analysis of NVDA beside the chart"><br><b>Hermes, the analyst</b></td>
+    <td><img src="docs/media/voice.webp" alt="Hermes speaking at the desk: the words he heard, the order he prepared, the plan on the chart and the ticket waiting"><br><b>Hermes, the analyst</b></td>
     <td><img src="docs/media/lab.webp" alt="The lab: the account Hermes traded alone, its curve and its figures"><br><b>The AI lab</b></td>
   </tr>
   <tr>
