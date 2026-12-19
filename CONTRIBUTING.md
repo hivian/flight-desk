@@ -26,15 +26,16 @@ The simulated broker (`DESK_BROKER=fake`, the default) gives you quotes, fills a
 
 ## Checks
 
-Run all three before you open a pull request. CI runs the same ones.
+Run them before you open a pull request. CI runs the same ones, and a pull request merges only once they all pass,
+the release one included.
 
 ```bash
 npm run typecheck   # three passes: shared, engine (Node), web (browser)
 npm run lint        # oxlint with type-aware rules
-npm test            # unit and integration tests
+npm test            # unit, UI and integration tests
+npm run test:e2e    # Chromium against the engine and the simulated broker (npx playwright install chromium once)
 ```
 
-`npm run test:e2e` drives Chromium against the engine and the simulated broker (`npx playwright install chromium` once).
 `npm run test:paper` places real orders on an IBKR **paper** account and is never run in CI.
 
 Tests are told apart by their file name: `*.test.ts(x)` for pure logic and React views, `*.int.test.ts` for a real

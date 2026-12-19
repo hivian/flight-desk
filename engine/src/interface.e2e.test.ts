@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,7 +9,7 @@ import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-
 import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
 import { ScriptedBroker, serveDesk } from './test-fixtures.ts';
-import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
+import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createNewsFeed, PUSH_DELAY_MS } from './news/news-feed.ts';
@@ -31,6 +31,8 @@ const STEP_TIMEOUT_MS = 10_000;
 const VIEWPORT = { width: 1440, height: 900 };
 const CHART_PREFS = 'flight-desk:chart';
 // What the chart settles in before it is read: data loaded, panes laid out.
+// How long a double click is given to open its dialog: the page renders it on its next frame, a slow runner later.
+const DIALOG_WAIT_MS = 2_000;
 const SETTLE_MS = 800;
 // The share of pixels a still chart may change: a pixel's shift at the left edge, not a rescale.
 const STILL_SHARE = 0.02;
@@ -177,7 +179,25 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       },
       [before.toString('base64'), after.toString('base64')] as const,
     );
-  const dialogTitle = async () => ((await page.getByRole('dialog').count()) ? (await page.getByRole('dialog').innerText()).split('\n')[0]!.trim() : null);
+  // A line of the chart double-clicked where it is now, until a dialog opens: the simulated quotes keep moving and the
+  // price axis follows them, so a row measured even a moment before may sit a few pixels off; a double click that
+  // misses a line does nothing, and is made again.
+  // ponytail: three tries; seen missing on CI's runners only, the cause not pinned down. Look again if it ever needs more.
+  const dblclickLine = async (pane: Rect, token: string, x: number, { fromBottom = false, dy = 0 } = {}) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const row = await rowOf(pane, token, x, fromBottom);
+      expect(row, `no ${token} line at x=${x}`).not.toBeNull();
+      await page.mouse.dblclick(x, row! + dy);
+      if (await page.getByRole('dialog').first().waitFor({ timeout: DIALOG_WAIT_MS }).then(() => true, () => false)) return;
+      await page.mouse.move(5, 5);
+    }
+  };
+  // The dialog's title once it has opened, given a moment to; null when none opens.
+  const dialogTitle = async () => {
+    const dialog = page.getByRole('dialog');
+    await dialog.first().waitFor({ timeout: DIALOG_WAIT_MS }).catch(() => undefined);
+    return (await dialog.count()) ? (await dialog.innerText()).split('\n')[0]!.trim() : null;
+  };
 
   beforeAll(async () => {
     if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
@@ -190,11 +210,17 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Followed from the start: the fills the tests record are the desk's, not an older history.
     ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT));
     page = await browser.newPage({ viewport: VIEWPORT, ...TRADER_BROWSER });
-    await mantraRead(page);
+    await returningTrader(page);
     // A step that waits gives up before the test does: its failure names the step, not the test's timeout.
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
   });
-  afterEach(async () => {
+  afterEach(async ({ task }) => {
+    // E2E_FAILURES=<folder>: the screen as it was when a test failed (CI keeps it with the run).
+    const failures = process.env.E2E_FAILURES;
+    if (failures && task.result?.errors?.length) {
+      mkdirSync(failures, { recursive: true });
+      await page.screenshot({ path: join(failures, `${task.name.slice(0, 80).replace(/[^\w-]+/g, '-')}-${Date.now()}.png`) });
+    }
     await page.close();
     if (app.server.listening) await app.close();
   });
@@ -436,8 +462,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('button', { name: 'Valider' }).click();
 
     // On the price pane, the double click has to land on a line.
-    const line = await rowOf(prices!, 'series-1', prices!.left + 400);
-    await page.mouse.dblclick(prices!.left + 400, line!);
+    await dblclickLine(prices!, 'series-1', prices!.left + 400);
     expect(await dialogTitle()).toContain('Moyennes mobiles');
     await page.keyboard.press('Escape');
     await page.mouse.dblclick(prices!.left + 400, prices!.top + 20);
@@ -447,8 +472,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('hides one moving average from its box, and brings back one taken off', async () => {
     await open([MA]);
     const [prices] = await panes();
-    const line = await rowOf(prices!, 'series-1', prices!.left + 400);
-    await page.mouse.dblclick(prices!.left + 400, line!);
+    await dblclickLine(prices!, 'series-1', prices!.left + 400);
     const orange = () => pixels(prices!, 'series-1');
     expect(await orange()).toBeGreaterThan(0);
     await page.getByRole('checkbox', { name: 'Afficher la période 1' }).uncheck();
@@ -735,7 +759,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('opens the desk in three tabs of one browser: each holds one live connection, none waits for one', async () => {
     // One browser profile: its tabs share the six connections it keeps to a host.
     const context = await browser.newContext({ viewport: VIEWPORT, ...TRADER_BROWSER });
-    await mantraRead(context);
+    await returningTrader(context);
     const tabs = [await context.newPage(), await context.newPage(), await context.newPage()];
     for (const tab of tabs) {
       await tab.goto(url);
@@ -779,14 +803,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(() => stopField.inputValue()).toBe(moved);
 
     // A double click on the desk's stop opens its price and quantity; a part of the position says what it leaves.
-    await page.mouse.dblclick(prices!.left + prices!.width / 2, stopRow!);
+    await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
     const edit = page.getByRole('dialog', { name: "Modifier l'ordre" });
     await edit.getByLabel('Actions').fill('3');
     await edit.getByText('Ce stop ne protégera que 3 des 30 actions.').waitFor();
     await edit.getByRole('button', { name: 'Appliquer chez IBKR' }).click();
     await page.getByText('Stop de AIR modifié chez IBKR.').waitFor();
     // Cancelled from the same window, whatever it leaves: the desk refuses no cancel.
-    await page.mouse.dblclick(prices!.left + prices!.width / 2, stopRow!);
+    await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
     await edit.getByRole('button', { name: "Supprimer l'ordre" }).click();
     const cancelAsked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
     await cancelAsked.getByText('Supprimer le stop AIR ?').waitFor();
@@ -1020,7 +1044,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const x = prices!.left + prices!.width - 40;
     const entry = await rowOf(prices!, 'set', x);
     expect(entry).not.toBeNull();
-    await page.mouse.dblclick(x, entry! + 1);
+    await dblclickLine(prices!, 'set', x, { dy: 1 });
     const settings = page.getByRole('dialog', { name: 'Plan de trade' });
     await settings.waitFor();
     // Caught by its title and moved off the chart, it stays open; pushed past the window, some of it stays on screen.
@@ -1066,7 +1090,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await settings.getByRole('button', { name: 'Annuler' }).click();
     await expect.poll(() => ticketStop.inputValue()).toBe(before);
 
-    await page.mouse.dblclick(x, entry! + 1);
+    await dblclickLine(prices!, 'set', x, { dy: 1 });
     await settings.getByLabel('Stop').fill(lower);
     await settings.getByLabel('Stop').press('Enter');
     await settings.getByRole('button', { name: 'Valider' }).click();
@@ -1075,14 +1099,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Every figure hidden, the box keeps its zones and lines: the stop's chip goes, its red with it but the line's.
     await page.mouse.move(5, 5);
     const shown = await pixels(prices!, 'critical');
-    await page.mouse.dblclick(x, entry! + 1);
+    await dblclickLine(prices!, 'set', x, { dy: 1 });
     for (const figure of ['Prix', 'Montants projetés', 'R', '% depuis l’entrée', 'Écart en ATR', 'Écart en ADR', 'Nombre d’actions']) await settings.getByLabel(figure, { exact: true }).uncheck();
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);
     await expect.poll(() => pixels(prices!, 'critical')).toBeLessThan(shown / 2);
     await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(0);
     // One figure back: the stop's chip with it.
-    await page.mouse.dblclick(x, entry! + 1);
+    await dblclickLine(prices!, 'set', x, { dy: 1 });
     await settings.getByLabel('R', { exact: true }).check();
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);

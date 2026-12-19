@@ -1,4 +1,6 @@
-# Every pull request, and main after each merge: types, lint, tests, the page's build and the Docker image's.
+# Every pull request, and main after each merge: types, lint, unit and UI tests, the page's build, the browser tests
+# (e2e, Chromium against the engine on the simulated broker) and the Docker image's build. All three jobs are required
+# to merge, the release pull request included.
 name: CI
 
 on:
@@ -28,6 +30,26 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  e2e:
+    name: E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+        env:
+          E2E_FAILURES: e2e-failures
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-failures
+          path: e2e-failures
 
   image:
     name: Docker image
