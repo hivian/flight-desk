@@ -1,5 +1,5 @@
 /// <reference lib="dom" />
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -185,7 +185,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   });
   afterAll(() => browser?.close());
 
-  beforeEach(async () => {
+  beforeEach(async ({ task, onTestFailed }) => {
+    // E2E_FAILURES=<folder>: the screen as it was when a test failed (CI keeps it with the run).
+    const failures = process.env.E2E_FAILURES;
+    if (failures) onTestFailed(async () => {
+      mkdirSync(failures, { recursive: true });
+      await page.screenshot({ path: join(failures, `${task.name.slice(0, 80).replace(/[^\w-]+/g, '-')}.png`) });
+    });
     db = openDatabase(':memory:');
     // Followed from the start: the fills the tests record are the desk's, not an older history.
     ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT));
