@@ -27,8 +27,8 @@ Chart, plan, order and journal on one screen, the risk measured before every ord
 </p>
 
 <p align="center">
-  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out, asks for a close above a level first, then draws it and sets an alert"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min)</a> · <a href="https://hivian.github.io/flight-desk/#demo">the full demo</a> · simulated broker, seeded data, a voice turn replayed</sub>
+  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a close above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min 30)</a> · simulated broker, seeded data, the voice scene replayed</sub>
 </p>
 
 Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
@@ -61,7 +61,7 @@ English or French; speech recognition and the voice run on your own machine ([se
     <td width="50%"><img src="docs/media/order-summary.webp" alt="The order summary: loss at the stop, gain at the target, limits broken"><br><b>Before you send</b></td>
   </tr>
   <tr>
-    <td><img src="docs/media/voice.webp" alt="Hermes speaking at the desk: the words he heard, the level he drew on the chart and the alert he set"><br><b>Hermes, the analyst</b></td>
+    <td><img src="docs/media/voice.webp" alt="Hermes at the desk: the analysis he was asked for by voice, its levels drawn on the chart and his reading in his window"><br><b>Hermes, the analyst</b></td>
     <td><img src="docs/media/lab.webp" alt="The lab: the account Hermes traded alone, its curve and its figures"><br><b>The AI lab</b></td>
   </tr>
   <tr>

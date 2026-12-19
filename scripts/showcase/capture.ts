@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import { execFileSync } from 'node:child_process';
-import { renameSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -14,7 +14,6 @@ import { MANTRA_READ_KEY, exampleMantra } from '../../web/src/shell/mantra.ts';
 import { parisDay } from '../../shared/time.ts';
 import { formatPct } from '../../shared/format.ts';
 import { isLanguage, setLanguage, t } from '../../shared/i18n.ts';
-import { PERIOD_TITLE } from '../../web/src/topbar/periods.ts';
 import { LAB_RUN_NAME, monthsBackToSeededWeek } from './seed.ts';
 
 // The desk's language in the pictures and the film (SHOWCASE_LANG=en for the English ones): the labels clicked here are
@@ -24,11 +23,10 @@ setLanguage(SHOWCASE_LANG);
 // The demo's own words (drawings, alerts), not the desk's: in the showcase's language too.
 export const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
 
-// The showcase's pictures and film, shot on the demo engine (simulated broker, seeded trades): the pictures in the
-// light theme, the film in the night one, switched to the day one halfway, from the settings.
+// The showcase's pictures, shot on the demo engine (simulated broker, seeded trades), in the light theme.
 // Never confirms an order: the recap is shown, then left.
 
-// The throwaway engine's password: the login screen opens the film and the gallery.
+// The throwaway engine's password: the login screen opens the gallery.
 export const DEMO_PASSWORD = 'poste-demo';
 
 export const VIEWPORT = { width: 1600, height: 1000 };
@@ -37,8 +35,6 @@ const STILL_SCALE = 2;
 // The stock button's label, up to its symbol: « Valeur : » in French, « Symbol: » in English.
 const VALUE_LABEL = new RegExp(`^${t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: '', name: '' }).split(',')[0]}`);
 const PLAN_BUTTON = t('Poser une {plan}', { plan: t('Position longue').toLowerCase() });
-// The film's name, before its extension: the showcase page plays it.
-const FILM = 'flight-desk-demo';
 // Out of the chart, so that no crosshair crosses a still picture.
 const RESTING_MOUSE = { x: 1590, y: 990 };
 // The candles pulled left by a drag, as on TradingView: room on the right for the volume profile and the last bar.
@@ -57,11 +53,10 @@ const PROFILE = line('VRVP', [32, 70, 16], ['series-5', 'series-5', 'series-1'])
 
 // `atGate` runs on the login screen, before the password is typed and the desk opened.
 // `mantra`: the morning mantra left to show (its day's reading not marked done in the browser), for its own picture.
-async function open(browser: Browser, url: string, indicators: Setting[], options: { scale?: number; video?: string; theme?: 'light' | 'dark'; mantra?: boolean; atGate?: (page: Page) => Promise<void> } = {}) {
+async function open(browser: Browser, url: string, indicators: Setting[], options: { scale?: number; mantra?: boolean; atGate?: (page: Page) => Promise<void> } = {}) {
   const context = await browser.newContext({
     viewport: VIEWPORT,
     deviceScaleFactor: options.scale ?? 1,
-    ...(options.video ? { recordVideo: { dir: options.video, size: VIEWPORT } } : {}),
   });
   // The chart's settings come from the engine, which keeps the last context's: this one's go there first, through a
   // session of the API alone, closed again so that the page opens on its login screen.
@@ -86,14 +81,11 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
       localStorage.setItem(languageKey, lang);
       if (mantraRead) localStorage.setItem(mantraKey, mantraRead);
     },
-    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, options.theme ?? 'light', MANTRA_READ_KEY, options.mantra ? '' : parisDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
+    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'light', MANTRA_READ_KEY, options.mantra ? '' : parisDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
   );
-  const opened = Date.now();
   await page.goto(url, { waitUntil: 'networkidle' });
   const gate = page.getByRole('button', { name: t('Ouvrir le poste') });
   await gate.waitFor();
-  // The film starts on the login screen: what came before it (a blank page loading) is cut.
-  const loadedAfter = (Date.now() - opened) / 1000;
   await options.atGate?.(page);
   await page.getByLabel(t('Mot de passe')).fill(DEMO_PASSWORD);
   await gate.click();
@@ -108,7 +100,7 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
   await page.getByRole('button', { name: PLAN_BUTTON }).waitFor();
   await page.waitForTimeout(CHART_SETTLE_MS);
   await page.mouse.move(RESTING_MOUSE.x, RESTING_MOUSE.y);
-  return { page, context, loadedAfter };
+  return { page, context };
 }
 
 async function breathe(page: Page) {
@@ -399,87 +391,6 @@ export async function endCard(page: Page, lines: { title: string; tagline: strin
   }, lines);
 }
 
-// The film, unhurried and captioned: each step says what it shows, then holds a moment. Returns its file, where the
-// app is drawn, how long it runs, and where the tour of the desk starts, past the login (seconds into the file).
-export async function film(browser: Browser, url: string, out: string): Promise<{ file: string; start: number; seconds: number; tour: number }> {
-  const openedAt = Date.now();
-  const { page, context, loadedAfter } = await open(browser, url, [MA, BOLL, RSI, VOLUME_BARS], {
-    video: out,
-    theme: 'dark',
-    atGate: async (gate) => {
-      await gate.getByLabel(t('Mot de passe')).pressSequentially(DEMO_PASSWORD, { delay: 70 });
-      await gate.waitForTimeout(700);
-    },
-  });
-  await breathe(page);
-  const hold = (seconds: number) => page.waitForTimeout(seconds * 1000);
-  const glide = (x: number, y: number) => page.mouse.move(x, y, { steps: 30 });
-
-  const tour = (Date.now() - openedAt) / 1000;
-  await caption(page, say('Ton compte IBKR en direct : graphique, positions, ordres', 'Your IBKR account, live: chart, positions, orders'));
-  await glide(700, 380);
-  await glide(1150, 330);
-  // Both among the favourites the bar shows, named by their title.
-  await page.getByRole('radio', { name: PERIOD_TITLE['1h'], exact: true }).click();
-  await hold(1.5);
-  await page.getByRole('radio', { name: PERIOD_TITLE['15m'], exact: true }).click();
-  await page.mouse.move(RESTING_MOUSE.x, RESTING_MOUSE.y);
-  await openWatchlist(page);
-  await hold(2.5);
-
-  await caption(page, say('1 · Le plan sur le graphique : entrée, stop, objectif', '1 · Plan on the chart: entry, stop, target'));
-  await posePlan(page);
-  await hoverPlan(page);
-  await hold(3.5);
-  await caption(page, say('2 · La quantité suit le risque choisi', '2 · The size follows the risk you choose'));
-  await chooseRisk(page);
-  await hold(3.5);
-  await openRecap(page);
-  await caption(page, say('3 · Tout ce qui est en jeu, avant l’envoi', '3 · Everything at stake, before you send'));
-  await hold(4.5);
-  await page.getByRole('button', { name: t('Revenir au ticket') }).click();
-  await page.getByRole('button', { name: t("Fermer l'ordre") }).click();
-
-  await caption(page, say('4 · Hermes, l’analyste IA, lit le même graphique', '4 · Hermes, the AI analyst, reads the same chart'));
-  await page.mouse.move(RESTING_MOUSE.x, RESTING_MOUSE.y);
-  await page.keyboard.type('NVDA', { delay: 90 });
-  await page.getByRole('option', { name: /Nvidia/ }).click();
-  await page.getByRole('button', { name: new RegExp(`${VALUE_LABEL.source}NVDA`) }).waitFor();
-  await hold(1);
-  await page.getByRole('button', { name: t('Demander à Hermes') }).click();
-  await page.getByText(t('Niveaux'), { exact: true }).waitFor();
-  await hold(5.5);
-  await page.getByRole('button', { name: t('Fermer la fenêtre de Hermes') }).click();
-
-  await openAnalysis(page, 'Performance');
-  await caption(page, say('5 · Tes résultats, tels qu’IBKR les relève', '5 · Your results, as IBKR reports them'));
-  await hold(4);
-  await caption(page, say('6 · Le calendrier des gains et des pertes', '6 · The P&L calendar'));
-  await openAnalysis(page, 'Calendrier');
-  await hold(3.5);
-  await nav(page, 'Règles');
-  await heading(page, 'Règles');
-  // The limits themselves at the top, the observation month above them out of view.
-  await page.getByRole('heading', { name: t('Limites de risque') }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
-  await caption(page, say('7 · Des limites vérifiées à chaque ordre', '7 · Limits checked on every order'));
-  await hold(4);
-
-  await caption(page, null);
-  await endCard(page, {
-    title: 'Flight Desk',
-    tagline: say('Le poste de trading libre pour Interactive Brokers', 'The open-source trading desk for Interactive Brokers'),
-    link: 'github.com/hivian/flight-desk',
-  });
-  await hold(4.5);
-
-  const video = page.video()!;
-  const seconds = (Date.now() - openedAt) / 1000 - loadedAfter;
-  await context.close();
-  const file = join(out, `${FILM}.webm`);
-  renameSync(await video.path(), file);
-  return { file, start: loadedAfter, seconds, tour };
-}
-
 // The project's own ffmpeg (ffmpeg-static), a path or null where it has no build for the machine.
 const ffmpegStatic = createRequire(import.meta.url)('ffmpeg-static') as string | null;
 const works = (command: string, args: string[]) => {
@@ -509,28 +420,6 @@ export function toMp4(webm: string, start: number): string {
     { stdio: 'inherit' },
   );
   rmSync(webm);
-  return mp4;
-}
-
-// Two films made one, as a silent MP4: `first` from its `from` second, `seconds` long, then `then` from its own `from`
-// to its end, a short fade between them.
-const FADE_S = 0.6;
-export function joinFilms(first: { file: string; from: number; seconds: number }, then: { file: string; from: number }, mp4: string): string {
-  const ffmpeg = ffmpegPath();
-  if (!ffmpeg) throw new Error('Pas de ffmpeg : impossible de joindre les films.');
-  // A constant rate, as the fade wants it, set last: the WebM's own is variable.
-  const same = 'setpts=PTS-STARTPTS,fps=25,format=yuv420p';
-  execFileSync(
-    ffmpeg,
-    [
-      '-hide_banner', '-loglevel', 'error', '-y',
-      '-ss', String(first.from), '-t', String(first.seconds), '-i', first.file,
-      '-ss', String(then.from), '-i', then.file,
-      '-filter_complex', `[0:v]${same}[a];[1:v]${same}[b];[a][b]xfade=transition=fade:duration=${FADE_S}:offset=${(first.seconds - FADE_S).toFixed(2)}[v]`,
-      '-map', '[v]', ...H264, mp4,
-    ],
-    { stdio: 'inherit' },
-  );
   return mp4;
 }
 

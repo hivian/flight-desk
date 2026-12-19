@@ -4,7 +4,6 @@ import { join, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/i18n.ts';
-import { parisDay } from '../../shared/time.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { returningTrader } from '../../engine/src/browser-fixtures.ts';
@@ -12,7 +11,8 @@ import { FakeGateway } from '../../engine/src/broker/fake-gateway.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';
-import { registerChartTools } from '../../engine/src/mcp/chart-tools.ts';
+import { registerAnalysisTools } from '../../engine/src/mcp/analysis-tools.ts';
+import { PARIS_TIME } from '../../engine/src/mcp/common.ts';
 import { fakeServer } from '../../engine/src/mcp/fake-mcp-server.ts';
 import { registerVoiceTools } from '../../engine/src/mcp/voice-tools.ts';
 import { buildServer } from '../../engine/src/server.ts';
@@ -21,10 +21,11 @@ import { FIRST_LIST } from '../../engine/src/watchlist/watchlists-store.ts';
 import { caption, endCard, launch, say, SHOWCASE_LANG, toMp4, VIEWPORT } from './capture.ts';
 
 // The desk driven by voice, as a silent film and a picture: the bar listens, shows the words heard, Hermes thinks, then
-// answers aloud while he works the desk, his words in subtitles. A replay on a desk of its own (simulated broker): the
-// words heard and his tools are given here, as the engine and Hermes would give them in a real turn, and both voices
-// are stand-in sounds for the bars to draw. The presentation film opens on it (npm run showcase); on its own:
-// npm run showcase:voice [folder]. Needs the page built (npm run build).
+// answers aloud while he works the desk, his words in subtitles; the analysis he launches lands minutes later, on the
+// chart and in his window. A replay on a desk of its own (simulated broker): the words heard, his tools and his
+// analysis are given here, as the engine and Hermes would give them in a real turn, and both voices are stand-in sounds
+// for the bars to draw. npm run showcase shoots it with the pictures; on its own: npm run showcase:voice [folder].
+// Needs the page built (npm run build).
 const ROOT = resolve(import.meta.dirname, '../..');
 const WEB_ROOT = join(ROOT, 'dist/web');
 const FILM = 'flight-desk-voice';
@@ -57,6 +58,74 @@ const aloud = (words: string) => Math.max(3, words.split(/\s+/).length / 2.6);
 // His words as a subtitle, the film being silent.
 const showSaid = (page: Page, words: string, on = true) => (on ? caption(page, say(`Hermes : « ${words} »`, `Hermes: “${words}”`), true) : Promise.resolve());
 
+type Bar = { time: number; high: number; low: number; close: number };
+// The analysis Hermes records minutes after he is asked, as the analyst would: the reading in the desk's shape, its
+// levels drawn on the chart and a plan for the ticket. His words are given here; the levels are the chart's own (the
+// fall's highs, its low) and the close he waits for.
+function analysisOf(bars: readonly Bar[], level: number) {
+  const cents = (value: number) => Math.round(value * 100) / 100;
+  const shown = (value: number) => (Number.isInteger(value) ? String(value) : say(value.toFixed(2).replace('.', ','), value.toFixed(2)));
+  const highest = (from: number, to: number) => bars.slice(from, to).reduce((top, bar) => (bar.high > top.high ? bar : top));
+  const top = highest(-110, -60);
+  const lower = highest(-30, -2);
+  const low = cents(Math.min(...bars.slice(-60).map((bar) => bar.low)));
+  const stop = cents(low - 0.4);
+  const target = cents(lower.high);
+  const [l, lo, hi, tp] = [level, low, top.high, target].map((value) => shown(cents(value)));
+  const at = (bar: Bar, price: number) => ({ time: PARIS_TIME.format(bar.time), price });
+  // A level across the chart, named on its left.
+  const named = (price: number, text: string, textPosition = 'above') => ({ tool: 'horizontalStraightLine' as const, points: [at(bars.at(-1)!, price)], style: { text, textAlign: 'left', textPosition } });
+  const analysis = say(
+    [
+      `Nvidia baisse encore en 15 minutes : plus hauts plus bas, plus bas plus bas. Pas d’achat pour l’instant : le rebond n’est vrai qu’à la clôture au-dessus de ${l}.`,
+      '## En bref',
+      `- La baisse depuis ${hi} est intacte : chaque rebond a calé sous les sommets descendants.`,
+      `- Le plus bas à ${lo} est la dernière défense.`,
+      `- Une clôture au-dessus de ${l}, et la route s’ouvre vers ${tp}.`,
+      '## Niveaux',
+      `- ${tp} — dernier sommet descendant, premier objectif`,
+      `- ${l} — clôture au-dessus : rebond confirmé, entrée`,
+      `- ${lo} — le plus bas, invalidation`,
+      '## Scénarios',
+      `- Haussier : clôture au-dessus de ${l}, le rebond file vers ${tp}.`,
+      `- Baissier : clôture sous ${lo}, la baisse continue.`,
+      '## À surveiller',
+      `- La clôture de chaque bougie de 15 minutes à ${l} : une mèche au-dessus n’est pas une clôture.`,
+      '## Détail',
+      `Sommets descendants ${hi} puis ${tp}, plus bas à ${lo}. Entrée ${l}, stop ${shown(stop)}, objectif ${tp}.`,
+    ].join('\n'),
+    [
+      `Nvidia is still falling on the 15-minute chart: lower highs, lower lows. No long yet: the bounce is real only on a close back above ${l}.`,
+      '## In short',
+      `- The fall from ${hi} is intact: every bounce has stalled under the falling highs.`,
+      `- The low at ${lo} is the last line of defence.`,
+      `- A close above ${l}, and the way opens to ${tp}.`,
+      '## Levels',
+      `- ${tp} — last lower high, first target`,
+      `- ${l} — a close above: the bounce confirmed, entry`,
+      `- ${lo} — the low, invalidation`,
+      '## Scenarios',
+      `- Bullish: a close above ${l}, the bounce runs to ${tp}.`,
+      `- Bearish: a close below ${lo}, the fall goes on.`,
+      '## What to watch',
+      `- The close of each 15-minute bar at ${l}: a wick above is not a close.`,
+      '## Detail',
+      `Falling highs ${hi} then ${tp}, lows down to ${lo}. Entry ${l}, stop ${shown(stop)}, target ${tp}.`,
+    ].join('\n'),
+  );
+  return {
+    analysis,
+    bias: 'haussier' as const,
+    plan: { entry: level, stop, target, invalidation: say(`Clôture sous ${lo}.`, `A close below ${lo}.`) },
+    drawings: [
+      { tool: 'segment' as const, points: [at(top, top.high), at(lower, lower.high)], style: { text: say('Sommets descendants', 'Falling highs'), textAlign: 'center', textPosition: 'above' } },
+      named(target, say('Premier objectif', 'First target')),
+      named(level, say('Clôture au-dessus : rebond confirmé', 'A close above: the bounce confirmed')),
+      named(low, say('Invalidation', 'Invalidation'), 'below'),
+    ],
+  };
+}
+
 // A recorded voice: mono samples and their rate.
 export type Take = { samples: Float32Array; rate: number };
 // What a film may give the scene: real takes of each turn (the trader's sentence, Hermes' answer) in place of the
@@ -64,12 +133,12 @@ export type Take = { samples: Float32Array; rate: number };
 export type VoiceOptions = { takes?: { said: Take; answer: Take }[]; level?: number; captions?: boolean };
 
 // The voice film, into `out`: its WebM, where the desk is drawn in it, where its end card starts, and for each turn
-// when the trader starts speaking and when Hermes' answer is sent (seconds into the WebM).
+// when the trader starts speaking and when Hermes' answer is sent, and when his analysis lands (seconds into the WebM).
 export async function voiceFilm(
   browser: Browser,
   out: string,
   { takes, level: named, captions = true }: VoiceOptions = {},
-): Promise<{ file: string; start: number; scene: number; marks: { said: number; answered: number }[] }> {
+): Promise<{ file: string; start: number; scene: number; marks: { said: number; answered: number }[]; landed: number }> {
   if (!existsSync(join(WEB_ROOT, 'index.html'))) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
   mkdirSync(out, { recursive: true });
   // The simulated broker the demo engine runs on: its quotes move, the watchlist's with them.
@@ -85,13 +154,20 @@ export async function voiceFilm(
   const last = lastBar.close;
   const tools = fakeServer();
   registerVoiceTools(tools.server, { voice, instruments: () => broker.instruments(), account: desk.account, watchlists: () => desk.watchlists.all(), lastPrice: async () => last });
-  registerChartTools(tools.server, {
+  // His analyses as the desk's buttons ask them: kept as pending, answered further down as the analyst would.
+  registerAnalysisTools(tools.server, {
+    analyses: desk.analyses,
     drawings: desk.drawings,
-    priceAlerts: desk.priceAlerts,
-    instruments: () => broker.instruments(),
-    lastPrice: async () => last,
-    onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
-    onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
+    drawingSets: desk.drawingSets,
+    requiredIndicators: () => [],
+    waveReference: () => '',
+    bars: (symbol, period) => broker.bars(symbol, period),
+    fundamentals: async () => null,
+    company: async () => null,
+    fearGreed: async () => [],
+    news: () => [],
+    onAnswer: (analysis) => pushes.push(STREAM_EVENT.analysis, analysis),
+    ask: async (request) => ({ analysis: desk.analyses.create(request, Date.now()) }),
     told: voice.did,
     now: Date.now,
   });
@@ -105,6 +181,8 @@ export async function voiceFilm(
     `Voilà Nvidia. Ça, c’est la peur de rater le mouvement : il fait encore des plus bas plus bas, rien n’a tourné. Laisse-le te donner raison d’abord, une clôture au-dessus de ${level}.`,
     `Here's Nvidia. That's the fear of missing out talking: it's still making lower lows, nothing has turned. Let it prove you right first, a close back above ${level}.`,
   );
+  // An analysis takes the analyst minutes: he says it is launched, and the desk tells the trader when it is in.
+  const secondAnswer = say('C’est lancé : une analyse complète de Nvidia, dans ma fenêtre d’ici quelques minutes.', 'On it: a full analysis of Nvidia, in my window in a few minutes.');
   const turns = [
     {
       speech: 3.4,
@@ -118,18 +196,11 @@ export async function voiceFilm(
     },
     {
       speech: 2.6,
-      heard: say('T’as raison. Trace-le, et préviens-moi s’il y arrive', 'You’re right. Draw it, and tell me when it gets there'),
-      answer: 4,
+      heard: say('T’as raison. Fais-moi ton analyse complète', 'You’re right. Give me your full analysis'),
+      answer: aloud(secondAnswer),
       act: async (page: Page) => {
-        await tools.call('draw_on_chart', { symbol: 'NVDA', drawings: [{ tool: 'horizontalStraightLine', points: [{ time: parisDay(lastBar.time), price: level }] }] });
-        await tools.call('set_price_alert', { symbol: 'NVDA', price: level, note: say('Clôture au-dessus : le rebond confirmé', 'A close above: the bounce confirmed') });
-        await showSaid(page, say(`C’est fait : une ligne à ${level}, et une alerte quand le cours la touche.`, `Done: a line at ${level}, and an alert when the price reaches it.`), captions);
-        await page.waitForTimeout(1_800);
-        // The README's picture: the words heard, what he did, the level on the chart, under his voice.
-        const shown = captions ? await page.locator('#showcase-caption').textContent() : null;
-        await show(page, null);
-        await page.screenshot({ path: join(out, `${STILL}.png`) });
-        if (shown) await caption(page, shown, true);
+        await tools.call('request_analysis', { symbol: 'NVDA', period: '15m', kind: 'standard' });
+        await showSaid(page, secondAnswer, captions);
       },
     },
   ];
@@ -205,6 +276,22 @@ export async function voiceFilm(
       await show(page, null);
       voice.end(session);
     }
+    // Minutes later, as the analyst answers: his levels land on the chart, the banner tells it, his window opens on it.
+    await show(page, say('Quelques minutes plus tard', 'A few minutes later'));
+    await page.waitForTimeout(2_000);
+    const answer = analysisOf(await broker.bars('NVDA', '15m'), level);
+    const recorded = await tools.call('record_chart_analysis', { id: desk.analyses.pending()[0]!.id, ...answer });
+    if ('error' in recorded) throw new Error(`Analyse refusée : ${String(recorded.error)}`);
+    const landed = (Date.now() - born) / 1000;
+    await show(page, null);
+    await page.waitForTimeout(2_000);
+    await page.getByRole('button', { name: t('Ouvrir l’analyse de {symbol} sur le graphique', { symbol: 'NVDA' }) }).click();
+    await page.getByText(t('Niveaux'), { exact: true }).waitFor();
+    await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
+    await page.waitForTimeout(2_500);
+    // The README's picture: his levels on the chart, his reading in his window.
+    await page.screenshot({ path: join(out, `${STILL}.png`) });
+    await page.waitForTimeout(3_000);
     await show(page, say('Il lit le graphique. Et toi.', 'He reads the chart. And you.'));
     await page.waitForTimeout(2_500);
     await show(page, null);
@@ -220,7 +307,7 @@ export async function voiceFilm(
     await context.close();
     const file = join(out, `${FILM}.webm`);
     renameSync(await video.path(), file);
-    return { file, start, scene, marks };
+    return { file, start, scene, marks, landed };
   } finally {
     await context.close();
     await app.close();

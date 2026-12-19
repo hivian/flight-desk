@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# The English showcase turned into the README's and the site's media: screens in WebP at 1600 px, the presentation film
-# (the desk driven by voice, then its tour), its poster (Hermes speaking), a GIF of the voice for the README, and the
-# social preview.
+# The English showcase turned into the README's and the site's media: screens in WebP at 1600 px, a GIF of the voice
+# film for the README, and the social preview. The site's trailer is made apart (a film of its own, site/media).
 #   npm run build && SHOWCASE_LANG=en npm run showcase /tmp/showcase-en && scripts/showcase/publish-media.sh /tmp/showcase-en [gif-start] [gif-seconds]
 set -euo pipefail
 
 from=${1:?the showcase folder}
 gif_start=${2:-3}
-gif_seconds=${3:-27}
+gif_seconds=${3:-41}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 ffmpeg=$(command -v ffmpeg || echo "$root/node_modules/ffmpeg-static/ffmpeg")
 site="$root/site/media"
@@ -37,14 +36,12 @@ done <<'LIST'
 LIST
 for name in plan-and-ticket order-summary voice performance lab observation-month; do cp "$site/$name.webp" "$readme/"; done
 
-cp "$from/flight-desk-demo.mp4" "$site/"
-"$ffmpeg" -loglevel error -y -i "$from/19-voix.png" -vf "scale=1600:-2:flags=lanczos" -c:v libwebp -quality 80 "$site/poster.webp"
 cp "$root/web/public/logo.svg" "$site/"
 
-# The README's loop: the voice film's two turns, 800 px wide, 8 frames a second, its own palette.
+# The README's loop: the voice film's two turns and the analysis landing, 800 px wide, 8 frames a second, its own palette.
 "$ffmpeg" -loglevel error -y -ss "$gif_start" -t "$gif_seconds" -i "$from/flight-desk-voice.mp4" \
   -vf "fps=8,scale=800:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle" \
   "$readme/demo.gif"
 
-du -h "$readme/demo.gif" "$site/flight-desk-demo.mp4" | sed 's/^/  /'
+du -h "$readme/demo.gif" | sed 's/^/  /'
 echo "Media written to docs/media and site/media. The social preview: scripts/showcase/social-preview.html, shot at 1280x640."
