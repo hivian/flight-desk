@@ -561,7 +561,7 @@ export function Chart(props: Props) {
             </p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setClosing(false)} className="btn btn-secondary">
-                Annuler
+                {t('Annuler')}
               </button>
               <button
                 type="button"

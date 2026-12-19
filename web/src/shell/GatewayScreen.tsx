@@ -21,6 +21,7 @@ const XK = { control: 0xffe3, shift: 0xffe1, meta: 0xffe7, alt: 0xffe9, super: 0
 // typed or pasted (its clipboard turns accents into question marks).
 const TYPABLE = /^[\x20-\x7e]*$/;
 const NOT_TYPABLE = msg('IB Gateway ne reçoit que les lettres sans accent, les chiffres et les symboles du clavier américain.');
+const LOGIN_HINT = msg('Ton gestionnaire de mots de passe remplit le formulaire ; « Se connecter » le tape dans la fenêtre, le curseur dans son champ d’identifiant comme à son ouverture. Ou clique dans la fenêtre et tape. Puis valide la notification d’IBKR Mobile.');
 // X11 keysyms: the printable ASCII characters are their own code.
 const keysymOf = (char: string) => char.codePointAt(0)!;
 
@@ -238,10 +239,10 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
         {status.kind === 'connecting' && <p className="text-2xs text-muted">{t('Connexion à la passerelle…')}</p>}
         {status.kind === 'open' && (
           <p className="text-2xs text-muted">
-            Ton gestionnaire de mots de passe remplit le formulaire ; « Se connecter » le tape dans la fenêtre, le curseur dans son champ d’identifiant comme à son ouverture. Ou clique dans la fenêtre et tape. Puis valide la notification d’IBKR Mobile.
+            {t(LOGIN_HINT)}
           </p>
         )}
-        {loginRefused && <p className="text-2xs text-critical-ink">Identifiants refusés. {t(NOT_TYPABLE)}</p>}
+        {loginRefused && <p className="text-2xs text-critical-ink">{t('Identifiants refusés.')} {t(NOT_TYPABLE)}</p>}
         {status.kind === 'failed' && (
           <p className="text-2xs text-critical-ink">
             {status.message}

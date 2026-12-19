@@ -12,18 +12,18 @@ export function SnapshotPreview({ shot, onDownload, onCopy, onClose }: { shot: S
     <Dialog open={shot !== null} label={t('Capture du graphique')} onClose={onClose} className="mt-[6vh] w-[min(1100px,calc(100vw-32px))]">
       {shot && url && (
         <div className="grid gap-3 p-4">
-          <h2 className="font-bold">Capture du graphique</h2>
-          <img src={url} alt={`Graphique, ${shot.name}`} className="mx-auto max-h-[68vh] max-w-full rounded-control border border-rule" />
+          <h2 className="font-bold">{t('Capture du graphique')}</h2>
+          <img src={url} alt={t('Graphique, {name}', { name: shot.name })} className="mx-auto max-h-[68vh] max-w-full rounded-control border border-rule" />
           <div className="flex flex-wrap items-center justify-end gap-2">
             <span className="mr-auto truncate text-2xs text-muted">{shot.name}</span>
             <button type="button" onClick={onClose} className="btn btn-secondary">
-              Fermer
+              {t('Fermer')}
             </button>
             <button type="button" onClick={onCopy} className="btn btn-secondary">
-              Copier
+              {t('Copier')}
             </button>
             <button type="button" autoFocus onClick={onDownload} className="btn btn-primary">
-              Télécharger
+              {t('Télécharger')}
             </button>
           </div>
         </div>
