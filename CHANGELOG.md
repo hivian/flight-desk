@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/hivian/flight-desk/compare/v0.2.0...v0.2.1) (2026-12-19)
+
+
+### Bug fixes
+
+* **i18n:** translate the price alert dialog and the buttons left in French ([#31](https://github.com/hivian/flight-desk/issues/31)) ([3e799a7](https://github.com/hivian/flight-desk/commit/3e799a7fad87a946cfb4c6cf6343adc1976beb55))
+* **voice:** quote the words heard the English way in English ([#34](https://github.com/hivian/flight-desk/issues/34)) ([380768c](https://github.com/hivian/flight-desk/commit/380768c8a6290c3189df64da4084df0839138ce2))
+
 ## [0.2.0](https://github.com/hivian/flight-desk/compare/v0.1.0...v0.2.0) (2026-12-19)
 
 
