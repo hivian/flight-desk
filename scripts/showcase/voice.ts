@@ -4,12 +4,14 @@ import { join, resolve } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/i18n.ts';
+import { parisDay } from '../../shared/time.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { returningTrader } from '../../engine/src/browser-fixtures.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';
+import { registerChartTools } from '../../engine/src/mcp/chart-tools.ts';
 import { fakeServer } from '../../engine/src/mcp/fake-mcp-server.ts';
 import { registerVoiceTools } from '../../engine/src/mcp/voice-tools.ts';
 import { buildServer } from '../../engine/src/server.ts';
@@ -58,38 +60,58 @@ const voice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event))
 const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { voice });
 const app = buildServer({ ...desk, allowedHosts: new Set(['127.0.0.1']), logger: false, webRoot: WEB_ROOT, pushes: pushes.feed });
 const url = await app.listen({ host: '127.0.0.1', port: 0 });
-const last = (await broker.bars('NVDA', '15m')).at(-1)!.close;
+const lastBar = (await broker.bars('NVDA', '15m')).at(-1)!;
+const last = lastBar.close;
 const tools = fakeServer();
 registerVoiceTools(tools.server, { voice, instruments: () => broker.instruments(), account: desk.account, watchlists: () => desk.watchlists.all(), lastPrice: async () => last });
-// A plan around the last price, as the trader would say it.
-const entry = Math.round(last);
-const [stop, target] = [Math.round(entry * 0.965), Math.round(entry * 1.11)];
+registerChartTools(tools.server, {
+  drawings: desk.drawings,
+  priceAlerts: desk.priceAlerts,
+  instruments: () => broker.instruments(),
+  lastPrice: async () => last,
+  onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
+  onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
+  told: voice.did,
+  now: Date.now,
+});
+// The close Hermes waits for, a little above the last price.
+const level = Math.ceil(last) + 2;
+// The seconds a sentence takes aloud.
+const aloud = (words: string) => Math.max(3, words.split(/\s+/).length / 2.6);
+// His words as a subtitle, the film being silent.
+const showSaid = (page: Page, words: string) => caption(page, say(`Hermes : « ${words} »`, `Hermes: “${words}”`), true);
 
-// What the trader says, what the engine heard of it, and what Hermes does on the desk while he answers.
+// What the trader says, what the engine heard of it, what Hermes does on the desk and says back. His first answer is
+// to the trader's feeling, not to the chart alone.
+const firstAnswer = say(
+  `Voilà Nvidia. Ça, c’est la peur de rater le mouvement : il fait encore des plus bas plus bas, rien n’a tourné. Laisse-le te donner raison d’abord, une clôture au-dessus de ${level}.`,
+  `Here's Nvidia. That's the fear of missing out talking: it's still making lower lows, nothing has turned. Let it prove you right first, a close back above ${level}.`,
+);
 const turns = [
   {
-    speech: 2.6,
-    heard: say('Mets Nvidia en quinze minutes avec le RSI', 'Show me Nvidia on fifteen minutes with the RSI'),
-    answer: 5,
-    caption: say('Hermes répond à voix haute, et pilote le desk', 'Hermes answers aloud, and drives the desk'),
+    speech: 3.4,
+    heard: say('Nvidia avec le RSI. Je sens que ça va rebondir, je veux pas le rater', 'Nvidia with the RSI. I feel it’s about to bounce, I don’t want to miss it'),
+    answer: aloud(firstAnswer),
     act: async (page: Page) => {
       await tools.call('show_on_desk', { symbol: 'NVDA', period: '15m' });
-      await page.waitForTimeout(1_200);
       await tools.call('set_indicators', { add: ['RSI'] });
+      await showSaid(page, firstAnswer);
     },
   },
   {
-    speech: 2.4,
-    heard: say(`Achète-le à ${entry}, stop ${stop}, objectif ${target}`, `Buy it at ${entry}, stop ${stop}, target ${target}`),
-    answer: 5.5,
-    caption: say('Il prépare l’ordre. Tu l’envoies.', 'He prepares the order. You send it.'),
+    speech: 2.6,
+    heard: say('T’as raison. Trace-le, et préviens-moi s’il y arrive', 'You’re right. Draw it, and tell me when it gets there'),
+    answer: 4,
     act: async (page: Page) => {
-      await tools.call('prepare_order', { symbol: 'NVDA', side: 'buy', entry, stop, target });
+      await tools.call('draw_on_chart', { symbol: 'NVDA', drawings: [{ tool: 'horizontalStraightLine', points: [{ time: parisDay(lastBar.time), price: level }] }] });
+      await tools.call('set_price_alert', { symbol: 'NVDA', price: level, note: say('Clôture au-dessus : le rebond confirmé', 'A close above: the bounce confirmed') });
+      await showSaid(page, say(`C’est fait : une ligne à ${level}, et une alerte quand le cours la touche.`, `Done: a line at ${level}, and an alert when the price reaches it.`));
       await page.waitForTimeout(1_800);
-      // The README's picture: the words heard, what he did, the plan and the ticket, under his voice.
+      // The README's picture: the words heard, what he did, the level on the chart, under his voice.
+      const shown = await page.locator('#showcase-caption').textContent();
       await caption(page, null);
       await page.screenshot({ path: join(OUT, `${STILL}.png`) });
-      await caption(page, turns[1]!.caption);
+      await caption(page, shown, true);
     },
   },
 ];
@@ -151,12 +173,12 @@ try {
     await page.waitForTimeout(800);
     await page.evaluate((samples) => (window as unknown as { speak: (s: number[]) => Promise<void> }).speak(samples), [...voiceLike(each.speech, MIC_RATE, 150)]);
     await status.getByText(t('Hermes parle')).waitFor({ timeout: 15_000 });
-    await caption(page, each.caption);
     await each.act(page);
     await status.getByText(t('Hermes écoute')).waitFor({ timeout: 15_000 });
+    await caption(page, null);
     voice.end(session);
   }
-  await caption(page, say('Rien ne part sans toi', 'Nothing leaves without you'));
+  await caption(page, say('Il lit le graphique. Et toi.', 'He reads the chart. And you.'));
   await page.waitForTimeout(2_500);
   await caption(page, null);
   await endCard(page, {

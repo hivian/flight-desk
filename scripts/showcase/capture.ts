@@ -350,9 +350,10 @@ export async function stills(browser: Browser, url: string, out: string): Promis
 }
 
 // A caption over the film, in the showcase's language: what the step shows, read at a glance. A popover, in the top
-// layer: raised again at each caption, it stays above the dialogs opened since. Null puts it away.
-export async function caption(page: Page, text: string | null) {
-  await page.evaluate((text) => {
+// layer: raised again at each caption, it stays above the dialogs opened since. Null puts it away. `spoken`: words said
+// aloud, as a subtitle over two lines at most.
+export async function caption(page: Page, text: string | null, spoken = false) {
+  await page.evaluate(([text, spoken]) => {
     let box = document.getElementById('showcase-caption');
     if (!box) {
       box = document.createElement('div');
@@ -366,9 +367,10 @@ export async function caption(page: Page, text: string | null) {
       document.body.append(box);
     }
     if (box.matches(':popover-open')) box.hidePopover();
+    Object.assign(box.style, spoken ? { whiteSpace: 'normal', width: '1150px', textAlign: 'center', fontSize: '24px', fontWeight: '500' } : { whiteSpace: 'nowrap', width: '', textAlign: '', fontSize: '26px', fontWeight: '600' });
     box.textContent = text ?? '';
     if (text) box.showPopover();
-  }, text);
+  }, [text, spoken] as const);
 }
 
 // The film's last card, over the whole page: the logo, what the desk is, where to find it.
