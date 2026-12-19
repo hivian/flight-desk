@@ -16,6 +16,7 @@ import { DataSourcesForm } from './DataSourcesForm.tsx';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
 import { DATA_SETTINGS_BLOCK } from '../shell/open-settings.ts';
 import { HermesSettingsForm } from './HermesSettingsForm.tsx';
+import { HermesKeysCards, IbkrLoginCard, useStack } from './StackForms.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
 import { VOICE_KEY } from '../voice/use-voice.ts';
 
@@ -36,6 +37,7 @@ const BLOCKS = translated([
 export function SettingsView() {
   const theme = useThemeChoice();
   const language = useLanguage();
+  const stack = useStack();
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
@@ -75,8 +77,9 @@ export function SettingsView() {
           <Block
             id="settings-hermes"
             title={t('Hermes')}
-            lead={t('L’assistant IA : sa lecture du poste, les alertes qu’il relaie, les analyses du graphique et le bilan d’observation. Pour l’instance du projet, ./setup.sh remplit tout.')}
+            lead={stack.status ? t('L’assistant IA : sa lecture du poste, les alertes qu’il relaie, les analyses du graphique et le bilan d’observation. Le poste relie lui-même l’instance de Docker Compose : ta clé Anthropic suffit.') : t('L’assistant IA : sa lecture du poste, les alertes qu’il relaie, les analyses du graphique et le bilan d’observation. Pour l’instance du projet, ./setup.sh remplit tout.')}
           >
+            <HermesKeysCards stack={stack} />
             <VoiceSection />
             <HermesSettingsForm />
           </Block>
@@ -84,6 +87,7 @@ export function SettingsView() {
             <DataSourcesForm />
           </Block>
           <Block id="settings-ibkr" title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
+            <IbkrLoginCard stack={stack} />
             <FlexSettingsForm />
           </Block>
         </div>

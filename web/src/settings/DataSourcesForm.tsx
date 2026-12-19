@@ -85,19 +85,24 @@ const newsState = ({ state, problem }: DataSourcesStatus['news']) =>
 type SourceProps = {
   title: string;
   adds: string;
-  free: string;
-  where: string;
+  free?: string;
+  where?: string;
+  whereLabel?: string;
   configured: boolean;
   fromEnv: boolean;
   // A word on its state beyond set or not (the news stream offline); null when nothing to add.
   state: string | null;
-  fields: { name: string; label: string }[];
+  // Shown as typed, not hidden (a login); kept as typed, not trimmed (a password).
+  fields: { name: string; label: string; shown?: boolean; asTyped?: boolean }[];
+  changeLabel?: string;
   onSave: (values: Record<string, string>) => Promise<unknown>;
-  onRemove: () => Promise<unknown>;
+  // Absent: what is kept cannot be taken off, only changed.
+  onRemove?: () => Promise<unknown>;
   onFail: (failure: unknown) => void;
 };
 
-function Source({ title, adds, free, where, configured, fromEnv, state, fields, onSave, onRemove, onFail }: SourceProps) {
+// One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
+export function Source({ title, adds, free, where, whereLabel, configured, fromEnv, state, fields, changeLabel, onSave, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -125,7 +130,7 @@ function Source({ title, adds, free, where, configured, fromEnv, state, fields, 
       className="grid content-start gap-3 rounded-control border border-rule p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        run(() => onSave(Object.fromEntries(fields.map(({ name }) => [name, (values[name] ?? '').trim()]))));
+        run(() => onSave(Object.fromEntries(fields.map(({ name, asTyped }) => [name, asTyped ? (values[name] ?? '') : (values[name] ?? '').trim()]))));
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -133,19 +138,23 @@ function Source({ title, adds, free, where, configured, fromEnv, state, fields, 
         {badge}
       </div>
       <p className="text-2xs text-ink-2">{adds}</p>
-      <p className="text-2xs text-muted">
-        {free}{' '}
-        <a href={where} target="_blank" rel="noreferrer" className="text-set underline">
-          {t('Créer une clé')}
-        </a>
-      </p>
+      {(free ?? where) && (
+        <p className="text-2xs text-muted">
+          {free}{' '}
+          {where && (
+            <a href={where} target="_blank" rel="noreferrer" className="text-set underline">
+              {whereLabel ?? t('Créer une clé')}
+            </a>
+          )}
+        </p>
+      )}
       {asking && (
         <fieldset disabled={busy} className="grid gap-2">
-          {fields.map(({ name, label }) => (
+          {fields.map(({ name, label, shown }) => (
             <label key={name} className="grid gap-1">
               <span className="text-2xs text-ink-2">{label}</span>
               <input
-                type="password"
+                type={shown ? 'text' : 'password'}
                 autoComplete="off"
                 spellCheck={false}
                 required
@@ -178,11 +187,13 @@ function Source({ title, adds, free, where, configured, fromEnv, state, fields, 
           ) : (
             <>
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
-                {t('Changer la clé')}
+                {changeLabel ?? t('Changer la clé')}
               </button>
-              <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => run(onRemove)}>
-                {t('Retirer')}
-              </button>
+              {onRemove && (
+                <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => run(onRemove)}>
+                  {t('Retirer')}
+                </button>
+              )}
             </>
           )}
         </div>
