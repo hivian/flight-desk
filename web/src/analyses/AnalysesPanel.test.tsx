@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ChartAnalysis } from '../../../shared/schemas.ts';
 import { AnalysesPanel, AnalysisBanner, HermesBubble, HermesWindow } from './AnalysesPanel.tsx';
+import { answerElsewhereOf } from './use-hermes-desk.ts';
 
 const base: ChartAnalysis = {
   id: 'a1',
@@ -185,5 +186,15 @@ describe('AnalysesPanel', () => {
     expect(content.closest('dialog')!.className).toContain('w-[min(960px');
     fireEvent.click(screen.getByRole('button', { name: 'Réduire la fenêtre de Hermes', hidden: true }));
     expect(content.closest('dialog')!.className).toContain('w-[min(400px');
+  });
+});
+
+describe('the answer the bubble leads to', () => {
+  const answer = (id: string, symbol: string) => ({ id, symbol }) as ChartAnalysis;
+
+  it('is the last one come in on another stock than the one on screen, none when all are on it', () => {
+    expect(answerElsewhereOf([answer('a', 'NVDA'), answer('b', 'AAPL'), answer('c', 'BTC.USD')], 'BTC.USD')?.id).toBe('b');
+    expect(answerElsewhereOf([answer('a', 'BTC.USD')], 'BTC.USD')).toBeNull();
+    expect(answerElsewhereOf([], 'BTC.USD')).toBeNull();
   });
 });

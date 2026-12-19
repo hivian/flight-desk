@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { DEFAULT_RISK_PCT, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
-import { DEFAULT_CURRENCY, accountChoice, type Company, type Side, type OrderType, type Drawing } from '../../shared/schemas.ts';
+import { DEFAULT_CURRENCY, accountChoice, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { FootNotice } from './shell/fill-notice.ts';
 import { usePriceAlerts } from './use-price-alerts.ts';
@@ -124,10 +124,9 @@ export function App() {
     if (status.kind === 'sent') setFootNotice({ text: status.warning ? `${status.message} ${status.warning}` : status.message, tone: 'good' });
     if (status.kind === 'rejected') setTicketOpen(true);
   }, [submission.status]);
-  const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unreadAnalyses, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings());
+  const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unread, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings());
   const hermesShown = view === 'chart' && hermesOpen;
   const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
-  const unread = analyses.list?.filter((a) => unreadAnalyses.includes(a.id)).length ?? 0;
   // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
   const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
   const drawingSets = useDrawingSets(() => analysisBridge.current?.reloadDrawings());
@@ -291,6 +290,15 @@ export function App() {
   // A plan from Hermes (an analysis, a lab proposal): on the chart, sized by the risk, and in the ticket, its words as
   // the order's decision.
   // Set for its own stock, which may not be on screen yet (the lab's, one named by voice): the trade tool shown with it.
+  // An answer of Hermes on the chart: its stock, on its unit of time, his window open on it; a stock the engine no longer
+  // follows leaves the chart where it is.
+  const openAnalysis = (analysis: ChartAnalysis) => {
+    if (instruments.some((i) => i.symbol === analysis.symbol)) pickSymbol(analysis.symbol);
+    setPrefs((current) => ({ ...current, period: analysis.period }));
+    setView('chart');
+    setShownAnalysis(analysis.id);
+    openHermes(true);
+  };
   const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }) => {
     plan.editFor(decision.symbol, levels);
     setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: true } }));
@@ -566,7 +574,19 @@ export function App() {
 
       {/* Hermes, a bubble at the foot of the screen on the right; his window opens over it, on the conversation about
           the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed. */}
-      {view === 'chart' && <HermesBubble ref={bubble} open={hermesOpen} pending={hermesPending} unread={unread} onToggle={() => openHermes(!hermesOpen)} />}
+      {view === 'chart' && (
+        <HermesBubble
+          ref={bubble}
+          open={hermesOpen}
+          pending={hermesPending}
+          unread={unread}
+          onToggle={() => {
+            if (hermesOpen || !answerElsewhere) return openHermes(!hermesOpen);
+            setBanner(null);
+            openAnalysis(answerElsewhere);
+          }}
+        />
+      )}
       <HermesWindow open={hermesShown} onClose={() => openHermes(false)}>
         <AnalysesPanel
           hidden={!hermesShown}
@@ -692,15 +712,9 @@ export function App() {
       {banner && (
         <AnalysisBanner
           analysis={banner}
-          // The chart of the stock on the analysis' unit of time, Hermes' window open on it; a stock the engine no
-          // longer follows leaves the chart where it is.
           onOpen={() => {
             setBanner(null);
-            if (instruments.some((i) => i.symbol === banner.symbol)) pickSymbol(banner.symbol);
-            setPrefs((current) => ({ ...current, period: banner.period }));
-            setView('chart');
-            setShownAnalysis(banner.id);
-            openHermes(true);
+            openAnalysis(banner);
           }}
           onClose={() => setBanner(null)}
         />
