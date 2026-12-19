@@ -25,7 +25,7 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
         label={t('Modèles')}
         button={
           <>
-            Modèle
+            {t('Modèle')}
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M2 4l3 3 3-3" />
             </svg>

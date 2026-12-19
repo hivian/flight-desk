@@ -39,29 +39,29 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
       }}
       className="grid gap-4 p-4"
     >
-      <h2 className="font-bold">Alerte {alert.symbol}</h2>
+      <h2 className="font-bold">{t('Alerte {symbol}', { symbol: alert.symbol })}</h2>
       <div className="grid gap-1.5">
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">Niveau</span>
+          <span className="text-ink-2">{t('Niveau')}</span>
           <input autoFocus inputMode="decimal" value={priceText} onChange={(event) => setPriceText(event.target.value)} className="field px-2 py-1 text-right tabular-nums" />
         </label>
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">Message</span>
+          <span className="text-ink-2">{t('Message')}</span>
           <input maxLength={PRICE_ALERT_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('Facultatif')} className="field px-2 py-1" />
         </label>
       </div>
       <fieldset className="grid gap-1.5">
-        <legend className="mb-1.5 text-ink-2">Déclenchement</legend>
+        <legend className="mb-1.5 text-ink-2">{t('Déclenchement')}</legend>
         {[
-          { value: false, label: 'Unique' },
-          { value: true, label: 'À chaque franchissement' },
+          { value: false, label: t('Unique') },
+          { value: true, label: t('À chaque franchissement') },
         ].map((option) => (
           <label key={option.label} className="flex items-center gap-2">
             <input type="radio" name="repeat" checked={repeat === option.value} onChange={() => setRepeat(option.value)} />
             {option.label}
           </label>
         ))}
-        {repeat && <p className="text-2xs text-muted">Intervalle minimal : 15 min.</p>}
+        {repeat && <p className="text-2xs text-muted">{t('Intervalle minimal : 15 min.')}</p>}
       </fieldset>
       <div className="flex justify-end gap-2">
         <button
@@ -72,13 +72,13 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
           }}
           className="btn btn-danger mr-auto"
         >
-          Supprimer
+          {t('Supprimer')}
         </button>
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          Annuler
+          {t('Annuler')}
         </button>
         <button type="submit" disabled={price === null} className="btn btn-primary">
-          Enregistrer
+          {t('Enregistrer')}
         </button>
       </div>
     </form>

@@ -114,10 +114,10 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
           }}
           className="btn btn-danger mr-auto"
         >
-          Supprimer l'ordre
+          {t("Supprimer l'ordre")}
         </button>
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          Annuler
+          {t('Annuler')}
         </button>
         <button type="submit" disabled={busy || changes.length === 0 || price === null || qty === null} className="btn btn-primary">
           {busy ? 'Envoi…' : 'Appliquer chez IBKR'}

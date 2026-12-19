@@ -54,7 +54,7 @@ function Ask({ merge, account, tickOf, onConfirm, onClose }: Omit<Props, 'merge'
       ))}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          Annuler
+          {t('Annuler')}
         </button>
         <button
           type="button"
@@ -64,7 +64,7 @@ function Ask({ merge, account, tickOf, onConfirm, onClose }: Omit<Props, 'merge'
           }}
           className="btn btn-primary"
         >
-          Fusionner
+          {t('Fusionner')}
         </button>
       </div>
     </div>
