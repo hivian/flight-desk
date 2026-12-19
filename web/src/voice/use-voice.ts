@@ -4,10 +4,11 @@ import { VoiceEvent, type DeskCommand } from '../../../shared/desk-voice.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 import type { Period } from '../../../shared/schemas.ts';
 import { ApiError, listen, parse } from '../api.ts';
-import { sentenceFinder, toSpeechRate } from './speech.ts';
+import { BARGE_IN_FRAMES, sentenceFinder, toSpeechRate } from './speech.ts';
 
 // Talking with Hermes at the desk (Cmd+E): the microphone is listened to, each sentence goes to the engine with the
-// chart on screen, and his voice comes back as it is made. While he thinks or speaks the microphone is not heard.
+// chart on screen, and his voice comes back as it is made. While he thinks the microphone is not heard; while he speaks,
+// the trader talking over him cuts him off, and his words are the next question.
 // What he heard and what he did on the desk come back on the live stream, for this page's conversation alone: the
 // words shown, each command carried out on the page and shown as a card.
 // The shortcut as the trader's keyboard names it: Cmd on a Mac, Ctrl elsewhere (both open the voice everywhere).
@@ -77,12 +78,18 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     });
   }, [talking]);
 
+  // Hermes silenced: his turn stopped wherever it is, the voice already sent to the speaker dropped.
+  const hush = (current: Live) => {
+    current.turn?.abort();
+    for (const source of current.sources) source.stop();
+    current.sources = [];
+  };
+
   const close = () => {
     const current = live.current;
     live.current = null;
     if (current) {
-      current.turn?.abort();
-      for (const source of current.sources) source.stop();
+      hush(current);
       for (const track of current.stream.getTracks()) track.stop();
       void current.context.close();
     }
@@ -92,7 +99,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
   };
 
   // His answer, played as it arrives: 16-bit PCM at the rate the engine names.
-  const play = async (current: Live, response: Response) => {
+  const play = async (current: Live, response: Response, signal: AbortSignal) => {
     const rate = Number(response.headers.get('x-audio-rate'));
     const reader = response.body!.getReader();
     let next = current.context.currentTime + LEAD_S;
@@ -100,7 +107,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     setState('speaking');
     for (;;) {
       const { done, value } = await reader.read();
-      if (done || live.current !== current) break;
+      if (done || live.current !== current || signal.aborted) break;
       const bytes = new Uint8Array(carry.length + value.length);
       bytes.set(carry);
       bytes.set(value, carry.length);
@@ -119,24 +126,30 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
       current.sources.push(source);
       source.onended = () => (current.sources = current.sources.filter((s) => s !== source));
     }
-    // Back to listening once the last word has been said.
-    await new Promise((resolve) => setTimeout(resolve, Math.max(0, next - current.context.currentTime) * 1000));
+    // Back to listening once the last word has been said, or at once when the trader cuts him off.
+    if (signal.aborted) return;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, Math.max(0, next - current.context.currentTime) * 1000);
+      signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+    });
   };
 
   const turn = async (current: Live, speech: Int16Array<ArrayBuffer>) => {
     const { symbol, period, visible, indicators } = viewNow.current();
     const query = new URLSearchParams({ session: current.session, symbol, period, indicators: indicators.join(', '), ...(visible ? { from: String(visible.from), to: String(visible.to) } : {}) });
-    current.turn = new AbortController();
+    const mine = new AbortController();
+    current.turn = mine;
     setState('thinking');
     setError(null);
     try {
-      const response = await fetch(`${API.voiceTurn}?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: speech, signal: current.turn.signal });
-      if (response.status === 200) await play(current, response);
+      const response = await fetch(`${API.voiceTurn}?${query}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: speech, signal: mine.signal });
+      if (response.status === 200) await play(current, response, mine.signal);
       else await parse(response);
     } catch (failure) {
-      if (live.current === current && !current.turn.signal.aborted) setError(failure instanceof ApiError ? failure.message : t('Le moteur ne répond pas.'));
+      if (live.current === current && !mine.signal.aborted) setError(failure instanceof ApiError ? failure.message : t('Le moteur ne répond pas.'));
     }
-    if (live.current !== current) return;
+    // The bar closed, or the trader's next question already asked over this answer.
+    if (live.current !== current || current.turn !== mine) return;
     current.turn = null;
     setState('listening');
   };
@@ -176,8 +189,14 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     live.current = current;
     const finder = sentenceFinder();
     capture.port.onmessage = (event: MessageEvent<Float32Array>) => {
-      if (now.current !== 'listening') return finder.reset();
-      const speech = finder.push(toSpeechRate(event.data, context.sampleRate));
+      const state = now.current;
+      if (state !== 'listening' && state !== 'speaking') return finder.reset();
+      const speech = finder.push(toSpeechRate(event.data, context.sampleRate), state === 'speaking' ? BARGE_IN_FRAMES : undefined);
+      // The trader talking over Hermes: he stops, and the rest of the sentence is listened to as a question.
+      if (state === 'speaking' && finder.hearing()) {
+        hush(current);
+        setState('listening');
+      }
       if (speech) void turn(current, speech);
     };
     setState('listening');
