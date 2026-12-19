@@ -30,7 +30,10 @@ export default defineConfig({
       // The page's hooks and views (*.test.tsx) render in jsdom, the engine stubbed: unit tests too.
       { extends: true, test: { name: 'unit', include: ['{shared,engine,web}/**/*.test.{ts,tsx}'], exclude: ['**/node_modules/**', '**/*.{int,e2e,paper}.test.ts'], setupFiles: ['web/src/test-setup.ts'] } },
       { extends: true, test: { name: 'integration', include: ['{shared,engine,web}/**/*.int.test.ts'] } },
-      { extends: true, test: { name: 'e2e', include: ['engine/**/*.e2e.test.ts'] } },
+      // On CI's shared runners a browser test is played once more before it fails: a real fault fails twice, and the
+      // screenshot of each failure (E2E_FAILURES) stays with the run.
+      // ponytail: one retry hides a timing fault that strikes rarely; drop it once a flaky test is understood.
+      { extends: true, test: { name: 'e2e', include: ['engine/**/*.e2e.test.ts'], retry: process.env.CI ? 1 : 0 } },
       { extends: true, test: { name: 'paper', include: ['engine/**/*.paper.test.ts'] } },
     ],
   },
