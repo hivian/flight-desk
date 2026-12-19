@@ -80,12 +80,34 @@ docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app
 
 Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then picks the
 broker, your risk limits and the optional data keys. The *First steps* guide on the chart then walks you through
-opening a stock, planning a trade, sending it and setting your limits. From a clone, `docker compose up -d --build`
-does the same.
+opening a stock, planning a trade, sending it and setting your limits.
 
 ## Install
 
-For the real thing: your IBKR paper and live accounts, the AI assistant, and the desk running as a service.
+For the real thing: your IBKR paper and live accounts and the AI assistant. Two ways, the same desk.
+
+### With Docker alone, on any machine
+
+**You need** [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS and Windows), an
+[Interactive Brokers](https://www.interactivebrokers.com) account, and, for Hermes, an
+[Anthropic API key](https://console.anthropic.com).
+
+```bash
+git clone https://github.com/hivian/flight-desk.git && cd flight-desk
+docker compose up -d
+```
+
+Open **http://localhost:8650**. The page creates the desk's account, then asks for your IBKR **paper** login and your
+Anthropic key, and Discord if you want it: nothing to type in a terminal or a file. They stay on your machine, in a
+Docker volume, and are never shown again. The live account opens from the account menu, in IB Gateway's window. One
+compose file runs the desk, the two IB Gateways, Hermes and the run that sets him up; `COMPOSE_PROFILES=voice` in an
+`.env` beside it adds the voice at the desk (about 4 GB of memory more). To update: `git pull && docker compose pull &&
+docker compose up -d --build`.
+
+The desk restarts the gateways and Hermes when it needs to, through a proxy that lets it read their logs and restart
+them, and nothing else ([deploy/docker-api-proxy.cfg](./deploy/docker-api-proxy.cfg)).
+
+### On a Linux machine, as a service
 
 **You need** a Linux machine (a mini-PC is plenty) with [Node 24](https://nodejs.org) and
 [Docker](https://docs.docker.com/engine/install/), an [Interactive Brokers](https://www.interactivebrokers.com) account,

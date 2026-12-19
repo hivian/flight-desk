@@ -1,16 +1,232 @@
-# Try Flight Desk without an IBKR account: the desk on the simulated broker, at http://localhost:8650.
-#   docker compose up -d --build
-# Its data (journal, watchlists, settings) stays in the flight-desk-data volume. For the real broker, see ./setup.sh.
+# Flight Desk whole with Docker alone, on any machine Docker runs on (Linux, macOS, Windows): the desk, IB Gateway's two
+# containers (paper and live), Hermes and the run that sets it up, and, with the profile `voice`, the voice at the desk.
+#   docker compose up -d        then open http://localhost:8650
+# The page creates the desk's account, then takes the paper account's IBKR login and the model's key (Anthropic) and
+# applies them; the live account opens from its menu, in IB Gateway's window. Nothing else to fill in: the desk makes
+# the secrets the containers share (the gateway window's password, Hermes' tokens) in the `secrets` volume.
+# An .env beside this file is optional: DESK_PORT, TZ, the data keys (Alpaca, Eulerpool), and COMPOSE_PROFILES=voice
+# (with VOICE_LANGUAGE=en or fr) for the voice at the desk, about 4 GB of memory more.
+# Update: docker compose pull && docker compose up -d. To try the desk alone on the simulated broker, see the README.
+# The same containers as ./setup.sh runs on a Linux machine (gateway/, hermes/), the engine in a container of its own.
+name: flight-desk
+
+x-gateway-env: &gateway-env
+  READ_ONLY_API: "no"
+  TWS_ACCEPT_INCOMING: accept
+  BYPASS_WARNING: "yes"
+  TWOFA_TIMEOUT_ACTION: restart
+  RELOGIN_AFTER_TWOFA_TIMEOUT: "yes"
+  AUTO_RESTART_TIME: ${AUTO_RESTART_TIME:-08:00 AM}
+  TIME_ZONE: ${TZ:-Europe/Paris}
+  TZ: ${TZ:-Europe/Paris}
+  JAVA_HEAP_SIZE: ${JAVA_HEAP_SIZE:-768}
+
+# Each gateway waits for what the desk writes in the secrets volume (WAIT_FOR), takes the paper account's login from
+# it, then starts as gateway/docker-compose.yml starts it: IBC's command server on 7462, relayed on 7463 for the desk.
+x-gateway: &gateway
+  image: ghcr.io/gnzsnz/ib-gateway:stable
+  restart: unless-stopped
+  command:
+    - bash
+    - -c
+    - |
+      for file in $$WAIT_FOR; do
+        [ -s "/run/fd-secrets/$$file" ] || echo "Waiting for $$file: the desk's page asks for it."
+        until [ -s "/run/fd-secrets/$$file" ]; do sleep 5; done
+      done
+      [ "$$TRADING_MODE" = paper ] && export TWS_USERID="$$(cat /run/fd-secrets/tws_userid)"
+      sed -i 's/^CommandServerPort=0\r\?$$/CommandServerPort=7462\r/' /home/ibgateway/ibc/config.ini.tmpl
+      grep -q '^CommandServerPort=7462' /home/ibgateway/ibc/config.ini.tmpl || { echo "CommandServerPort not found in config.ini.tmpl" >&2; exit 1; }
+      socat TCP-LISTEN:7463,fork,reuseaddr TCP:127.0.0.1:7462 &
+      exec /home/ibgateway/scripts/run.sh
+  volumes:
+    - secrets:/run/fd-secrets:ro
+  # The desk first: the secrets volume takes its folder's owner, the account every container reads it as.
+  depends_on:
+    - desk
+  deploy:
+    resources:
+      limits:
+        memory: 1536M
+  security_opt:
+    - no-new-privileges:true
+
+x-hermes-env: &hermes-env
+  PUID: 1000
+  PGID: 1000
+  TZ: ${TZ:-Europe/Paris}
+
+x-hermes: &hermes
+  image: nousresearch/hermes-agent:latest
+  # No privilege it does not need, as in hermes/docker-compose.yml.
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  cap_add:
+    - CHOWN
+    - DAC_OVERRIDE
+    - FOWNER
+    - SETGID
+    - SETUID
+
 services:
-  flight-desk:
-    build: .
+  desk:
     image: ghcr.io/hivian/flight-desk:latest
-    container_name: flight-desk
+    build: .
     restart: unless-stopped
     ports:
-      # The machine only: the desk has no password until you set one.
-      - "127.0.0.1:8650:8650"
+      # The machine only: the desk has no password until its account is made.
+      - "127.0.0.1:${DESK_PORT:-8650}:8650"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DESK_BROKER: ibkr
+      IBKR_HOST: ib-gateway
+      IBKR_PORT: 4004
+      IBKR_LIVE_HOST: ib-gateway-live
+      IBKR_LIVE_PORT: 4003
+      IBKR_COMMAND_PORT: 7463
+      IBKR_PAPER_CONTAINER: ${COMPOSE_PROJECT_NAME}-ib-gateway-1
+      IBKR_LIVE_CONTAINER: ${COMPOSE_PROJECT_NAME}-ib-gateway-live-1
+      HERMES_CONTAINER: ${COMPOSE_PROJECT_NAME}-hermes-1
+      HERMES_SETUP_CONTAINER: ${COMPOSE_PROJECT_NAME}-hermes-setup-1
+      HERMES_WEBHOOKS: http://hermes:8644
+      DESK_SECRETS_DIR: /app/secrets
+      DESK_DOCKER_URL: http://docker-proxy:2375
+      VOICE_STT: stt:10300
+      VOICE_TTS: tts:10200
+      VOICE_HERMES_URL: http://hermes:8642/p/desk/v1
+      TZ: ${TZ:-Europe/Paris}
     volumes:
-      - flight-desk-data:/app/data
+      - desk-data:/app/data
+      - secrets:/app/secrets
+    networks:
+      - default
+      - control
+    # Ready once it made the secrets Hermes' setup reads.
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /app/secrets/mcp_token"]
+      interval: 5s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      - docker-proxy
+
+  ib-gateway:
+    <<: *gateway
+    environment:
+      <<: *gateway-env
+      TRADING_MODE: paper
+      TWS_PASSWORD_FILE: /run/fd-secrets/tws_password
+      WAIT_FOR: tws_userid tws_password
+    healthcheck:
+      test: ["CMD", "grep", "-qsE", ":0FA[01] 01 ", "/proc/net/tcp", "/proc/net/tcp6"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+
+  # Logged in from the desk's page, in its window (VNC), never with a stored password.
+  ib-gateway-live:
+    <<: *gateway
+    environment:
+      <<: *gateway-env
+      TWS_USERID: ""
+      TRADING_MODE: live
+      AUTO_RESTART_TIME: ${LIVE_AUTO_RESTART_TIME:-09:00 AM}
+      VNC_SERVER_PASSWORD_FILE: /run/fd-secrets/vnc_password
+      WAIT_FOR: vnc_password
+    configs:
+      - source: x11vncrc
+        target: /home/ibgateway/.x11vncrc
+        mode: 0444
+
+  # hermes/setup.sh run inside Hermes' image: its configuration, skills, profiles, webhook routes and jobs from
+  # hermes/prompts, and the keys the page gave. Run again by the desk when they change, then Hermes restarted.
+  hermes-setup:
+    <<: *hermes
+    command: bash /opt/flight-desk/setup.sh
+    restart: "no"
+    # Not PID 1, the image skips its supervisor: no gateway of Hermes' starts here beside the one of the hermes service.
+    init: true
+    environment:
+      <<: *hermes-env
+      HERMES_SECRETS: /run/fd-secrets
+      FLIGHT_DESK_MCP_URL: http://desk:8652/mcp
+    volumes:
+      - hermes-data:/opt/data
+      - secrets:/run/fd-secrets:ro
+      - ./hermes/setup.sh:/opt/flight-desk/setup.sh:ro
+      - ./hermes/config.yaml:/opt/flight-desk/config.yaml:ro
+      - ./hermes/prompts:/opt/flight-desk/prompts:ro
+    depends_on:
+      desk:
+        condition: service_healthy
+
+  hermes:
+    <<: *hermes
+    command: gateway run
+    restart: unless-stopped
+    environment: *hermes-env
+    volumes:
+      - hermes-data:/opt/data
+    depends_on:
+      hermes-setup:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "2.0"
+          pids: 512
+
+  # The voice's two speech servers, as hermes/docker-compose.yml defines them, on this project's network alone.
+  stt:
+    extends:
+      file: hermes/docker-compose.yml
+      service: stt
+    container_name: !reset null
+    ports: !reset []
+    networks: !override
+      - default
+  tts:
+    extends:
+      file: hermes/docker-compose.yml
+      service: tts
+    container_name: !reset null
+    ports: !reset []
+    networks: !override
+      - default
+
+  # The Docker API, for the desk alone (the control network): the gateways' and Hermes' logs and restarts, nothing else
+  # (deploy/docker-api-proxy.cfg).
+  docker-proxy:
+    image: haproxy:3.2-alpine
+    user: root
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./deploy/docker-api-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    networks:
+      - control
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  control:
+    internal: true
+
 volumes:
-  flight-desk-data:
+  desk-data:
+  secrets:
+  hermes-data:
+  stt-models:
+  tts-models:
+
+configs:
+  x11vncrc:
+    content: |
+      skip_lockkeys

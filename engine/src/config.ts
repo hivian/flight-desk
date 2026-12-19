@@ -1,4 +1,5 @@
 import { networkInterfaces } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
@@ -42,6 +43,8 @@ const EngineEnv = z.object({
   // Not 0: IBKR gives clientId 0 to the orders of TWS and the mobile, which the desk would then take for its own.
   IBKR_CLIENT_ID: z.preprocess(unsetWhenEmpty, z.coerce.number().int().min(1).default(1)),
   IBKR_LIVE_PORT: port(4001),
+  // The live gateway on a host of its own, and its window with it: Docker Compose runs each gateway in its container.
+  IBKR_LIVE_HOST: z.preprocess(unsetWhenEmpty, z.string().trim().min(1).optional()),
   // IBC's command servers of the paper and live gateways, for the logout (compose of the ib-gateway stack).
   IBKR_COMMAND_PORT: port(7462),
   IBKR_VNC_PORT: port(5900),
@@ -64,6 +67,16 @@ const EngineEnv = z.object({
   // The voice the speech server reads with (Pocket TTS: charles; Piper: its model's name).
   VOICE_NAME: text('charles'),
   HERMES_API_KEY: z.preprocess(unsetWhenEmpty, z.string().optional()),
+  // The Docker Engine API, through a proxy that allows reading containers and restarting them (docker-compose.yml), in
+  // place of the docker command line.
+  DESK_DOCKER_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
+  // The desk run whole by Docker Compose: the folder of the secrets it shares with the gateways and Hermes' setup, the
+  // containers it restarts to apply them, and Hermes' webhooks as it reaches them.
+  DESK_SECRETS_DIR: z.preprocess(unsetWhenEmpty, z.string().optional()),
+  IBKR_PAPER_CONTAINER: text('ib-gateway'),
+  HERMES_CONTAINER: text('flight-desk-hermes'),
+  HERMES_SETUP_CONTAINER: text('flight-desk-hermes-setup'),
+  HERMES_WEBHOOKS: z.preprocess(unsetWhenEmpty, z.url().default('http://hermes:8644')),
 });
 
 export function readEngineConfig(env: Record<string, string | undefined>) {
@@ -83,9 +96,10 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     webRoot: e.DESK_WEB_ROOT,
     extraAllowedHosts: e.DESK_ALLOWED_HOSTS.split(',').map((host) => host.trim()).filter(Boolean),
     broker: e.DESK_BROKER,
-    ibkr: { host: e.IBKR_HOST, port: e.IBKR_PORT, livePort: e.IBKR_LIVE_PORT, clientId: e.IBKR_CLIENT_ID },
+    ibkr: { host: e.IBKR_HOST, port: e.IBKR_PORT, liveHost: e.IBKR_LIVE_HOST ?? e.IBKR_HOST, livePort: e.IBKR_LIVE_PORT, clientId: e.IBKR_CLIENT_ID },
     ibcCommands: { host: e.IBKR_HOST, paper: e.IBKR_COMMAND_PORT },
-    gatewayScreen: { host: e.IBKR_HOST, port: e.IBKR_VNC_PORT, passwordFile: e.IBKR_VNC_PASSWORD_FILE ?? null },
+    // The live gateway's window; its password made by the desk when Docker Compose runs it all.
+    gatewayScreen: { host: e.IBKR_LIVE_HOST ?? e.IBKR_HOST, port: e.IBKR_VNC_PORT, passwordFile: e.IBKR_VNC_PASSWORD_FILE ?? (e.DESK_SECRETS_DIR ? join(e.DESK_SECRETS_DIR, 'vnc_password') : null) },
     liveContainer: e.IBKR_LIVE_CONTAINER,
     // Read once, into the Réglages view, when the desk has no alert route yet; the view holds it from then on.
     alpaca: e.ALPACA_API_KEY_ID && e.ALPACA_API_SECRET_KEY ? { key: e.ALPACA_API_KEY_ID, secret: e.ALPACA_API_SECRET_KEY } : null,
@@ -95,6 +109,11 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     homeAssistantWebhook: e.HOMEASSISTANT_WEBHOOK_URL ?? null,
     // Charles: an English voice of Pocket TTS's catalogue, speaking French; the one Home Assistant's assistant uses.
     voice: { stt: e.VOICE_STT, tts: e.VOICE_TTS, hermes: e.HERMES_API_KEY ? { url: e.VOICE_HERMES_URL.replace(/\/$/, ''), key: e.HERMES_API_KEY } : null, voice: e.VOICE_NAME },
+    voiceHermesUrl: e.VOICE_HERMES_URL.replace(/\/$/, ''),
+    dockerUrl: e.DESK_DOCKER_URL ?? null,
+    stack: e.DESK_SECRETS_DIR
+      ? { dir: e.DESK_SECRETS_DIR, containers: { paperGateway: e.IBKR_PAPER_CONTAINER, hermes: e.HERMES_CONTAINER, hermesSetup: e.HERMES_SETUP_CONTAINER }, hermesWebhooks: e.HERMES_WEBHOOKS }
+      : null,
   };
 }
 

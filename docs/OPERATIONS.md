@@ -80,6 +80,19 @@ Known limits:
 - Without a market data subscription, IBKR gives 15-minute delayed quotes. The desk shows a badge when this is the case.
 - IBKR allows one session per login. A login dedicated to the API keeps the portal or the mobile app from kicking the gateway out.
 
+## Run by Docker Compose
+
+`docker compose up -d` at the root runs the whole desk in containers, on any machine with Docker: `desk`, `ib-gateway`, `ib-gateway-live`, `hermes-setup` (a one-shot run of `hermes/setup.sh` in Hermes' image), `hermes`, `docker-proxy`, and `stt` and `tts` with `COMPOSE_PROFILES=voice`. The page takes the paper account's IBKR login, the Anthropic key and Discord (Settings › IBKR account and Settings › Hermes); the desk writes them, with the secrets it makes for the others (the gateway window's password, Hermes' MCP token, API key and route secrets), in the `secrets` volume, mode 600. Each gateway waits there for what it needs. A new IBKR login restarts the paper gateway; new Hermes keys run `hermes-setup` again, then restart Hermes.
+
+The desk reaches the Docker API through `docker-proxy`, an HAProxy on a network of its own with the desk alone ([deploy/docker-api-proxy.cfg](../deploy/docker-api-proxy.cfg)): the log, state and restart of the gateways and Hermes, everything else refused. An optional `.env` beside the compose file sets `DESK_PORT`, `TZ`, the data keys and `COMPOSE_PROFILES`.
+
+| What | Command |
+| --- | --- |
+| State | `docker compose ps` |
+| Logs | `docker compose logs -f desk` (or `ib-gateway`, `hermes`, `hermes-setup`) |
+| Update | `git pull && docker compose pull && docker compose up -d --build` |
+| Back up the data | the `desk-data`, `secrets` and `hermes-data` volumes |
+
 ## Account history (Flex)
 
 The Performance view reads the daily account value and the trades from before the desk from an IBKR Flex report, fetched every 6 hours. Set it up once per account (paper and live) in the Client Portal:

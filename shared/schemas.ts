@@ -998,3 +998,46 @@ export const DataKeysChange = z.object({
   eulerpool: DataKey.nullable().optional(),
 });
 export type DataKeysChange = z.infer<typeof DataKeysChange>;
+
+// The desk run whole by Docker Compose: the credentials the gateways and Hermes take from the page, never sent back to
+// the browser. The state says what is set; Hermes' credentials apply in a minute or two (its setup run again, then
+// Hermes restarted).
+export type StackStatus = {
+  ibkr: { configured: boolean; login: string | null };
+  hermes: { configured: boolean; discord: boolean; state: 'ready' | 'applying' | 'failed'; error: string | null };
+};
+// Kept as typed: a password's spaces are its own.
+const OneLine = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .regex(/^[^\r\n]+$/, { error: () => t('Sur une seule ligne.') });
+export const IbkrLoginChange = z.object({
+  login: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_.-]{1,64}$/, { error: () => t('L’identifiant IBKR : des lettres et des chiffres, sans espace.') }),
+  password: OneLine(128),
+});
+export type IbkrLoginChange = z.infer<typeof IbkrLoginChange>;
+const Snowflakes = z
+  .string()
+  .trim()
+  .regex(/^\d{5,25}(\s*,\s*\d{5,25})*$/, { error: () => t('Des identifiants Discord : des nombres, séparés par des virgules.') });
+// The model's key given, or Discord given or taken off (null); absent, left as they are.
+export const HermesKeysChange = z.object({
+  anthropicKey: DataKey.optional(),
+  discord: z
+    .object({
+      token: z
+        .string()
+        .trim()
+        .regex(/^[A-Za-z0-9._-]{20,200}$/, { error: () => t('Le jeton du bot Discord : une suite de lettres, de chiffres et de points.') }),
+      users: Snowflakes,
+      channel: Snowflakes,
+    })
+    .nullable()
+    .optional(),
+});
+export type HermesKeysChange = z.infer<typeof HermesKeysChange>;

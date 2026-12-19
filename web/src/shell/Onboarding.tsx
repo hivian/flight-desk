@@ -9,6 +9,7 @@ import { errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, parseDecimal } from '../format.ts';
 import { previewLanguage, useLanguage } from '../language.ts';
 import { DataSourcesForm } from '../settings/DataSourcesForm.tsx';
+import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
 import { THEME_CHOICES, setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme.ts';
 import { Segmented } from '../ui.tsx';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
@@ -216,6 +217,7 @@ const BROKER_LEAD = translated<Record<AccountChoice, string>>({
 });
 
 function BrokerStep({ onNext }: { onNext: () => void }) {
+  const stack = useStack();
   const [session, setSession] = useState<SessionState | null>(null);
   const [switching, setSwitching] = useState<AccountChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -239,9 +241,15 @@ function BrokerStep({ onNext }: { onNext: () => void }) {
       .catch((failure: unknown) => setError(errorText(failure)))
       .finally(() => setSwitching(null));
   };
+  // Run by Docker Compose: the paper account opens once its login is given below.
+  const waitsForLogin = stack.status !== null && !stack.status.ibkr.configured;
   const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
     { mode: 'sim', available: true, note: null },
-    { mode: 'paper', available: true, note: ibkr ? null : t('Sans IB Gateway, un compte démo sur le courtier simulé. Pour ton compte papier IBKR : ./setup.sh sur la machine du poste.') },
+    {
+      mode: 'paper',
+      available: !waitsForLogin,
+      note: waitsForLogin ? t('Ton identifiant papier ci-dessous d’abord.') : ibkr ? null : t('Sans IB Gateway, un compte démo sur le courtier simulé. Pour ton compte papier IBKR : ./setup.sh sur la machine du poste.'),
+    },
     { mode: 'live', available: false, note: ibkr ? t('Ensuite, depuis le menu du compte.') : t('Demande IB Gateway : ./setup.sh sur la machine du poste.') },
   ];
   return (
@@ -281,6 +289,7 @@ function BrokerStep({ onNext }: { onNext: () => void }) {
             );
           })}
         </div>
+        <IbkrLoginCard stack={stack} />
         {error && (
           <p role="alert" className="text-sm text-critical-ink">
             {error}
@@ -403,9 +412,10 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
   );
 }
 
-// Hermes, the AI assistant: its own container on the machine, with the trader's Anthropic key; the desk only says
-// whether he is there and where to start.
+// Hermes, the AI assistant: its own container on the machine, with the trader's Anthropic key; the desk says whether he
+// is there and where to start, or takes his keys when Docker Compose runs it all.
 function HermesCard() {
+  const stack = useStack();
   const [hermes, setHermes] = useState<HermesSettings | null>(null);
   useEffect(() => void getJson<HermesSettings>(API.hermesSettings).then(setHermes, () => undefined), []);
   const linked = hermes?.mcp.status.lastCallAt != null;
@@ -416,7 +426,8 @@ function HermesCard() {
         <span className={`rounded-full border px-2 py-0.5 text-2xs ${linked ? 'border-good/50 text-good-ink' : 'border-rule text-muted'}`}>{linked ? t('Relié') : t('Pas encore relié')}</span>
       </div>
       <p className="text-2xs text-ink-2">{t('Il lit le graphique, analyse, prépare tes ordres à la voix et te coache. Il tourne sur ta machine avec ta propre clé Anthropic, payée à l’usage.')}</p>
-      {!linked && (
+      {stack.status && <HermesKeysCards stack={stack} />}
+      {!linked && !stack.status && (
         <p className="text-2xs text-muted">
           {t('Pour le relier : ./setup.sh sur la machine du poste, ta clé Anthropic à la main.')}{' '}
           <a href="https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md" target="_blank" rel="noreferrer" className="text-set underline">

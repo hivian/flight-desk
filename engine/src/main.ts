@@ -9,6 +9,7 @@ import { STREAM_EVENT } from '../../shared/api.ts';
 import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, type AccountChoice } from '../../shared/schemas.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { FakeGateway } from './broker/fake-gateway.ts';
+import { createDockerApi } from './broker/docker-api.ts';
 import { stopGateway } from './broker/gateway-command.ts';
 import type { BrokerGateway } from './broker/gateway.ts';
 import { IbkrGateway } from './broker/ibkr-gateway.ts';
@@ -37,6 +38,7 @@ import { createPriceAlertStore, tellPriceAlerts } from './monitor/price-alerts.t
 import { createPushFeed } from './http.ts';
 import { createNewsFeed, createSwitchableNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
+import { controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
@@ -125,9 +127,18 @@ const savedMode = (): AccountChoice => {
 };
 const DB_PATH: Record<AccountChoice, string> = { paper: config.dbPath, live: config.liveDbPath, sim: config.simDbPath };
 const ACCOUNT_LOG: Record<AccountChoice, string> = { paper: 'Compte démo ouvert.', live: 'Compte RÉEL ouvert.', sim: 'Simulation ouverte.' };
-// Runs the docker command line, both outputs together: the live gateway's container log, its restart.
-const docker = (...args: string[]) =>
-  new Promise<string>((resolve, reject) => execFile('docker', args, { maxBuffer: 16_000_000 }, (failure, stdout, stderr) => (failure ? reject(failure) : resolve(`${stdout}\n${stderr}`))));
+// Runs the docker command line, both outputs together: the live gateway's container log, its restart. In a container
+// (Docker Compose), the same two through the Docker API's proxy.
+const dockerApi = config.dockerUrl ? createDockerApi(config.dockerUrl) : null;
+const docker =
+  dockerApi?.cli ??
+  ((...args: string[]) =>
+    new Promise<string>((resolve, reject) => execFile('docker', args, { maxBuffer: 16_000_000 }, (failure, stdout, stderr) => (failure ? reject(failure) : resolve(`${stdout}\n${stderr}`)))));
+// The desk run whole by Docker Compose: its secrets made at its first start, the credentials the page gives applied by
+// restarting what reads them, and the voice on Hermes' API key it made.
+const MCP_PORT = 8652;
+const stack = config.stack ? createDockerStack({ ...config.stack, docker: dockerApi, mcpPort: MCP_PORT, log: (line) => console.warn(line) }) : null;
+const voice = stack && !config.voice.hermes ? { ...config.voice, hermes: { url: config.voiceHermesUrl, key: stack.hermesApiKey } } : config.voice;
 
 // What the live gateway is given to close before Docker kills it: no graceful close is needed, IBKR ends the session with
 // the connection.
@@ -165,7 +176,8 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
     watchlists.seed(FIRST_LIST, FIRST_WATCHLIST);
     const port = mode === 'live' ? config.ibkr.livePort : config.ibkr.port;
     // Quoted from the start: nothing, until the desk says what it uses (`createQuoteInterest`).
-    const gateway = await IbkrGateway.connect({ ...config.ibkr, port, watchlist: followed, quoted: new Set(), failFast: mode === 'live' }).catch(async (failure: unknown) => {
+    const host = mode === 'live' ? config.ibkr.liveHost : config.ibkr.host;
+    const gateway = await IbkrGateway.connect({ ...config.ibkr, host, port, watchlist: followed, quoted: new Set(), failFast: mode === 'live' }).catch(async (failure: unknown) => {
       if (mode !== 'live') throw failure;
       // Hung on its way out (a STOP sent while it was cut from IBKR, a daily restart gone wrong): restarted now, the
       // window the page opens is its login window, not « Shutdown progress » until the watchdog's turn.
@@ -277,8 +289,9 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     fundamentals,
     company,
     fearGreed,
-    voice: config.voice,
+    voice,
     deskVoice,
+    stack,
     webRoot: config.webRoot,
     allowedHosts: localHostnames(config.extraAllowedHosts),
   });
@@ -287,6 +300,12 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   void news?.refill();
   app.log.info(ACCOUNT_LOG[mode]);
 
+  // Run by Docker Compose: Hermes reaches the desk on its own network, with the token and routes the desk made.
+  if (stack) {
+    const host = ownAddress(config.dockerUrl ? await controlAddress(new URL(config.dockerUrl).hostname) : null);
+    if (!host) app.log.warn('Adresse du poste pour Hermes introuvable : son MCP reste tel que les réglages le disent.');
+    else if (stack.adopt(hermes, host)) app.log.info(`Hermes relié au poste : MCP sur ${host}:${MCP_PORT}, routes et jeton de Docker Compose.`);
+  }
   const opened = await mcp.apply(hermes.current().mcp);
   if (opened.error) app.log.warn(`MCP pour Hermes : ${opened.error}`);
 

@@ -4,17 +4,33 @@
 # scheduled job of prompts/jobs created or updated from its file. Run it after any change there. A route
 # prints its URL and its secret the once it is created: the desk's Réglages › Hermes view takes them (setup.sh at the
 # project's root does it for you).
+# Run by Docker Compose instead (docker-compose.yml at the project's root, service hermes-setup, HERMES_SECRETS set):
+# the same steps inside Hermes' image, against its data, with no docker command; the keys come from the secrets folder
+# the desk shares (the model's key and Discord given in its page), the routes' secrets too.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [ ! -f .env ]; then
+in_container=false
+secret() { [ -s "$HERMES_SECRETS/$1" ] && tr -d '\n' <"$HERMES_SECRETS/$1" || true; }
+if [ -n "${HERMES_SECRETS:-}" ]; then
+  in_container=true
+  ANTHROPIC_API_KEY=$(secret anthropic_api_key)
+  FLIGHT_DESK_MCP_TOKEN=$(secret mcp_token)
+  HERMES_API_KEY=$(secret hermes_api_key)
+  DISCORD_BOT_TOKEN=$(secret discord_bot_token)
+  DISCORD_ALLOWED_USERS=$(secret discord_allowed_users)
+  DISCORD_HOME_CHANNEL=$(secret discord_home_channel)
+  FLIGHT_DESK_MCP_URL="${FLIGHT_DESK_MCP_URL:-http://desk:8652/mcp}"
+  export ANTHROPIC_API_KEY FLIGHT_DESK_MCP_TOKEN FLIGHT_DESK_MCP_URL HERMES_API_KEY DISCORD_BOT_TOKEN DISCORD_ALLOWED_USERS DISCORD_HOME_CHANNEL
+elif [ ! -f .env ]; then
   echo "Copy .env.template to .env and fill it in first (the model's key, the desk's MCP token; Discord if you want it)." >&2
   exit 1
+else
+  set -a
+  # shellcheck disable=SC1091
+  . ./.env
+  set +a
 fi
-set -a
-# shellcheck disable=SC1091
-. ./.env
-set +a
 port="${HERMES_WEBHOOK_PORT:-8645}"
 
 # ./data belongs to Hermes' own account (PUID), not to the trader's: what lands in it goes through a throwaway
@@ -22,6 +38,24 @@ port="${HERMES_WEBHOOK_PORT:-8645}"
 # start. The skills are copied, not mounted: mounted, their folders would belong to root and block Hermes' own skills
 # from landing beside them. A route profile keeps its own skills folder: the same skills land there, or it would run
 # on the copy made at its birth.
+if $in_container; then
+  # Hermes' own start wrote its default configuration: ours replaces it once, as the seed does before a first start.
+  [ -f /opt/data/.flight-desk-seeded ] || { cp config.yaml /opt/data/config.yaml && touch /opt/data/.flight-desk-seeded && echo "Configuration seeded."; }
+  for home in /opt/data /opt/data/profiles/*; do
+    [ -d "$home" ] || continue
+    mkdir -p "$home/skills/trading" && cp -r prompts/skills/. "$home/skills/trading/"
+  done
+  # The keys, in Hermes' own secret store (its data's .env), which its configuration reads; one taken off, its line goes.
+  for var in ANTHROPIC_API_KEY FLIGHT_DESK_MCP_TOKEN FLIGHT_DESK_MCP_URL DISCORD_BOT_TOKEN DISCORD_ALLOWED_USERS DISCORD_HOME_CHANNEL; do
+    touch /opt/data/.env
+    grep -v "^$var=" /opt/data/.env >/opt/data/.env.next || true
+    [ -n "${!var}" ] && printf '%s=%s\n' "$var" "${!var}" >>/opt/data/.env.next
+    mv /opt/data/.env.next /opt/data/.env
+    chmod 600 /opt/data/.env
+  done
+  hermes() { command hermes "$@"; }
+  in_hermes() { sh "$@"; }
+else
 mkdir -p data
 docker compose run --rm --no-deps -T -u 0 --entrypoint sh \
   -v "$PWD/config.yaml:/seed/config.yaml:ro" -v "$PWD/prompts/skills:/seed/skills:ro" hermes -c '
@@ -35,10 +69,12 @@ docker compose run --rm --no-deps -T -u 0 --entrypoint sh \
 
 docker compose up -d
 hermes() { docker compose exec -T hermes hermes "$@"; }
+in_hermes() { docker compose exec -T hermes sh "$@"; }
 for _ in $(seq 1 20); do
   if hermes cron status >/dev/null 2>&1; then break; fi
   sleep 3
 done
+fi
 
 # A prompt file: `key: value` header lines, a blank line, the text. `header FILE KEY` and `body FILE`.
 header() { awk -v key="$2" 'NF == 0 { exit } index($0, key ":") == 1 { sub("^" key ": *", ""); print; exit }' "$1"; }
@@ -59,27 +95,33 @@ hermes config set platforms.api_server.extra.host 0.0.0.0 >/dev/null
 # The gateway reads its platforms at start: restarted when Discord is turned on or off.
 if [ "$(hermes config get platforms.discord.enabled 2>/dev/null | tr 'A-Z' 'a-z')" != "$discord" ]; then
   hermes config set platforms.discord.enabled "$discord" >/dev/null
-  docker compose restart hermes >/dev/null
-  for _ in $(seq 1 20); do
-    if hermes cron status >/dev/null 2>&1; then break; fi
-    sleep 3
-  done
+  if ! $in_container; then
+    docker compose restart hermes >/dev/null
+    for _ in $(seq 1 20); do
+      if hermes cron status >/dev/null 2>&1; then break; fi
+      sleep 3
+    done
+  fi
   echo "Discord: $($discord && echo on || echo "off (DISCORD_BOT_TOKEN and DISCORD_HOME_CHANNEL of .env: fill them in, then run this again)")."
 fi
 profiles=$(hermes profile list 2>/dev/null || true)
 # A variable of a profile's own secret store (profiles/<name>/.env), replaced if there. exec runs as root: the file
 # stays the profile's, owner and mode as the profile folder has them.
 profile_env() {
-  docker compose exec -T -e VAR="$2" -e VAL="$3" hermes sh -c 'f=/opt/data/profiles/'"$1"'/.env; o=$(stat -c %u:%g "$(dirname "$f")"); grep -v "^$VAR=" "$f" > "$f.next" 2>/dev/null; printf "%s=%s\n" "$VAR" "$VAL" >> "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"; chmod 600 "$f"'
+  in_hermes -c 'f=/opt/data/profiles/$1/.env; o=$(stat -c %u:%g "$(dirname "$f")"); grep -v "^$2=" "$f" > "$f.next" 2>/dev/null; printf "%s=%s\n" "$2" "$3" >> "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"; chmod 600 "$f"' sh "$1" "$2" "$3"
 }
 
 ensure_profile() {
   local name="$1" model="$2" reasoning="$3" api_key_env="$4" homeassistant="$5"
   if ! grep -qE "(^|[^a-z])$name([^a-z]|\$)" <<<"$profiles"; then
     hermes profile create "$name" --clone --description "Flight Desk route profile on $model" >/dev/null
-    docker compose exec -T hermes sh -c 'f=/opt/data/profiles/'"$name"'/.env; for v in ANTHROPIC_API_KEY ANTHROPIC_TOKEN FLIGHT_DESK_MCP_URL FLIGHT_DESK_MCP_TOKEN; do eval val=\$$v; [ -n "$val" ] && ! grep -q "^$v=" "$f" && printf "%s=%s\n" "$v" "$val" >> "$f"; done; true'
     echo "  profile $name: created on $model."
   fi
+  # The model's key and the desk's MCP variables, which the main profile reads from its environment, set again at each
+  # run: a key given after the profile's birth (in the desk's page, under Docker Compose) reaches it too.
+  for var in ANTHROPIC_API_KEY ANTHROPIC_TOKEN FLIGHT_DESK_MCP_URL FLIGHT_DESK_MCP_TOKEN; do
+    [ -n "${!var:-}" ] && profile_env "$name" "$var" "${!var}"
+  done
   # Its own MCP connection to the desk, under its own name: adopting the main profile's shared one does not survive
   # the engine's restart for the profile (the analyst ran without a single desk tool, 1 Dec. 2026); its own reconnects.
   if [ "$(hermes -p "$name" config get mcp_servers.flight-desk.url 2>/dev/null)" != "" ]; then
@@ -97,7 +139,7 @@ ensure_profile() {
   # The profile's own voice: prompts/profiles/<name>.md as its SOUL.md, the identity Hermes puts first in its system prompt
   # (there is no config key for it: `agent.system_prompt` is saved and never read, 6 Dec. 2026). Written again at each run.
   if [ -f "prompts/profiles/$name.md" ]; then
-    docker compose exec -T hermes sh -c 'f=/opt/data/profiles/'"$name"'/SOUL.md; o=$(stat -c %u:%g "$(dirname "$f")"); cat > "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"' < "prompts/profiles/$name.md"
+    in_hermes -c 'f=/opt/data/profiles/$1/SOUL.md; o=$(stat -c %u:%g "$(dirname "$f")"); cat > "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"' sh "$name" < "prompts/profiles/$name.md"
     hermes -p "$name" config unset agent.system_prompt >/dev/null 2>&1 || true
   fi
   # The route file's `api_key_env`: the profile answers OpenAI-format chats too, at /p/<name>/v1/chat/completions on the
@@ -140,12 +182,21 @@ routes=$(hermes webhook list 2>/dev/null || true)
 for file in prompts/routes/*.md; do
   name=$(basename "$file" .md)
   deliver=$(header "$file" deliver)
+  # A route delivered as written has nowhere else to go than Discord (Hermes refuses --deliver-only to its log): left
+  # out without Discord, made on the run after it is set. The desk keeps its alert route off meanwhile.
+  if [ "$(header "$file" direct)" = yes ] && [ "$deliver" = discord ] && ! $discord; then
+    echo "  $name: delivered to Discord as written, left out until Discord is set."
+    continue
+  fi
   [ "$deliver" = discord ] && ! $discord && deliver=log
   args=(--description "$(header "$file" description)" --prompt "$(body "$file")" --deliver "${deliver:-log}")
   [ "$deliver" = discord ] && args+=(--deliver-chat-id "$DISCORD_HOME_CHANNEL")
   skills=$(header "$file" skills)
   [ -n "$skills" ] && args+=(--skills "$skills")
   [ "$(header "$file" direct)" = yes ] && args+=(--deliver-only --mirror-to-session)
+  # Under Docker Compose the desk made the route's secret: the route takes it, created or updated.
+  route_secret=$($in_container && secret "route_$name" || true)
+  [ -n "$route_secret" ] && args+=("--secret=$route_secret")
   # A route on its own profile is registered twice, with one secret: in the main profile's table, which serves the HTTP
   # route under /p/<profile>/, and in the profile's own subscriptions (hermes -p <profile> webhook …), whose store the
   # gateway admits the call from. Found in neither: created in both; found in the main table: updated in both, the secret
@@ -168,7 +219,7 @@ for file in prompts/routes/*.md; do
     grep -E "Created|URL:|Secret:" <<<"$created" | sed "s#http://localhost:8644#http://127.0.0.1:${port}#; s/^/    /"
     if [ -n "$profile" ]; then
       secret=$(sed -n 's/^ *Secret: *//p' <<<"$created" | head -1)
-      [ -n "$secret" ] && hermes -p "$profile" webhook add "$name" "${args[@]}" --secret "$secret" >/dev/null && echo "    (registered in profile $profile too)"
+      [ -n "$secret" ] && hermes -p "$profile" webhook add "$name" "${args[@]}" "--secret=$secret" >/dev/null && echo "    (registered in profile $profile too)"
       unset secret
     fi
     unset created
@@ -191,7 +242,7 @@ for file in prompts/jobs/*.md; do
   if [ "$(header "$file" direct)" = yes ]; then
     script="$(basename "$file" .md | sed 's/\.local$//').sh"
     printf '#!/bin/bash\n# Written by setup.sh from %s: the text delivered as it is.\ncat <<'"'"'TEXT'"'"'\n%s\nTEXT\n' "$file" "$prompt" |
-      docker compose exec -T hermes sh -c 'd=/opt/data/scripts; mkdir -p "$d" && cat >"$d/$1" && chmod 755 "$d/$1" && chown "$PUID:$PGID" "$d" "$d/$1"' sh "$script"
+      in_hermes -c 'd=/opt/data/scripts; mkdir -p "$d" && cat >"$d/$1" && chmod 755 "$d/$1" && chown "$PUID:$PGID" "$d" "$d/$1"' sh "$script"
     if [ -n "$id" ]; then
       hermes cron edit "$id" --schedule "$schedule" --deliver "$deliver" --no-agent --script "$script" >/dev/null
       echo "  $name: updated from $file ($schedule, delivered as written)."
@@ -206,6 +257,9 @@ for file in prompts/jobs/*.md; do
   fi
 done
 
-subnet="${HERMES_SUBNET:-172.30.0.0/24}"
-echo
-echo "The desk's Réglages › Hermes: MCP host $(sed 's#\(.*\)/.*#\1#;s#\.0$#.1#' <<<"$subnet"), port 8652, the token of .env (FLIGHT_DESK_MCP_TOKEN); the routes above."
+# Under Docker Compose the desk takes its MCP address, token and routes itself.
+if ! $in_container; then
+  subnet="${HERMES_SUBNET:-172.30.0.0/24}"
+  echo
+  echo "The desk's Réglages › Hermes: MCP host $(sed 's#\(.*\)/.*#\1#;s#\.0$#.1#' <<<"$subnet"), port 8652, the token of .env (FLIGHT_DESK_MCP_TOKEN); the routes above."
+fi

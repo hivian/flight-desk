@@ -10,11 +10,17 @@ A job file marked `direct: yes` is delivered as written, with no model, at each 
 
 The simplest way is `./setup.sh` at the root of the project: it asks for the model key, Discord if you want it, and whether to run the voice at the desk, writes `hermes/.env` (with the key of Hermes' API, which it also gives the desk), runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the model key and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
 
-Discord is optional. Without a bot and a channel in `hermes/.env`, the alerts, reviews, dossiers and the daily signal go to Hermes' log, and all of them are recorded in the desk as well. To add Discord later, fill in `DISCORD_BOT_TOKEN`, `DISCORD_ALLOWED_USERS` and `DISCORD_HOME_CHANNEL`, then run `./setup.sh` again: it turns Discord on and sends the routes and jobs there. One Discord bot token serves one Hermes gateway at a time: two instances started with the same token cut each other off.
+Discord is optional. Without a bot and a channel in `hermes/.env`, the reviews, dossiers and the daily signal go to Hermes' log, and all of them are recorded in the desk as well. The alert route is left out: it delivers its messages as written, to Discord alone, and the desk keeps it off until Discord is set. To add Discord later, fill in `DISCORD_BOT_TOKEN`, `DISCORD_ALLOWED_USERS` and `DISCORD_HOME_CHANNEL`, then run `./setup.sh` again: it turns Discord on and sends the routes and jobs there. One Discord bot token serves one Hermes gateway at a time: two instances started with the same token cut each other off.
+
+Run by Docker Compose (`docker-compose.yml` at the root of the project), Hermes needs none of this: the page takes the model key and Discord, the desk writes them in a volume it shares with the one-shot `hermes-setup` service, which runs `hermes/setup.sh` inside Hermes' image, then restarts Hermes. The desk makes the MCP token, the key of Hermes' API and each route's secret itself, and fills in its own Settings. A new key takes a few minutes: the setup runs every step again.
 
 The container has no access to the rest of the machine. It only sees its own data folder and the prompts. There is no Docker socket, no new privileges, every kernel capability is dropped except the five needed at start, and the number of processes is capped. It can reach the engine MCP tools (read only), Discord and the model API, nothing else.
 
 The prompts folder is described in [`hermes/prompts/README.md`](../hermes/prompts/README.md).
+
+## Discord
+
+To reach Hermes from your phone. In the [Discord developer portal](https://discord.com/developers/applications), create an application, then in **Bot**: reset and copy the token, and turn on **Message Content Intent**. In **OAuth2 › URL Generator**, tick `bot`, then the permissions to view channels, send messages and read their history, open the URL and add the bot to your server. In Discord's settings, **Advanced › Developer Mode** on: a right click then copies your user ID and the channel's. These three, the token, your ID and the channel's, go in the desk's page (Settings › Hermes) under Docker Compose, or in `hermes/.env` otherwise. One bot token serves one Hermes at a time.
 
 ## What Hermes can see
 

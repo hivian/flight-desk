@@ -18,7 +18,8 @@ COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/shared ./shared
 COPY --from=build --chown=node:node /app/engine ./engine
 COPY --from=build --chown=node:node /app/dist/web ./dist/web
-RUN mkdir -p data && chown node:node data
+# secrets: what the desk makes for the other containers under docker-compose.yml; its volume takes this owner.
+RUN mkdir -p data secrets && chown node:node data secrets
 USER node
 VOLUME /app/data
 EXPOSE 8650

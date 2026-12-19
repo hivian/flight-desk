@@ -43,6 +43,10 @@ export const API = {
   hermesSettings: '/api/settings/hermes',
   // The optional data sources' keys (Alpaca, Eulerpool): GET their state, PUT a change; the keys never come back.
   dataSettings: '/api/settings/data',
+  // The desk run whole by Docker Compose: the IBKR login and Hermes' keys, given in the page (GET their state, PUT a change).
+  stackSettings: '/api/settings/stack',
+  stackIbkr: '/api/settings/stack/ibkr',
+  stackHermes: '/api/settings/stack/hermes',
   // A turn of the spoken conversation with Hermes: the trader's words in, his voice out.
   voiceTurn: '/api/voice/turn',
   mcpToken: '/api/settings/hermes/token',

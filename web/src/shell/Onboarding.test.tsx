@@ -133,3 +133,52 @@ describe('the optional data sources', () => {
     expect(news.querySelector('button')).toBeNull();
   });
 });
+
+describe('the desk run whole by Docker Compose', () => {
+  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, ...ibkr }, hermes: { configured: false, discord: false, state: 'ready', error: null, ...hermes } });
+  const session = { authenticated: true, broker: 'ibkr', mode: 'sim' };
+
+  it('opens the paper account once its IBKR login is given, the password kept as typed and never shown again', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    const calls = engine({
+      [`GET ${API.session}`]: () => json(session),
+      [`GET ${API.stackSettings}`]: () => json(stack({})),
+      [`PUT ${API.stackIbkr}`]: () => json(stack({ configured: true, login: 'ada42' })),
+    });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    const paper = screen.getByRole('radio', { name: /papier/i }) as HTMLButtonElement;
+    expect(paper.disabled).toBe(true);
+    expect(paper.textContent).toContain('Ton identifiant papier ci-dessous d’abord.');
+    type('Identifiant', 'ada42');
+    type('Mot de passe', ' pass word ');
+    fireEvent.submit(screen.getByRole('form', { name: 'Compte papier IBKR' }));
+    await settle();
+    expect(calls.find((call) => call.url === API.stackIbkr)?.body).toEqual({ login: 'ada42', password: ' pass word ' });
+    expect(paper.disabled).toBe(false);
+    expect(screen.getByRole('form', { name: 'Compte papier IBKR' }).textContent).toContain('Identifiant : ada42');
+    expect(screen.queryByLabelText('Mot de passe')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('pass word');
+  });
+
+  it('gives Hermes his Anthropic key and, if wanted, Discord, and says while he takes them', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'data' }));
+    const calls = engine({
+      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, fromEnv: false, state: 'off', problem: null }, fundamentals: { configured: false, fromEnv: false } }),
+      [`GET ${API.hermesSettings}`]: () => json({ mcp: { status: { lastCallAt: null } } }),
+      [`GET ${API.stackSettings}`]: () => json(stack({})),
+      [`PUT ${API.stackHermes}`]: () => json(stack({}, { configured: true, state: 'applying' })),
+    });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    expect(document.body.textContent).not.toContain('./setup.sh');
+    const anthropic = screen.getByRole('form', { name: 'Clé Anthropic' });
+    fireEvent.change(anthropic.querySelector('input')!, { target: { value: 'sk-ant-api03-abcdefghij' } });
+    fireEvent.submit(anthropic);
+    await settle();
+    expect(calls.find((call) => call.url === API.stackHermes)?.body).toEqual({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    expect(anthropic.textContent).toContain('Hermes les prend… quelques minutes');
+    // Discord stays optional: its card asks nothing until filled in, and offers nothing to take off.
+    expect(screen.getByRole('form', { name: 'Discord (facultatif)' }).textContent).not.toContain('Retirer');
+  });
+});

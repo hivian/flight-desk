@@ -24,7 +24,7 @@ const STEPS: Record<FirstStep, { title: string; hint: string; go?: string }> = {
   },
   hermes: {
     title: msg('Demande une analyse à Hermes'),
-    hint: msg('Facultatif : l’assistant IA lit le graphique comme tu le vois. ./setup.sh le relie au poste.'),
+    hint: msg('Facultatif : l’assistant IA lit le graphique comme tu le vois. Réglages › Hermes dit comment le relier.'),
     go: msg('Ouvrir Hermes'),
   },
 };
