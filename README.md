@@ -27,8 +27,8 @@ Chart, plan, order and journal on one screen, the risk measured before every ord
 </p>
 
 <p align="center">
-  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Flight Desk in one minute: a plan drawn on the chart, the risk chosen, the order summary, then the performance and the calendar"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the one-minute demo</a> · simulated broker, seeded data</sub>
+  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out, asks for a close above a level first, then draws it and sets an alert"></a><br>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the demos</a> · simulated broker, seeded data, a voice turn replayed</sub>
 </p>
 
 Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
@@ -37,16 +37,20 @@ your machine, against your own account: no cloud, no telemetry.
 
 ## Talk to your desk
 
-Press **Cmd+E** (**Ctrl+E** on Linux and Windows) and talk. Hermes sees the chart you see and answers aloud within seconds. Ask, and he drives the desk:
-brings up a stock or a watchlist, adds an indicator, draws a level, sets an alert, runs a full analysis, or prepares an
-order in the ticket, sized by your risk. He never sends it: you do.
+Press **Cmd+E** (**Ctrl+E** on Linux and Windows) and talk. Hermes sees the chart you see and answers aloud within seconds.
 
-> **You** (NVDA, 15 min): *What do you make of this pullback?*<br>
-> **Hermes:** *Three clean legs down to the fifty-day, on falling volume. A pause, not a top. I would want a close back above 115 before buying.*<br>
-> **You:** *Draw that level and set an alert on it.*<br>
+Tell him how you feel about the market. He reads the chart and you, the experienced trader beside you: he names the
+bias you may not see (the fear of missing out, the urge to win a loss back), and he pushes back when you are about to rush.
+
+Ask, and he drives the desk: brings up a stock or a watchlist, adds an indicator, draws a level, sets an alert, runs a
+full analysis, or prepares an order in the ticket, sized by your risk. He never sends it: you do.
+
+> **You** (NVDA, 15 min): *I feel it's about to bounce. I don't want to miss it.*<br>
+> **Hermes:** *That's the fear of missing out talking. Three legs down to the fifty-day, and nothing has turned yet. Let it prove you right first: a close back above 115.*<br>
+> **You:** *You're right. Draw that level and set an alert on it.*<br>
 > **Hermes:** *Done: a line at 115, and an alert when the price crosses it.*<br>
-> **You:** *Buy it at 112, stop 108, target 125.*<br>
-> **Hermes:** *69 shares, 248 euros at risk. The ticket is waiting for you.*
+> **You** (once it has closed above): *Buy it at 115, stop 110, target 128.*<br>
+> **Hermes:** *49 shares, 245 euros at risk. The ticket is waiting for you.*
 
 English or French; speech recognition and the voice run on your own machine ([setup](docs/HERMES.md#voice-at-the-desk)).
 
@@ -56,7 +60,7 @@ English or French; speech recognition and the voice run on your own machine ([se
     <td width="50%"><img src="docs/media/order-summary.webp" alt="The order summary: loss at the stop, gain at the target, limits broken"><br><b>Before you send</b></td>
   </tr>
   <tr>
-    <td><img src="docs/media/ai-analysis.webp" alt="Hermes Elliott wave analysis of NVDA beside the chart"><br><b>Hermes, the analyst</b></td>
+    <td><img src="docs/media/voice.webp" alt="Hermes speaking at the desk: the words he heard, the level he drew on the chart and the alert he set"><br><b>Hermes, the analyst</b></td>
     <td><img src="docs/media/lab.webp" alt="The lab: the account Hermes traded alone, its curve and its figures"><br><b>The AI lab</b></td>
   </tr>
   <tr>

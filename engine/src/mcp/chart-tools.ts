@@ -43,7 +43,8 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
       const at = desk.now();
       for (const drawing of built.drawings) desk.drawings.save(drawing, at);
       desk.onDrawings(symbol);
-      desk.told?.(t('{count} tracé(s) sur {symbol}.', { count: built.drawings.length, symbol }));
+      const count = built.drawings.length;
+      desk.told?.(count === 1 ? t('Un tracé sur {symbol}.', { symbol }) : t('{count} tracés sur {symbol}.', { count, symbol }));
       return readable({ drawn: built.drawings.map(({ id, tool }) => ({ id, tool })) });
     },
   );
