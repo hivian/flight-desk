@@ -56,7 +56,8 @@ export async function* ask({ url, key }: HermesVoice, messages: readonly ChatMes
 }
 
 // The text spoken as it comes: Pocket TTS says each sentence once it is complete. `onAudio` gets the voice's PCM
-// (16 bits, mono) at its rate.
+// (16 bits, mono) at its rate. Cut short (the trader talking over it, the bar closed), it gives what was sent to be said
+// so far: a little more than was heard.
 export async function speak(tts: WyomingAddress, voice: string, text: AsyncIterable<string>, onAudio: (pcm: Buffer, rate: number) => void, signal: AbortSignal): Promise<string> {
   const mouth = wyoming(tts, signal);
   let said = '';
@@ -83,10 +84,12 @@ export async function speak(tts: WyomingAddress, voice: string, text: AsyncItera
       else if (event.type === 'synthesize-stopped') break;
     }
     await fed;
+  } catch (error) {
+    if (!signal.aborted) throw error;
   } finally {
     mouth.close();
   }
-  if (failure) throw failure;
+  if (failure && !signal.aborted) throw failure;
   return said.trim();
 }
 

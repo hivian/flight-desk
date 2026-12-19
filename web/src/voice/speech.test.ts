@@ -33,6 +33,16 @@ describe('a sentence', () => {
     expect(find.push(tone(ms(1000), 0.001))).toBeNull();
   });
 
+  it('cuts Hermes off only once the voice has lasted the longer start asked for', () => {
+    const find = sentenceFinder();
+    find.push(tone(ms(500), 0.001));
+    find.push(tone(ms(100), 0.2), 10);
+    expect(find.hearing()).toBe(false);
+    find.push(tone(ms(200), 0.2), 10);
+    expect(find.hearing()).toBe(true);
+    expect(find.push(tone(ms(900), 0.001), 10)).not.toBeNull();
+  });
+
   it('is dropped when Hermes takes the word', () => {
     const find = sentenceFinder();
     find.push(tone(ms(600), 0.2));

@@ -77,10 +77,11 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now,
       if (!started) return failed('réponse', failure);
       request.log.warn({ err: failure }, 'voix : réponse coupée');
     } finally {
-      conversations.answered(query.session, cut.signal.aborted ? '' : answer);
+      // Cut off midway, the answer stays as far as it went, for the trader's next words to follow on from it.
+      conversations.answered(query.session, cut.signal.aborted && answer ? `${answer} […]` : answer);
       deskVoice?.end(query.session);
     }
-    if (!started) return reply.code(204).send();
+    if (!started) return cut.signal.aborted ? reply : reply.code(204).send();
     reply.raw.end();
     return reply;
   });

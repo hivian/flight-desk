@@ -24,6 +24,9 @@ const FRAME = SPEECH_RATE / 50; // 20 ms
 const LEVEL_RATIO = 3;
 const MIN_LEVEL = 0.012;
 const START_FRAMES = 3; // 60 ms of voice open a sentence
+// 200 ms of voice over Hermes' own cut him off: what is left of his voice after the browser's echo cancellation
+// becomes the room's noise, but a burst of it should not stop him. Shorter if he is hard to cut off.
+export const BARGE_IN_FRAMES = 10;
 const MIN_VOICED_FRAMES = 10; // a sentence holds at least 200 ms of voice, a cough or a click less
 const END_SILENCE_FRAMES = 40; // 800 ms of quiet end it
 const PRE_ROLL_FRAMES = 15; // the 300 ms before its start, not to clip the first syllable
@@ -62,7 +65,8 @@ export function sentenceFinder() {
   };
 
   return {
-    push(samples: Int16Array): Int16Array<ArrayBuffer> | null {
+    // startFrames: how long a voice must last to open a sentence.
+    push(samples: Int16Array, startFrames = START_FRAMES): Int16Array<ArrayBuffer> | null {
       const all = new Int16Array(pending.length + samples.length);
       all.set(pending);
       all.set(samples, pending.length);
@@ -76,7 +80,7 @@ export function sentenceFinder() {
           if (!loud) noise += (level - noise) * NOISE_EASE;
           opening = loud ? opening + 1 : 0;
           before = [...before, frame].slice(-PRE_ROLL_FRAMES);
-          if (opening >= START_FRAMES) {
+          if (opening >= startFrames) {
             sentence = before;
             voiced = opening;
           }
@@ -92,7 +96,9 @@ export function sentenceFinder() {
       pending = all.slice(at);
       return found;
     },
-    // Whatever was being heard is dropped: the trader's words while Hermes speaks are not a question.
+    // A sentence has begun and is being heard.
+    hearing: () => sentence !== null,
+    // Whatever was being heard is dropped: the trader's words while Hermes thinks are not a question.
     reset() {
       pending = new Int16Array(0);
       close();
