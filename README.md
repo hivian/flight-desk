@@ -61,7 +61,7 @@ English or French; speech recognition and the voice run on your own machine ([se
     <td width="50%"><img src="docs/media/order-summary.webp" alt="The order summary: loss at the stop, gain at the target, limits broken"><br><b>Before you send</b></td>
   </tr>
   <tr>
-    <td><img src="docs/media/voice.webp" alt="Hermes speaking at the desk: the words he heard, the level he drew on the chart and the alert he set"><br><b>Hermes, the analyst</b></td>
+    <td><img src="docs/media/voice.webp" alt="Hermes at the desk: the analysis he was asked for by voice, its levels drawn on the chart and his reading in his window"><br><b>Hermes, the analyst</b></td>
     <td><img src="docs/media/lab.webp" alt="The lab: the account Hermes traded alone, its curve and its figures"><br><b>The AI lab</b></td>
   </tr>
   <tr>
