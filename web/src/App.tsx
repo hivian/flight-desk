@@ -42,6 +42,7 @@ import { MantraGate } from './shell/MantraGate.tsx';
 import { useTrades } from './trades/use-trades.ts';
 import { DATE_TIME } from './format.ts';
 import { useHermesDesk } from './analyses/use-hermes-desk.ts';
+import { AlertStack } from './shell/AlertStack.tsx';
 import { useFootNotice } from './shell/use-foot-notice.ts';
 import { useSnapshot } from './chart/use-snapshot.ts';
 import type { AnalysisBridge } from './chart/Chart.tsx';
@@ -719,6 +720,7 @@ export function App() {
           onClose={() => setBanner(null)}
         />
       )}
+      <AlertStack />
       {footNotice && (
         <p role="status" className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-control border bg-panel px-4 py-2 text-ink shadow-dialog ${FOOT_BORDER[footNotice.tone]}`}>
           {footNotice.text}

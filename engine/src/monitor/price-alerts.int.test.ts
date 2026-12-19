@@ -8,7 +8,7 @@ import { buildServer } from '../server.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
 import { releaseIfUnused } from '../watchlist/following.ts';
 import type { Alert } from './alerts.ts';
-import { priceAlertMessage, REARM_MS, tellPriceAlerts } from './price-alerts.ts';
+import { mailPriceAlerts, priceAlertMessage, REARM_MS, tellPriceAlerts } from './price-alerts.ts';
 
 const AIR = { symbol: 'AIR', currency: 'EUR', primaryExchange: 'SBF' } as const;
 const quote = (last: number, symbol = 'AIR'): Quote => ({ symbol, last, previousClose: null, session: 'regular' });
@@ -95,6 +95,21 @@ describe('price alerts', () => {
     priceAlerts.reachedBy(quote(161), at);
     await tellPriceAlerts(priceAlerts, notify, alertLog, at + 20 * MINUTE, at + MINUTE);
     expect(sent).toHaveLength(1);
+  });
+
+  it('mails each alert reached once, apart from what Hermes was told', async () => {
+    const { priceAlerts, alertLog } = deskOf();
+    priceAlerts.add(AIR, 155, 150, 1);
+    const [reached] = priceAlerts.reachedBy(quote(155.25), 100 * MINUTE);
+    const mailed: Alert[] = [];
+    const told: Alert[] = [];
+    await tellPriceAlerts(priceAlerts, async (alert) => void told.push(alert), alertLog, 100 * MINUTE, 99 * MINUTE);
+    await mailPriceAlerts(priceAlerts, async (alert) => void mailed.push(alert), alertLog, 100 * MINUTE, 99 * MINUTE);
+    await mailPriceAlerts(priceAlerts, async (alert) => void mailed.push(alert), alertLog, 101 * MINUTE, 99 * MINUTE);
+    expect(mailed.map((alert) => alert.key)).toEqual([`mail:price-alert:${reached!.id}`]);
+    expect(told).toHaveLength(1);
+    // What the trader received: the alert once, not its copy by mail.
+    expect(alertLog.deliveredSince(0)).toHaveLength(1);
   });
 
   it('poses, moves and removes an alert through the routes, on a followed stock only, which stays followed', async () => {

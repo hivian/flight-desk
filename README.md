@@ -167,7 +167,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   strategy, then replays a year out of sample.
 - **Never sends an order**: by voice Hermes prepares one in the ticket; it leaves only when you confirm it.
 
-**Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts, Discord alerts (margin, day loss, earnings, IBKR down), an
+**Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts, account alerts (margin, day loss, earnings) on screen with a sound, and by Discord or email if you want them, an
 optional morning mantra, English or French.
 
 ## Limits

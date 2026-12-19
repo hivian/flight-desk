@@ -16,6 +16,7 @@ import { DataSourcesForm } from './DataSourcesForm.tsx';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
 import { DATA_SETTINGS_BLOCK } from '../shell/open-settings.ts';
 import { HermesSettingsForm } from './HermesSettingsForm.tsx';
+import { MailForm } from './MailForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from './StackForms.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
 import { VOICE_KEY } from '../voice/use-voice.ts';
@@ -70,7 +71,9 @@ export function SettingsView() {
             <SessionSection />
             <FirstStepsSection />
           </Block>
-          <Block id="settings-notifications" title={t('Notifications')} lead={t('Ce que le poste envoie sur Discord, en plus du bandeau à l’écran.')}>
+          <Block id="settings-notifications" title={t('Notifications')} lead={t('Les alertes à l’écran et leur son, et ce qui part aussi sur Discord et par mail.')}>
+            <AlertsSection />
+            <MailForm />
             <NotificationsSection />
             <DiscretionSection />
           </Block>
@@ -93,6 +96,27 @@ export function SettingsView() {
         </div>
       </div>
     </div>
+  );
+}
+
+// The alerts of the account's watch (margin, day loss, a stock's report or dividend) and the price alerts reached: always
+// on screen, with a sound unless unticked; to Discord when Hermes' alert route is on, by mail when an account is set.
+function AlertsSection() {
+  const [prefs, setPrefs] = useNotificationPrefs();
+  return (
+    <section className="grid content-start gap-3 rounded-control border border-rule p-4">
+      <div>
+        <h3 className="font-bold text-ink">{t('Alertes à l’écran')}</h3>
+        <p className="mt-1 text-2xs text-muted">
+          {t('Réserve de marge basse, perte du jour atteinte, résultats ou dividende d’une valeur détenue, alerte de prix atteinte : chacune s’affiche en haut à droite jusqu’à ce que tu la fermes. Page en arrière-plan, elle arrive aussi dans les notifications du système si le navigateur les permet. Sur Discord avec la route des alertes de Hermes, par mail avec un compte ci-contre.')}
+        </p>
+      </div>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={prefs.alertSound} onChange={(event) => setPrefs((current) => ({ ...current, alertSound: event.target.checked }))} />
+        {t('Sonner à chaque alerte')}
+      </label>
+      <p className="text-2xs text-muted">{t('Le navigateur ne joue un son qu’après un premier clic dans la page.')}</p>
+    </section>
   );
 }
 

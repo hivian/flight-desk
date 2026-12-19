@@ -14,6 +14,15 @@ export type AlpacaKeys = z.infer<typeof AlpacaKeys>;
 const OWNER_ONLY = 0o600;
 const NONE: Stored = { alpaca: null, eulerpool: null };
 
+// Written whole then moved in place, readable by its owner alone: a crash halfway leaves the previous file.
+export function saveOwnerOnly(file: string, text: string): void {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const temporary = `${file}.tmp`;
+  writeFileSync(temporary, text, { mode: OWNER_ONLY });
+  chmodSync(temporary, OWNER_ONLY);
+  renameSync(temporary, file);
+}
+
 export function createDataKeys(file: string, env: { alpaca: AlpacaKeys | null; eulerpool: string | null }) {
   // An unreadable file gives no key: the sources stay off until they are given again.
   let stored: Stored = NONE;
@@ -22,14 +31,7 @@ export function createDataKeys(file: string, env: { alpaca: AlpacaKeys | null; e
   } catch {
     stored = NONE;
   }
-  // Written whole then moved in place: a crash halfway leaves the previous file.
-  const save = () => {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    const temporary = `${file}.tmp`;
-    writeFileSync(temporary, JSON.stringify(stored), { mode: OWNER_ONLY });
-    chmodSync(temporary, OWNER_ONLY);
-    renameSync(temporary, file);
-  };
+  const save = () => saveOwnerOnly(file, JSON.stringify(stored));
   return {
     alpaca: () => env.alpaca ?? stored.alpaca,
     eulerpool: () => env.eulerpool ?? stored.eulerpool,

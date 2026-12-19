@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, SetupRequest, StreamShown, type ApiErrorBody, type DeskBroker, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type DeskBroker, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -20,6 +20,10 @@ import { INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
 import { cookieValue, SESSION_COOKIE, SESSION_MS, type DeskAuth } from './settings/desk-auth.ts';
 import type { DataKeys } from './settings/data-keys.ts';
 import type { DockerStack } from './settings/docker-stack.ts';
+import type { MailSettings } from './settings/mail-settings.ts';
+import { messageOf } from '../../shared/errors.ts';
+import { titled } from './monitor/alerts.ts';
+import type { Notify } from './monitor/hermes.ts';
 import { newsLiveFeed, type NewsFeed } from './news/news-feed.ts';
 import type { LogoStore } from './watchlist/logos.ts';
 import type { FundamentalsStore } from './fundamentals/fundamentals-store.ts';
@@ -48,6 +52,9 @@ type ServerOptions = Desk & {
   // The optional data sources' keys given in the page, and the news feed made again when Alpaca's change; absent in
   // the tests of the other routes.
   dataSources?: { keys: DataKeys; remakeNews: () => void } | null;
+  // The SMTP account the alerts are mailed with, given in the page, and how a mail is sent; absent in the tests of the
+  // other routes.
+  mail?: { settings: MailSettings; notifier: (account: MailSettingsChange) => Notify } | null;
   // The desk run whole by Docker Compose: the IBKR login and Hermes' keys given in the page; absent otherwise.
   stack?: DockerStack | null;
   // IB Gateway's window, relayed for the IBKR login; absent in the tests.
@@ -97,7 +104,7 @@ const hostnameOf = (url: string) => {
 };
 
 // The desk's API and its page: who may call it (origin, password, session), then each part's routes.
-export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker = 'fake', dataSources = null, stack = null, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, ...desk }: ServerOptions) {
+export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker = 'fake', dataSources = null, mail = null, stack = null, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, ...desk }: ServerOptions) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -151,6 +158,30 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
       if (dataSources.keys.change(body.data).news) dataSources.remakeNews();
       return status();
+    });
+  }
+  // The SMTP account of the alerts by mail: given, taken off, tried with a mail; its password never sent back.
+  if (mail) {
+    app.get(API.mailSettings, async () => mail.settings.status());
+    app.put(API.mailSettings, async (request, reply) => {
+      const body = MailSettingsChange.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      mail.settings.change(body.data);
+      return mail.settings.status();
+    });
+    app.delete(API.mailSettings, async () => {
+      mail.settings.change(null);
+      return mail.settings.status();
+    });
+    app.post(API.mailTest, async (_request, reply) => {
+      const account = mail.settings.account();
+      if (!account) return reply.code(409).send({ error: t('Aucun compte mail enregistré.') });
+      try {
+        await mail.notifier(account)({ key: 'mail-test', message: titled(t('Flight Desk : mail d’essai'), t('Les alertes du poste arriveront ainsi.')) });
+        return reply.code(204).send();
+      } catch (failure) {
+        return reply.code(502).send({ error: t('Mail non envoyé : {error}', { error: messageOf(failure) }) });
+      }
     });
   }
   // Run by Docker Compose: the paper account's IBKR login and Hermes' keys, given or changed, never sent back.

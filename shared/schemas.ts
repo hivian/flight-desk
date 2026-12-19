@@ -426,7 +426,8 @@ export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => t(
 // What the desk sends to Discord besides the screen (preference `notifications`): whether an analysis' result goes
 // through Hermes' alert route once recorded, whatever the stock. The page keeps it, the engine reads it.
 // analysisPhone: the verdict read aloud on the phone through Home Assistant (HOMEASSISTANT_WEBHOOK_URL), on until unticked.
-export const NotificationPrefs = z.object({ analysisDiscord: z.boolean().default(false), analysisPhone: z.boolean().default(true) });
+// alertSound: the alerts on screen ring, on until unticked.
+export const NotificationPrefs = z.object({ analysisDiscord: z.boolean().default(false), analysisPhone: z.boolean().default(true), alertSound: z.boolean().default(true) });
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 // What Hermes may read of the account through its tools: everything, or, discreet, proportions only (percent of the
 // account, R), never an amount nor a quantity.
@@ -1013,6 +1014,29 @@ const OneLine = (max: number) =>
     .min(1)
     .max(max)
     .regex(/^[^\r\n]+$/, { error: () => t('Sur une seule ligne.') });
+// The SMTP account the alerts are mailed with, given in the page (Réglages › Notifications): the trader's own mailbox,
+// or a provider's. The password is never sent back; the rest is shown.
+const Hostname = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/, { error: () => t('Le serveur SMTP : un nom comme smtp.exemple.com.') });
+export const MailSettingsChange = z.object({
+  host: Hostname,
+  port: z.coerce.number({ error: () => t('Le port : un nombre, 587 ou 465 le plus souvent.') }).int().min(1).max(65_535),
+  user: z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    .regex(/^[^\r\n]+$/, { error: () => t('Sur une seule ligne.') }),
+  password: OneLine(200),
+  from: z.email({ error: () => t('L’expéditeur : une adresse mail.') }),
+  to: z.email({ error: () => t('Le destinataire : une adresse mail.') }),
+});
+export type MailSettingsChange = z.infer<typeof MailSettingsChange>;
+export type MailStatus = { configured: boolean; host: string | null; port: number | null; user: string | null; from: string | null; to: string | null };
+// An alert of the account's watch (margin, day loss, a stock's report…) as the page receives it, at once and with a sound.
+export type DeskAlert = { key: string; message: string; at: number };
 export const IbkrLoginChange = z.object({
   login: z
     .string()
