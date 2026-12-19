@@ -400,8 +400,8 @@ export async function endCard(page: Page, lines: { title: string; tagline: strin
 }
 
 // The film, unhurried and captioned: each step says what it shows, then holds a moment. Returns its file, where the
-// app is drawn and how long it runs.
-export async function film(browser: Browser, url: string, out: string): Promise<{ file: string; start: number; seconds: number }> {
+// app is drawn, how long it runs, and where the tour of the desk starts, past the login (seconds into the file).
+export async function film(browser: Browser, url: string, out: string): Promise<{ file: string; start: number; seconds: number; tour: number }> {
   const openedAt = Date.now();
   const { page, context, loadedAfter } = await open(browser, url, [MA, BOLL, RSI, VOLUME_BARS], {
     video: out,
@@ -415,6 +415,7 @@ export async function film(browser: Browser, url: string, out: string): Promise<
   const hold = (seconds: number) => page.waitForTimeout(seconds * 1000);
   const glide = (x: number, y: number) => page.mouse.move(x, y, { steps: 30 });
 
+  const tour = (Date.now() - openedAt) / 1000;
   await caption(page, say('Ton compte IBKR en direct : graphique, positions, ordres', 'Your IBKR account, live: chart, positions, orders'));
   await glide(700, 380);
   await glide(1150, 330);
@@ -476,7 +477,7 @@ export async function film(browser: Browser, url: string, out: string): Promise<
   await context.close();
   const file = join(out, `${FILM}.webm`);
   renameSync(await video.path(), file);
-  return { file, start: loadedAfter, seconds };
+  return { file, start: loadedAfter, seconds, tour };
 }
 
 // The project's own ffmpeg (ffmpeg-static), a path or null where it has no build for the machine.
@@ -490,10 +491,13 @@ const works = (command: string, args: string[]) => {
   }
 };
 
-// A film from the app drawn on, as a silent MP4 that QuickTime reads, from `start` seconds in. The machine's ffmpeg,
-// or the project's own (ffmpeg-static) when it has none.
+// The machine's ffmpeg, or the project's own (ffmpeg-static) when it has none.
+const ffmpegPath = () => (works('ffmpeg', ['-version']) ? 'ffmpeg' : ffmpegStatic);
+const H264 = ['-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart'];
+
+// A film from the app drawn on, as a silent MP4 that QuickTime reads, from `start` seconds in.
 export function toMp4(webm: string, start: number): string {
-  const ffmpeg = works('ffmpeg', ['-version']) ? 'ffmpeg' : ffmpegStatic;
+  const ffmpeg = ffmpegPath();
   if (!ffmpeg) {
     console.warn('Pas de ffmpeg : la vidéo reste en WebM.');
     return webm;
@@ -501,13 +505,32 @@ export function toMp4(webm: string, start: number): string {
   const mp4 = webm.replace(/\.webm$/, '.mp4');
   execFileSync(
     ffmpeg,
-    [
-      '-hide_banner', '-loglevel', 'error', '-y', '-ss', String(start), '-i', webm, '-an',
-      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-preset', 'slow', '-movflags', '+faststart', mp4,
-    ],
+    ['-hide_banner', '-loglevel', 'error', '-y', '-ss', String(start), '-i', webm, ...H264, mp4],
     { stdio: 'inherit' },
   );
   rmSync(webm);
+  return mp4;
+}
+
+// Two films made one, as a silent MP4: `first` from its `from` second, `seconds` long, then `then` from its own `from`
+// to its end, a short fade between them.
+const FADE_S = 0.6;
+export function joinFilms(first: { file: string; from: number; seconds: number }, then: { file: string; from: number }, mp4: string): string {
+  const ffmpeg = ffmpegPath();
+  if (!ffmpeg) throw new Error('Pas de ffmpeg : impossible de joindre les films.');
+  // A constant rate, as the fade wants it, set last: the WebM's own is variable.
+  const same = 'setpts=PTS-STARTPTS,fps=25,format=yuv420p';
+  execFileSync(
+    ffmpeg,
+    [
+      '-hide_banner', '-loglevel', 'error', '-y',
+      '-ss', String(first.from), '-t', String(first.seconds), '-i', first.file,
+      '-ss', String(then.from), '-i', then.file,
+      '-filter_complex', `[0:v]${same}[a];[1:v]${same}[b];[a][b]xfade=transition=fade:duration=${FADE_S}:offset=${(first.seconds - FADE_S).toFixed(2)}[v]`,
+      '-map', '[v]', ...H264, mp4,
+    ],
+    { stdio: 'inherit' },
+  );
   return mp4;
 }
 
@@ -522,4 +545,5 @@ export async function architecturePicture(browser: Browser, index: string, file:
   await context.close();
 }
 
-export const launch = () => chromium.launch();
+// Sound allowed without a gesture: the voice film's microphone is a stream the showcase plays into.
+export const launch = () => chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });

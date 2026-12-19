@@ -4,13 +4,16 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setDeskPassword } from '../../engine/src/settings/desk-auth.ts';
-import { architecturePicture, DEMO_PASSWORD, film, launch, stills, toMp4 } from './capture.ts';
+import { architecturePicture, DEMO_PASSWORD, film, joinFilms, launch, stills, toMp4 } from './capture.ts';
+import { voiceFilm } from './voice.ts';
 import { FLEX_SYNC_HOURS } from '../../shared/schemas.ts';
 import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
 
 // npm run showcase [dossier] : a throwaway demo engine (simulated broker, seeded trades) and web server, the pictures and
-// the film shot on them (a silent MP4, through the machine's ffmpeg or the project's), the showcase page as index.html beside them and the
-// architecture's picture cut from it. Nothing touches data/ nor the engines already running.
+// the presentation film shot on them (a silent MP4, through the machine's ffmpeg or the project's: the desk driven by
+// voice, voice.ts, then the tour of the desk), the voice film on its own, the showcase page as index.html beside them and
+// the architecture's picture cut from it. Needs the page built (npm run build) for the voice. Nothing touches data/ nor
+// the engines already running.
 
 // The page as it is published (a fragment the host wraps), wrapped here to open on its own.
 const pageOf = (fragment: string) =>
@@ -92,9 +95,14 @@ try {
   try {
     console.log('Captures…');
     await stills(browser, url, OUT);
-    console.log('Vidéo…');
-    const { file, start: drawnAt } = await film(browser, url, OUT);
-    const video = basename(toMp4(file, drawnAt));
+    console.log('Vidéos…');
+    const desk = await film(browser, url, OUT);
+    const talk = await voiceFilm(browser, OUT);
+    // The presentation film: the desk driven by voice first, then the tour of the desk past its login.
+    const video = basename(joinFilms({ file: talk.file, from: talk.start, seconds: talk.scene - talk.start }, { file: desk.file, from: desk.tour }, join(OUT, 'flight-desk-demo.mp4')));
+    rmSync(desk.file);
+    // The voice film on its own, its end card kept: the README's loop is cut from it.
+    toMp4(talk.file, talk.start);
     const index = join(OUT, 'index.html');
     // The page leaves to the run its film's name, the engine's Flex pace and the app's logo.
     const page = readFileSync(join(import.meta.dirname, 'page.html'), 'utf8')

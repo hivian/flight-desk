@@ -75,7 +75,6 @@ section, header { padding-block: 56px; min-width: 0; }
 section { border-top: 1px solid var(--seam); box-shadow: inset 0 1px 0 var(--seam-light); }
 h2 { font-size: 26px; line-height: 1.2; margin: 0 0 8px; text-wrap: balance; font-weight: 700; }
 .intro { margin: 0 0 28px; color: var(--engrave-2); max-width: 62ch; }
-.film-title { margin: 56px 0 12px; font-size: 22px; color: var(--engrave); }
 p { margin: 0; }
 
 /* Header: the mark, the stencilled name, the annunciators. */
@@ -281,14 +280,9 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 
   <section id="demo" aria-labelledby="film-title">
     <h2 id="film-title">Talk to your desk</h2>
-    <p class="intro">⌘E and say it, even how you feel about the market. Hermes reads the chart and you: he names the bias you may not see, pushes back when you are about to rush, and works the desk while he talks. A voice conversation replayed on the demo desk, his words in subtitles.</p>
+    <p class="intro">⌘E and say it, even how you feel about the market. Hermes reads the chart and you: he names the bias you may not see, pushes back when you are about to rush, and works the desk while he talks. Then a minute at the desk: a long trade planned on the chart, the risk chosen, the summary before sending, Hermes' analysis, the performance and the limits. Simulated broker, seeded data; the voice turn is replayed, his words in subtitles.</p>
     <div class="bezel">
-      <video src="media/flight-desk-voice.mp4" controls playsinline preload="metadata" poster="media/voice.webp" aria-label="Demo of the desk driven by voice: the trader's feeling heard, Hermes answering it, then the level and the alert he sets"></video>
-    </div>
-    <h3 class="film-title">One minute at the desk</h3>
-    <p class="intro">A long trade planned on the chart, the risk chosen, the summary before sending, then the performance and the P&amp;L calendar. Simulated broker, seeded data.</p>
-    <div class="bezel">
-      <video src="media/flight-desk-demo.mp4" controls playsinline preload="metadata" poster="media/poster.webp" aria-label="Demo of the desk, one step at a time"></video>
+      <video src="media/flight-desk-demo.mp4" controls playsinline preload="metadata" poster="media/poster.webp" aria-label="Demo of the desk: the trader tells Hermes he fears missing a bounce on NVDA, Hermes names the fear of missing out, draws the level and sets an alert; then a trade planned on the chart, its summary, an analysis, the performance and the limits"></video>
     </div>
   </section>
 
@@ -310,20 +304,21 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
       <article class="feature">
         <figure class="feature-shot">
           <div class="bezel"><div class="radio" role="img" aria-label="An example of a spoken exchange with Hermes at the desk">
-            <p class="you"><span class="who">YOU · NVDA, 15 MIN</span>What do you make of this pullback?</p>
-            <p class="hermes"><span class="who">HERMES · ALOUD</span>Three clean legs down to the fifty-day, on falling volume. That looks like a pause, not a top. I would want a close back above 115 before buying.</p>
-            <p class="you"><span class="who">YOU</span>Draw that level and set an alert on it.</p>
-            <p class="done"><span class="who">HERMES</span>Done: a line at 115 on your chart, and an alert when the price crosses it.</p>
-            <p class="you"><span class="who">YOU</span>Buy it at 112, stop 108, target 125.</p>
-            <p class="done"><span class="who">HERMES</span>69 shares, 248 euros at risk. The ticket is waiting for you.</p>
+            <p class="you"><span class="who">YOU · NVDA, 15 MIN</span>I feel it's about to bounce. I don't want to miss it.</p>
+            <p class="hermes"><span class="who">HERMES · ALOUD</span>That's the fear of missing out talking. Three legs down to the fifty-day, and nothing has turned yet. Let it prove you right first: a close back above 115.</p>
+            <p class="you"><span class="who">YOU</span>You're right. Draw that level and set an alert on it.</p>
+            <p class="done"><span class="who">HERMES</span>Done: a line at 115, and an alert when the price crosses it.</p>
+            <p class="you"><span class="who">YOU · ONCE IT HAS CLOSED ABOVE</span>Buy it at 115, stop 110, target 128.</p>
+            <p class="done"><span class="who">HERMES</span>49 shares, 245 euros at risk. The ticket is waiting for you.</p>
           </div></div>
           <figcaption class="radio-note">An exchange like this one. Hermes hears you, sees the chart on your screen and answers aloud.</figcaption>
         </figure>
         <div>
           <span class="eyebrow">Live voice · Cmd+E</span>
           <h3>Talk to your desk</h3>
-          <p>Press Cmd+E (Ctrl+E on Linux and Windows) and say what you see. Hermes reads the same chart you do (the bars on screen, your indicators, your position) and answers aloud within seconds, sentence by sentence, like a trader sitting beside you.</p>
+          <p>Press Cmd+E (Ctrl+E on Linux and Windows) and say what you see, or how you feel about the market. Hermes reads the same chart you do (the bars on screen, your indicators, your position) and you: he names the bias you may not see and answers aloud within seconds, sentence by sentence, like a trader sitting beside you.</p>
           <ul>
+            <li>Talk over him and he stops at once to hear you out.</li>
             <li>Ask him to bring up a stock, add an indicator, draw a level, set an alert, run a full analysis or prepare an order: it happens on screen, and the order waits for your click.</li>
             <li>English or French; speech recognition and voice run on your own machine (any Wyoming server).</li>
             <li>Nothing is recorded unless you ask him to note the conversation.</li>
