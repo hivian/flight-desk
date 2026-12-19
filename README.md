@@ -28,7 +28,7 @@ Chart, plan, order and journal on one screen, the risk measured before every ord
 
 <p align="center">
   <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out, asks for a close above a level first, then draws it and sets an alert"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the demos</a> · simulated broker, seeded data, a voice turn replayed</sub>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the demo</a> · simulated broker, seeded data, a voice turn replayed</sub>
 </p>
 
 Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
@@ -43,7 +43,8 @@ Tell him how you feel about the market. He reads the chart and you, the experien
 bias you may not see (the fear of missing out, the urge to win a loss back), and he pushes back when you are about to rush.
 
 Ask, and he drives the desk: brings up a stock or a watchlist, adds an indicator, draws a level, sets an alert, runs a
-full analysis, or prepares an order in the ticket, sized by your risk. He never sends it: you do.
+full analysis, or prepares an order in the ticket, sized by your risk. He never sends it: you do. Talk over him and he
+stops at once to hear you out.
 
 > **You** (NVDA, 15 min): *I feel it's about to bounce. I don't want to miss it.*<br>
 > **Hermes:** *That's the fear of missing out talking. Three legs down to the fifty-day, and nothing has turned yet. Let it prove you right first: a close back above 115.*<br>
