@@ -2,6 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VOICE_INDICATORS } from '../../../shared/desk-voice.ts';
+import { setLanguage } from '../../../shared/i18n.ts';
 import { CATALOG } from '../chart/indicator-catalog.ts';
 import type { useVoice, VoiceCard } from './use-voice.ts';
 import { VoiceBar } from './VoiceBar.tsx';
@@ -27,6 +28,16 @@ describe('the voice bar', () => {
       ['done', '✓NVDA · 15m'],
       ['prepared', '◆Achat 69 NVDA à 112, stop 108, objectif 125 : vérifie le ticket et envoie.'],
     ]);
+  });
+
+  it('quotes the words heard the English way in English', () => {
+    setLanguage('en');
+    try {
+      render(<VoiceBar voice={voiceWith({ state: 'thinking', heard: 'open Nvidia on fifteen minutes' })} />);
+      expect(screen.getByLabelText('What Hermes heard').textContent).toBe('“open Nvidia on fifteen minutes”');
+    } finally {
+      setLanguage('fr');
+    }
   });
 
   it('shows neither words nor cards before Hermes has heard anything, and nothing at all once closed', () => {

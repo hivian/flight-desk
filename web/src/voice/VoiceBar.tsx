@@ -61,7 +61,7 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoice> }) {
       </div>
       {heard && (
         <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">
-          « {heard} »
+          {t('« {heard} »', { heard })}
         </p>
       )}
       {cards.length > 0 && (

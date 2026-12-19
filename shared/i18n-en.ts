@@ -1881,6 +1881,7 @@ export const EN: Record<string, string | Plural> = {
   // The desk driven by voice.
   'Le stop à {stop}.': 'The stop at {stop}.',
   'Ce que Hermes a entendu': 'What Hermes heard',
+  '« {heard} »': '“{heard}”',
   'Ce que Hermes a fait': 'What Hermes did',
   '{kind} de {symbol} en {period} demandée : la réponse arrivera dans la fenêtre de Hermes.': '{kind} of {symbol} on {period} asked: the answer will come in Hermes\' window.',
   'Un tracé sur {symbol}.': 'A drawing on {symbol}.',
