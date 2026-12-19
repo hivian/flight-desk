@@ -11,6 +11,7 @@ backups/
 # Secrets
 .env
 .env.*
+!.env.template
 !gateway/.env.template
 !hermes/.env.template
 # Personal prompts beside the project's: a job or route of your own, kept out of the repository.
