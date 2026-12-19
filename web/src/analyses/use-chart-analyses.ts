@@ -24,14 +24,16 @@ export function useChartAnalyses(symbol: string | null, onAnswered: (analysis: C
     };
   }, [symbol]);
 
-  useEffect(
-    () =>
-      listen<ChartAnalysis>(STREAM_EVENT.analysis, (analysis) => {
-        setList((current) => current?.map((a) => (a.id === analysis.id ? analysis : a)) ?? current);
-        answered(analysis);
-      }),
-    [],
-  );
+  // An answer the page did not ask for itself (asked by voice) joins the list when it is of the stock on screen.
+  const received = useEffectEvent((analysis: ChartAnalysis) => {
+    setList((current) => {
+      if (!current) return current;
+      if (current.some((a) => a.id === analysis.id)) return current.map((a) => (a.id === analysis.id ? analysis : a));
+      return analysis.symbol === symbol ? [analysis, ...current] : current;
+    });
+    answered(analysis);
+  });
+  useEffect(() => listen<ChartAnalysis>(STREAM_EVENT.analysis, (analysis) => received(analysis)), []);
 
   return {
     list,
