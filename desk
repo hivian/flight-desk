@@ -42,6 +42,7 @@ status() {
   printf ', page %s at %s\n' "$(engine_code)" "$ENGINE_URL"
   docker ps --filter name=ib-gateway --format 'Gateway   {{.Names}}: {{.Status}}' 2>/dev/null || echo "Gateway   docker not running"
   docker ps --filter name=flight-desk-hermes --format 'Hermes    {{.Names}}: {{.Status}}' 2>/dev/null | grep . || echo "Hermes    not running (./desk hermes setup)"
+  docker ps --filter name=flight-desk-stt --filter name=flight-desk-tts --format 'Voice     {{.Names}}: {{.Status}}' 2>/dev/null || true
 }
 
 gateway() {

@@ -7,4 +7,4 @@ Every text Hermes gets from Flight Desk is in this folder. `../setup.sh` applies
 - `jobs/<file>.md` are the scheduled jobs, one file per job. The header gives `name`, `schedule` (cron syntax), `skill` and `deliver`. After a blank line comes the prompt. A job is matched by its name. Renaming it in the file creates a new job. With `direct: yes` the text is delivered as it is, with no model, at each run.
 - A file named `*.local.md` is yours alone. Git ignores it, `../setup.sh` applies it like the others.
 
-Discord deliveries go to the `DISCORD_HOME_CHANNEL` set in `../.env`.
+Discord deliveries go to the `DISCORD_HOME_CHANNEL` set in `../.env`; without Discord (no bot or no channel there), to Hermes' log.

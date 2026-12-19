@@ -2,7 +2,7 @@
 # Flight Desk installed from a clone in one go, step by step, each step skipped when already done, so it can be run
 # again after a pull: the prerequisites checked, the dependencies installed, the configuration written from its
 # template, IB Gateway's two containers up (paper and live), the desk's own Hermes up and
-# wired to the desk (its routes and its MCP token), the page built, the engine installed as a user service. Secrets
+# wired to the desk (its routes, its MCP token, its API key for the voice), the voice's two speech servers, the page built, the engine installed as a user service. Secrets
 # are typed without echo and written to files nobody else reads; nothing is printed back. The desk's account is not
 # asked here: the page creates it at the first opening, with the broker, the limits and the data keys.
 set -euo pipefail
@@ -20,8 +20,10 @@ ask_secret() {
   echo >&2
   printf '%s' "$answer"
 }
-set_var() { sed -i "s#^$2=.*#$2=$3#" "$1"; }
+# A variable of an env file set, its line added when the file has none.
+set_var() { grep -q "^$2=" "$1" || echo "$2=" >>"$1"; sed -i "s#^$2=.*#$2=$3#" "$1"; }
 yes_no() { [[ $(ask "$1 [y/N]" n) =~ ^[yYoO] ]]; }
+random_key() { node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))'; }
 
 say "Prerequisites"
 command -v node >/dev/null || { echo "Node 24 is needed: nvm install 24 && nvm alias default 24" >&2; exit 1; }
@@ -38,6 +40,7 @@ if [ -f .env ]; then
   echo ".env kept."
 else
   cp .env.template .env
+  chmod 600 .env
   broker=$(ask "Broker: ibkr (IB Gateway) or fake (simulated)? [ibkr]" ibkr)
   set_var .env DESK_BROKER "$broker"
   [ "$broker" = ibkr ] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
@@ -63,17 +66,33 @@ if [ "$broker" = ibkr ] && $docker_ok; then
   docker compose -f gateway/docker-compose.yml up -d
 fi
 
-if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI assistant: needs a model key and a Discord bot of its own)?"; }; then
+if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI assistant: needs an Anthropic API key)?"; }; then
   say "Hermes"
   if [ ! -f hermes/.env ]; then
     cp hermes/.env.template hermes/.env
     chmod 600 hermes/.env
     set_var hermes/.env ANTHROPIC_API_KEY "$(ask_secret "Anthropic API key:")"
-    set_var hermes/.env DISCORD_BOT_TOKEN "$(ask_secret "Discord bot token:")"
-    set_var hermes/.env DISCORD_ALLOWED_USERS "$(ask "Discord user ids allowed to talk to it (comma-separated):")"
-    set_var hermes/.env DISCORD_HOME_CHANNEL "$(ask "Discord channel id it posts in:")"
-    set_var hermes/.env FLIGHT_DESK_MCP_TOKEN "$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))')"
+    # Discord is optional: everything Hermes posts there is also in the desk. Added later in hermes/.env, then ./setup.sh.
+    if yes_no "Should Hermes also post on Discord (a bot of its own, made in Discord's developer portal)?"; then
+      set_var hermes/.env DISCORD_BOT_TOKEN "$(ask_secret "Discord bot token:")"
+      set_var hermes/.env DISCORD_ALLOWED_USERS "$(ask "Discord user ids allowed to talk to it (comma-separated):")"
+      set_var hermes/.env DISCORD_HOME_CHANNEL "$(ask "Discord channel id it posts in:")"
+    fi
+    set_var hermes/.env FLIGHT_DESK_MCP_TOKEN "$(random_key)"
+    # The voice at the desk (Cmd+E): two speech servers on this machine, unless some already answer on their ports.
+    if (exec 3<>/dev/tcp/127.0.0.1/10300) 2>/dev/null && (exec 3<>/dev/tcp/127.0.0.1/10200) 2>/dev/null; then
+      echo "Speech servers already answer on 10300 and 10200: the voice at the desk uses them."
+    elif yes_no "Run the voice at the desk (Cmd+E): speech recognition and Hermes' voice on this machine, about 4 GB of memory?"; then
+      set_var hermes/.env COMPOSE_PROFILES voice
+      language=$(ask "Language of Hermes' voice, the desk's: en or fr? [en]" en)
+      set_var hermes/.env VOICE_LANGUAGE "$([ "$language" = fr ] && echo fr || echo en)"
+    fi
   fi
+  # The key of Hermes' API, which the voice at the desk talks to: made once, and given to the desk.
+  if [ -z "$(sed -n 's/^HERMES_API_KEY=//p' hermes/.env)" ]; then
+    set_var hermes/.env HERMES_API_KEY "$(random_key)"
+  fi
+  [ -z "$(sed -n 's/^HERMES_API_KEY=//p' .env)" ] && set_var .env HERMES_API_KEY "$(sed -n 's/^HERMES_API_KEY=//p' hermes/.env)"
   # The routes created print their secret once: taken here for the desk.
   hermes_out=$(hermes/setup.sh | tee /dev/stderr)
   secret_of() { awk -v name="$1" '$0 ~ "Created webhook subscription: " name "$" { found = 1 } found && /Secret:/ { print $2; exit }' <<<"$hermes_out"; }
