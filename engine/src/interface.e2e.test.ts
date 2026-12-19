@@ -442,16 +442,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it("opens an indicator's settings on a double click, and hides then shows one of its lines live", async () => {
     await open([MA, RSI]);
     const [prices, rsi] = await panes();
-    const dx = rsi!.left + 200, dy = rsi!.top + rsi!.height / 2;
-    await page.evaluate(() => {
-      const w = window as unknown as { dbl: unknown[] };
-      w.dbl = [];
-      for (const type of ['mousedown', 'mouseup', 'click', 'dblclick']) document.addEventListener(type, (e) => w.dbl.push([type, (e as MouseEvent).detail, (e.target as Element).tagName, Math.round(performance.now())]), true);
-    });
-    await page.mouse.dblclick(dx, dy);
-    const title = await dialogTitle();
-    if (title === null) console.log('DBGX', JSON.stringify({ rsi, panesNow: await panes(), dbl: await page.evaluate(() => (window as unknown as { dbl: unknown[] }).dbl), at: await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.outerHTML.slice(0, 200), [dx, dy]), dialogs: await page.evaluate(() => [...document.querySelectorAll('dialog[open]')].map((d) => d.getAttribute('aria-label'))) }));
-    expect(title).toContain('RSI');
+    await page.mouse.dblclick(rsi!.left + 200, rsi!.top + rsi!.height / 2);
+    expect(await dialogTitle()).toContain('RSI');
     const average = page.getByRole('checkbox', { name: 'Moyenne' });
     const orange = () => pixels(rsi!, 'series-1');
     expect(await orange()).toBeGreaterThan(0);
@@ -465,8 +457,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
     // On the price pane, the double click has to land on a line.
     const line = await rowOf(prices!, 'series-1', prices!.left + 400);
+    await page.evaluate(() => {
+      const w = window as unknown as { dbl: unknown[] };
+      w.dbl = [];
+      for (const type of ['mousedown', 'mouseup', 'dblclick']) document.addEventListener(type, (e) => w.dbl.push([type, (e as MouseEvent).detail, (e.target as Element).tagName, (e.target as Element).className?.toString().slice(0, 40), Math.round(performance.now())]), true);
+    });
+    const dialogsBefore = await page.evaluate(() => [...document.querySelectorAll('dialog')].filter((d) => d.open || getComputedStyle(d).display !== 'none').map((d) => d.getAttribute('aria-label')));
     await page.mouse.dblclick(prices!.left + 400, line!);
-    expect(await dialogTitle()).toContain('Moyennes mobiles');
+    const title = await dialogTitle();
+    if (title === null) {
+      await page.screenshot({ path: 'e2e-failures/ma-line.png' }).catch(() => undefined);
+      console.log('DBGX', JSON.stringify({ prices, line, again: await rowOf(prices!, 'series-1', prices!.left + 400), dialogsBefore, dbl: await page.evaluate(() => (window as unknown as { dbl: unknown[] }).dbl), at: await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.outerHTML.slice(0, 160), [prices!.left + 400, line!]) }));
+    }
+    expect(title).toContain('Moyennes mobiles');
     await page.keyboard.press('Escape');
     await page.mouse.dblclick(prices!.left + 400, prices!.top + 20);
     expect(await dialogTitle()).toBeNull();
