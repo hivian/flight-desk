@@ -2,6 +2,9 @@
 # merged on main. Merging it tags vX.Y.Z, publishes the GitHub release and the Docker image
 # (ghcr.io/hivian/flight-desk:X.Y.Z and :latest). The image is built here: a tag pushed with GITHUB_TOKEN starts no
 # other workflow.
+# For the same reason the release pull request, opened and updated with GITHUB_TOKEN, gets none of the checks main
+# requires: close it and reopen it before merging, and CI runs on it.
+# A version other than the computed one: merge a commit whose message ends with a `Release-As: X.Y.Z` footer.
 name: Release
 
 on:
