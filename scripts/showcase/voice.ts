@@ -55,10 +55,21 @@ const pcm16 = (samples: Float32Array) => Buffer.from(Int16Array.from(samples, (s
 // The seconds a sentence takes aloud.
 const aloud = (words: string) => Math.max(3, words.split(/\s+/).length / 2.6);
 // His words as a subtitle, the film being silent.
-const showSaid = (page: Page, words: string) => caption(page, say(`Hermes : « ${words} »`, `Hermes: “${words}”`), true);
+const showSaid = (page: Page, words: string, on = true) => (on ? caption(page, say(`Hermes : « ${words} »`, `Hermes: “${words}”`), true) : Promise.resolve());
 
-// The voice film, into `out`: its WebM, where the desk is drawn in it, and where its end card starts (seconds).
-export async function voiceFilm(browser: Browser, out: string): Promise<{ file: string; start: number; scene: number }> {
+// A recorded voice: mono samples and their rate.
+export type Take = { samples: Float32Array; rate: number };
+// What a film may give the scene: real takes of each turn (the trader's sentence, Hermes' answer) in place of the
+// stand-in sounds, the level Hermes names, and no subtitles of its own (a film that subtitles the scene itself).
+export type VoiceOptions = { takes?: { said: Take; answer: Take }[]; level?: number; captions?: boolean };
+
+// The voice film, into `out`: its WebM, where the desk is drawn in it, where its end card starts, and for each turn
+// when the trader starts speaking and when Hermes' answer is sent (seconds into the WebM).
+export async function voiceFilm(
+  browser: Browser,
+  out: string,
+  { takes, level: named, captions = true }: VoiceOptions = {},
+): Promise<{ file: string; start: number; scene: number; marks: { said: number; answered: number }[] }> {
   if (!existsSync(join(WEB_ROOT, 'index.html'))) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
   mkdirSync(out, { recursive: true });
   // The simulated broker the demo engine runs on: its quotes move, the watchlist's with them.
@@ -85,7 +96,8 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
     now: Date.now,
   });
   // The close Hermes waits for, a little above the last price.
-  const level = Math.ceil(last) + 2;
+  const level = named ?? Math.ceil(last) + 2;
+  const show = captions ? caption : async () => {};
 
   // What the trader says, what the engine heard of it, what Hermes does on the desk and says back. His first answer is
   // to the trader's feeling, not to the chart alone.
@@ -101,7 +113,7 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
       act: async (page: Page) => {
         await tools.call('show_on_desk', { symbol: 'NVDA', period: '15m' });
         await tools.call('set_indicators', { add: ['RSI'] });
-        await showSaid(page, firstAnswer);
+        await showSaid(page, firstAnswer, captions);
       },
     },
     {
@@ -111,13 +123,13 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
       act: async (page: Page) => {
         await tools.call('draw_on_chart', { symbol: 'NVDA', drawings: [{ tool: 'horizontalStraightLine', points: [{ time: parisDay(lastBar.time), price: level }] }] });
         await tools.call('set_price_alert', { symbol: 'NVDA', price: level, note: say('Clôture au-dessus : le rebond confirmé', 'A close above: the bounce confirmed') });
-        await showSaid(page, say(`C’est fait : une ligne à ${level}, et une alerte quand le cours la touche.`, `Done: a line at ${level}, and an alert when the price reaches it.`));
+        await showSaid(page, say(`C’est fait : une ligne à ${level}, et une alerte quand le cours la touche.`, `Done: a line at ${level}, and an alert when the price reaches it.`), captions);
         await page.waitForTimeout(1_800);
         // The README's picture: the words heard, what he did, the level on the chart, under his voice.
-        const shown = await page.locator('#showcase-caption').textContent();
-        await caption(page, null);
+        const shown = captions ? await page.locator('#showcase-caption').textContent() : null;
+        await show(page, null);
         await page.screenshot({ path: join(out, `${STILL}.png`) });
-        await caption(page, shown, true);
+        if (shown) await caption(page, shown, true);
       },
     },
   ];
@@ -125,6 +137,9 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
   const context = await browser.newContext({ viewport: VIEWPORT, recordVideo: { dir: out, size: VIEWPORT } });
   try {
     const page = await context.newPage();
+    // The WebM starts with the page: the turns' marks count from here.
+    const born = Date.now();
+    const marks: { said: number; answered: number }[] = [];
     page.on('pageerror', (failure) => console.error('Erreur de la page :', failure.message));
     await returningTrader(page);
     await page.addInitScript(
@@ -136,9 +151,9 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
         const into = mic.createMediaStreamDestination();
         navigator.mediaDevices.getUserMedia = () => Promise.resolve(into.stream);
         Object.assign(window, {
-          speak: (samples: number[]) =>
+          speak: (samples: number[], at: number) =>
             new Promise((done) => {
-              const buffer = mic.createBuffer(1, samples.length, rate);
+              const buffer = mic.createBuffer(1, samples.length, at);
               buffer.getChannelData(0).set(samples);
               const source = mic.createBufferSource();
               source.buffer = buffer;
@@ -160,7 +175,9 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
       session = new URL(route.request().url()).searchParams.get('session')!;
       voice.begin(session, now.heard);
       await new Promise((wait) => setTimeout(wait, THINK_MS));
-      await route.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'x-audio-rate': String(VOICE_RATE) }, body: pcm16(voiceLike(now.answer, VOICE_RATE, 105, false)) });
+      const answer = takes?.[turn - 1]?.answer ?? { samples: voiceLike(now.answer, VOICE_RATE, 105, false), rate: VOICE_RATE };
+      marks[turn - 1]!.answered = (Date.now() - born) / 1000;
+      await route.fulfill({ status: 200, headers: { 'content-type': 'application/octet-stream', 'x-audio-rate': String(answer.rate) }, body: pcm16(answer.samples) });
     });
     const opened = Date.now();
     await page.goto(url, { waitUntil: 'networkidle' });
@@ -169,23 +186,28 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
     await page.waitForTimeout(SETTLE_MS);
     await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
 
-    await caption(page, say('⌘E, et tu parles à ton desk', '⌘E, and talk to your desk'));
+    await show(page, say('⌘E, et tu parles à ton desk', '⌘E, and talk to your desk'));
     await page.waitForTimeout(1_500);
     await page.keyboard.press('ControlOrMeta+e');
     const status = page.locator('[role=status][data-session]');
-    for (const each of turns) {
+    for (const [i, each] of turns.entries()) {
       await status.getByText(t('Hermes écoute')).waitFor();
       await page.waitForTimeout(800);
-      await page.evaluate((samples) => (window as unknown as { speak: (s: number[]) => Promise<void> }).speak(samples), [...voiceLike(each.speech, MIC_RATE, 150)]);
+      const said = takes?.[i]?.said ?? { samples: voiceLike(each.speech, MIC_RATE, 150), rate: MIC_RATE };
+      marks.push({ said: (Date.now() - born) / 1000, answered: NaN });
+      await page.evaluate(
+        ([samples, at]) => (window as unknown as { speak: (s: number[], r: number) => Promise<void> }).speak(samples, at),
+        [[...said.samples], said.rate] as [number[], number],
+      );
       await status.getByText(t('Hermes parle')).waitFor({ timeout: 15_000 });
       await each.act(page);
       await status.getByText(t('Hermes écoute')).waitFor({ timeout: 15_000 });
-      await caption(page, null);
+      await show(page, null);
       voice.end(session);
     }
-    await caption(page, say('Il lit le graphique. Et toi.', 'He reads the chart. And you.'));
+    await show(page, say('Il lit le graphique. Et toi.', 'He reads the chart. And you.'));
     await page.waitForTimeout(2_500);
-    await caption(page, null);
+    await show(page, null);
     const scene = (Date.now() - opened) / 1000;
     await endCard(page, {
       title: 'Flight Desk',
@@ -198,7 +220,7 @@ export async function voiceFilm(browser: Browser, out: string): Promise<{ file: 
     await context.close();
     const file = join(out, `${FILM}.webm`);
     renameSync(await video.path(), file);
-    return { file, start, scene };
+    return { file, start, scene, marks };
   } finally {
     await context.close();
     await app.close();
