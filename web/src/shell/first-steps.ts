@@ -10,11 +10,11 @@ export type FirstStep = (typeof FIRST_STEPS)[number];
 const FirstSteps = z.object({ done: z.array(z.enum(FIRST_STEPS)).default([]), hidden: z.boolean().default(false) });
 type FirstSteps = z.infer<typeof FirstSteps>;
 
-const STORAGE_KEY = 'flight-desk:first-steps';
+export const FIRST_STEPS_KEY = 'flight-desk:first-steps';
 const parse = (stored: unknown): FirstSteps => FirstSteps.safeParse(stored ?? {}).data ?? { done: [], hidden: false };
 function load(): FirstSteps {
   try {
-    return parse(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}'));
+    return parse(JSON.parse(localStorage.getItem(FIRST_STEPS_KEY) ?? '{}'));
   } catch {
     return parse({});
   }
@@ -23,7 +23,7 @@ function load(): FirstSteps {
 export type FirstStepsState = ReturnType<typeof useFirstSteps>;
 
 export function useFirstSteps() {
-  const [prefs, setPrefs] = useRemotePrefs<FirstSteps>('first-steps', STORAGE_KEY, load, parse);
+  const [prefs, setPrefs] = useRemotePrefs<FirstSteps>('first-steps', FIRST_STEPS_KEY, load, parse);
   const done = new Set(prefs.done);
   return {
     done,

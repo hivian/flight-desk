@@ -6,7 +6,7 @@ import type { OrderRequest } from '../../shared/schemas.ts';
 import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
 import { ScriptedBroker, serveDesk } from './test-fixtures.ts';
-import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
+import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 
 // The trader's path in a real browser, against the built interface served by the engine and the simulated broker.
@@ -64,7 +64,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     // Followed from the start: the fills the tests record are the desk's, not an older history.
     sent = [];
     page = await browser.newPage(TRADER_BROWSER);
-    await mantraRead(page);
+    await returningTrader(page);
     page.on('request', (request: Request) => {
       if (request.method() === 'POST' && request.url().endsWith('/api/orders')) sent.push(request.postDataJSON() as OrderRequest);
     });
