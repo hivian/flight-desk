@@ -7,12 +7,13 @@ import { useChartAnalyses } from './use-chart-analyses.ts';
 // Hermes on the desk: his analyses of the stock on screen (an answer brings its drawings onto the chart, and is told on
 // a banner until read); the one on the chart, the one picked, else the last answered, the others' drawings kept, not
 // shown; his window, opened from his bubble at the foot of the screen, the answers in while it was closed counted on
-// the bubble. Closed, the focus goes back to the bubble. `reloadDrawings`: the chart asked for the answer's drawings.
+// the bubble, whatever their stock. Closed, the focus goes back to the bubble. `reloadDrawings`: the chart asked for the
+// answer's drawings.
 export function useHermesDesk(shown: string | null, reloadDrawings: () => void) {
   const [shownAnalysis, setShownAnalysis] = useState<string | null>(null);
   useEffect(() => setShownAnalysis(null), [shown]);
   const [hermesOpen, setHermesOpen] = useState(false);
-  const [unreadAnalyses, setUnreadAnalyses] = useState<readonly string[]>([]);
+  const [unreadAnalyses, setUnreadAnalyses] = useState<readonly ChartAnalysis[]>([]);
   const bubble = useRef<HTMLButtonElement>(null);
   const openHermes = (open: boolean) => {
     setHermesOpen(open);
@@ -25,7 +26,7 @@ export function useHermesDesk(shown: string | null, reloadDrawings: () => void) 
       setShownAnalysis(null);
       reloadDrawings();
     }
-    if (!hermesOpen) setUnreadAnalyses((ids) => [...ids, answered.id]);
+    if (!hermesOpen) setUnreadAnalyses((unread) => [...unread, answered]);
     setBanner(answered);
   });
   // Drawn or erased by Hermes outside an analysis (by voice) on the stock on screen: the chart asks for its drawings again.
@@ -41,5 +42,12 @@ export function useHermesDesk(shown: string | null, reloadDrawings: () => void) 
   const hiddenDrawingIds = useMemo(() => answeredAnalyses.filter((a) => a.id !== shownAnalysisId).flatMap((a) => a.drawingIds), [analyses.list, shownAnalysisId]);
   const hermesDrawingIds = useMemo(() => new Set(answeredAnalyses.flatMap((a) => a.drawingIds)), [analyses.list]);
   const hermesPending = analyses.list?.some((a) => a.status === 'pending') ?? false;
-  return { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unreadAnalyses, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending };
+  // The last answer come in on another stock than the one on screen (asked by voice, then the chart changed): the bubble
+  // leads to it, as the banner does, rather than to the empty conversation of the stock on screen.
+  const answerElsewhere = answerElsewhereOf(unreadAnalyses, shown);
+  return { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unread: unreadAnalyses.length, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending };
+}
+
+export function answerElsewhereOf(unread: readonly ChartAnalysis[], shown: string | null): ChartAnalysis | null {
+  return unread.findLast((analysis) => analysis.symbol !== shown) ?? null;
 }
