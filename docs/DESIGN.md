@@ -12,12 +12,12 @@ par `web/src/tokens.ts`.
 | Rôle | Token | Sombre | Clair | Usage |
 |---|---|---|---|---|
 | Primaire | `primary` / `on-primary` | `#e8e9e4` / `#181c20` | `#0b0e14` / `#f8f9fb` | L'action décisive d'un écran : envoyer, confirmer, enregistrer. Encre pleine, jamais confondue avec un P&L. |
-| Accent, le plan | `set` / `on-set` | `#22d3ee` / `#13161c` | `#0b6a83` / `#ffffff` | Le cyan des valeurs sélectionnées par le pilote : sélection, focus, onglet actif, et tout ce qui touche au plan du trade (ligne d'entrée, outil de position, poignées d'un tracé sélectionné). Jamais pour des données. |
+| Accent, le plan | `set` / `on-set` | `#52d3ea` / `#13161c` | `#0b6a83` / `#ffffff` | Le cyan des valeurs sélectionnées par le pilote : sélection, focus, onglet actif, et tout ce qui touche au plan du trade (ligne d'entrée, outil de position, poignées d'un tracé sélectionné). Jamais pour des données. |
 | Secondaire | `rule-strong` → `set` au survol | | | Les autres actions : contour, texte `ink-2`. |
 | Gain | `good` / `good-ink` | `#3fae66` / `#6fd496` | `#127a3e` / `#0d6633` | Réservé au gain et à ce qui va bien. |
 | Perte, danger | `critical` / `critical-ink` | `#d94a42` / `#ff8a80` | `#c42b2b` / `#a3201f` | Réservé à la perte, au stop, à l'arrêt d'urgence, au compte réel. |
-| Prudence | `warning` | `#f0b03e` | `#8a4b00` | Réservé aux alertes. |
-| Hermès | `hermes` | `#d4b36a` | `#6b4f0f` | L'or de son caducée : sa marque (le titre de sa fenêtre, tête de chaque réponse, conversation vide), le filet à gauche de ses réponses, sa marque qui respire pendant l'attente. Sa bulle en bas à droite est un voyant (`hermes-bubble`) : verre sombre dans les deux thèmes, lampe or fixe `#d4b36a` qui luit, pastille des réponses à lire dans le même or. Jamais pour une donnée ni une action. |
+| Prudence | `warning` | `#f3ad3d` | `#8a4b00` | Réservé aux alertes. |
+| Hermès | `hermes` | `#f4c534` | `#6b4f0f` | L'or de son caducée : sa marque (le titre de sa fenêtre, tête de chaque réponse, conversation vide), le filet à gauche de ses réponses, sa marque qui respire pendant l'attente. Sa bulle en bas à droite est un voyant (`hermes-bubble`) : verre sombre dans les deux thèmes, lampe or fixe `#f4c534` qui luit, pastille des réponses à lire dans le même or. Jamais pour une donnée ni une action. |
 | Surfaces | `night`, `panel`, `raised` | `#181c20`, `#252b30`, `#30373d` | `#f0f2f6`, `#e1e5ec`, `#f8f9fb` | Contenu et graphique ; barres autour ; champs et sélections. |
 | Filets | `rule`, `rule-strong` | `#3a4249`, `#4f5861` | `#c3c9d4`, `#9aa2b1` | Séparations ; contours de boutons. |
 | Encres | `ink`, `ink-2`, `muted` | `#e8e9e4`, `#b9bfbf`, `#9aa3a7` | `#0b0e14`, `#2a2f3a`, `#4a505c` | Ce qu'on lit ; texte secondaire ; libellés. Les données des pages (courbes, points) sont en `ink`. |
@@ -66,8 +66,8 @@ de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure 
 
 ## Typographie
 
-B612, la police des cockpits Airbus, partout, chiffres alignés (`tabular-nums`). Échelle : 11 (`2xs`, libellés), 13
-(texte), 15 (`base`), 20 (`figure`, chiffres clés), 28 (`display`). Gras pour les titres et les actions primaires seulement.
+Atkinson Hyperlegible pour les mots, comme sur le site, et B612 (la police des cockpits Airbus) pour tous les chiffres
+(`tabular-nums` : chiffres d'une même largeur, virgule et deux-points serrés). Échelle : 12 (`2xs`, libellés, données), 14 (texte), 15 (`base`), 20 (`figure`, chiffres clés), 28 (`display`). Gras pour les titres et les actions primaires seulement.
 
 ## Formes et élévation
 

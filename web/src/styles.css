@@ -13,10 +13,12 @@
    - Data: the attitude indicator's ground (copper) and sky (blue), a sea green, the ECAM's white, the loss red for heavy
      falling volume (series-6, the same hex as critical in each theme) and, off the defaults, its yellow; the hues checked for colour-blind separation on
      each theme's chart (scripts of the dataviz method).
-   Type is B612, the Airbus cockpit face, at 11, 13, 15, 20 and 28 px with tabular figures; radius 3 px for controls,
+   Type: Atkinson Hyperlegible for the words, as on the site, and B612 (the Airbus cockpit face) for every figure, at
+   12, 14, 15, 20 and 28 px; the colours are the site's (cyan, amber, Hermes' gold); radius 3 px for controls,
    6 px for windows; panels are flat, and only menus and windows cast a shadow. docs/DESIGN.md has the full table. */
 @theme static {
-  --font-sans: "B612", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif;
+  --font-figure: "B612", ui-sans-serif, system-ui, sans-serif;
   --font-stencil: "Saira Stencil One", "Arial Narrow", sans-serif;
 
   /* Dark: the flight deck at night, layered as the day one: the chart and the pages the deepest slate, the bars and the
@@ -45,14 +47,14 @@
   --color-selected: #39424b;
   --color-on-selected: #f2f3f0;
   --shadow-selected: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.07);
-  --color-set: #22d3ee;
+  --color-set: #52d3ea;
   --color-on-set: #181c20;
   /* Hermes: the gold of his wand, the caduceus. His mark, his name over his answers, the rule beside them, the wait. */
-  --color-hermes: #d4b36a;
+  --color-hermes: #f4c534;
   /* Buy and sell in forest and brick, not signal colours: the chart's lines keep the bright ones. */
   --color-good: #2f7a52;
   --color-good-ink: #6fd496;
-  --color-warning: #f0b03e;
+  --color-warning: #f3ad3d;
   --color-critical: #b8453f;
   --color-critical-ink: #ff8a80;
   --color-on-fill: #ffffff;
@@ -73,7 +75,7 @@
   --color-volume-up: #676c75;
   --color-volume-down: #4a4f58;
 
-  /* 12 px at least for any data or label: B612 is wide and tight, and the desk is read for hours. */
+  /* 12 px at least for any data or label: the desk is read for hours. */
   --text-2xs: 12px;
   --text-2xs--line-height: 16px;
   --text-sm: 14px;
@@ -181,6 +183,12 @@
 }
 
 @layer components {
+  /* Figures in B612, the Airbus cockpit face: digits of one width, aligned in every column, and the decimal comma and
+     the colon kept tight (a monospaced face gives them a whole cell: « 187, 37 »). */
+  .tabular-nums {
+    font-family: var(--font-figure);
+  }
+
   /* Buttons: one base, four roles. */
   .btn {
     display: inline-flex;
@@ -349,8 +357,8 @@
     --color-primary: #e8e9e4;
     --color-primary-hover: #ffffff;
     --color-on-primary: #181c20;
-    --color-set: #22d3ee;
-    --color-warning: #f0b03e;
+    --color-set: #52d3ea;
+    --color-warning: #f3ad3d;
     --color-critical-ink: #ff8a80;
     color: var(--color-ink);
   }
@@ -432,7 +440,7 @@
      chart and the column alike; its glow widens once pointed at or while his window is open. The count of his
      answers to read sits on it in the lamp's gold. */
   .hermes-bubble {
-    --lamp: #d4b36a;
+    --lamp: #f4c534;
     --lamp-glass: #2b2416;
     --lamp-rim: #7a6230;
     border-color: var(--lamp-rim);
@@ -465,7 +473,7 @@
 
   /* Hermes' voice, the bubble's lamp laid at the top of the chart while the trader talks with him. */
   .hermes-voice {
-    --lamp: #d4b36a;
+    --lamp: #f4c534;
     --lamp-glass: #2b2416;
     --lamp-rim: #7a6230;
     border-color: var(--lamp-rim);
@@ -479,12 +487,12 @@
   /* Under the voice's lamp: the words heard, then what Hermes did, each card sliding in. An order prepared stays lit:
      it waits for the trader in the ticket. */
   .hermes-voice-heard {
-    color: var(--lamp, #d4b36a);
+    color: var(--lamp, #f4c534);
     background: color-mix(in oklab, #2b2416 82%, transparent);
     font-style: italic;
   }
   .hermes-voice-card {
-    --lamp: #d4b36a;
+    --lamp: #f4c534;
     border-color: color-mix(in oklab, var(--lamp) 45%, transparent);
     background: color-mix(in oklab, #2b2416 92%, black);
     color: color-mix(in oklab, var(--lamp) 80%, white);
@@ -514,7 +522,7 @@
   @keyframes voice-prepared {
     0%,
     30% {
-      box-shadow: 0 0 0 2px #d4b36a, 0 0 32px color-mix(in oklab, #d4b36a 55%, transparent);
+      box-shadow: 0 0 0 2px #f4c534, 0 0 32px color-mix(in oklab, #f4c534 55%, transparent);
     }
   }
   @media (prefers-reduced-motion: reduce) {
