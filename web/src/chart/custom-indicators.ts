@@ -49,7 +49,7 @@ const OPEN_KEYS: readonly (OpenPeriod | PreviousOpen)[] = [...OPEN_PERIODS, ...O
 const OPEN_TAIL = 56;
 const OPEN_LABEL_GAP = 6;
 // The periods whose bars are a day or longer: the ADR reads them as they are.
-const DAILY_OR_LONGER = new Set(['1D', '1W', '2W', '1M', '3M']);
+const DAILY_OR_LONGER = new Set(['1D', '1W', '2W', '1M', '3M', '6M', '1Y']);
 // The diamond's half size, and its gap to the candle's wick, in pixels.
 const DIAMOND = { half: 6, gap: 5 };
 const PROFILE_WASH = { valueArea: 0.5, outside: 0.2 };

@@ -27,9 +27,11 @@ const CALENDAR_MINUTES: Record<Period, number> = {
   '2W': MINUTES_PER_DAY * DAYS_PER_WEEK * 2,
   '1M': MINUTES_PER_DAY * DAYS_PER_MONTH,
   '3M': MINUTES_PER_DAY * DAYS_PER_MONTH * 3,
+  '6M': MINUTES_PER_DAY * DAYS_PER_MONTH * 6,
+  '1Y': MINUTES_PER_DAY * DAYS_PER_MONTH * 12,
 };
 
-const SESSIONS_PER_BAR: Partial<Record<Period, number>> = { '1D': 1, '1W': SESSIONS_PER_WEEK, '2W': SESSIONS_PER_WEEK * 2, '1M': SESSIONS_PER_MONTH, '3M': SESSIONS_PER_MONTH * 3 };
+const SESSIONS_PER_BAR: Partial<Record<Period, number>> = { '1D': 1, '1W': SESSIONS_PER_WEEK, '2W': SESSIONS_PER_WEEK * 2, '1M': SESSIONS_PER_MONTH, '3M': SESSIONS_PER_MONTH * 3, '6M': SESSIONS_PER_MONTH * 6, '1Y': SESSIONS_PER_MONTH * 12 };
 const tradingMinutesPerBar = (period: Period) => {
   const sessions = SESSIONS_PER_BAR[period];
   return sessions === undefined ? CALENDAR_MINUTES[period] : MINUTES_PER_SESSION * sessions;

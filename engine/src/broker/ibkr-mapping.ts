@@ -22,6 +22,8 @@ export const PAGE_DURATION: Record<Period, string> = {
   '2W': '10 Y',
   '1M': '20 Y',
   '3M': '20 Y',
+  '6M': '20 Y',
+  '1Y': '20 Y',
 };
 
 // What a page of each period covers at least: a month counted as 28 days.
@@ -50,6 +52,8 @@ export const LATEST_DURATION: Record<Period, string> = {
   '2W': '1 M',
   '1M': '1 Y',
   '3M': '1 Y',
+  '6M': '1 Y',
+  '1Y': '1 Y',
 };
 
 const SECONDS_MS = 1000;

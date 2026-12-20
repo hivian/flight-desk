@@ -14,5 +14,6 @@ describe('parsePeriod', () => {
     expect(['1m', '45', 'x', ''].map(parsePeriod)).toEqual(['1m', null, null, null]);
     // 3M is three months, 3m three minutes.
     expect(['3M', '3m', '3'].map(parsePeriod)).toEqual(['3M', '3m', '3m']);
+    expect(['6M', '6m', '12M', '1Y', 'a', '1an'].map(parsePeriod)).toEqual(['6M', null, '1Y', '1Y', '1Y', '1Y']);
   });
 });
