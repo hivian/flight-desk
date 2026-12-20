@@ -100,10 +100,10 @@ describe('the desk’s first opening', () => {
 });
 
 describe('the optional data sources', () => {
-  const off = { news: { configured: false, fromEnv: false, state: 'off', problem: null }, fundamentals: { configured: false, fromEnv: false } };
+  const off = { news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } };
 
   it('asks each key, says what it adds, sends it once and never shows it again; the rest of the page learns it', async () => {
-    const on = { ...off, fundamentals: { configured: true, fromEnv: false } };
+    const on = { ...off, fundamentals: { configured: true } };
     const calls = engine({ [`GET ${API.dataSettings}`]: () => json(off), [`PUT ${API.dataSettings}`]: () => json(on) });
     const told = vi.fn();
     window.addEventListener('desk:data-sources', told);
@@ -123,15 +123,6 @@ describe('the optional data sources', () => {
     window.removeEventListener('desk:data-sources', told);
   });
 
-  it('leaves a key of .env to .env', async () => {
-    engine({ [`GET ${API.dataSettings}`]: () => json({ ...off, news: { configured: true, fromEnv: true, state: 'live', problem: null } }) });
-    render(<DataSourcesForm />);
-    await settle();
-    const news = screen.getByRole('form', { name: 'News (Alpaca)' });
-    expect(news.textContent).toContain('Réglée dans .env');
-    expect(news.querySelector('input')).toBeNull();
-    expect(news.querySelector('button')).toBeNull();
-  });
 });
 
 describe('the desk run whole by Docker Compose', () => {
@@ -164,7 +155,7 @@ describe('the desk run whole by Docker Compose', () => {
   it('gives Hermes his Anthropic key and, if wanted, Discord, and says while he takes them', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'data' }));
     const calls = engine({
-      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, fromEnv: false, state: 'off', problem: null }, fundamentals: { configured: false, fromEnv: false } }),
+      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
       [`GET ${API.hermesSettings}`]: () => json({ mcp: { status: { lastCallAt: null } } }),
       [`GET ${API.stackSettings}`]: () => json(stack({})),
       [`PUT ${API.stackHermes}`]: () => json(stack({}, { configured: true, state: 'applying' })),

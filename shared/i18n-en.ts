@@ -1314,7 +1314,7 @@ export const EN: Record<string, string | Plural> = {
   '{n} × « {label} » : opération non comptée.': '{n} × “{label}”: operation not counted.',
   '{name} : pas un relevé {broker}.': '{name}: not a {broker} statement.',
   'Budget mensuel de requêtes Eulerpool atteint : données servies depuis le cache seulement.': 'Monthly Eulerpool request budget reached: data served from the cache only.',
-  'Données indisponibles : pas de clé Eulerpool (EULERPOOL_API_KEY dans .env).': 'Data unavailable: no Eulerpool key (EULERPOOL_API_KEY in .env).',
+  'Données indisponibles : pas de clé Eulerpool (Réglages › Données).': 'Data unavailable: no Eulerpool key (Settings › Data).',
   'Eulerpool ne connaît pas cette valeur.': 'Eulerpool does not know this stock.',
   'Fondamentaux indisponibles : le courtier ne donne pas d’ISIN pour cette valeur.': 'Fundamentals unavailable: the broker gives no ISIN for this stock.',
   'Aucune bougie : la valeur n’est plus suivie par le poste, ou le courtier n’en fournit pas pour cette période.': 'No bars: the stock is no longer followed by the desk, or the broker gives none for this period.',
@@ -1405,7 +1405,7 @@ export const EN: Record<string, string | Plural> = {
   neutre: 'neutral',
 
   // Engine: broker and orders
-  'Clés Alpaca refusées : vérifie ALPACA_API_KEY_ID et ALPACA_API_SECRET_KEY.': 'Alpaca keys refused: check ALPACA_API_KEY_ID and ALPACA_API_SECRET_KEY.',
+  'Clés Alpaca refusées : vérifie-les dans Réglages › Données.': 'Alpaca keys refused: check them in Settings › Data.',
   'Une autre connexion (trading-terminal ?) tient le seul flux de news de ces clés Alpaca.': 'Another connection (trading-terminal?) holds the only news feed of these Alpaca keys.',
   'IBKR refuse les données : pas d\'abonnement aux cotations pour cette valeur.': 'IBKR refuses the data: no market data subscription for this stock.',
   'IBKR refuse les données : une autre session utilise les mêmes cotations.': 'IBKR refuses the data: another session uses the same market data.',
@@ -1936,7 +1936,6 @@ export const EN: Record<string, string | Plural> = {
   'Clé d’API': 'API key',
   'Hors ligne : {problem}': 'Offline: {problem}',
   'Connexion au flux…': 'Connecting to the feed…',
-  'Réglée dans .env': 'Set in .env',
   'Active': 'On',
   'Désactivée': 'Off',
   'Créer une clé': 'Get a key',

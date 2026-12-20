@@ -28,7 +28,6 @@ export function MailForm() {
         adds={t('Chaque alerte part aussi par mail, avec ton compte SMTP : celui de ta boîte (Gmail, Outlook… avec un mot de passe d’application) ou d’un service d’envoi. Port 587 ou 465 : la connexion est toujours chiffrée.')}
         free={status.configured ? t('Vers {to}, par {host}:{port}.', { to: status.to ?? '', host: status.host ?? '', port: status.port ?? '' }) : undefined}
         configured={status.configured}
-        fromEnv={false}
         state={null}
         fields={[
           { name: 'host', label: t('Serveur SMTP'), shown: true },

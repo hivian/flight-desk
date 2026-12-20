@@ -14,7 +14,7 @@ const RETRY_MS = HOUR_MS;
 // the desk does not count (a call made by hand with the key).
 export const MONTHLY_CAP = 90_000;
 export const BUDGET_SPENT = msg('Budget mensuel de requêtes Eulerpool atteint : données servies depuis le cache seulement.');
-export const NO_KEY = msg('Données indisponibles : pas de clé Eulerpool (EULERPOOL_API_KEY dans .env).');
+export const NO_KEY = msg('Données indisponibles : pas de clé Eulerpool (Réglages › Données).');
 export const UNKNOWN_STOCK = msg('Eulerpool ne connaît pas cette valeur.');
 const NOT_FOUND = /répondu 404/;
 
