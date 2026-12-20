@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LANGUAGES, msg, t } from './i18n.ts';
+import { MAX_TAGS, TagId } from './journal-tags.ts';
 
 const SIDES = ['LONG', 'SHORT'] as const;
 // STPLMT: a stop that places a limit once triggered, the one stop IBKR fills outside regular hours.
@@ -664,11 +665,13 @@ export const DRAWING_DASHES = ['solid', 'dashed', 'dotted'] as const;
 export type DrawingDash = (typeof DRAWING_DASHES)[number];
 export type DrawingTool = Drawing['tool'];
 
-// The ticket asks no thesis any more: a decision of the desk is the order itself, its stop and target. The ones written
-// before keep their thesis and invalidation; a trade placed elsewhere still takes a late thesis.
+// The ticket asks no thesis any more: a decision of the desk is the order itself, its stop and target, and the setup
+// picked if one was. The ones written before keep their thesis and invalidation.
 const Decision = z.object({
   thesis: text(msg('Écris pourquoi tu prends ce trade.'), msg('La thèse')).optional(),
   invalidation: text(msg("Écris ce qui invaliderait l'idée."), msg("L'invalidation")).optional(),
+  // A setup of the trader's list (shared/journal-tags.ts), by id.
+  setup: TagId.optional(),
 });
 type Decision = z.infer<typeof Decision>;
 
@@ -754,6 +757,10 @@ export type TradeSummary = {
   r: number | null;
   decision: TradeDecision | null;
   review: TradeReview | null;
+  // Its setup: the decision's, else the one the trader set afterwards (a trade placed elsewhere, or sent without one).
+  setup: string | null;
+  // The mistakes the trader tagged on it once closed.
+  mistakes: string[];
   // A trade of the desk's own test suites on the paper account: judged and counted as any other, shown as a test.
   test?: true;
 };
@@ -764,12 +771,17 @@ export const awaitsReview = (trade: TradeSummary) =>
   trade.closedAt !== null && trade.decision !== null && trade.entryPrice !== null && trade.review === null;
 
 export type ReviewVerdict = (typeof REVIEW_VERDICTS)[number];
-// brokenRules: ids of the adopted rules the trade broke, as Hermes found.
-export type TradeReview = { verdict: ReviewVerdict; reasons: string; reviewedAt: number; brokenRules: string[] };
+// brokenRules: ids of the adopted rules the trade broke, as Hermes found; mistakes: those he saw, from the trader's list,
+// proposed only: the trader's own tags are what count.
+export type TradeReview = { verdict: ReviewVerdict; reasons: string; reviewedAt: number; brokenRules: string[]; mistakes: string[] };
 export const TradeReviewInput = z.object({
   verdict: z.enum(REVIEW_VERDICTS),
   reasons: z.string().trim().min(TEXT_LENGTH.min).max(TEXT_LENGTH.max),
 });
+
+// The trader's tags on a trade, each sent only when it changes: the setup of one whose decision names none, the mistakes
+// of a closed one.
+export const TradeTagsInput = z.object({ setup: TagId.nullable().optional(), mistakes: z.array(TagId).max(MAX_TAGS).optional() });
 
 // A rule of process. judged and broken count the verdicts since its adoption, and how many found it broken.
 const RULE_STATUSES = ['proposed', 'adopted', 'rejected', 'retired'] as const;

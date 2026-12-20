@@ -74,9 +74,10 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     if (app.server.listening) await app.close();
   });
 
-  it('sends the plan drawn on the chart, past a limit too as the limits only warn, and keeps it in the journal', async () => {
+  it('sends the plan drawn on the chart, past a limit too as the limits only warn, and keeps it in the journal with its setup', async () => {
     await startEngine();
     await preparePlan();
+    await page.getByRole('group', { name: 'Setup' }).getByRole('button', { name: 'Pullback' }).click();
     await sendOrder();
 
     // Confirmed, the summary and the order's window close; the outcome is told at the foot of the screen.
@@ -85,7 +86,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     expect(broker.calls).toHaveLength(1);
     expect(decisions()).toHaveLength(1);
     // The plan posed at the last price has a tight stop: at 0,25 % of risk it puts half the simulated capital in AIR.
-    expect(JSON.parse(decisions()[0]!.request)).toMatchObject({ decision: {}, acknowledgedBreaches: expect.arrayContaining(['POSITION_PCT']) });
+    expect(JSON.parse(decisions()[0]!.request)).toMatchObject({ decision: { setup: 'pullback' }, acknowledgedBreaches: expect.arrayContaining(['POSITION_PCT']) });
   });
 
   it('opens the summary on a double click without sending, then sends once on confirmation', async () => {
@@ -261,8 +262,13 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     expect(await sendButton().isDisabled()).toBe(false);
 
     await page.getByRole('radio', { name: 'Trades' }).click();
-    // Listed as any other, with no thesis asked.
+    // Listed as any other, with no thesis asked; its setup set here afterwards, a mistake ticked once closed.
     await page.getByRole('row').filter({ hasText: 'TTE' }).first().waitFor();
+    await page.getByRole('combobox', { name: 'Setup du trade TTE' }).selectOption({ label: 'Pullback' });
+    await page.getByRole('button', { name: 'Erreurs du trade TTE' }).click();
+    await page.getByRole('checkbox', { name: 'FOMO' }).check();
+    const tags = () => db.prepare('SELECT setup, mistakes FROM trade_tag WHERE trade_id = ?').get('tws-1');
+    await expect.poll(tags).toEqual({ setup: 'pullback', mistakes: '["fomo"]' });
   });
 
   it('forgets an abandoned send', async () => {

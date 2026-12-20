@@ -1,7 +1,7 @@
 ---
 name: flight-desk-coach
 description: Judge closed trades of the Flight Desk account against their plan when asked, write the weekly review and coach the trader on process, through the flight-desk MCP tools.
-version: 1.6.1
+version: 1.7.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -22,6 +22,7 @@ Write to the trader in the desk's language (the Flight Desk MCP server's instruc
 - A trade sent from the desk's ticket carries its decision: the order itself, its entry, its stop and its target. That is the plan. The ticket asks nothing else: no thesis, no invalidation, no probability. Never ask for them, never count their absence as an error, never propose a rule that requires them.
 - Older decisions may still carry a thesis and an invalidation: use them when they are there, as context.
 - A trade placed outside the desk has no decision. That is allowed: never count it as an error, never propose a rule that forbids it. It cannot receive a verdict; read it for its risk (was there a stop, how big was the position).
+- The trader keeps two closed lists in the desk's Rules, which `list_rules` gives with their ids: his setups (`setups`) and his mistakes (`mistakes`). A trade carries its setup, picked in the ticket or set afterwards for a trade placed elsewhere, and once closed the mistakes he tagged; the trade tools give them by name. A trade without a setup or without mistakes is allowed: never count it as an error. A retired entry is offered no more and still names the older trades.
 - The desk no longer sends a message per trade. You judge a trade when the trader asks.
 
 ## The rule that matters
@@ -40,7 +41,7 @@ When the trader asks you to judge a trade, or the trades of a period:
    - `early_exit` (Sortie anticipée): closed before the stop and the target, gain or loss.
    - `ignored_invalidation` (Stop non respecté): the stop moved away, cancelled or missing, ending in a loss.
    - `lucky_win` (Gain chanceux): same breach, ending in a gain.
-4. Call `list_rules` and check the trade against each adopted rule (status `adopted`). Pass the ids of those it broke as `broken_rules`, an empty list when it kept them all; a rule the trade could not break (about something it did not do) counts as kept.
+4. Call `list_rules` and check the trade against each adopted rule (status `adopted`). Pass the ids of those it broke as `broken_rules`, an empty list when it kept them all; a rule the trade could not break (about something it did not do) counts as kept. From its `mistakes` list (not retired), pass as `mistakes` the ids of those the path and the plan show (a stop moved away, an exit before the plan, a size past the limit…), an empty list when none: only entries of the list, never one of your own. They are a proposal shown beside the trader's own tags, which are what count; the ones he already tagged are on the trade.
 5. Call `record_review` once. Reasons: 2 or 3 sentences, 400 characters at most, with prices. A verdict cannot be changed afterwards.
 6. Post the Discord message below, and nothing else.
 
@@ -86,11 +87,11 @@ On the weekly task, or when the trader asks for a review:
 
 1. `list_trades` with `since` seven days back and status `all`; `get_behaviour` with `days` 7 and again 90 (time held, hour of entry, trades a day, re-entries after a loss, the weight of the extremes, each with trades, wins and pnl); `list_alerts` over seven days; `list_coaching_notes` to follow up on last week's advice; `get_account` for the limits in force.
 2. Judge the closed trades sent from the desk still without a verdict first, as above.
-3. Write the review: trades of the week, from the desk and from elsewhere; for those from the desk, how many followed their plan; the dominant process error, with the trades that show it (stops moved or missing, exits before the plan, size against the limits, too many trades in a day, trading after a loss), said with the figures of `get_behaviour`: where the week made and lost money (which hold time, which hour, the busy days, the re-entries) against the 90 days; for the trades from elsewhere, their risk only (stop or none); whether last week's advice was applied; one single point to work on next week.
+3. Write the review: trades of the week, from the desk and from elsewhere; for those from the desk, how many followed their plan; the dominant process error, with the trades that show it (stops moved or missing, exits before the plan, size against the limits, too many trades in a day, trading after a loss), said with the figures of `get_behaviour`: where the week made and lost money (which hold time, which hour, the busy days, the re-entries) against the 90 days; for the trades from elsewhere, their risk only (stop or none); by setup, from the trades' `setup` over the week and over 90 days (`list_trades` with `since` and a `limit` of 200): which setups pay and which cost, in trades, wins and R, a setup read on a handful of trades named as such; the mistakes the trader tagged, how many trades and the R they made; whether last week's advice was applied; one single point to work on next week.
 4. Rules of process, from `list_rules`: say for each adopted rule how often the week's trades kept it. When the same process error shows in two trades or more and no adopted rule covers it, call `propose_rule` with one short rule the trader can check on a trade, about what the desk asks today (stop, target, size, number of trades, exits), and the trades that show the error as the reason; the trader adopts it or not. Never a rule about a thesis, an invalidation, a probability, or placing every order from the desk. Suggest retiring a rule kept on every trade for a month, or one that never applies. One proposal a week at most.
 5. Call `record_coaching_note` with kind `weekly` and the full review, then reply with it for Discord.
 
-On Discord the weekly review is 8 lines at most: first line in bold « Semaine du <date> : <n> trades, <n> plan suivi », then one line per point (error of the week with its trades, trades from elsewhere and their risk, last week's advice), last line « À travailler : » and the single point. Same rules as the trade format: no headings, no bullet lists, no tool names, the desk's time. The note kept in the desk may be longer.
+On Discord the weekly review is 8 lines at most: first line in bold « Semaine du <date> : <n> trades, <n> plan suivi », then one line per point (error of the week with its trades, trades from elsewhere and their risk, the setup that paid and the one that cost with the costliest mistake tagged, last week's advice), last line « À travailler : » and the single point. Same rules as the trade format: no headings, no bullet lists, no tool names, the desk's time. The note kept in the desk may be longer.
 
 ## End of the month of observation
 

@@ -6,6 +6,7 @@ import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal } from '.
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { Section, Segmented, WarningIcon } from '../ui.tsx';
 import { useRules } from '../use-rules.ts';
+import { useJournalTags } from '../limits/journal-tags.ts';
 import { ExposureLines, type LocalCurrency } from './ExposureLines.tsx';
 import { PriceField } from './PriceField.tsx';
 import type { Readiness } from './readiness.ts';
@@ -130,6 +131,29 @@ function SharesField({ shares, onCommit }: { shares: number; onCommit: (shares: 
 }
 
 // The adopted rules, under the trade they bear on: what the trader promised to keep.
+// The trade's setup, from the trader's list (Rules): one tap, a second one takes it back, never asked for.
+export function SetupChoice({ value, onChange }: { value: string | null; onChange: (setup: string | null) => void }) {
+  const [{ setups }] = useJournalTags();
+  const offered = setups.filter((setup) => !setup.retired);
+  if (offered.length === 0) return null;
+  return (
+    <div role="group" aria-label={t('Setup')} className="flex flex-wrap items-center gap-1.5 border-b border-rule px-4 py-2.5 text-2xs">
+      <span className="mr-1 text-muted">{t('Setup')}</span>
+      {offered.map((setup) => (
+        <button
+          key={setup.id}
+          type="button"
+          aria-pressed={value === setup.id}
+          onClick={() => onChange(value === setup.id ? null : setup.id)}
+          className={`rounded-control border px-2 py-0.5 ${value === setup.id ? 'border-transparent bg-selected text-on-selected' : 'border-rule text-ink-2 hover:text-ink'}`}
+        >
+          {setup.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function RulesReminder() {
   const { rules } = useRules();
   const adopted = rules?.filter((rule) => rule.status === 'adopted') ?? [];

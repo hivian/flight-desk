@@ -5,6 +5,7 @@ import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.
 import { DEFAULT_LIMIT_CONFIG, tickRule } from '../../../shared/risk.ts';
 import { PendingOrders } from './PendingOrders.tsx';
 import { SimpleOrder } from './SimpleOrder.tsx';
+import { SetupChoice } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 
 const tickOf = tickRule({ minTick: 0.02, tickBands: [] } as never);
@@ -109,6 +110,22 @@ describe('ticket views', () => {
     cleanup();
     simple({ account: lost(30), limitConfig: locked });
     expect(screen.getByRole('button', { name: /^Vendre 30 AIR/ })).toHaveProperty('disabled', false);
+  });
+
+  it('offers the setups of the trader’s list in one tap, not the retired ones, and takes one back on a second tap', async () => {
+    const tags = { setups: [{ id: 'breakout', name: 'Cassure', retired: false }, { id: 'gap', name: 'Gap', retired: true }, { id: 'flag', name: 'Drapeau', retired: false }], mistakes: [] };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(tags), { status: 200, headers: { 'content-type': 'application/json', etag: '"1"' } })));
+    const onChange = vi.fn();
+    const { rerender } = render(<SetupChoice value={null} onChange={onChange} />);
+    const group = await screen.findByRole('group', { name: 'Setup' });
+    await waitFor(() => expect(group.textContent).toContain('Drapeau'));
+    expect(screen.queryByRole('button', { name: 'Gap' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Drapeau' }));
+    expect(onChange).toHaveBeenLastCalledWith('flag');
+    rerender(<SetupChoice value="flag" onChange={onChange} />);
+    expect(screen.getByRole('button', { name: 'Drapeau' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Drapeau' }));
+    expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
   it("lists the stock's orders: a desk order's price typed and applied or put back, an order placed elsewhere read only", async () => {

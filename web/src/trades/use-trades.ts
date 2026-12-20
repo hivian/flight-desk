@@ -28,5 +28,11 @@ export function useTrades() {
       clearInterval(timer);
     };
   }, [generation]);
-  return { trades, error, reload: () => setGeneration((current) => current + 1) };
+  return {
+    trades,
+    error,
+    reload: () => setGeneration((current) => current + 1),
+    // A trade changed on this page, shown at once, before the next reading.
+    update: (trade: TradeSummary) => setTrades((current) => current && current.map((each) => (each.id === trade.id ? trade : each))),
+  };
 }

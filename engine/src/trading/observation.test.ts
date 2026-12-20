@@ -19,6 +19,8 @@ const trade = (closedAt: number, pnl: number, r: number | null, decision: TradeS
   r,
   decision,
   review: null,
+  setup: null,
+  mistakes: [],
 });
 
 describe('observation', () => {

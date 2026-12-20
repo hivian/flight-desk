@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { behaviourOf, BUSY_DAY, QUIET_DAY, winRate, type Behaviour, type Cut } from '../../../shared/behaviour.ts';
 import { type Account, type AccountHistory, type ListingCurrency } from '../../../shared/schemas.ts';
+import { tagName } from '../../../shared/journal-tags.ts';
+import { useJournalTags } from '../limits/journal-tags.ts';
 import { API } from '../../../shared/api.ts';
 import { DAY_MONTH, formatDuration, formatFixed, formatMoney, formatPct, formatR, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
@@ -55,6 +57,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
   // The current capital: what the figures without the Flex history measure against.
   const capital = account && Number.isFinite(account.nav) ? account.nav : null;
   const { trades, error } = useTrades();
+  const [tags] = useJournalTags();
   const [period, setPeriod] = useState<Window>('all');
   const [symbol, setSymbol] = useState(ALL_SYMBOLS);
   const [unit, setUnit] = useState<Unit>('money');
@@ -65,7 +68,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
   const { data: history } = useEngineData<AccountHistory>(API.accountHistory);
   if (!trades) return <LoadState error={error} waiting={t('Chargement des trades…')} />;
 
-  const { symbols, stats, before, account: periodAccount, ratio, ranked } = performanceOf(trades, history?.days ?? null, { window: period, symbol, capital, now: Date.now() });
+  const { symbols, stats, before, account: periodAccount, ratio, ranked, setups, mistakes } = performanceOf(trades, history?.days ?? null, { window: period, symbol, capital, now: Date.now() });
   const units = periodAccount ? unitsIn(baseCurrency) : unitsIn(baseCurrency).filter((u) => u.value !== 'account');
   const shownUnit = unit === 'account' && !periodAccount ? 'money' : unit;
   const money = (v: number) => <Money value={v} currency={baseCurrency} signed />;
@@ -234,6 +237,55 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                     ))}
                   </ul>
                 </section>
+
+                {(setups.length > 0 || mistakes.length > 0) && (
+                  <section className="grid gap-2">
+                    <h2 className="font-bold text-ink">{t('Par setup')}</h2>
+                    <p className="text-2xs text-muted">{t('Tes setups sur la période, puis ce qu’a coûté chaque erreur notée dans Trades. Les R ne comptent que les trades avec un stop prévu.')}</p>
+                    <table className="w-full border-collapse text-2xs tabular-nums">
+                      <thead className="text-muted">
+                        <tr className="border-b border-rule">
+                          <th className="py-1.5 pr-3 text-left font-normal">{t('Setup')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Trades')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Taux de réussite')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Expectancy')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Résultat net')}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {setups.map(({ key, stats: each }) => (
+                          <tr key={key} className="border-b border-rule">
+                            <td className="py-1.5 pr-3 text-ink">{tagName(tags.setups, key)}</td>
+                            <td className="py-1.5 pl-3 text-right text-ink-2">{each.trades}</td>
+                            <td className="py-1.5 pl-3 text-right text-ink-2">{each.winRate === null ? dash : formatPct(each.winRate * 100, 0)}</td>
+                            <td className={`py-1.5 pl-3 text-right ${signClass(each.expectancyR ?? 0)}`}>{each.expectancyR === null ? dash : formatR(each.expectancyR, true)}</td>
+                            <td className={`py-1.5 pl-3 text-right ${signClass(each.pnl)}`}>{money(each.pnl)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {mistakes.length > 0 && (
+                      <table className="w-full border-collapse text-2xs tabular-nums">
+                        <thead className="text-muted">
+                          <tr className="border-b border-rule">
+                            <th className="py-1.5 pr-3 text-left font-normal">{t('Erreur')}</th>
+                            <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Trades')}</th>
+                            <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Total R')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {mistakes.map(({ key, stats: each }) => (
+                            <tr key={key} className="border-b border-rule">
+                              <td className="py-1.5 pr-3 text-ink">{tagName(tags.mistakes, key)}</td>
+                              <td className="py-1.5 pl-3 text-right text-ink-2">{each.trades}</td>
+                              <td className={`py-1.5 pl-3 text-right ${signClass(each.totalR ?? 0)}`}>{each.totalR === null ? dash : formatR(each.totalR, true)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </section>
+                )}
 
                 <section className="grid gap-2">
                   <h2 className="font-bold text-ink">{t('Comportement')}</h2>

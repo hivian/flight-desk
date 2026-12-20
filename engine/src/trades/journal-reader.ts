@@ -7,6 +7,7 @@ import { testTrades } from './current-trades.ts';
 import { createExecutionStore } from './execution-store.ts';
 import { matchTrades } from './match-trades.ts';
 import { tradeSummaries } from './trade-summaries.ts';
+import { createTradeTagStore } from './trade-tags.ts';
 
 // An account read with no broker session: its journal (the fills IBKR sent and the Flex statements, the desk's
 // decisions) and the snapshot the live session keeps of what IBKR listed (positions, value), taken every minute while
@@ -36,7 +37,7 @@ export function createJournalReader(db: Db, snapshotOf: () => unknown = () => un
   const decisions = createDecisionStore(db);
   const coaching = createCoachingStore(db);
   const tests = new Set(testTrades(db).read() ?? []);
-  const sources = { orderOf: (ref: string) => decisions.order(ref), reviewOf: (id: string) => coaching.review(id), isTest: (id: string) => tests.has(id) };
+  const sources = { orderOf: (ref: string) => decisions.order(ref), reviewOf: (id: string) => coaching.review(id), isTest: (id: string) => tests.has(id), tagsOf: createTradeTagStore(db).of };
   const lastDay = db.prepare<[], { day: string; nav: number }>('SELECT day, nav FROM account_day ORDER BY day DESC LIMIT 1');
   const snapshot = () => {
     const parsed = AccountSnapshot.safeParse(snapshotOf());

@@ -94,7 +94,7 @@ describe('MCP listener for Hermes', () => {
     const review = { trade_id: 'open-1', verdict: 'plan_followed', reasons: 'Sortie avant la clôture sous 148, thèse tenue.' };
     expect(await client.callTool({ name: 'record_review', arguments: { ...review, broken_rules: [proposed.id] } })).toMatchObject({ isError: true });
     desk.rules.decide(proposed.id, 'adopted', SIMULATED_NOW);
-    expect(json(await client.callTool({ name: 'list_rules', arguments: {} }))).toMatchObject([{ id: proposed.id, status: 'adopted' }]);
+    expect(json(await client.callTool({ name: 'list_rules', arguments: {} }))).toMatchObject({ rules: [{ id: proposed.id, status: 'adopted' }], setups: expect.arrayContaining([{ id: 'breakout', name: 'Cassure', retired: false }]) });
     expect(json(await client.callTool({ name: 'record_review', arguments: { ...review, broken_rules: [proposed.id] } }))).toMatchObject({ recorded: true });
     expect(desk.trades()[0]!.review?.brokenRules).toEqual([proposed.id]);
     expect(await client.callTool({ name: 'record_review', arguments: { ...review, verdict: 'lucky_win' } })).toMatchObject({ isError: true });
