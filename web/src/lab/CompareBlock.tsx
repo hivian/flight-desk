@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import type { LabEquityPoint, LabRun } from '../../../shared/lab.ts';
+import { realTime } from '../../../shared/lab-universe.ts';
+import { mean } from '../../../shared/numbers.ts';
 import { closedTrades, maxDrawdownOf, statsOf } from '../../../shared/performance.ts';
 import type { TradeSummary } from '../../../shared/schemas.ts';
 import { getJson } from '../api.ts';
@@ -9,6 +11,7 @@ import { formatPct, formatR } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { t } from '../../../shared/i18n.ts';
 import { DAY } from './LabJournal.tsx';
+import { closedHolds, MEAN_HELD_HOW, sessionCounter, sessionsText, tenths } from './sessions.ts';
 
 const MOST_COMPARED = 4;
 const CURVE = { width: 600, height: 180, pad: 8 };
@@ -76,8 +79,8 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
             ))}
           </svg>
           <figcaption className="flex justify-between text-2xs text-muted">
-            <span>{t('Base 100 au départ de chaque run ; l’axe compte les bougies.')}</span>
-            <span>{t('{count} bougie', { count: longest })}</span>
+            <span>{t('Base 100 au départ de chaque run ; l’axe compte les séances.')}</span>
+            <span>{t('{count} séance', { count: longest })}</span>
           </figcaption>
         </figure>
       )}
@@ -94,19 +97,24 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
                 <th className="py-1 pr-3 text-right font-normal">{t('Trades')}</th>
                 <th className="py-1 pr-3 text-right font-normal">{t('Gagnants')}</th>
                 <th className="py-1 pr-3 text-right font-normal">{t('Espérance (R)')}</th>
-                <th className="py-1 text-right font-normal">{t('Profit factor')}</th>
+                <th className="py-1 pr-3 text-right font-normal">{t('Profit factor')}</th>
+                <th className="py-1 text-right font-normal" title={t(MEAN_HELD_HOW)}>
+                  {t('Durée moyenne')}
+                </th>
               </tr>
             </thead>
             <tbody>
               {measured.map(({ run, equity, trades }) => {
                 const stats = statsOf(closedTrades(trades));
+                const holds = closedHolds(trades, sessionCounter(equity));
+                const held = holds && mean(holds);
                 return (
                   <tr key={run.id} className="border-t border-rule">
                     <td className="py-1 pr-3 font-bold text-ink">
                       {run.name} <span className="font-normal text-muted">v{run.strategyVersion}</span>
                     </td>
                     <td className="py-1 pr-3">
-                      {DAY.format(run.startTime)} → {DAY.format(run.clock)}
+                      {DAY.format(realTime(run, run.startTime))} → {DAY.format(realTime(run, run.clock))}
                     </td>
                     <td className="py-1 pr-3 text-right">
                       <Money value={run.nav} currency={run.baseCurrency} />
@@ -116,7 +124,8 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
                     <td className="py-1 pr-3 text-right">{stats.trades}</td>
                     <td className="py-1 pr-3 text-right">{stats.winRate === null ? dash : formatPct(stats.winRate * 100, 0)}</td>
                     <td className="py-1 pr-3 text-right">{stats.expectancyR === null ? dash : formatR(stats.expectancyR, true)}</td>
-                    <td className="py-1 text-right">{stats.profitFactor === null ? dash : stats.profitFactor.toFixed(2)}</td>
+                    <td className="py-1 pr-3 text-right">{stats.profitFactor === null ? dash : stats.profitFactor.toFixed(2)}</td>
+                    <td className="py-1 text-right">{sessionsText(held == null ? null : tenths(held))}</td>
                   </tr>
                 );
               })}

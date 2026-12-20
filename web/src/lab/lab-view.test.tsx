@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import type { HarvestStatus, LabRun, LabState } from '../../../shared/lab.ts';
+import type { HarvestStatus, LabEquityPoint, LabRun, LabState } from '../../../shared/lab.ts';
+import { BLIND_SHIFT_MS, blindSource } from '../../../shared/lab-universe.ts';
+import type { TradeSummary } from '../../../shared/schemas.ts';
 import { LabView } from './LabView.tsx';
 
 // The chart needs a canvas jsdom has not: the lab chart is left out of these tests.
@@ -100,5 +102,55 @@ describe('the lab view', () => {
     expect((screen.getByRole('button', { name: 'Pause' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Un tour' }));
     await waitFor(() => expect(asked).toContain(`POST ${API.lab}/runs/run-1/step`));
+  });
+
+  it('shows a blind run on the real calendar, with how long each trade lasted and how often Hermes was woken', async () => {
+    const day = (d: number) => Date.UTC(2020, 0, d);
+    const shift = (at: number) => at + BLIND_SHIFT_MS;
+    // Hermes' calendar: the same sessions 56 years on.
+    const blind: LabRun = { ...RUN, id: 'run-2', name: 'Aveugle', blind: true, startTime: shift(day(2)), clock: shift(day(10)), turns: 2, benchmark: 'MARCHE' };
+    const sessions = [2, 3, 6, 7, 8, 9, 10];
+    const equityOf = (run: LabRun): LabEquityPoint[] => sessions.map((d) => ({ time: run.blind ? shift(day(d)) : day(d), nav: 10_000, cash: 10_000 }));
+    const trade = (id: string, symbol: string, openedAt: number, closedAt: number | null): TradeSummary => ({
+      id, symbol, currency: 'USD', side: 'LONG', openedAt, closedAt, qty: 10, entryPrice: 100, exitPrice: closedAt === null ? null : 104, pnl: closedAt === null ? null : 39, commissions: 1, r: closedAt === null ? null : 1.3, decision: null, review: null, setup: null, mistakes: [],
+    });
+    const trades = [trade('t1', 'T01', shift(day(3)), shift(day(8))), trade('t2', 'T02', shift(day(9)), null)];
+    const state: LabState = { ...STATE, run: blind, positions: [], events: [{ at: shift(day(10)), kind: 'fill', symbol: 'T02', text: 'Entrée T02 exécutée.' }] };
+    engine(
+      (url) => (url === `${API.lab}/harvest` ? json(HARVEST) : undefined),
+      (url) => (url === `${API.lab}/runs` ? json([blind, RUN]) : undefined),
+      (url) => (url === `${API.lab}/runs/run-2` ? json(state) : undefined),
+      (url) => (url === `${API.lab}/runs/run-2/trades` ? json(trades) : undefined),
+      (url) => (url.endsWith('/equity') ? json(equityOf(url.includes('run-2') ? blind : RUN)) : undefined),
+      (url) => (url.startsWith(`${API.lab}/runs/`) ? json([]) : undefined),
+      (url) => (url === `${API.lab}/symbols` ? json([]) : undefined),
+      (url) => (url.startsWith(`${API.lab}/proposals`) ? json([]) : undefined),
+      (url) => (url.endsWith('/api/prefs/lab-turn-cost') ? json(0.6) : undefined),
+    );
+    render(<LabView onProposal={vi.fn()} />);
+    expect(await screen.findByRole('radio', { name: /Aveugle · En pause · 10 janv\. 2020/ })).toBeTruthy();
+    expect(await screen.findByText(/Horloge au 10 janv\. 2020, tour 2 sur 300/)).toBeTruthy();
+    expect(screen.getByText(/10 janv\. 2020 : Entrée T02 exécutée\./)).toBeTruthy();
+    // What the lab trades, and six sessions from the start to the clock over two turns.
+    expect((await screen.findByText(/En moyenne, 3 séances par tour\./)).parentElement!.textContent).toMatch(/^Unité de temps : la bougie journalière \(1D\)/);
+
+    // The trades on their real days, each with the sessions it was held: the open one up to the clock.
+    const closed = (await screen.findByRole('cell', { name: `T01 (${blindSource('T01')})` })).closest('tr')!;
+    await waitFor(() => expect(closed.textContent).toContain('3 séances'));
+    expect(closed.textContent).toContain('3 janv. 2020');
+    const open = screen.getByRole('cell', { name: `T02 (${blindSource('T02')})` }).closest('tr')!;
+    expect(open.textContent).toContain('9 janv. 2020');
+    expect(open.textContent).toContain('1 séance');
+    expect(screen.getByText('Durée moyenne d’un trade').parentElement!.textContent).toMatch(/3 séances.*médiane 3/);
+    // The run's own prices, rescaled, said as such beside the real names.
+    expect(screen.getByRole('columnheader', { name: 'Entrée (prix du run)' })).toBeTruthy();
+    expect(screen.getByText(/Les prix restent ceux du run, ramenés à 100 au départ : pas les cours réels\./)).toBeTruthy();
+
+    // The compare table: both runs on the real calendar, the blind one shifted back, the other left as it is.
+    const compare = (await screen.findByRole('columnheader', { name: 'Durée moyenne' })).closest('table')!;
+    await waitFor(() => expect(within(compare).getAllByText('2 janv. 2020 → 10 janv. 2020')).toHaveLength(2));
+    expect(within(compare).getByText('Aveugle').closest('tr')!.textContent).toContain('3 séances');
+    expect(screen.getByText(/la page montre les vraies dates/)).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/20[78]\d/);
   });
 });

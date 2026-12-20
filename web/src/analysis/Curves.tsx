@@ -74,15 +74,16 @@ export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; u
   );
 }
 
-// The account's value at each close, as IBKR's Flex statements give it.
-export function AccountCurve({ stats, currency }: { stats: AccountStats; currency: ListingCurrency }) {
+// The account's value at each close, as IBKR's Flex statements give it. `count` names its points when they are not days
+// (the lab's sessions).
+export function AccountCurve({ stats, currency, count }: { stats: AccountStats; currency: ListingCurrency; count?: string }) {
   const money = (v: number) => formatMoney(v, currency);
   return (
     <Curve
       values={stats.days.map((d) => d.nav)}
       baseline={stats.start}
       label={t('Valeur du compte : de {from} à {to}', { from: money(stats.start), to: money(stats.end) })}
-      count={t('{count} jour', { count: stats.days.length })}
+      count={count ?? t('{count} jour', { count: stats.days.length })}
       caption={(i) => {
         const day = stats.days[i]!;
         return (

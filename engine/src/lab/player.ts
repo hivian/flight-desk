@@ -7,8 +7,8 @@ import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
 import { matchTrades } from '../trades/match-trades.ts';
 import { tradeSummaries } from '../trades/trade-summaries.ts';
 import { DEFAULT_LIMIT_CONFIG, DEFAULT_TICK, fxRate, rebased } from '../../../shared/risk.ts';
-import { benchmarkOf } from '../../../shared/lab-universe.ts';
-import { BLIND_SHIFT_MS, buildBlind, eraOf } from './blind.ts';
+import { benchmarkOf, BLIND_SHIFT_MS } from '../../../shared/lab-universe.ts';
+import { buildBlind, eraOf } from './blind.ts';
 import { commissionOf, fillsOnBar, navOf, settle } from './ledger.ts';
 import type { LabStore, StoredRun } from './lab-store.ts';
 

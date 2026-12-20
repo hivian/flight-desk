@@ -1,4 +1,5 @@
 import type { WatchItem } from './schemas.ts';
+import { DAY_MS } from './time.ts';
 
 // The stocks the lab trades: forty liquid US names across sectors, as IBKR names them, the two index ETFs among them
 // as benchmarks (SPY is the one RS reads against). Their bars are harvested once, from LAB_DEFAULTS.historyFrom. US
@@ -62,6 +63,7 @@ const labUniverseItem = (symbol: string) => LAB_UNIVERSE.find((item) => item.sym
 // every day keeps its weekday and its sessions. The shape of a famous crash stays recognisable; its date and its names
 // do not.
 export const BLIND_SHIFT_DAYS = 20_454;
+export const BLIND_SHIFT_MS = BLIND_SHIFT_DAYS * DAY_MS;
 const BLIND_BENCHMARK = 'MARCHE';
 const BLIND_INDICES: Record<string, string> = { [LAB_BENCHMARK]: BLIND_BENCHMARK, QQQ: 'NASDAQ' };
 // The aliases are dealt once, the same for every blind run: a fixed shuffle (mulberry32), so a strategy written on one
@@ -96,4 +98,6 @@ export const universeOf = (blind: boolean): readonly LabUniverseItem[] => (blind
 export const benchmarkOf = (blind: boolean): string => (blind ? BLIND_BENCHMARK : LAB_BENCHMARK);
 // The real stock behind an alias, for the trader's eyes only; null for a real symbol.
 export const blindSource = (symbol: string): string | null => BLIND_UNIVERSE.find((item) => item.symbol === symbol)?.source ?? null;
+// A bar or clock time of a run as it really was, for the trader's eyes only: a blind run's are moved BLIND_SHIFT_DAYS on.
+export const realTime = (run: { blind: boolean }, time: number): number => (run.blind ? time - BLIND_SHIFT_MS : time);
 export const sectorOf = (symbol: string): string | null => (labUniverseItem(symbol) ?? BLIND_UNIVERSE.find((item) => item.symbol === symbol))?.sector ?? null;
