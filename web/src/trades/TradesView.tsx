@@ -19,7 +19,8 @@ const cell = 'px-3 py-2 text-right tabular-nums';
 // Every column shrinks to its content; the last one, empty, takes what is left.
 const narrow = 'w-px px-3 py-2 font-normal';
 const quiet = 'text-muted';
-// How the trades are ordered: the latest event first (its close, else its open), or by stock, result or R.
+// How the trades are ordered: the open ones always on top, then the latest event first (its close, else its open), or
+// by stock, result or R.
 type Order = 'recent' | 'symbol' | 'pnl' | 'r';
 const latest = (trade: TradeSummary) => trade.closedAt ?? trade.openedAt;
 const ORDERS: Record<Order, (a: TradeSummary, b: TradeSummary) => number> = {
@@ -28,6 +29,7 @@ const ORDERS: Record<Order, (a: TradeSummary, b: TradeSummary) => number> = {
   pnl: (a, b) => (b.pnl ?? -Infinity) - (a.pnl ?? -Infinity),
   r: (a, b) => (b.r ?? -Infinity) - (a.r ?? -Infinity),
 };
+const openFirst = (a: TradeSummary, b: TradeSummary) => Number(b.closedAt === null) - Number(a.closedAt === null);
 
 function Pnl({ trade, currency }: { trade: TradeSummary; currency: ListingCurrency }) {
   // Open, the closing column says so.
@@ -272,10 +274,10 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
             {pending.map((order) => (
               <PendingRow key={order.id} order={order} tickOf={tickOf(order.symbol)} busy={busy} onCancel={setAsking} />
             ))}
-            {/* The latest event first, its close or else its open: a trade just closed comes up to the top. */}
+            {/* The open trades on top, whatever the order; then the latest event first, its close or else its open. */}
             {trades
               .filter((trade) => (stock === '' || trade.symbol === stock) && (setupShown === '' || (setupShown === NO_SETUP ? trade.setup === null : trade.setup === setupShown)))
-              .toSorted(ORDERS[order])
+              .toSorted((a, b) => openFirst(a, b) || ORDERS[order](a, b))
               .map((trade) => {
               const open = trade.closedAt === null;
               return (
