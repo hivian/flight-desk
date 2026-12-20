@@ -205,16 +205,17 @@ The free plans were checked in December 2026; providers change them, see their p
 
 ## How it works
 
-Everything runs on your machine and listens on it only.
+Everything runs on your machine and listens on it only: in Docker on macOS, Windows or Linux, or the engine as a
+service on a Linux machine.
 
-![Architecture of Flight Desk](docs/architecture.svg)
+![Architecture of Flight Desk](site/media/architecture.svg)
 
 ```
 shared/   contract between engine and page (zod), risk maths, texts (French source, English in i18n-en.ts)
 engine/   Fastify: routes, live stream (SSE), the trading module (the only writer at the broker),
           SQLite journal, simulated broker and IBKR connector, MCP server for Hermes, the lab
 web/      React + Vite + Tailwind: chart, ticket, views
-gateway/  the two IB Gateways (Docker, IBC)        hermes/  the Hermes instance and its prompts
+gateway/  the two IB Gateways (Docker, IBC)        hermes/  the Hermes instance, its prompts, the speech servers
 ```
 
 More in [docs/HERMES.md](./docs/HERMES.md) (the assistant) and [docs/DESIGN.md](./docs/DESIGN.md) (design notes).
