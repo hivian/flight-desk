@@ -105,7 +105,7 @@ describe('views', () => {
     expect(screen.getByRole('button', { name: 'Derniers résultats : le détail' }).textContent).toBe('BPA +25 %');
   });
 
-  it('lists every trade on its row, the latest event first, the open ones tinted, nothing to unfold; the closed one makes its picture', async () => {
+  it('lists every trade on its row, the open ones on top and tinted, then the latest event first, nothing to unfold; the closed one makes its picture', async () => {
     const trade = (id: string, closedAt: number | null): TradeSummary => ({
       id, symbol: id === 'open' ? 'AIR' : 'TTE', currency: 'EUR', side: 'LONG', openedAt: 1_700_000_000_000, closedAt, qty: 10,
       entryPrice: id === 'before' ? null : 58, exitPrice: closedAt ? 60 : null, pnl: closedAt ? 18 : null, commissions: 2, r: closedAt ? 1.2 : null, decision: null, review: null, setup: null, mistakes: [],
@@ -115,17 +115,16 @@ describe('views', () => {
     await screen.findByRole('cell', { name: 'AIR' });
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
-    // Closed after the others opened: it comes first, a trade just closed is not left down the list.
-    expect(rows[0]!.textContent).toContain('TTE');
-    expect(rows[0]!.className).not.toContain('bg-set/10');
-    expect(rows[1]!.className).toContain('bg-set/10');
+    // The open trades on top, even with a trade closed since they opened; the closed one below them.
+    expect(rows.map((row) => row.className.includes('bg-set/10'))).toEqual([true, true, false]);
+    expect(rows[2]!.textContent).toContain('TTE');
     expect(screen.getByText('avant relevé')).toBeTruthy();
-    // One stock alone, then by result: the open trades (no P&L yet) after the closed one.
+    // One stock alone, then by result: the open trades (no P&L yet) still on top.
     fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: 'AIR' } });
     expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([expect.stringContaining('AIR')]);
     fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: '' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Trier par' }), { target: { value: 'pnl' } });
-    expect(screen.getAllByRole('row')[1]!.textContent).toContain('TTE');
+    expect(screen.getAllByRole('row')[3]!.textContent).toContain('TTE');
     // Nothing unfolds under a row: the closed trade's buttons are its mistakes' list and its picture, which the open ones have not.
     expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Erreurs du trade TTE', 'Image du trade TTE']);
     fireEvent.click(screen.getByRole('button', { name: 'Image du trade TTE' }));
