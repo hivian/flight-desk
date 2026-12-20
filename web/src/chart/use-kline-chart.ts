@@ -38,7 +38,22 @@ export function useKlineChart(
     const t = readTokens();
     let disposed = false;
     let created: KChart | null = null;
-    const observer = new ResizeObserver(() => created?.resize());
+    // Hidden behind another view, the chart is fitted into no width (klinecharts watches its size too) and drops the room
+    // after the last candle, where the plan's box lives. It shows on the last candle again, with its usual room, if it was
+    // on it or was made hidden (the theme changed in the settings); back in the history, it stays where it was.
+    let backToLast = false;
+    const observer = new ResizeObserver(() => {
+      if (!created) return;
+      if (element.clientWidth === 0) {
+        backToLast ||= created.getOffsetRightDistance() > 0;
+        return;
+      }
+      const chart = created;
+      chart.resize();
+      // Once the resize is laid out (klinecharts does it after this task): scrolled before, it would fit no width again.
+      if (backToLast) requestAnimationFrame(() => !disposed && chart.scrollToRealTime());
+      backToLast = false;
+    });
 
     void document.fonts
       .load(`${t.fontSize}px ${t.font}`)
@@ -55,6 +70,7 @@ export function useKlineChart(
         registerVolumeBars(t);
         registerCustomIndicators(t);
         registerDrawingOverlays(t);
+        backToLast = element.clientWidth === 0;
         const kchart = init(element, chartOptions(t));
         if (!kchart) return;
         created = kchart;
