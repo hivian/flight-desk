@@ -93,6 +93,9 @@ if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI a
     set_var hermes/.env HERMES_API_KEY "$(random_key)"
   fi
   [ -z "$(sed -n 's/^HERMES_API_KEY=//p' .env)" ] && set_var .env HERMES_API_KEY "$(sed -n 's/^HERMES_API_KEY=//p' hermes/.env)"
+  # The voice Hermes speaks with: the speech server loads the one of hermes/.env, the desk asks it for the same.
+  voice_name=$(sed -n 's/^VOICE_NAME=//p' hermes/.env)
+  [ -n "$voice_name" ] && set_var .env VOICE_NAME "$voice_name"
   # The routes created print their secret once: taken here for the desk.
   hermes_out=$(hermes/setup.sh | tee /dev/stderr)
   secret_of() { awk -v name="$1" '$0 ~ "Created webhook subscription: " name "$" { found = 1 } found && /Secret:/ { print $2; exit }' <<<"$hermes_out"; }

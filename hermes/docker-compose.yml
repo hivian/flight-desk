@@ -69,14 +69,14 @@ services:
       resources:
         limits:
           memory: 3G
-  # Text to speech: Kyutai's Pocket TTS (CPU), voice charles, the model of VOICE_LANGUAGE (en or fr: the desk's
-  # language), and the text streamed in by voice/pocket_tts_streaming.py, which patches this image's version: keep it
-  # pinned. The file is mounted on its own: recreate the container after changing it.
+  # Text to speech: Kyutai's Pocket TTS (CPU), the voice VOICE_NAME (charles by default), the model of VOICE_LANGUAGE
+  # (en or fr: the desk's language), and the text streamed in by voice/pocket_tts_streaming.py, which patches this
+  # image's version: keep it pinned. The file is mounted on its own: recreate the container after changing it.
   tts:
     image: ghcr.io/araa47/wyoming_pocket_tts:1.4.11
     container_name: flight-desk-tts
     profiles: [voice]
-    command: python3 /pocket_tts_streaming.py --host 0.0.0.0 --port 10200 --language ${VOICE_LANGUAGE:-en} --voices charles
+    command: python3 /pocket_tts_streaming.py --host 0.0.0.0 --port 10200 --language ${VOICE_LANGUAGE:-en} --voices ${VOICE_NAME:-charles}
     volumes:
       - tts-models:/root/.cache
       - ./voice/pocket_tts_streaming.py:/pocket_tts_streaming.py:ro

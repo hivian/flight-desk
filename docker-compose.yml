@@ -5,7 +5,8 @@
 # applies them; the live account opens from its menu, in IB Gateway's window. Nothing else to fill in: the desk makes
 # the secrets the containers share (the gateway window's password, Hermes' tokens) in the `secrets` volume.
 # An .env beside this file is optional: DESK_PORT, TZ, the data keys (Alpaca, Eulerpool), and COMPOSE_PROFILES=voice
-# (with VOICE_LANGUAGE=en or fr) for the voice at the desk, about 4 GB of memory more.
+# (with VOICE_LANGUAGE=en or fr, and VOICE_NAME a Pocket TTS voice, charles by default) for the voice at the desk,
+# about 4 GB of memory more.
 # Update: git pull && docker compose pull && docker compose up -d --build. To try the desk alone on the simulated broker, see the README.
 # The same containers as ./setup.sh runs on a Linux machine (gateway/, hermes/), the engine in a container of its own.
 name: flight-desk
@@ -98,6 +99,7 @@ services:
       VOICE_STT: stt:10300
       VOICE_TTS: tts:10200
       VOICE_HERMES_URL: http://hermes:8642/p/desk/v1
+      VOICE_NAME: ${VOICE_NAME:-charles}
       TZ: ${TZ:-Europe/Paris}
     volumes:
       - desk-data:/app/data
