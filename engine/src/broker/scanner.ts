@@ -25,6 +25,8 @@ export function createScanner(gateway: Pick<BrokerGateway, 'scan' | 'instruments
       );
       return rows;
     },
+    // The listing a scan found under a symbol, followed or not.
+    listing: (symbol: string): ScanRow | undefined => listed.get(symbol),
     // A stock a scan found, followed at the broker for its chart to open (the page) or its bars to be read (Hermes);
     // nothing for any other symbol, or one followed already.
     // ponytail: in no list, it stays followed until the engine restarts; release it once off the chart if they pile up.

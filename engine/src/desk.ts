@@ -11,7 +11,7 @@ import { createScanner } from './broker/scanner.ts';
 import { createCoachingStore } from './coaching/coaching-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import type { Db } from './db/database.ts';
-import type { ChartAnalysis, CoachingNote, Company, Fundamentals, NewsItem, Period } from '../../shared/schemas.ts';
+import { ChartSession, type ChartAnalysis, type ChartView, type CoachingNote, type Company, type Fundamentals, type NewsFeedState, type Period } from '../../shared/schemas.ts';
 import { createDrawingSetStore } from './drawings/drawing-set-store.ts';
 import { createDrawingStore } from './drawings/drawing-store.ts';
 import { createFortuneoStore } from './fortuneo/fortuneo-store.ts';
@@ -20,6 +20,7 @@ import { msg, setLanguage, t } from '../../shared/i18n.ts';
 
 import { LanguageSchema, HermesPrefs } from '../../shared/schemas.ts';
 import { createMcpListener } from './mcp/mcp-listener.ts';
+import { readScreen, type AnalysisDesk } from './mcp/analysis-tools.ts';
 import { createAlertLog } from './monitor/alert-log.ts';
 import { createPriceAlertStore } from './monitor/price-alerts.ts';
 import { createHermesSettings } from './settings/hermes-settings.ts';
@@ -44,6 +45,8 @@ import type { TradeSummary } from '../../shared/schemas.ts';
 import type { JournalReader } from './trades/journal-reader.ts';
 
 const TRADER_ROUTE_MISSING = msg('Hermes n’a pas de route pour le labo : règle-la dans Réglages, Hermes.');
+const UNKNOWN_CONTRACT = msg('Le poste ne connaît pas le contrat de {symbol} (ni suivi, ni trouvé par un scan) : ses news ne sont pas lues.');
+const US_NEWS_ONLY = msg('Les news d’Alpaca sont celles des actions américaines : aucune pour {symbol}, qui n’est pas cotée en dollars.');
 
 export type Desk = ReturnType<typeof createDesk>;
 
@@ -66,8 +69,10 @@ type DeskOptions = {
   // A stock's drawings, or its price alerts, changed by Hermes outside an analysis: told to the pages.
   onDrawings?: (symbol: string) => void;
   onPriceAlerts?: (symbol: string) => void;
-  // The headlines the news tab holds, newest first: the ones on a stock go with an analysis of it.
-  news?: () => NewsItem[];
+  // The news tab's feed: its state and the headlines it holds, newest first.
+  news?: () => NewsFeedState;
+  // A stock's headlines over a window, from Alpaca, for what Hermes sees on the chart; none without its keys.
+  stockNews?: AnalysisDesk['stockNews'];
   // The crypto Fear & Greed Index for Hermes' chart analyses; none in the tests.
   fearGreed?: FearGreedSource;
   // The lab's database, apart from every account; the journal itself when none is given, as in the tests.
@@ -85,7 +90,7 @@ type DeskOptions = {
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -165,9 +170,39 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   const lastPrice = async (symbol: string) => (await gateway.bars(symbol, '1D').catch(() => [])).at(-1)?.close ?? null;
   const scanner = createScanner(gateway, now);
   // A stock a scan found is followed once Hermes reads it: its bars, then its context and fundamentals, come from there.
-  const scannedBars = async (symbol: string, period: Period, to?: number) => {
+  const scannedBars = async (symbol: string, period: Period, to?: number, session?: ChartSession) => {
     await scanner.follow(symbol).catch(() => undefined);
-    return gateway.bars(symbol, period, to);
+    return gateway.bars(symbol, period, to, session);
+  };
+  const discreet = () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false;
+  const analysisDesk: AnalysisDesk = {
+    analyses,
+    drawings,
+    drawingSets,
+    requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind),
+    waveReference: () => waveReference,
+    news,
+    // Alpaca's news are the US stocks', by the contract's currency (followed, or as a scan found it): a European ticker
+    // is often a US company's too (AIR is Airbus in Paris, AAR Corp. in New York). Checked before any request.
+    stockNews: (symbol, from, to) => {
+      const currency = gateway.instruments().find((i) => i.symbol === symbol)?.currency ?? scanner.listing(symbol)?.currency;
+      if (currency === undefined) return Promise.reject(new Error(t(UNKNOWN_CONTRACT, { symbol })));
+      return currency === 'USD' ? stockNews(symbol, from, to) : Promise.reject(new Error(t(US_NEWS_ONLY, { symbol })));
+    },
+    bars: scannedBars,
+    // The chart's hours as its toggle shows them, kept with its preferences.
+    chartSession: () => ChartSession.catch('regular').parse((prefs.get('chart') as { session?: unknown } | null)?.session),
+    account,
+    discreet,
+    priceAlerts: priceAlerts.waiting,
+    talking: voice?.screen,
+    fundamentals,
+    company,
+    fearGreed,
+    onAnswer: onAnalysis,
+    now,
+    ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request),
+    told: voice?.did,
   };
   const mcp = createMcpListener({
     desk: {
@@ -188,12 +223,12 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       },
       watchlists: () => watchlists.all(),
       scan: scanner.run,
-      discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
+      discreet,
       told: voice?.did,
       onNote,
       now,
     },
-    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: scannedBars, fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },
+    analysis: analysisDesk,
     lab: { store: labStore, player: lab.player, now, fxToEur: () => rebased(gateway.account().fxToBase, 'EUR') },
     chart: {
       drawings,
@@ -234,6 +269,8 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     alertLog,
     lab,
     mcp,
+    // What the trader sees on a chart, read as Hermes reads it: the voice at the desk tells him from it.
+    screen: (view: ChartView, maxRows?: number) => readScreen(analysisDesk, view, maxRows),
     // The desk's listeners and clocks stopped: the MCP server, the lab's turns in flight.
     close: async () => {
       await mcp.close();

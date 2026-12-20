@@ -24,6 +24,7 @@ import { buildServer } from './server.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
 import { createLogoStore } from './watchlist/logos.ts';
 import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
+import { NO_KEY } from './fundamentals/isin-cache.ts';
 import { createFearGreed } from './sentiment/fear-greed.ts';
 import { awaitsOutcome, companyEvents, createCompanyStore, type CompanyEvents } from './fundamentals/company.ts';
 import { deskDay } from '../../shared/time.ts';
@@ -37,7 +38,7 @@ import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.
 import { mailNotifier } from './monitor/mail.ts';
 import { createCloseWatch, createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
-import { createNewsFeed, createSwitchableNews } from './news/news-feed.ts';
+import { createNewsFeed, createSwitchableNews, stockNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createMailSettings } from './settings/mail-settings.ts';
 import { controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
@@ -219,17 +220,20 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // closes. A closing desk waits for the passes under way before its database closes.
   const timers = { broker: [] as NodeJS.Timeout[], desk: [] as NodeJS.Timeout[] };
   const inFlight = new Set<Promise<void>>();
-  // A company by its symbol, for Hermes: none without the key, none for a stock Eulerpool does not know.
+  // A company by its symbol, for Hermes: none for a stock without an ISIN; without the key, or when Eulerpool fails or
+  // does not know the stock, why.
   const companyOf = async (symbol: string) => {
+    if (!company.configured) throw new Error(t(NO_KEY));
     const isin = gateway.instruments().find((i) => i.symbol === symbol)?.isin;
-    return company.configured && isin ? company.get(isin).catch(() => null) : null;
+    return isin ? company.get(isin) : null;
   };
   // `chartPriced`, as the chart's route says it: the stock's own closes price the ratios.
   const fundamentalsOf = async (symbol: string) => {
+    if (!fundamentals.configured) throw new Error(t(NO_KEY));
     const instrument = gateway.instruments().find((i) => i.symbol === symbol);
-    if (!fundamentals.configured || !instrument?.isin) return null;
-    const found = await fundamentals.get(instrument.isin).catch(() => null);
-    return found && { ...found, chartPriced: found.currency === instrument.currency };
+    if (!instrument?.isin) return null;
+    const found = await fundamentals.get(instrument.isin);
+    return { ...found, chartPriced: found.currency === instrument.currency };
   };
   // The crypto Fear & Greed Index, for the chart and Hermes alike.
   const fearGreed = createFearGreed();
@@ -257,7 +261,11 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     companyByIsin: async (isin) => (company.configured ? company.get(isin).catch(() => null) : null),
     fundamentals: fundamentalsOf,
     fearGreed,
-    news: () => news?.state().items ?? [],
+    news: () => news.state(),
+    stockNews: (symbol, from, to) => {
+      const keys = dataKeys.alpaca();
+      return keys && stockNews(keys, symbol, from, to, Date.now);
+    },
     // Told to the pages at once: the analysis and its drawings appear. Its result goes to Discord too, through the
     // alert route, when the Réglages say so: the trader away from the desk reads it on the phone.
     // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.

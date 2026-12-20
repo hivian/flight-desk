@@ -2,23 +2,31 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
 import { msg, t } from '../../../shared/i18n.ts';
-import { Period, Ticker } from '../../../shared/schemas.ts';
-import type { BrokerGateway } from '../broker/gateway.ts';
+import { ChartView } from '../../../shared/schemas.ts';
 import { parsed } from '../http.ts';
+import type { Screen } from '../mcp/analysis-tools.ts';
 import type { DeskVoice } from './desk-voice.ts';
 import type { WyomingAddress } from './wyoming.ts';
-import { ask, chartContext, createConversations, speak, transcribe, type HermesVoice } from './voice.ts';
+import { ask, createConversations, screenContext, speak, transcribe, VIEW_BARS, type HermesVoice } from './voice.ts';
 
 export type VoiceConfig = { stt: WyomingAddress; tts: WyomingAddress; hermes: HermesVoice | null; voice: string };
 
-// What the page sends with the trader's words: the conversation, and the chart on screen.
+// What the page sends with the trader's words: the conversation, and the chart on screen as JSON (ChartView).
+const VIEW_MAX = 4000;
 const TurnQuery = z.object({
   session: z.string().min(8).max(64),
-  symbol: Ticker,
-  period: Period,
-  from: z.coerce.number().int().positive().optional(),
-  to: z.coerce.number().int().positive().optional(),
-  indicators: z.string().max(500).default(''),
+  view: z
+    .string()
+    .max(VIEW_MAX)
+    .transform((text, context) => {
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        context.addIssue({ code: 'custom', message: 'JSON' });
+        return z.NEVER;
+      }
+    })
+    .pipe(ChartView),
 });
 // A minute of speech at 16 kHz, 16 bits: a turn the trader ends by the key may hold his pauses to think.
 export const MAX_SPEECH_BYTES = 60 * 16_000 * 2;
@@ -28,7 +36,7 @@ const HERMES_SILENT = msg('Hermes ne répond pas de vive voix : {error}');
 
 // One turn of the conversation: the trader's words (PCM, 16 bits mono at 16 kHz) in, Hermes' voice out as it is made
 // (PCM, 16 bits mono, at the rate of the `x-audio-rate` header). Nothing heard, or nothing answered: 204.
-export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now, deskVoice = null }: { voice: VoiceConfig | null; gateway: BrokerGateway; now: () => number; deskVoice?: DeskVoice | null }): void {
+export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, now, deskVoice = null }: { voice: VoiceConfig | null; screen: (view: ChartView, maxRows?: number) => Promise<Screen>; now: () => number; deskVoice?: DeskVoice | null }): void {
   const conversations = createConversations(now);
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_SPEECH_BYTES }, (_request, body, done) => done(null, body));
 
@@ -46,6 +54,14 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now,
       request.log.warn({ err: failure }, `voix : ${what}`);
       return cut.signal.aborted ? reply : reply.code(502).send({ error: t(what === 'oreille' ? EARS_DOWN : HERMES_SILENT, { error: failure instanceof Error ? failure.message : String(failure) }) });
     };
+    // The screen is read while the words are transcribed: the turn waits only for the slower of the two.
+    const asked = performance.now();
+    const shown = screen(query.view, VIEW_BARS).then((read) => {
+      request.log.info({ screenMs: Math.round(performance.now() - asked) }, 'voix : écran lu');
+      return read;
+    });
+    // Left unawaited when nothing is heard.
+    shown.catch(() => undefined);
     let said: string;
     try {
       said = await transcribe(voice.stt, request.body, cut.signal);
@@ -54,11 +70,9 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, gateway, now,
     }
     if (!said) return reply.code(204).send();
     // The words shown on the page as heard; what Hermes does on the desk until he has answered reaches that page.
-    deskVoice?.begin(query.session, said);
-    const bars = await gateway.bars(query.symbol, query.period).catch(() => []);
-    const position = gateway.account().positions.find((p) => p.symbol === query.symbol) ?? null;
-    const view = { symbol: query.symbol, period: query.period, from: query.from ?? null, to: query.to ?? null, indicators: query.indicators.split(',').map((s) => s.trim()).filter(Boolean) };
-    const messages = conversations.messages(query.session, chartContext(view, bars, position), said);
+    deskVoice?.begin(query.session, said, query.view);
+    // Every part of the screen read or said unreadable: it never fails as a whole.
+    const messages = conversations.messages(query.session, screenContext(await shown), said);
 
     // The first sound sets the rate and starts the answer; until then a failure is still an HTTP error.
     let started = false;

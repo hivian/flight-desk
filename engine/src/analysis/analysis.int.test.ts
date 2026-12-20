@@ -14,12 +14,13 @@ import { ANALYSIS_ROUTE_MISSING, analysisMessage, registerAnalysisRoutes } from 
 import { quarterSeries } from '../fundamentals/eulerpool.ts';
 import { DESK_CLOCK } from '../mcp/common.ts';
 import { MAX_PAGES } from '../mcp/analysis-tools.ts';
+import { createDeskVoice } from '../voice/desk-voice.ts';
 import type { Bar, ChartSession, Period } from '../../../shared/schemas.ts';
 
 const HOST = '127.0.0.1';
 const PORT = 20_000 + Math.floor(Math.random() * 20_000);
 const TOKEN = 'a-token-long-enough-for-the-test';
-const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Où sont les supports ?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null };
+const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Où sont les supports ?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null, session: 'regular' };
 const json = <T>(result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as T;
 
 let desk: Desk;
@@ -182,7 +183,7 @@ describe('chart analyses', () => {
     expect(ewo.every((v) => v === null || Number(v.toPrecision(6)) === v)).toBe(true);
     expect(pack.drawings).toHaveLength(1);
     // The last report's surprise while its drift may run, and the next report.
-    expect(pack.earnings).toEqual({ lastSurprise: { date: '2026-10-29', actual: 1.5, estimate: 1.2, pct: 25, daysSince: 4 }, nextReport: '2027-01-28' });
+    expect(pack.earnings).toMatchObject({ available: true, lastSurprise: { date: '2026-10-29', actual: 1.5, estimate: 1.2, pct: 25, daysSince: 4 }, nextReport: '2027-01-28' });
     expect(pack.above).toMatchObject({ period: '1W' });
     expect(pack.subwaves).toMatchObject({ period: '4h', columns: ['time', 'open', 'high', 'low', 'close', 'volume'] });
     expect(pack.subwaves!.indicators!.map((i) => i.name)).toEqual(['EWO']);
@@ -237,8 +238,8 @@ describe('chart analyses', () => {
     expect(json<{ requiredIndicators: unknown; subwavePeriod: string }>(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }))).toMatchObject({ requiredIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }], subwavePeriod: '4h' });
     // The reference the analyst holds every count to, and the template's indicators as the only ones readable.
     expect((await client.callTool({ name: 'get_wave_reference', arguments: {} })).content).toMatchObject([{ type: 'text', text: expect.stringMatching(/## 4\. Impulse[\s\S]*## 7\. Diagonal/) }]);
-    // The news tab's headlines, none on a desk without Alpaca's keys.
-    expect(json(await client.callTool({ name: 'get_news', arguments: { symbols: ['AIR'], hours: 24 } }))).toEqual({ count: 0, items: [] });
+    // The news tab's headlines: on a desk without Alpaca's keys, a feed off, never « no news ».
+    expect(json<{ error: string }>(await client.callTool({ name: 'get_news', arguments: { symbols: ['AIR'], hours: 24 } })).error).toMatch(/Le fil de news est éteint : pas de clé Alpaca/);
     expect(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'MA', params: [50] }] } })).toMatchObject({ isError: true });
     expect((await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'EWO', params: [5, 35] }] } })).isError).toBeFalsy();
     const plan = { entry: 150, stop: 145, target: 170, invalidation: 'Clôture sous 145.' };
@@ -330,6 +331,82 @@ describe('chart analyses', () => {
       await app.close();
       await new Promise((done) => hermes.close(done));
     }
+  });
+});
+
+// The simulated broker noting the hours each page of bars is read in, and failing the units told.
+class HoursGateway extends FakeGateway {
+  sessions: (ChartSession | undefined)[] = [];
+  failing = new Set<Period>();
+  constructor() {
+    super({ now: () => SIMULATED_NOW, tickMs: 0 });
+  }
+  override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
+    this.sessions.push(session);
+    if (this.failing.has(period)) throw new Error('IBKR ne répond pas');
+    return super.bars(symbol, period, to, session);
+  }
+}
+
+describe('the chart as the trader sees it', () => {
+  it('reads an analysis in the hours its chart showed with its screen, the bar tools in the chart’s hours, and the screen of the page talking', async () => {
+    const gateway = new HoursGateway();
+    const voice = createDeskVoice(() => undefined);
+    desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW, { voice });
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const client = await connected();
+    // A message typed on a chart showing the extended hours: the request carries them, its screen and pack read them.
+    const asked = desk.analyses.create({ ...request, kind: 'chat', session: 'extended' }, SIMULATED_NOW);
+    expect(json(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }))).toMatchObject({
+      session: 'extended',
+      screen: { symbol: 'AIR', session: 'extended', bars: { available: true }, indicators: { available: true, items: [{ name: 'RSI', params: [14, 14] }] }, drawings: { available: true, items: [] }, news: { available: false } },
+    });
+    expect(json<{ chart: { session: string } }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } })).chart.session).toBe('extended');
+    expect(new Set(gateway.sessions)).toEqual(new Set(['extended']));
+    // A bar tool not told reads the hours the chart shows now, kept with its preferences; told, the ones asked.
+    gateway.sessions = [];
+    desk.prefs.set('chart', { session: 'extended' }, SIMULATED_NOW);
+    expect(json(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 5 } }))).toMatchObject({ session: 'extended' });
+    expect(json(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 5, indicators: [{ name: 'RSI' }], session: 'regular' } }))).toMatchObject({ session: 'regular' });
+    expect(gateway.sessions[0]).toBe('extended');
+    expect(gateway.sessions.at(-1)).toBe('regular');
+    // The screen of the page talking with Hermes, while it talks; none out of a voice turn.
+    expect(json<{ error: string }>(await client.callTool({ name: 'get_screen', arguments: {} })).error).toMatch(/Aucune page ne parle avec toi/);
+    voice.begin('page-1', 'Et ce support ?', { symbol: 'AIR', period: '1D', session: 'regular', visible: null, indicators: [{ name: 'EWO', params: [5, 35] }], shownAnalysis: null });
+    expect(json(await client.callTool({ name: 'get_screen', arguments: {} }))).toMatchObject({ symbol: 'AIR', session: 'regular', indicators: { items: [{ name: 'EWO', params: [5, 35] }] }, position: { available: true, held: { symbol: 'AIR', qty: 30 } } });
+    voice.end('page-1');
+    expect(await client.callTool({ name: 'get_screen', arguments: {} })).toMatchObject({ isError: true });
+    await client.close();
+  });
+
+  it('says a part the broker or the data provider fails is unavailable, with why, and gives the rest', async () => {
+    const gateway = new HoursGateway();
+    const down = (what: string) => async () => {
+      throw new Error(`Eulerpool a répondu 503 (${what}).`);
+    };
+    desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW, { company: down('company'), fundamentals: down('fundamentals') });
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const client = await connected();
+    // The broker away on the unit asked: an analysis is not asked on bars it cannot read, and the reason is the broker's.
+    gateway.failing.add('1D');
+    const refused = json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'AIR', period: '1D' } }));
+    expect(refused.error).toBe('Bougies de AIR indisponibles : IBKR ne répond pas');
+    // The pack of an Elliott analysis: the chart's unit failing, the others and the news, drawings, position stand.
+    const elliott = desk.analyses.create({ ...request, kind: 'elliott' }, SIMULATED_NOW);
+    const pack = json<Record<string, { available?: boolean; reason?: string; period?: string }>>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: elliott.id } }));
+    expect(pack.chart).toEqual({ available: false, source: "the desk's broker, regular hours", reason: 'IBKR ne répond pas' });
+    expect(pack.above).toMatchObject({ available: true, period: '1W' });
+    expect(pack.subwaves).toMatchObject({ available: true, period: '4h' });
+    expect(pack.earnings).toMatchObject({ available: false, reason: 'Eulerpool a répondu 503 (company).' });
+    expect(pack).toMatchObject({ drawings: [], position: { available: true }, alerts: { available: true }, news: { available: false } });
+    // The unit above failing, and a fundamental analysis' figures the data provider does not give.
+    gateway.failing = new Set(['1W']);
+    expect(json<{ above: unknown }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: elliott.id } })).above).toMatchObject({ available: false, reason: 'IBKR ne répond pas' });
+    const fundamental = desk.analyses.create({ ...request, kind: 'fundamental' }, SIMULATED_NOW);
+    expect(json<{ fundamentals: unknown }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: fundamental.id } })).fundamentals).toMatchObject({ available: false, reason: 'Eulerpool a répondu 503 (fundamentals).' });
+    await client.close();
   });
 });
 

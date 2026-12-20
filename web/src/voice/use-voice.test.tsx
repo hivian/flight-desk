@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ChartView } from '../../../shared/schemas.ts';
 import type { VoiceState } from './speech.ts';
 import { micFailure, useVoice, useVoiceKeys } from './use-voice.ts';
 
@@ -79,7 +80,7 @@ describe('the voice keys', () => {
 });
 
 describe('a microphone the browser does not give', () => {
-  const view = () => ({ symbol: 'AAPL', period: '1D' as const, visible: null, indicators: [] });
+  const view = (): ChartView => ({ symbol: 'AAPL', period: '1D', session: 'regular', visible: null, indicators: [], shownAnalysis: null });
   const secure = (isSecure: boolean, getUserMedia?: () => Promise<MediaStream>) => {
     vi.stubGlobal('isSecureContext', isSecure);
     vi.stubGlobal('navigator', { mediaDevices: getUserMedia ? { getUserMedia } : undefined });

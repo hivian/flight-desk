@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Bar } from '../../../shared/schemas.ts';
-import { setLanguage } from '../../../shared/i18n.ts';
-import { chartContext, createConversations, speechPieces } from './voice.ts';
+import { createConversations, speechPieces } from './voice.ts';
 import { encodeEvent, eventReader } from './wyoming.ts';
 
 describe('Wyoming events', () => {
@@ -21,39 +19,6 @@ describe('Wyoming events', () => {
 });
 
 const DAY = 86_400_000;
-const bar = (day: number, close: number): Bar => ({ time: Date.UTC(2026, 11, day), open: close, high: close + 1, low: close - 1, close, volume: 1000 });
-
-describe('the chart told to Hermes', () => {
-  const bars = [bar(1, 100), bar(2, 101), bar(3, 102), bar(4, 103)];
-
-  it('holds the bars in view only, the stock, its unit and the position', () => {
-    const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2026, 11, 2), to: Date.UTC(2026, 11, 3), indicators: ['RSI(14)'] }, bars, { symbol: 'AAPL', currency: 'USD', qty: 10, avgCost: 95.5, marketPrice: 103, tracked: true });
-    expect(text).toContain('AAPL on 1D');
-    expect(text).toContain('RSI(14)');
-    expect(text).toContain('10 AAPL at an average price of 95.5');
-    expect(text).toContain(' 101 1000');
-    expect(text).toContain(' 102 1000');
-    expect(text).not.toContain(' 100 1000');
-    expect(text).not.toContain(' 103 1000');
-  });
-
-  it('falls back to the latest bars when nothing is in view', () => {
-    const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2027, 0, 1), to: null, indicators: [] }, bars, null);
-    expect(text).toContain('No position on AAPL');
-    expect(text).toContain(' 103 1000');
-  });
-
-  it("names the language Hermes answers in, the desk's", () => {
-    const view = { symbol: 'AAPL', period: '1D' as const, from: null, to: null, indicators: [] };
-    expect(chartContext(view, bars, null)).toContain('answer in spoken French, with tu');
-    setLanguage('en');
-    try {
-      expect(chartContext(view, bars, null)).toContain('answer in spoken English');
-    } finally {
-      setLanguage('fr');
-    }
-  });
-});
 
 describe('a conversation', () => {
   it('gives Hermes the chart first, then the words in order; unanswered words are not asked twice', () => {

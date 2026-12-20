@@ -57,7 +57,7 @@ import { FirstSteps } from './shell/FirstSteps.tsx';
 import { useFirstSteps, type FirstStep } from './shell/first-steps.ts';
 import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
-import { isIndicatorName } from './chart/indicator-catalog.ts';
+import { isIndicatorName, shownIndicators } from './chart/indicator-catalog.ts';
 import { VoiceBar, VoiceButton } from './voice/VoiceBar.tsx';
 
 const NO_POSITIONS: never[] = [];
@@ -171,16 +171,19 @@ export function App() {
   });
 
   // Talking with Hermes about the chart (Cmd+E opens it, sends each turn, cuts him off; Escape closes it; on any page):
-  // its stock, unit, indicators and the bars in view go with each turn. What he does on the desk meanwhile comes back as
-  // commands, carried out below. Off in Settings, Cmd+E is the browser's again.
+  // the chart as the trader sees it goes with each turn (its stock, unit, hours, the bars in view, the indicators with
+  // their settings, the analysis whose drawings are shown). What he does on the desk meanwhile comes back as commands,
+  // carried out below. Off in Settings, Cmd+E is the browser's again.
   const deskCommand = useRef<(command: DeskCommand) => void>(() => undefined);
   const [{ voice: voiceAllowed, voiceEnd }] = useHermesPrefs();
   const voice = useVoice(
     () => ({
       symbol: instrument?.symbol ?? '',
       period: prefs.period,
+      session: prefs.session,
       visible: analysisBridge.current?.visible() ?? null,
-      indicators: indicatorPrefs.indicators.map((s) => `${s.name}(${s.params.join(', ')})`),
+      indicators: shownIndicators(indicatorPrefs.indicators),
+      shownAnalysis: shownAnalysisId,
     }),
     (command) => deskCommand.current(command),
     voiceEnd,
@@ -616,15 +619,16 @@ export function App() {
           list={analyses.list}
           error={analyses.error}
           asking={analyses.asking}
-          // The chart on screen goes with each question: its stock, unit of time, indicators and the bars in view.
+          // The chart on screen goes with each question: its stock, unit of time, hours, indicators and the bars in view.
           onAsk={(question, kind) =>
             void analyses.ask({
               symbol: instrument.symbol,
               period: prefs.period,
               kind,
               question,
-              indicators: indicatorPrefs.indicators.map((s) => ({ name: s.name, params: [...s.params], ...(s.benchmark ? { benchmark: s.benchmark } : {}) })),
+              indicators: shownIndicators(indicatorPrefs.indicators),
               visible: analysisBridge.current?.visible() ?? null,
+              session: prefs.session,
             })
           }
           shownId={shownAnalysisId}

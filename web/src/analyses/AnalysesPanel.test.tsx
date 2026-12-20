@@ -13,6 +13,7 @@ const base: ChartAnalysis = {
   question: '',
   indicators: [],
   visible: null,
+  session: 'regular',
   status: 'pending',
   answer: null,
   bias: null,

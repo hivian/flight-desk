@@ -346,7 +346,7 @@ const callInvalidation = (lang: 'fr' | 'en', long: boolean, stop: number) =>
 export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | 'en' = 'fr'): void {
   const db = openDatabase(listsPath);
   const analyses = createAnalysisStore(db);
-  const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'elliott', question: '', indicators: [{ name: 'MA', params: [20, 50] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], visible: null }, now - 2 * HOUR);
+  const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'elliott', question: '', indicators: [{ name: 'MA', params: [20, 50] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], visible: null, session: 'regular' }, now - 2 * HOUR);
   analyses.record(asked.id, { answer: lang === 'en' ? ANALYSIS_EN : ANALYSIS, bias: 'haussier', chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], drawingIds: [], plan: { entry: 112, stop: 104.9, target: 128, invalidation: lang === 'en' ? 'A close below 104.90.' : 'Clôture sous 104,90.' } }, now - 2 * HOUR + 6 * 60_000);
   // His past calls, scored as the engine scores them, on the simulated broker's daily bars and its S&P 500.
   const spx = demoHistory(UNIVERSE.find((f) => f.symbol === 'SPX.IND')!, '1D', now);
@@ -357,7 +357,7 @@ export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | '
     const long = call.bias === 'haussier';
     const stop = round(day.close * (long ? 1 - CALL_STOP : 1 + CALL_STOP));
     const plan = { entry: round(day.close), stop, target: round(day.close * (long ? 1 + CALL_TARGET : 1 - CALL_TARGET)), invalidation: callInvalidation(lang, long, stop) };
-    const done = analyses.create({ symbol: call.symbol, period: '1D', kind: 'standard', question: '', indicators: [{ name: 'MA', params: [20, 50] }], visible: null }, at);
+    const done = analyses.create({ symbol: call.symbol, period: '1D', kind: 'standard', question: '', indicators: [{ name: 'MA', params: [20, 50] }], visible: null, session: 'regular' }, at);
     analyses.record(done.id, { answer: callAnswer(lang, call.symbol, long), bias: call.bias, chosenIndicators: [], drawingIds: [], plan }, at + 5 * 60_000);
     analyses.score(done.id, outcomeOf(bars, spx, at, plan));
   }

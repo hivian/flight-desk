@@ -3,7 +3,7 @@ import { locale, msg, translated } from '../../../shared/i18n.ts';
 import type { ColorToken, Tokens } from '../tokens.ts';
 import { VOLUME_PALETTE, VOLUME_SLOTS } from '../../../shared/volume-classes.ts';
 import { DEFAULT_BENCHMARK } from '../../../shared/indicator-values.ts';
-import type { DrawingDash } from '../../../shared/schemas.ts';
+import type { AnalysisIndicator, DrawingDash } from '../../../shared/schemas.ts';
 
 // In the order lines take them: yellow comes last, the interface's own colours (the plan's cyan, ink) stay off the chart.
 export const SERIES_COLORS = ['series-1', 'series-4', 'series-3', 'series-5', 'series-2', 'series-6', 'ink-2'] as const satisfies readonly ColorToken[];
@@ -737,6 +737,10 @@ export function sanitize(setting: IndicatorSetting): IndicatorSetting {
         : { colors: defaultColors(entry, setting.params) };
   return { ...setting, ...levels, ...colors };
 }
+
+// The indicators on screen as Hermes reads them, with the trader's settings: one turned off in its settings is not.
+export const shownIndicators = (settings: readonly IndicatorSetting[]): AnalysisIndicator[] =>
+  settings.filter((s) => s.visible).map((s) => ({ name: s.name, params: [...s.params], ...(s.benchmark ? { benchmark: s.benchmark } : {}) }));
 
 // The settings apart from one another: « RSI 14 · 14 » reads as two, not as one number.
 export const paramsText = (setting: IndicatorSetting) => {

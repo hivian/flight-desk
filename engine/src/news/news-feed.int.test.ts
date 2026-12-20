@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createNewsFeed, headlineOf, newsLiveFeed, POLL_MS, PUSH_DELAY_MS } from './news-feed.ts';
+import { createNewsFeed, headlineOf, newsLiveFeed, POLL_MS, PUSH_DELAY_MS, stockNews } from './news-feed.ts';
 import { STREAM_EVENT } from '../../../shared/api.ts';
 
 const NOW = Date.parse('2026-11-10T15:00:00Z');
@@ -213,6 +213,33 @@ describe('news feed, the rough edges', () => {
     await feed.refill();
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/Alpaca a répondu 401/));
     feed.close();
+  });
+
+  it("reads a stock's own headlines over a window, the noise left out, and says how far back a full page reached", async () => {
+    const asked: URL[] = [];
+    const page = (next: string | null) =>
+      vi.fn(async (url: URL) => {
+        asked.push(url);
+        const older = { ...news(7, 'https://www.benzinga.com/news/26/11/7/x'), created_at: '2026-11-03T10:00:00Z' };
+        return new Response(JSON.stringify({ news: [news(6, 'https://www.benzinga.com/analyst-stock-ratings/6'), { ...news(8, 'https://www.benzinga.com/x'), author: 'Benzinga Insights' }, older], next_page_token: next }));
+      });
+    const from = Date.parse('2026-11-01T00:00:00Z');
+    vi.stubGlobal('fetch', page(null));
+    const all = await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now);
+    expect(Object.fromEntries(asked[0]!.searchParams)).toEqual({ symbols: 'AAPL', start: '2026-11-01T00:00:00.000Z', end: '2026-11-10T15:00:00.000Z', limit: '50', sort: 'desc' });
+    expect(all).toEqual({ items: [expect.objectContaining({ id: 6, category: 'analyst' }), expect.objectContaining({ id: 7 })], since: from, noise: 1, unreadable: 0 });
+    // More than a page in the window: what was read starts at its oldest headline.
+    vi.stubGlobal('fetch', page('next'));
+    expect((await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).since).toBe(Date.parse('2026-11-03T10:00:00Z'));
+    // The last item undated or unreadable: counted, never given a time, and the coverage stops at the oldest one dated.
+    const undated = { ...news(9, 'https://www.benzinga.com/news/9'), created_at: undefined };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ news: [news(6, 'https://www.benzinga.com/analyst-stock-ratings/6'), { id: 'x' }, undated], next_page_token: 'next' }))));
+    expect(await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).toEqual({ items: [expect.objectContaining({ id: 6 })], since: Date.parse('2026-11-10T14:59:00Z'), noise: 0, unreadable: 2 });
+    // A page with more to read and none dated covers nothing.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ news: [], next_page_token: 'next' }))));
+    expect((await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).since).toBe(NOW);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })));
+    await expect(stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).rejects.toThrow(/Alpaca a répondu 403/);
   });
 
   it('feeds the page an empty tab without Alpaca, and the headlines as they change with it', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSetting, movePane, sanitize, withParams, type IndicatorName, type IndicatorSetting, paramsText } from './indicator-catalog.ts';
+import { ANALYSIS_INDICATORS_MAX, AnalysisRequest } from '../../../shared/schemas.ts';
+import { INDICATOR_NAMES, defaultSetting, movePane, sanitize, shownIndicators, withParams, type IndicatorName, type IndicatorSetting, paramsText } from './indicator-catalog.ts';
 
 describe('sanitize', () => {
   it('gives back the default levels when they were stored in an older shape', () => {
@@ -65,5 +66,29 @@ describe('movePane', () => {
     expect(names(movePane(list, 'RSI', -1))).toEqual(names(list));
     expect(names(movePane(list, 'VOLB', 1))).toEqual(names(list));
     expect(names(movePane(list, 'MA', 1))).toEqual(names(list));
+  });
+});
+
+describe('shownIndicators', () => {
+  it('gives Hermes the indicators on screen with the trader\'s settings, not one turned off, and the request takes them', () => {
+    const chart: IndicatorSetting[] = [
+      withParams(defaultSetting('RSI'), [21, 9]),
+      { ...defaultSetting('RS'), benchmark: 'SMH' },
+      { ...defaultSetting('MACD'), visible: false },
+      defaultSetting('R40'),
+    ];
+    const shown = shownIndicators(chart);
+    expect(shown).toEqual([
+      { name: 'RSI', params: [21, 9] },
+      { name: 'RS', params: defaultSetting('RS').params, benchmark: 'SMH' },
+      { name: 'R40', params: defaultSetting('R40').params },
+    ]);
+    expect(AnalysisRequest.parse({ symbol: 'NVDA', period: '4h', indicators: shown, session: 'extended' })).toMatchObject({ indicators: shown, session: 'extended' });
+  });
+
+  it('sends a chart with every indicator of the catalog shown, which the request takes whole', () => {
+    expect(INDICATOR_NAMES.length).toBeLessThanOrEqual(ANALYSIS_INDICATORS_MAX);
+    const all = shownIndicators(INDICATOR_NAMES.map((name) => defaultSetting(name)));
+    expect(AnalysisRequest.parse({ symbol: 'NVDA', period: '1D', indicators: all }).indicators).toHaveLength(INDICATOR_NAMES.length);
   });
 });
