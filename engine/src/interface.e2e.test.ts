@@ -29,6 +29,7 @@ const WEB_ROOT = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const TEST_MS = 30_000;
 const STEP_TIMEOUT_MS = 10_000;
 const VIEWPORT = { width: 1440, height: 900 };
+const WIDE_VIEWPORT = { width: 1600, height: 900 };
 const CHART_PREFS = 'flight-desk:chart';
 // What the chart settles in before it is read: data loaded, panes laid out.
 // How long a double click is given to open its dialog: the page renders it on its next frame, a slow runner later.
@@ -545,6 +546,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   });
 
   it("shows an exchange's hours of today at once when its clock is pointed at", async () => {
+    // The clocks show from 1600 px: below, the account has the top bar.
+    await page.setViewportSize(WIDE_VIEWPORT);
     await open();
     const card = page.getByRole('tooltip').filter({ hasText: 'Bourse de Hong Kong' });
     expect(await card.isVisible()).toBe(false);
@@ -1039,6 +1042,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   });
 
   it("shows Wall Street's time and the browser's own in the top bar", async () => {
+    await page.setViewportSize(WIDE_VIEWPORT);
     await open();
     const time = (label: string) => page.getByRole('timer', { name: `Heure ${label}` }).locator('span').last().textContent();
     const [newYork, paris] = [await time('New York'), await time('Paris')];
@@ -1305,6 +1309,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('imports the two Fortuneo statements in the Analyse view, reads the PEA apart from the account, and takes them out', async () => {
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
+    await page.getByRole('radio', { name: 'Relevés importés' }).click();
     await page.getByRole('radio', { name: 'Fortuneo' }).click();
     await page.getByText(/Aucun relevé\./).waitFor();
     const titres = ["libellé;Opération;Place;Date;Qté;Prix d'éxé;Montant brut;Courtage;Montant net;Devise", 'TESTCO;Vente comptant;PAR;01/09/2026;4;150,00;600,00;-2,00;598,00;EUR', 'TESTCO;Taxe sur transactions financieres;PAR;05/01/2026;10;;-3,00;0,00;-3,00;EUR', 'TESTCO;Achat comptant;PAR;05/01/2026;10;100,00;-1 000,00;-2,00;-1 002,00;EUR'].join('\r\n');
