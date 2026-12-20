@@ -43,7 +43,9 @@ export const DRAWING_TOOLS = [
 ] as const;
 // How Hermes judges a closed trade against its decision: the plan, never the outcome alone.
 export const REVIEW_VERDICTS = ['plan_followed', 'early_exit', 'ignored_invalidation', 'wrong_thesis', 'lucky_win'] as const;
-export const COACHING_KINDS = ['weekly', 'note', 'conversation'] as const;
+// Hermes' notes: the week's review, the observation month's (review), the daily signal, a stock's dossier or any other
+// note (note, with its symbol for a dossier), and a conversation at the desk.
+export const COACHING_KINDS = ['weekly', 'review', 'signal', 'note', 'conversation'] as const;
 export const LIMIT_KINDS = [
   'TRADE_RISK_PCT',
   'POSITION_PCT',

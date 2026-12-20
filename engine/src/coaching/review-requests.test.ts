@@ -9,6 +9,7 @@ describe('observation request', () => {
     expect(request.message).toMatch(/du 13 novembre 2026 au 13 décembre 2026/);
     expect(request.message).toMatch(/get_observation_report/);
     expect(request.message).toMatch(/limites relevées en cours de route/);
+    expect(request.message).toMatch(/record_coaching_note \(kind review\)/);
     expect(request.message).toMatch(/propose_rule/);
   });
 });

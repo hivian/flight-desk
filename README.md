@@ -182,8 +182,8 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 **Hermes** (optional, on Claude, through [Hermes Agent](https://github.com/NousResearch/hermes-agent) and MCP)
 - **Analyses**: standard, Elliott wave or fundamental (with the Eulerpool key), levels and scenarios drawn on the chart, a plan loaded into the ticket; every
   swing call scored 5 and 20 days later against the S&P 500, and each plan on whether its target or its stop came first.
-- **Coaching**: a verdict on each trade with the mistakes he sees from your list, and his journal, one page of everything he writes for you: the weekly review,
-  the notes of your conversations at the desk, the observation month report. A note about a stock also shows in his
+- **Coaching**: a verdict on each trade with the mistakes he sees from your list, and his journal, one page of everything he writes for you, in sections: the daily signal,
+  a note per stock, the weekly and observation month reviews, the notes of your conversations at the desk. A note about a stock also shows in his
   window on its chart.
 - **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its
   strategy, then replays a year out of sample. The forty are today's large caps, a survivors' sample: a strategy

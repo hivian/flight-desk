@@ -1,7 +1,7 @@
 ---
 name: flight-desk-coach
 description: Judge closed trades of the Flight Desk account against their plan when asked, write the weekly review and coach the trader on process, through the flight-desk MCP tools.
-version: 1.7.0
+version: 1.8.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -95,7 +95,7 @@ On Discord the weekly review is 8 lines at most: first line in bold « Semaine d
 
 ## End of the month of observation
 
-When the message says « Période d'observation terminée », follow it: `get_observation_report`, then `list_trades` over the period, then the note and the limits it asks for, with `propose_rule` for the rules of process that follow. Same rules as above on what the desk asks today.
+When the message says « Période d'observation terminée », follow it: `get_observation_report`, then `list_trades` over the period, then the review it asks for, recorded with `record_coaching_note` and kind `review`, and the limits, with `propose_rule` for the rules of process that follow. Same rules as above on what the desk asks today.
 
 ## Questions from the trader
 

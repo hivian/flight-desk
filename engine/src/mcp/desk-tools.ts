@@ -259,7 +259,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
     'list_coaching_notes',
     {
-      description: 'Weekly notes and coaching notes already written, newest first.',
+      description: `Your notes already written, newest first, each with its kind (${COACHING_KINDS.join(', ')}).`,
       inputSchema: { limit: z.number().int().min(1).max(MAX_LIST).default(DEFAULT_LIST) },
       annotations: READ_ONLY,
     },
@@ -324,7 +324,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
     'record_coaching_note',
     {
-      description: `Keep a note in the trader's journal (the desk's Journal page), where he reads them all, newest first. Give symbol when the note is about one stock (a conversation at the desk on a chart: its symbol; a stock of the weekly dossier): it then also shows in your window on that stock's chart. A note is written text in the journal; something placed on the chart is an annotation (draw_on_chart). Kinds: ${COACHING_KINDS.join(', ')}. A weekly note reads the week's trades with list_trades (their decisions, verdicts, R and P&L day by day, as the calendar shows them) and get_trade for the ones that matter, then the rules (list_rules). A conversation note is asked aloud at the desk: the gist of the spoken conversation in the messages, or what the trader asked to keep of it, in a few lines. In the desk's language.`,
+      description: `Keep a note in the trader's journal (the desk's Journal page), where he reads them all, newest first. Give symbol when the note is about one stock (a conversation at the desk on a chart: its symbol; a stock of the weekly dossier): it then also shows in your window on that stock's chart. A note is written text in the journal; something placed on the chart is an annotation (draw_on_chart). Kinds (${COACHING_KINDS.join(', ')}), each read in its own section of the journal: weekly, the week's review; review, the observation month's review; signal, the daily signal; note, a stock's dossier (with its symbol) or any other note; conversation, a note of a conversation at the desk. A weekly note reads the week's trades with list_trades (their decisions, verdicts, R and P&L day by day, as the calendar shows them) and get_trade for the ones that matter, then the rules (list_rules). A conversation note is asked aloud at the desk: the gist of the spoken conversation in the messages, or what the trader asked to keep of it, in a few lines. In the desk's language.`,
       inputSchema: CoachingNoteInput.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
