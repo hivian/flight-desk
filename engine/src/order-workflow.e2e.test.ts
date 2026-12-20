@@ -245,6 +245,8 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
 
     await dayLoss.getByText(/^2,5\s%$/).waitFor();
+    // The history, folded at the foot of the page.
+    await page.getByRole('heading', { name: 'Historique des changements (1)' }).click();
     await page.getByRole('cell', { name: 'Compte démo, positions anciennes sans stop' }).waitFor();
     expect(db.prepare("SELECT kind, value, reason FROM risk_limit_change WHERE kind = 'DAY_LOSS_PCT'").all()).toEqual([
       { kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Compte démo, positions anciennes sans stop' },

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MAX_TAGS, TAG_NAME_MAX, type JournalTag, type JournalTags } from '../../../shared/journal-tags.ts';
 import { t } from '../../../shared/i18n.ts';
 import { useJournalTags } from './journal-tags.ts';
+import { Block } from '../analysis/performance-pieces.tsx';
 
 type ListProps = { title: string; addLabel: string; placeholder: string; tags: JournalTag[]; onChange: (update: (tags: JournalTag[]) => JournalTag[]) => void };
 
@@ -35,7 +36,7 @@ function TagList({ title, addLabel, placeholder, tags, onChange }: ListProps) {
                 onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
                 className="min-w-0 flex-1 field py-1 text-2xs"
               />
-              <button type="button" onClick={() => edit(tag.id, { retired: true })} aria-label={t('Retirer {name}', { name: tag.name })} className="btn btn-secondary text-2xs">
+              <button type="button" onClick={() => edit(tag.id, { retired: true })} aria-label={t('Retirer {name}', { name: tag.name })} className="btn btn-secondary btn-sm">
                 {t('Retirer')}
               </button>
             </li>
@@ -61,7 +62,7 @@ function TagList({ title, addLabel, placeholder, tags, onChange }: ListProps) {
           className="flex gap-2"
         >
           <input aria-label={addLabel} value={name} maxLength={TAG_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder={placeholder} className="min-w-0 flex-1 field py-1 text-2xs" />
-          <button type="submit" disabled={!added || taken} className="btn btn-primary text-2xs">
+          <button type="submit" disabled={!added || taken} className="btn btn-primary btn-sm">
             {t('Ajouter')}
           </button>
         </form>
@@ -76,17 +77,15 @@ export function JournalTagsEditor() {
   const [tags, setTags] = useJournalTags();
   const change = (kind: keyof JournalTags) => (update: (list: JournalTag[]) => JournalTag[]) => setTags((current) => ({ ...current, [kind]: update(current[kind]) }));
   return (
-    <section className="grid gap-4 border-t border-rule pt-6">
-      <div>
-        <h2 className="text-base font-bold text-ink">{t('Setups et erreurs')}</h2>
-        <p className="mt-1 max-w-prose text-2xs text-muted">
-          {t('Le setup se choisit dans le ticket, ou après coup dans Trades ; les erreurs se notent dans Trades sur un trade clôturé. La Performance compte chacun, Hermes les lit et peut proposer des erreurs avec son verdict.')}
-        </p>
-      </div>
+    <Block
+      id="rules-tags"
+      title={t('Setups et erreurs')}
+      lead={t('Le setup se choisit dans le ticket, ou après coup dans Trades ; les erreurs se notent dans Trades sur un trade clôturé. La Performance compte chacun, Hermes les lit et peut proposer des erreurs avec son verdict.')}
+    >
       <div className="grid gap-6 desk:grid-cols-2">
         <TagList title={t('Setups')} addLabel={t('Nouveau setup')} placeholder={t('Gap d’ouverture')} tags={tags.setups} onChange={change('setups')} />
         <TagList title={t('Erreurs')} addLabel={t('Nouvelle erreur')} placeholder={t('Revanche après une perte')} tags={tags.mistakes} onChange={change('mistakes')} />
       </div>
-    </section>
+    </Block>
   );
 }
