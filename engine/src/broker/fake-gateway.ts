@@ -6,7 +6,7 @@ import type { WatchItem } from '../../../shared/schemas.ts';
 import { MINUTE_MS } from '../../../shared/time.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from './gateway.ts';
 import { openRiskPct } from './ibkr-mapping.ts';
-import { FIXTURES, MINUTES_PER_SESSION, SIMULATION, UNIVERSE, gaussian, history, pageOf, periodMs, seededRandom, seriesKey, type Fixture } from './demo-bars.ts';
+import { FIXTURES, MINUTES_PER_SESSION, SIMULATION, UNIVERSE, barTimes, gaussian, history, pageOf, seededRandom, seriesKey, type Fixture } from './demo-bars.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const MAX_MATCHES = 12;
@@ -455,14 +455,16 @@ export class FakeGateway implements BrokerGateway {
       this.#trail(symbol);
       if (this.#fills) this.#match(symbol);
     }
+    // A bar opens on its market's calendar only: closed (a night, a weekend), the prices still move, for the simulation
+    // to stay alive, and the last session's bar takes them.
     for (const [key, series] of this.#series) {
       const price = this.#lastPrice.get(series.fixture.symbol)!;
-      const step = periodMs(series.period);
       const bars = series.bars;
       let bar = bars[bars.length - 1]!;
-      if (now >= bar.time + step) {
+      const time = barTimes(series.fixture, series.period, now, 1)[0]!;
+      if (time > bar.time) {
         bar = {
-          time: Math.floor(now / step) * step,
+          time,
           open: bar.close,
           high: Math.max(bar.close, price),
           low: Math.min(bar.close, price),

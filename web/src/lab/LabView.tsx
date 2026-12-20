@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { API } from '../../../shared/api.ts';
 import { LEVEL_COPY, LIMIT_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { LAB_CURRENCIES, LAB_DEFAULTS, type HarvestStatus, type LabBacktest, type LabEquityPoint, type LabProposal, type LabRun, type LabRunStatus, type LabState, type LabSymbol } from '../../../shared/lab.ts';
-import { BLIND_UNIVERSE, blindSource, realTime } from '../../../shared/lab-universe.ts';
+import { LAB_CURRENCIES, LAB_DEFAULTS, type HarvestStatus, type LabBacktest, type LabEquityPoint, type LabProposal, type LabRun, type LabRunStatus, type LabState, type LabSymbol, type LabTrade } from '../../../shared/lab.ts';
+import { BLIND_UNIVERSE, realTime } from '../../../shared/lab-universe.ts';
 import { mean, median } from '../../../shared/numbers.ts';
 import { accountStats, closedTrades, statsOf } from '../../../shared/performance.ts';
-import { LIMIT_KINDS, type Currency, type LimitKind, type Limits, type TradeSummary } from '../../../shared/schemas.ts';
+import { LIMIT_KINDS, type Currency, type LimitKind, type Limits } from '../../../shared/schemas.ts';
 import { deskDay } from '../../../shared/time.ts';
 import { deleteJson, errorText, patchJson, postJson } from '../api.ts';
 import { AccountCurve, TradeCurve } from '../analysis/Curves.tsx';
@@ -19,7 +19,9 @@ import { CompareBlock } from './CompareBlock.tsx';
 import { LabChart } from './LabChart.tsx';
 import { DAY, LabJournal } from './LabJournal.tsx';
 import { usePolled } from './use-lab.ts';
-import { closedHolds, HELD_HOW, sessionCounter, sessionsText, tenths } from './sessions.ts';
+import { closedHolds, sessionCounter, sessionsText, tenths } from './sessions.ts';
+import { BLIND_PRICES, shownSymbol, TradesBlock } from './LabTrades.tsx';
+import { ProofBlock } from './LabStrategy.tsx';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
@@ -29,8 +31,6 @@ const MOMENT = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', min
 const FAST_MS = 3000;
 const SLOW_MS = 15_000;
 // What the lab trades, by the engine's rules (shared/lab.ts, player.ts): said in the form and on every run.
-// A blind run's prices are its own, rescaled: said wherever they sit beside a real name.
-const BLIND_PRICES = msg('Prix du run aveugle, ramenés à 100 au départ : pas les cours réels.');
 const TIMEFRAME = msg('Unité de temps : la bougie journalière (1D). Hermes décide entre deux séances, et un ordre passé s’exécute au plus tôt à la séance suivante : ni scalp ni intraday.');
 
 const STATUS: Record<LabRunStatus, string> = translated({ ready: msg('Prêt'), playing: msg('En lecture'), paused: msg('En pause'), done: msg('Terminé'), stuck: msg('Bloqué') });
@@ -211,11 +211,6 @@ function NewRunForm({ onCreated, open, runs }: { onCreated: (run: LabRun) => voi
   );
 }
 
-// A blind run's alias with the real stock behind it, for the trader's eyes; Hermes sees the alias only.
-const shownSymbol = (symbol: string) => {
-  const real = blindSource(symbol);
-  return real ? `${symbol} (${real})` : symbol;
-};
 const pctOrDash = (value: number | null, signed = false) => (value === null ? dash : formatPct(value, 1, signed));
 
 // The rules Hermes tested on the history up to the clock, the hypothesis written before each, and what they made.
@@ -274,7 +269,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const { data: live } = usePolled<LabState>(playing ? base : null, FAST_MS);
   const shown = live ?? state;
   const revision = shown ? `${shown.run.turns}:${shown.run.clock}:${shown.run.strategyVersion}` : null;
-  const { data: trades } = usePolled<TradeSummary[]>(`${base}/trades`, SLOW_MS, revision);
+  const { data: trades } = usePolled<LabTrade[]>(`${base}/trades`, SLOW_MS, revision);
   const { data: equity } = usePolled<LabEquityPoint[]>(`${base}/equity`, SLOW_MS, revision);
   const { data: symbols } = usePolled<LabSymbol[]>(`${API.lab}/symbols`, 60_000);
   const [picked, setPicked] = useState<string | null>(null);
@@ -354,7 +349,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         {perTurn !== null && <span title={t('Les séances passées du départ du run à l’horloge, une par bougie du run, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
       </p>
       {(run.notice || failure) && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}
-      {reviewDue && <p role="status" className="text-2xs text-warning-ink">{t('Revue exigée : Hermes doit relire ses statistiques et écrire une revue (ou une nouvelle version) avant tout nouvel ordre.')}</p>}
+      {reviewDue && <p role="status" className="text-2xs text-warning">{t('Revue exigée : Hermes doit relire ses statistiques et écrire une revue (ou une nouvelle version) avant tout nouvel ordre.')}</p>}
       {run.endTime !== null && <p className="text-2xs text-ink-2">{t('Dernier jour du run : {day}.', { day: DAY.format(realTime(run, run.endTime)) })}</p>}
       {run.blind && <p className="text-2xs text-ink-2">{t('Run aveugle : la page montre les vraies dates, et la vraie valeur entre parenthèses, pour toi seul ; Hermes voit des alias et des dates décalées de 56 ans. Les prix restent ceux du run, ramenés à 100 au départ : pas les cours réels.')}</p>}
       {run.turnOpenedAt !== null && <p className="text-2xs text-ink-2">{t('Tour en cours chez Hermes depuis {at}.', { at: MOMENT.format(run.turnOpenedAt) })}</p>}
@@ -393,7 +388,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
       <Block
         id="lab-chart"
         title={t('Le graphique de Hermes')}
-        lead={t('Les bougies jusqu’à l’horloge, ses tracés, ses entrées (▲ ▼) et ses sorties (×).')}
+        lead={t('Les bougies jusqu’à l’horloge, ses tracés, et chaque exécution en flèche au prix : achat à gauche de la bougie, vente à droite.')}
         controls={
           symbol && (
             <label className="flex items-center gap-2 text-2xs text-ink-2">
@@ -436,52 +431,9 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         )}
       </Block>
 
-      <Block id="lab-trades" title={t('Trades')} lead={t('Chaque trade du registre, avec la décision de son entrée.')}>
-        {!trades || trades.length === 0 ? (
-          <p className="text-ink-2">{t('Aucun trade pour l’instant.')}</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-2xs tabular-nums">
-              <thead className="text-left text-muted">
-                <tr>
-                  <th className="py-1 pr-3 font-normal">{t('Ouvert')}</th>
-                  <th className="py-1 pr-3 font-normal">{t('Valeur')}</th>
-                  <th className="py-1 pr-3 font-normal">{t('Sens')}</th>
-                  <th className="py-1 pr-3 text-right font-normal">{t('Qté')}</th>
-                  <th className="py-1 pr-3 text-right font-normal" title={run.blind ? t(BLIND_PRICES) : undefined}>
-                    {run.blind ? t('Entrée (prix du run)') : t('Entrée')}
-                  </th>
-                  <th className="py-1 pr-3 text-right font-normal" title={run.blind ? t(BLIND_PRICES) : undefined}>
-                    {run.blind ? t('Sortie (prix du run)') : t('Sortie')}
-                  </th>
-                  <th className="py-1 pr-3 text-right font-normal" title={t(HELD_HOW)}>
-                    {t('Durée')}
-                  </th>
-                  <th className="py-1 pr-3 text-right font-normal">{t('P&L')}</th>
-                  <th className="py-1 text-right font-normal">R</th>
-                </tr>
-              </thead>
-              <tbody>
-                {trades
-                  .toSorted((a, b) => b.openedAt - a.openedAt)
-                  .map((trade) => (
-                    <tr key={trade.id} title={trade.decision?.thesis ?? undefined} className={`border-t border-rule ${trade.closedAt === null ? 'bg-plan/10' : ''}`}>
-                      <td className="py-1 pr-3">{DAY.format(realTime(run, trade.openedAt))}</td>
-                      <td className="py-1 pr-3 font-bold text-ink">{shownSymbol(trade.symbol)}</td>
-                      <td className="py-1 pr-3">{SIDE_TAG[trade.side]}</td>
-                      <td className="py-1 pr-3 text-right">{formatQty(trade.qty)}</td>
-                      <td className="py-1 pr-3 text-right">{trade.entryPrice === null ? dash : formatQuote(trade.entryPrice)}</td>
-                      <td className="py-1 pr-3 text-right">{trade.exitPrice === null ? dash : formatQuote(trade.exitPrice)}</td>
-                      <td className="py-1 pr-3 text-right">{sessionsText(sessions(trade.openedAt, trade.closedAt ?? run.clock))}</td>
-                      <td className={`py-1 pr-3 text-right ${signClass(trade.pnl)}`}>{trade.pnl === null ? dash : <Money value={trade.pnl} currency={baseCurrency} signed />}</td>
-                      <td className={`py-1 text-right ${signClass(trade.r)}`}>{trade.r === null ? dash : formatR(trade.r, true)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Block>
+      <TradesBlock run={run} trades={trades} sessions={sessions} />
+
+      <ProofBlock base={base} revision={revision} run={run} />
 
       <BacktestsBlock base={base} revision={revision} run={run} />
 

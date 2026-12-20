@@ -1,6 +1,6 @@
 import { roundToTick } from '../../../shared/risk.ts';
 import type { Bar, Currency, Instrument, Period } from '../../../shared/schemas.ts';
-import { MINUTE_MS } from '../../../shared/time.ts';
+import { DAY_MS, MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
 
 // A simulated market: the fake broker's stocks and their bars.
 const MINUTES_PER_DAY = 1440;
@@ -105,11 +105,81 @@ export function gaussian(next: () => number): number {
   return Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
 }
 
+// When a fixture's market trades, in its exchange's zone and in minutes of the day: a stock's regular and extended
+// hours, a future's Globex day without its hour's pause, an index's regular session; on weekdays, but a cryptocurrency
+// all week round. ponytail: no holidays, and a future's Sunday-evening open left out; add them if a chart needs them.
+type Calendar = { zone: string; from: number; to: number; pause?: [number, number]; weekends?: boolean };
+const US_STOCKS: Calendar = { zone: 'America/New_York', from: 4 * 60, to: 20 * 60 };
+const CALENDARS: Record<string, Calendar> = {
+  NASDAQ: US_STOCKS,
+  Euronext: { zone: 'Europe/Paris', from: 9 * 60, to: 17 * 60 + 30 },
+  CME: { zone: 'America/Chicago', from: 0, to: 24 * 60, pause: [16 * 60, 17 * 60] },
+  CBOE: { zone: 'America/New_York', from: 9 * 60 + 30, to: 16 * 60 },
+  ZEROHASH: { zone: 'UTC', from: 0, to: 24 * 60, weekends: true },
+};
+const calendarOf = (fixture: Fixture) => CALENDARS[fixture.exchange] ?? US_STOCKS;
+const SATURDAY = 6;
+const MONTHS_PER_BAR: Partial<Record<Period, number>> = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 };
+const WEEKS_PER_BAR: Partial<Record<Period, number>> = { '1W': 1, '2W': 2 };
+
+// A date of the calendar (UTC midnight), `back` days before `from`'s, with its weekday (0 Sunday).
+const dayBefore = (from: number, back: number) => {
+  const date = new Date(from - back * DAY_MS);
+  return { time: date.getTime(), year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate(), weekday: date.getUTCDay() };
+};
+const trades = (calendar: Calendar, weekday: number) => calendar.weekends === true || (weekday !== 0 && weekday !== SATURDAY);
+
+// The open times of a fixture's last `count` bars up to `now`, oldest first, on its market's calendar: a daily bar at
+// midnight UTC of its session's date (as IBKR stamps them), a week's on its Monday, a month's on its first session; an
+// intraday bar within the day's hours, from their start.
+export function barTimes(fixture: Fixture, period: Period, now: number, count: number): number[] {
+  const calendar = calendarOf(fixture);
+  const times: number[] = [];
+  const today = Math.floor(now / DAY_MS) * DAY_MS;
+  const months = MONTHS_PER_BAR[period];
+  const weeks = WEEKS_PER_BAR[period];
+  if (period === '1D') {
+    for (let back = 0; times.length < count; back++) {
+      const day = dayBefore(today, back);
+      if (trades(calendar, day.weekday)) times.push(day.time);
+    }
+  } else if (weeks !== undefined) {
+    const monday = dayBefore(today, (dayBefore(today, 0).weekday + 6) % 7).time;
+    // Two weeks counted from 5 Jan. 1970, a Monday: the same fortnights whatever the day asked.
+    const aligned = monday - (Math.round((monday - 4 * DAY_MS) / (7 * DAY_MS)) % weeks) * 7 * DAY_MS;
+    for (let i = 0; i < count; i++) times.push(aligned - i * weeks * 7 * DAY_MS);
+  } else if (months !== undefined) {
+    const { year, month } = dayBefore(today, 0);
+    const first = year * 12 + month - 1 - ((month - 1) % months);
+    for (let index = first; times.length < count; index -= months) {
+      let day = Date.UTC(Math.floor(index / 12), index % 12, 1);
+      while (!trades(calendar, new Date(day).getUTCDay())) day += DAY_MS;
+      if (day <= now) times.push(day);
+    }
+  } else {
+    const step = CALENDAR_MINUTES[period];
+    const local = zonedParts(now, calendar.zone);
+    const localToday = Date.UTC(local.year, local.month - 1, local.day);
+    for (let back = 0; times.length < count; back++) {
+      const day = dayBefore(localToday, back);
+      if (!trades(calendar, day.weekday)) continue;
+      // No session crosses a change of hour (they happen on Sundays at night): the day's midnight and its minutes.
+      const midnight = zonedTime(calendar.zone, day.year, day.month, day.day);
+      for (let minute = calendar.to - ((calendar.to - calendar.from) % step || step); minute >= calendar.from && times.length < count; minute -= step) {
+        const [pauseFrom, pauseTo] = calendar.pause ?? [0, 0];
+        if (minute < pauseTo && minute + step > pauseFrom) continue;
+        const time = midnight + minute * MINUTE_MS;
+        if (time <= now) times.push(time);
+      }
+    }
+  }
+  return times.reverse();
+}
+
 export function history(fixture: Fixture, period: Period, now: number): Bar[] {
   const next = seededRandom(hash(fixture.symbol + period));
-  const step = periodMs(period);
+  const times = barTimes(fixture, period, now, SIMULATION.historyBars);
   const sigma = fixture.dailyVol * Math.sqrt(tradingMinutesPerBar(period) / MINUTES_PER_SESSION);
-  const lastOpen = Math.floor(now / step) * step;
   const raw: Bar[] = [];
   let price = SIMULATION.startPrice;
   let drift = 0;
@@ -124,7 +194,7 @@ export function history(fixture: Fixture, period: Period, now: number): Bar[] {
     const open = price * (1 + gaussian(next) * s * SIMULATION.gapScale);
     const close = open * Math.exp(drift + gaussian(next) * s);
     raw.push({
-      time: lastOpen - i * step,
+      time: times[SIMULATION.historyBars - 1 - i]!,
       open,
       close,
       high: Math.max(open, close) * (1 + Math.abs(gaussian(next)) * s * SIMULATION.wickScale),

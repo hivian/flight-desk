@@ -11,6 +11,7 @@ import { usePolled } from './use-lab.ts';
 import { deskTimeZone } from '../../../shared/time.ts';
 import { realTime } from '../../../shared/lab-universe.ts';
 import type { SessionCounter } from './sessions.ts';
+import { RulesCard } from './LabStrategy.tsx';
 
 // Market days, in the desk's zone: the engine's, which the page learns at login.
 export const DAY: DateFormat = { format: (at) => dateFormat({ timeZone: deskTimeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(at) };
@@ -134,13 +135,11 @@ function Strategies({ strategies, run }: { strategies: LabStrategy[] | null; run
   const [current, ...before] = strategies;
   return (
     <div className="grid gap-4">
-      <article className="border-l-2 border-rule-strong pl-4">
+      <article className="grid gap-3">
         <p className="text-2xs text-muted">
           <span className="font-bold text-ink-2">{t('v{version}, en vigueur', { version: current!.version })}</span>, {DAY.format(realTime(run, current!.writtenAt))} — {current!.reason}
         </p>
-        <div className="mt-1.5 max-w-prose">
-          <Markdown text={current!.body} />
-        </div>
+        <Version strategy={current!} />
       </article>
       {before.length > 0 && (
         <ol className="grid gap-1 text-2xs">
@@ -150,8 +149,8 @@ function Strategies({ strategies, run }: { strategies: LabStrategy[] | null; run
                 <summary className="cursor-pointer text-ink-2 marker:text-muted">
                   <span className="font-bold">v{s.version}</span>, {DAY.format(realTime(run, s.writtenAt))} — {s.reason}
                 </summary>
-                <div className="mt-1.5 max-w-prose border-l-2 border-rule pl-4">
-                  <Markdown text={s.body} />
+                <div className="mt-2">
+                  <Version strategy={s} />
                 </div>
               </details>
             </li>
@@ -161,6 +160,19 @@ function Strategies({ strategies, run }: { strategies: LabStrategy[] | null; run
     </div>
   );
 }
+
+// A version: its rules, as a trader would follow them, beside Hermes' research note.
+const Version = ({ strategy }: { strategy: LabStrategy }) => (
+  <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <RulesCard strategy={strategy} />
+    <section aria-label={t('Note de recherche de Hermes')} className="grid gap-1.5 border-l-2 border-rule-strong pl-4">
+      <h3 className="text-2xs font-bold tracking-wide text-muted uppercase">{t('Note de recherche')}</h3>
+      <div className="max-w-prose">
+        <Markdown text={strategy.body} />
+      </div>
+    </section>
+  </div>
+);
 
 function Reviews({ notes, run }: { notes: LabNote[] | null; run: LabRun }) {
   if (!notes || notes.length === 0) return <p className="text-ink-2">{t('Pas encore de revue ni de leçon : le moteur exige une revue tous les 10 trades clos ou à 5 % de perte de valeur depuis la version, et Hermes écrit une leçon quand un trade lui en apprend une.')}</p>;

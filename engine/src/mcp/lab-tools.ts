@@ -104,14 +104,6 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     const report = store.events.nextAfter(symbol, 'report', day);
     return report && report.day <= addDays(day, LAB_DEFAULTS.earningsBlackoutDays) ? report : undefined;
   };
-  // The closed trades and the deepest fall of the NAV under the strategy version in force: what a proposal needs.
-  const versionRecord = (runId: string) => {
-    const version = store.strategy.latest(runId);
-    if (!version) return null;
-    const closed = player.trades(runId).filter((trade) => trade.closedAt !== null && trade.closedAt > version.writtenAt).length;
-    const deepest = maxDrawdownOf(store.equity.of(runId).filter((point) => point.time >= version.writtenAt).map((point) => point.nav));
-    return { version: version.version, closed, maxDrawdownPct: Math.round(deepest * 1000) / 10 };
-  };
 
   server.registerTool(
     'lab_list_runs',
@@ -503,6 +495,8 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         next = { ...next, qty };
       }
       store.orders.update({ id: next.id, status: 'working', filledAt: null, qty: next.qty, price: next.price });
+      if (next.price !== order.price) store.changes.record(run_id, { orderId: order.id, at: run.clock, change: 'price', before: order.price, after: next.price });
+      if (next.qty !== order.qty) store.changes.record(run_id, { orderId: order.id, at: run.clock, change: 'qty', before: order.qty, after: next.qty });
       return readable({ changed: true, order: { id: next.id, role: next.role, price: next.price, qty: next.qty } });
     },
   );
@@ -515,11 +509,16 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       annotations: WRITE,
     },
     async ({ run_id, order_id }) => {
+      const run = runOr(run_id);
+      if (isRefusal(run)) return run;
       const order = store.orders.get(order_id);
       if (!order || order.runId !== run_id) return refusal(t('Ordre introuvable : {id}', { id: order_id }));
       if (order.status !== 'working') return refusal(t('Cet ordre n’est plus en attente ({status}).', { status: order.status }));
       const gone = order.role === 'entry' ? store.orders.bracket(run_id, order.bracket).filter((leg) => leg.status === 'working') : [order];
-      for (const leg of gone) store.orders.cancel(leg.id);
+      for (const leg of gone) {
+        store.orders.cancel(leg.id);
+        store.changes.record(run_id, { orderId: leg.id, at: run.clock, change: 'cancel', before: null, after: null });
+      }
       return readable({ cancelled: gone.map((leg) => leg.id) });
     },
   );
@@ -541,6 +540,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const exits = store.orders.working(run_id).filter((o) => o.symbol === symbol && o.role !== 'entry');
       for (const leg of exits) {
         store.orders.cancel(leg.id);
+        store.changes.record(run_id, { orderId: leg.id, at: run.clock, change: 'cancel', before: null, after: null });
         store.drawings.removeBracket(run_id, leg.bracket);
       }
       const bracket = `close-${randomUUID()}`;
@@ -553,16 +553,16 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_write_strategy',
     {
-      description: 'Write your strategy, whole, as a new version: the setups you trade and their rules (entry, stop, target, size), the market conditions you need, what you do not trade, how you manage a position, and the figures that made you change (from lab_get_stats). Every order from then on carries this version; the stats compare versions. Change it on evidence, not on one trade, one thing at a time, and write in it the hypothesis of the version and the figure that would retire it. Refused in a holdout run: there the strategy is frozen. In the desk\'s language, Markdown.',
+      description: 'Write your strategy, whole, as a new version: the setups you trade and their rules (entry, stop, target, size), the market conditions you need, what you do not trade, how you manage a position, and the figures that made you change (from lab_get_stats). Every order from then on carries this version; the stats compare versions. Change it on evidence, not on one trade, one thing at a time, and write in it the hypothesis of the version and the figure that would retire it. `body` is your research note, Markdown; `rules` gives each setup as rules the trader could follow by hand on a chart (its name as its orders carry it, the bars read, the universe and its filters, the entry trigger, the stop, the exit, the size, what voids it), with the numbers and the indicator settings, no adjective. Refused in a holdout run: there the strategy is frozen. In the desk\'s language.',
       inputSchema: { run_id: z.string(), ...LabStrategyInput.shape },
       annotations: WRITE,
     },
-    async ({ run_id, body, reason }) => {
+    async ({ run_id, body, reason, rules }) => {
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
       if (holdout(run)) return refusal(t('Run de validation : la stratégie est figée, elle se juge telle qu’elle a été écrite.'));
       const version = run.strategyVersion + 1;
-      store.strategy.write(run_id, { version, writtenAt: run.clock, body, reason });
+      store.strategy.write(run_id, { version, writtenAt: run.clock, body, reason, ...(rules ? { rules } : {}) });
       store.runs.update(run_id, { strategyVersion: version });
       return readable({ written: true, version });
     },
@@ -625,7 +625,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
       if (!holdout(run)) return refusal(t('Seul un run de validation (dès le {day}) propose au compte démo : la stratégie doit d’abord tenir sur une période que sa recherche n’a pas vue.', { day: LAB_DEFAULTS.holdoutFrom }));
-      const record = versionRecord(run_id);
+      const record = player.versionRecord(run_id);
       if (!record) return refusal(t('Aucune stratégie écrite : rien à proposer.'));
       if (record.closed < LAB_DEFAULTS.proposalMinTrades || record.maxDrawdownPct > LAB_DEFAULTS.proposalMaxDrawdownPct) {
         return refusal(t('La version {version} compte {closed} trades clos et un drawdown de {dd} % : il en faut {min} au plus à {max} % pour proposer au compte démo.', { version: record.version, closed: record.closed, dd: record.maxDrawdownPct, min: LAB_DEFAULTS.proposalMinTrades, max: LAB_DEFAULTS.proposalMaxDrawdownPct }));

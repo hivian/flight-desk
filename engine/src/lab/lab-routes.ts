@@ -18,8 +18,10 @@ const DEFAULT_BARS = LAB_BARS_SHOWN;
 const MAX_BARS = 3000;
 const DEFAULT_LIST = 50;
 const MAX_LIST = 500;
-const BarsQuery = z.object({ symbol: Ticker, count: z.coerce.number().int().min(1).max(MAX_BARS).default(DEFAULT_BARS) });
-const SymbolQuery = z.object({ symbol: Ticker });
+// `from`: the bars from that time to `to`, never past the clock (a trade's chart); else the last `count` up to the clock.
+const BarsQuery = z.object({ symbol: Ticker, count: z.coerce.number().int().min(1).max(MAX_BARS).default(DEFAULT_BARS), from: z.coerce.number().int().optional(), to: z.coerce.number().int().optional() });
+// `bracket`: the drawings tied to that trade, whatever their stock.
+const DrawingsQuery = z.union([z.object({ symbol: Ticker }), z.object({ bracket: z.string().min(1) })]);
 const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(MAX_LIST).default(DEFAULT_LIST) });
 // `kind=review,lesson`: the notes of those kinds only.
 const NotesQuery = ListQuery.extend({ kind: z.preprocess((value) => (typeof value === 'string' ? value.split(',') : value), z.array(z.enum(LAB_NOTE_KINDS)).min(1)).optional() });
@@ -71,10 +73,13 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
     if (!query) return reply;
     const run = store.runs.get(request.params.id);
     if (!run) return reply.code(404).send(RUN_MISSING());
-    return store.bars.upTo(query.symbol, run.clock, query.count);
+    if (query.from === undefined) return store.bars.upTo(query.symbol, run.clock, query.count);
+    return store.bars.between(query.symbol, query.from, Math.min(query.to ?? run.clock, run.clock)).slice(-MAX_BARS);
   });
 
-  app.get<Params>(`${one}/trades`, async (request, reply) => (store.runs.get(request.params.id) ? player.trades(request.params.id) : reply.code(404).send(RUN_MISSING())));
+  app.get<Params>(`${one}/trades`, async (request, reply) => (store.runs.get(request.params.id) ? player.tradesInFull(request.params.id) : reply.code(404).send(RUN_MISSING())));
+  // Where the strategy in force stands on the way to proof; null before Hermes wrote one.
+  app.get<Params>(`${one}/proof`, async (request, reply) => (store.runs.get(request.params.id) ? player.proof(request.params.id) : reply.code(404).send(RUN_MISSING())));
   app.get<Params>(`${one}/equity`, async (request, reply) => (store.runs.get(request.params.id) ? store.equity.of(request.params.id) : reply.code(404).send(RUN_MISSING())));
   app.get<Params>(`${one}/strategy`, async (request, reply) => (store.runs.get(request.params.id) ? store.strategy.all(request.params.id) : reply.code(404).send(RUN_MISSING())));
   app.get<Params>(`${one}/orders`, async (request, reply) => (store.runs.get(request.params.id) ? store.orders.all(request.params.id) : reply.code(404).send(RUN_MISSING())));
@@ -98,9 +103,10 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
   });
 
   app.get<Params>(`${one}/drawings`, async (request, reply) => {
-    const query = parsed(SymbolQuery, request.query, reply);
+    const query = parsed(DrawingsQuery, request.query, reply);
     if (!query) return reply;
-    return store.runs.get(request.params.id) ? store.drawings.of(request.params.id, query.symbol) : reply.code(404).send(RUN_MISSING());
+    if (!store.runs.get(request.params.id)) return reply.code(404).send(RUN_MISSING());
+    return 'bracket' in query ? store.drawings.ofBracket(request.params.id, query.bracket) : store.drawings.of(request.params.id, query.symbol);
   });
 
   // The universe with what is harvested of each stock; one not harvested yet shows no bars.

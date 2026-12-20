@@ -300,6 +300,25 @@ describe('the second pass', () => {
     expect(player.reviewDue(run.id)).toBeNull();
   });
 
+  it('finds the run that plays a version\'s holdout, the copy taking its rules, and none once a new version is written', () => {
+    const h0 = deskTime('2023-01-03');
+    store.bars.insert('AIR', [0, 1, 2].map((i) => ({ time: h0 + i * DAY_MS, open: 100, high: 101, low: 99, close: 100, volume: 1 })));
+    const run = newRun();
+    expect(player.proof(run.id)).toBeNull();
+    const rules = [{ setup: 'pullback', entry: 'Limite au retour sur MM20', stop: 'Sous le dernier creux' }];
+    store.strategy.write(run.id, { version: 1, writtenAt: day(0), body: '# V1', reason: 'first', rules });
+    expect(player.proof(run.id)).toEqual({ record: { version: 1, writtenAt: day(0), closed: 0, maxDrawdownPct: 0 }, holdout: null });
+
+    const holdout = player.createRun({ name: 'Validation', capital: 10_000, maxTurns: 300, startDay: '2023-01-03', baseCurrency: 'EUR', fromRun: { runId: run.id, version: 1 } }, FX);
+    expect(holdout.holdout).toBe(true);
+    expect(store.strategy.latest(holdout.id)).toMatchObject({ version: 1, rules });
+    expect(player.proof(run.id)!.holdout).toMatchObject({ runId: holdout.id, name: 'Validation', status: 'ready', self: false, returnPct: 0, record: { version: 1, closed: 0 } });
+    expect(player.proof(holdout.id)!.holdout).toMatchObject({ runId: holdout.id, self: true });
+
+    store.strategy.write(run.id, { version: 2, writtenAt: day(1), body: '# V2', reason: 'second' });
+    expect(player.proof(run.id)).toMatchObject({ record: { version: 2 }, holdout: null });
+  });
+
   it('asks for a review when the NAV fell five percent since the version', () => {
     const run = newRun();
     store.strategy.write(run.id, { version: 1, writtenAt: day(0), body: '# V1', reason: 'first' });

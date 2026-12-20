@@ -112,6 +112,13 @@ describe('the lab tools', () => {
     const stats = json(await call('lab_get_stats', { run_id: run.id })) as { closedTrades: number; all: { wins: number }; bySetup: Record<string, { trades: number }>; equity: { returnPct: number } };
     expect(stats).toMatchObject({ closedTrades: 1, all: { wins: 1, losses: 0 }, bySetup: { pullback: { trades: 1 } } });
     expect(stats.equity.returnPct).toBeCloseTo(1.98, 1);
+
+    // The trade in full: its plan as placed, the stop's move kept with the session it was made at, the target's fill.
+    const [full] = desk.lab.player.tradesInFull(run.id);
+    expect(full!.plan).toMatchObject({ orderType: 'LMT', entry: 100, stop: 95, stopSource: 'placed', target: 110, targetSource: 'placed', riskAsked: 1, riskPct: 1, riskLimit: 1, nav: 10_000, thesis: 'Repli sur support' });
+    expect(full!.steps.map((step) => step.kind === 'change' ? `${step.at === day(0) ? 'day0' : step.at} ${step.role} ${step.before}→${step.after}` : step.kind === 'fill' ? `fill ${step.role}` : step.kind)).toEqual(['placed', 'day0 stop 95→96', 'fill entry', 'fill target']);
+    expect(full).toMatchObject({ exit: 'target', risk: 100, changesFrom: null, excursion: { bars: 2, adverse: 0.5, favourable: 11 } });
+    expect(desk.lab.store.changes.of(run.id)).toEqual([{ orderId: `${placed.bracket}-stop`, at: day(0), change: 'price', before: 95, after: 96 }]);
   });
 
   it('closes a position at the market and cancels its exits, and refuses what is not working', async () => {
@@ -130,6 +137,35 @@ describe('the lab tools', () => {
     const ended = json(await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true } })) as { events: { text: string }[] };
     expect(ended.events[0]!.text).toContain('101,99');
     expect(json(await call('lab_get_run', { run_id: run.id }))).toMatchObject({ positions: [], workingOrders: [] });
+
+    // Closed by Hermes: the exits he cancelled kept with the session, the close read from what filled, his turn with it.
+    expect(desk.lab.store.changes.of(run.id)).toEqual([`${placed.bracket}-stop`, `${placed.bracket}-target`].map((orderId) => ({ orderId, at: day(1), change: 'cancel', before: null, after: null })));
+    const [full] = desk.lab.player.tradesInFull(run.id);
+    expect(full!.steps.map((step) => step.kind === 'fill' ? `fill ${step.role}${step.close ? ' close' : ''}` : step.kind === 'change' ? `${step.change} ${step.role}` : step.kind)).toEqual(['placed', 'fill entry', 'close', 'cancel stop', 'cancel target', 'fill target close']);
+    expect(full).toMatchObject({ exit: 'closed', closeTurn: { n: 2 } });
+    expect(full!.steps[1]).toMatchObject({ orderType: 'MKT', slippage: 0.01 });
+  });
+
+  it('rebuilds the stop of an order placed before stops were kept from the risk measured, flagged, a move before the log undated', async () => {
+    const run = desk.lab.player.createRun({ name: 'Ancien', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
+    desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
+    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli', invalidation: 'Sous 95', setup: 'pullback' })) as { bracket: string };
+    await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true } });
+    await settle();
+    // As an order of before 12 Dec. 2026 was kept: no stop nor target in its decision, its stop since moved to 97 with
+    // no trace, and the change log started after it.
+    labDb.prepare(`UPDATE lab_order SET decision_json = json_remove(decision_json, '$.stop', '$.target') WHERE id = ?`).run(`${placed.bracket}-entry`);
+    labDb.prepare('UPDATE lab_order SET price = 97 WHERE id = ?').run(`${placed.bracket}-stop`);
+    for (const role of ['entry', 'stop', 'target']) desk.lab.store.changes.record(run.id, { orderId: `${placed.bracket}-${role}`, at: day(1), change: 'log_start', before: null, after: null });
+
+    const [full] = desk.lab.player.tradesInFull(run.id);
+    expect(full!.plan).toMatchObject({ stopSource: 'risk', target: 110, targetSource: 'order' });
+    expect(full!.plan!.stop).toBeCloseTo(95, 9);
+    expect(full!.steps.filter((step) => step.kind === 'change')).toEqual([{ kind: 'change', at: null, role: 'stop', change: 'price', before: full!.plan!.stop, after: 97, rebuilt: true }]);
+    expect(full).toMatchObject({ exit: 'open', changesFrom: day(1) });
+    // R stays measured against the stop rebuilt, never against the moved one.
+    expect(full!.risk).toBeCloseTo(100, 6);
   });
 });
 
@@ -212,16 +248,28 @@ describe('the lab tools, at their edges', () => {
   };
   const order = { symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' };
 
+  it('keeps a version\'s rules setup by setup, and refuses a field it does not know or one past its length', async () => {
+    const run = playing();
+    expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V1', reason: 'first' }))).toEqual({ written: true, version: 1 });
+    const rules = [{ setup: 'pullback', timeframe: '1D', universe: 'SBF 120', entry: 'Limite au retour sur MM20', stop: 'Sous le dernier creux', exit: 'Objectif 2R', size: '1 % de la NAV', invalidation: 'Clôture sous MM50' }, { setup: 'breakout' }];
+    expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V2', reason: 'rules', rules }))).toEqual({ written: true, version: 2 });
+    expect(json(await call('lab_get_strategy', { run_id: run.id }))).toMatchObject({ version: 2, strategies: [{ version: 2, rules }, { version: 1 }] });
+    expect(desk.lab.store.strategy.all(run.id).find((s) => s.version === 1)).not.toHaveProperty('rules');
+    expect(await refused('lab_write_strategy', { run_id: run.id, body: '# V3', reason: 'x', rules: [{ setup: 'pullback', target: '2R' }] })).toMatch(/target|Unrecognized/i);
+    expect(await refused('lab_write_strategy', { run_id: run.id, body: '# V3', reason: 'x', rules: [{ setup: 'x'.repeat(41) }] })).toMatch(/setup|40/);
+    expect(await refused('lab_write_strategy', { run_id: run.id, body: '# V3', reason: 'x', rules: [] })).toMatch(/rules/);
+    expect(desk.lab.store.strategy.latest(run.id)?.version).toBe(2);
+  });
+
   it('refuses a run it does not know on every tool that takes one', async () => {
     const run_id = 'nope';
     for (const [name, args] of [
       ['lab_get_run', {}], ['lab_list_symbols', {}], ['lab_get_bars', { symbol: 'AAPL' }], ['lab_get_indicators', { symbol: 'AAPL', indicators: [{ name: 'MA' }] }], ['lab_get_swings', { symbol: 'AAPL' }],
-      ['lab_list_trades', {}], ['lab_get_stats', {}], ['lab_get_strategy', {}], ['lab_get_drawings', { symbol: 'AAPL' }], ['lab_place_order', order], ['lab_change_order', { order_id: 'x', price: 1 }],
+      ['lab_list_trades', {}], ['lab_get_stats', {}], ['lab_get_strategy', {}], ['lab_get_drawings', { symbol: 'AAPL' }], ['lab_place_order', order], ['lab_change_order', { order_id: 'x', price: 1 }], ['lab_cancel_order', { order_id: 'x' }],
       ['lab_close_position', { symbol: 'AAPL' }], ['lab_write_strategy', { body: 'x', reason: 'y' }], ['lab_write_note', { kind: 'turn', body: 'x' }], ['lab_draw', { symbol: 'AAPL' }], ['lab_propose_trade', order], ['lab_end_turn', { wake: { bars: 1 } }],
     ] as const) {
       expect(await refused(name, { run_id, ...args })).toContain('Run introuvable');
     }
-    expect(await refused('lab_cancel_order', { run_id, order_id: 'x' })).toContain('Ordre introuvable');
   });
 
   it('rejects what its schemas do not take: a count past the cap, an unknown kind, too many proposals asked', async () => {

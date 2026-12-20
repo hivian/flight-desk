@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { HarvestStatus, LabRun, LabState, LabSymbol } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
-import type { Bar, TradeSummary } from '../../../shared/schemas.ts';
+import type { Bar, Drawing, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { FakeGateway } from '../broker/fake-gateway.ts';
 import { openDatabase, type Db } from '../db/database.ts';
@@ -88,6 +88,31 @@ describe('the lab routes', () => {
     expect(await ids('?kind=review,lesson')).toEqual(['l1', 'r1']);
     expect(await ids('?kind=turn&limit=1')).toEqual(['t2']);
     expect((await app.inject({ method: 'GET', url: `${runs}/${run.id}/notes?kind=memo` })).statusCode).toBe(400);
+  });
+
+  it('serves the bars around a trade never past the clock, the drawings tied to a trade, and the strategy\'s way to proof', async () => {
+    seedBars();
+    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Essai' } })).json<LabRun>();
+    desk.lab.store.runs.update(run.id, { clock: day(3) });
+    const times = async (query: string) => (await app.inject({ method: 'GET', url: `${runs}/${run.id}/bars?symbol=AAPL${query}` })).json<Bar[]>().map((bar) => bar.time);
+    expect(await times(`&from=${day(1)}&to=${day(5)}`)).toEqual([day(1), day(2), day(3)]);
+    expect(await times(`&from=${day(2)}`)).toEqual([day(2), day(3)]);
+    expect(await times('&count=2')).toEqual([day(2), day(3)]);
+
+    const drawing = (id: string): Drawing => ({ id, symbol: 'AAPL', tool: 'horizontalRayLine', points: [{ timestamp: day(1), value: 100 }], text: null });
+    desk.lab.store.drawings.insert(run.id, drawing('d1'), day(1), 'b1');
+    desk.lab.store.drawings.insert(run.id, drawing('d2'), day(1));
+    const ids = async (query: string) => (await app.inject({ method: 'GET', url: `${runs}/${run.id}/drawings?${query}` })).json<{ id: string }[]>().map((d) => d.id);
+    expect(await ids('bracket=b1')).toEqual(['d1']);
+    expect((await ids('symbol=AAPL')).toSorted()).toEqual(['d1', 'd2']);
+    expect((await app.inject({ method: 'GET', url: `${runs}/${run.id}/drawings` })).statusCode).toBe(400);
+
+    // No strategy yet: nothing to prove. Then a research version, its holdout not played.
+    const proof = async (id = run.id) => app.inject({ method: 'GET', url: `${runs}/${id}/proof` });
+    expect((await proof()).json()).toBeNull();
+    desk.lab.store.strategy.write(run.id, { version: 1, writtenAt: day(0), body: '# V1', reason: 'first' });
+    expect((await proof()).json()).toEqual({ record: { version: 1, writtenAt: day(0), closed: 0, maxDrawdownPct: 0 }, holdout: null });
+    expect((await proof('nope')).statusCode).toBe(404);
   });
 
   it('changes the cap and the limits, pauses a run that cannot reach Hermes, and deletes it', async () => {
