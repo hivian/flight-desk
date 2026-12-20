@@ -207,21 +207,33 @@ function FirstStepsSection() {
   );
 }
 
-// The spoken conversation with Hermes on the chart (Cmd+E); off, the shortcut is the browser's again.
+// The spoken conversation with Hermes on the chart (Cmd+E), and how the trader's turn ends; off, the shortcut is the
+// browser's again.
 function VoiceSection() {
   const [prefs, setPrefs] = useHermesPrefs();
+  const endOptions = [
+    { value: 'key', label: t('À la touche'), title: t('Parle aussi longtemps que tu veux, pauses comprises, puis {key} envoie.', { key: VOICE_KEY }) },
+    { value: 'silence', label: t('Au silence'), title: t('Une pause d’une seconde envoie ta phrase, et ta voix coupe Hermes.') },
+  ] as const;
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
         <h3 className="font-bold text-ink">{t('Conversation vocale')}</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t('{key}, sur n’importe quelle page, ouvre le micro : Hermes écoute, regarde le graphique avec toi, répond à voix haute et agit sur le poste. Décoché, le raccourci revient au navigateur.', { key: VOICE_KEY })}
+          {t('{key}, sur n’importe quelle page, ouvre le micro et Hermes t’écoute ; {key} encore envoie ce que tu as dit, ou le coupe quand il parle ; Échap ferme la conversation. Il regarde le graphique avec toi, répond à voix haute et agit sur le poste. Décoché, le raccourci revient au navigateur.', { key: VOICE_KEY })}
         </p>
       </div>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.voice} onChange={(event) => setPrefs((current) => ({ ...current, voice: event.target.checked }))} />
         {t('Parler à Hermes avec {key}', { key: VOICE_KEY })}
       </label>
+      <div className="flex flex-wrap items-center gap-3">
+        <span>{t('Fin de phrase')}</span>
+        <div className="w-56 max-w-full">
+          <Segmented label={t('Fin de phrase')} options={endOptions} value={prefs.voiceEnd} onChange={(voiceEnd) => setPrefs((current) => ({ ...current, voiceEnd }))} size="sm" />
+        </div>
+        <span className="text-2xs text-muted">{endOptions.find((option) => option.value === prefs.voiceEnd)?.title}</span>
+      </div>
     </section>
   );
 }

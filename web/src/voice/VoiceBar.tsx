@@ -1,20 +1,31 @@
 import { useEffect, useRef } from 'react';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
-import { VOICE_KEY, type useVoice, type VoiceState } from './use-voice.ts';
+import type { VoiceState } from './speech.ts';
+import { VOICE_KEY, type useVoice } from './use-voice.ts';
 
 const STATE_LABEL = translated<Record<Exclude<VoiceState, 'off'>, string>>({
   opening: msg('Hermes ouvre le micro…'),
+  waiting: msg('Hermes attend'),
   listening: msg('Hermes écoute'),
   thinking: msg('Hermes réfléchit…'),
   speaking: msg('Hermes parle'),
 });
+// What the key, and its button, does now: send while Hermes listens, cut him off while he thinks or speaks, else talk.
+const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, string>>({
+  waiting: msg('Parler'),
+  listening: msg('Envoyer'),
+  thinking: msg('Couper'),
+  speaking: msg('Couper'),
+});
 const BARS = 28;
 
-// The spoken conversation, a lamp at the top right of the page, clear of the ticket and of the price axis: the sound heard or said as bars of gold, what Hermes is
-// doing, the key that closes it. Under it, the trader's last words as Hermes heard them, and a card for each thing he
-// did on the desk: an order prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal.
-// Nothing of it is kept.
+// The spoken conversation, a lamp at the foot of the screen beside Hermes' bubble, over the side column and clear of
+// the chart (its tags, its price axis, its volume pane): what Hermes is doing, the key's next step on a button (talk,
+// send, cut him off), a button that closes it, as Escape does, and under them the sound heard or said as bars of gold.
+// Above it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order
+// prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
+// On a phone it sits at the same place, under the thumb, still in view once the page has scrolled to the column.
 export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
@@ -48,17 +59,26 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
   }, [state, analyser]);
 
   if (state === 'off' && !error) return null;
+  // Open, in the place of the button that opened it, left of the bubble, over the side column; closed on a failure,
+  // over that button and the bubble.
+  const place =
+    state === 'off'
+      ? 'right-4 bottom-20 w-[calc(var(--aside)-32px)] max-desk:bottom-36 max-desk:w-[calc(100vw-32px)]'
+      : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:bottom-20 max-desk:w-[calc(100vw-96px)]';
   return (
-    <div className="pointer-events-none absolute top-2 right-16 z-30 flex w-[min(520px,calc(100%-88px))] flex-col items-end gap-1.5">
-      <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex items-center gap-3 rounded-full border px-4 py-1.5 text-xs">
-        <span aria-hidden="true" className={state === 'thinking' ? 'motion-safe:animate-pulse' : ''}>
-          <Caduceus size={16} />
-        </span>
-        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" />}
-        <span className="whitespace-nowrap">{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
-        <kbd className="text-2xs opacity-70" title={t('{key} ferme la conversation', { key: VOICE_KEY })}>
-          {VOICE_KEY}
-        </kbd>
+    <div className={`pointer-events-none fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
+      <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex min-h-12 w-full flex-wrap content-center items-center gap-x-2 gap-y-1 rounded-[24px] border px-4 py-1.5 text-xs">
+        <span className={error ? 'min-w-0 flex-1 basis-0' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
+        {state !== 'opening' && state !== 'off' && (
+          <button type="button" onClick={voice.talk} className="flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
+            {TALK_LABEL[state]}
+            <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
+          </button>
+        )}
+        <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
+          ×
+        </button>
+        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="h-2.5 w-full basis-full" />}
       </div>
       {heard && (
         <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">
@@ -81,5 +101,24 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
         </ul>
       )}
     </div>
+  );
+}
+
+// What opens the voice without a keyboard, for the mouse and the thumb: a lamp beside Hermes' bubble at the foot of the
+// screen, doing what Cmd+E does. Gone while the voice is open, the bar's buttons taking over; a microphone the browser
+// would not give is told in the bar, and in its tooltip.
+export function VoiceButton({ voice }: { voice: Pick<ReturnType<typeof useVoice>, 'state' | 'error' | 'talk'> }) {
+  if (voice.state !== 'off') return null;
+  return (
+    <button
+      type="button"
+      onClick={voice.talk}
+      title={voice.error ?? t('{key} : parler à Hermes de vive voix', { key: VOICE_KEY })}
+      className="hermes-voice fixed right-20 bottom-4 z-40 flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:bottom-20"
+    >
+      <Caduceus size={16} />
+      {t('Parler à Hermes')}
+      <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
+    </button>
   );
 }

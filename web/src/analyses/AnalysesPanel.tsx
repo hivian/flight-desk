@@ -142,7 +142,10 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
     <Dialog open={open} modal={false} keepMounted movable label={t('Hermes')} onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[76px]! left-auto! z-40 mx-0! ${size.width}`}>
       <div
         onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose();
+          if (event.key !== 'Escape') return;
+          // Taken: the voice stays open.
+          event.preventDefault();
+          onClose();
         }}
         className={`flex flex-col ${size.height}`}
       >

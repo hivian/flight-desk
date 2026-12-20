@@ -20,8 +20,8 @@ const TurnQuery = z.object({
   to: z.coerce.number().int().positive().optional(),
   indicators: z.string().max(500).default(''),
 });
-// Twenty seconds of speech at 16 kHz, 16 bits: a turn is a sentence or two, never a monologue.
-const MAX_SPEECH_BYTES = 20 * 16_000 * 2;
+// A minute of speech at 16 kHz, 16 bits: a turn the trader ends by the key may hold his pauses to think.
+export const MAX_SPEECH_BYTES = 60 * 16_000 * 2;
 const VOICE_OFF = msg('La voix est coupée : HERMES_API_KEY manque dans le .env du poste.');
 const EARS_DOWN = msg('La reconnaissance vocale ne répond pas : {error}');
 const HERMES_SILENT = msg('Hermes ne répond pas de vive voix : {error}');

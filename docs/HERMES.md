@@ -51,7 +51,13 @@ Four webhook routes (alerts, observation review, chart analyses, the lab) and on
 
 ## Voice at the desk
 
-Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation with Hermes about the chart (Settings › Hermes turns it off).
+Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation with Hermes about the chart, and is the
+one key of it: press it, talk as long as you need, pauses included, press it again to send, and Hermes answers; pressed
+while he thinks or speaks, it cuts him off and listens. Escape closes the conversation. The voice bar has the same two
+as buttons, and « Parler à Hermes », beside Hermes' bubble on the chart, opens it without a keyboard; the bar then takes
+its place at the foot of the screen, over the side column, clear of the chart (under the thumb on a phone). A microphone the browser does not give is said plainly: refused, none
+found, or a page reached in plain HTTP over the network (browsers open the microphone only over HTTPS or on localhost). Settings › Hermes turns the voice off, or makes the end of a pause of about a second send your sentence
+instead of the key (« Fin de phrase : au silence »), your voice over Hermes then cutting him off.
 `./setup.sh` sets it up when you say yes to the voice: it starts two speech servers with Hermes (the `voice` profile of
 `hermes/docker-compose.yml`: NVIDIA's Canary 1B v2 to hear you, Kyutai's Pocket TTS to speak, both on the CPU, about
 4 GB of memory, the models downloaded at the first start) and gives the desk the key of Hermes' API. Its voice speaks
@@ -70,7 +76,8 @@ Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation wi
 The conversation is in the desk's language, English or French: the speech-to-text server is told which, Hermes
 answers in it, and the text-to-speech voice should speak it.
 
-The page sends each sentence as 16 kHz audio once you stop speaking; the engine transcribes it, sends it to Hermes'
+The page sends each turn as 16 kHz audio, a minute at most (sent as it is when it reaches that); the engine transcribes
+it, in pieces of 15 s at most cut at your pauses (Canary drops words past some 30 s at once), sends it to Hermes'
 `desk` profile (Sonnet) with the chart in view, and streams the spoken answer back. Nothing is written down unless you
 ask Hermes to note the conversation: the note goes to the Journal page, with the stock you talked about, and shows in
 Hermes' window on that stock's chart.
