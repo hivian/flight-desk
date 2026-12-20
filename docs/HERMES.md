@@ -6,7 +6,11 @@ How the AI assistant is run and connected to the desk. Back to the [README](../R
 
 The repository includes its own Hermes instance in `hermes/`. It serves this project only. Everything it reads from the project is in `hermes/prompts`, which holds the analyst and coach skills with the files they read on demand (the Elliott wave rules of the analyst), the webhook route texts and the scheduled jobs. `hermes/setup.sh` (or `./desk hermes setup`) applies that folder to the running instance. It creates what is missing and updates the rest.
 
-A job file marked `direct: yes` is delivered as written, with no model, at each run. A file named `*.local.md` is yours alone: git ignores it and `hermes/setup.sh` applies it like the others, which is where a personal daily message belongs.
+A job file marked `direct: yes` is delivered as written, with no model, at each run.
+
+The daily signal (`signal-du-jour`) waits for IBKR: every quarter of an hour (:15, :30, :45) from 08:15 to 21:45 on weekdays, Hermes runs its monitor script (`hermes/prompts/scripts/signal-due.py`, header `monitor:`), which asks the desk whether its account is connected to IBKR and whether today's signal is recorded, and keeps its last due line beside it (`scripts/signal-due.state` in Hermes' data). The model runs only when the signal is due, so a quiet tick costs nothing. A run where IBKR stops answering records and posts nothing, and is tried again the next hour. A weekday with no IBKR at all in that window gets no signal.
+
+A file named `*.local.md` is yours alone: git ignores it and `hermes/setup.sh` applies it like the others, which is where a personal daily message belongs.
 
 The simplest way is `./setup.sh` at the root of the project: it asks for the model key, Discord if you want it, and whether to run the voice at the desk, writes `hermes/.env` (with the key of Hermes' API, which it also gives the desk), runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the model key and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
 
@@ -95,7 +99,7 @@ The desk is free; Hermes is billed by Anthropic to your key, per token. What spe
 | Home Assistant voice (`voice`) | each exchange | Claude Haiku 5.5, no reasoning |
 | Coaching and verdicts (`flight-desk-coach`) | each trade closed | the main profile: Claude Opus 5.5 |
 | The lab (`trader`) | each lab session | its profile, cloned from the main one: Claude Opus 5.5 |
-| `signal-du-jour`: the morning's candidates | weekdays 08:15 | the main profile |
+| `signal-du-jour`: the morning's candidates | weekdays, once IBKR answers from 08:15 | the main profile |
 | `flight-desk-trader-live`: paper trades from a proved strategy | weekdays 15:00 | the main profile |
 | `flight-desk-weekly`: the week's review | Fridays 22:30 | the main profile |
 | `dossiers-flight-desk`: the week ahead's files | Sundays 18:00 | the main profile |

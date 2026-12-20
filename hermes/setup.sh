@@ -240,8 +240,11 @@ echo
 echo "Scheduled jobs:"
 jobs=$(hermes cron list 2>/dev/null || true)
 job_id() { awk -v name="$1" '/^  [0-9a-f]+ \[/ { id = $1 } index($0, "Name:") && substr($0, index($0, "Name:") + 5) ~ "^ *" name "$" { print id; exit }' <<<"$jobs"; }
-# A job marked `direct: yes` sends its text as it is, no model: the text becomes a script Hermes runs on schedule,
-# written in through the container and owned by Hermes' account.
+# A file on stdin into Hermes' scripts folder, written in through the container and owned by Hermes' account.
+to_scripts() { in_hermes -c 'd=/opt/data/scripts; mkdir -p "$d" && cat >"$d/$1" && chmod 755 "$d/$1" && chown "$PUID:$PGID" "$d" "$d/$1"' sh "$1"; }
+# A job marked `direct: yes` sends its text as it is, no model: the text becomes a script Hermes runs on schedule. A job
+# with `monitor: <file>` has Hermes run prompts/scripts/<file> at each tick first, and the model only when its output
+# differs from the last run's (Hermes' monitor mode); an empty `monitor` takes it off.
 for file in prompts/jobs/*.md; do
   name=$(header "$file" name)
   # A job turned off in .env (HERMES_JOBS_OFF: its file's name without .md, the jobs separated by spaces; the job names
@@ -256,11 +259,12 @@ for file in prompts/jobs/*.md; do
   skill=$(header "$file" skill)
   deliver=$(target "$(header "$file" deliver)")
   prompt=$(body "$file")
+  monitor=$(header "$file" monitor)
+  [ -n "$monitor" ] && to_scripts "$monitor" <"prompts/scripts/$monitor"
   id=$(job_id "$name")
   if [ "$(header "$file" direct)" = yes ]; then
     script="$(basename "$file" .md | sed 's/\.local$//').sh"
-    printf '#!/bin/bash\n# Written by setup.sh from %s: the text delivered as it is.\ncat <<'"'"'TEXT'"'"'\n%s\nTEXT\n' "$file" "$prompt" |
-      in_hermes -c 'd=/opt/data/scripts; mkdir -p "$d" && cat >"$d/$1" && chmod 755 "$d/$1" && chown "$PUID:$PGID" "$d" "$d/$1"' sh "$script"
+    printf '#!/bin/bash\n# Written by setup.sh from %s: the text delivered as it is.\ncat <<'"'"'TEXT'"'"'\n%s\nTEXT\n' "$file" "$prompt" | to_scripts "$script"
     if [ -n "$id" ]; then
       hermes cron edit "$id" --schedule "$schedule" --deliver "$deliver" --no-agent --script "$script" >/dev/null
       echo "  $name: updated from $file ($schedule, delivered as written)."
@@ -268,12 +272,12 @@ for file in prompts/jobs/*.md; do
       hermes cron create "$schedule" --name "$name" --deliver "$deliver" --no-agent --script "$script" | grep -E "Next run" | sed "s#^ *#  $name: created from $file, delivered as written, #"
     fi
   elif [ -n "$id" ]; then
-    hermes cron edit "$id" --schedule "$schedule" --prompt "$prompt" --deliver "$deliver" ${skill:+--skill "$skill"} >/dev/null
+    hermes cron edit "$id" --schedule "$schedule" --prompt "$prompt" --deliver "$deliver" ${skill:+--skill "$skill"} --monitor-script "$monitor" >/dev/null
     # Turned on again after HERMES_JOBS_OFF: resumed (a job already running answers an error, ignored).
     hermes cron resume "$id" >/dev/null 2>&1 || true
     echo "  $name: updated from $file ($schedule)."
   else
-    hermes cron create "$schedule" --name "$name" --deliver "$deliver" ${skill:+--skill "$skill"} "$prompt" | grep -E "Next run" | sed "s#^ *#  $name: created from $file, #"
+    hermes cron create "$schedule" --name "$name" --deliver "$deliver" ${skill:+--skill "$skill"} ${monitor:+--monitor-script "$monitor"} "$prompt" | grep -E "Next run" | sed "s#^ *#  $name: created from $file, #"
   fi
 done
 
