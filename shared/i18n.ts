@@ -50,6 +50,7 @@ const FR_PLURALS: Record<string, Plural> = {
   '{count} relevé': { one: '{count} relevé', other: '{count} relevés' },
   '{count} relevé importé.': { one: '{count} relevé importé.', other: '{count} relevés importés.' },
   '{count} vente': { one: '{count} vente', other: '{count} ventes' },
+  '{count} proposition en attente': { one: '{count} proposition en attente', other: '{count} propositions en attente' },
   '{count} ligne': { one: '{count} ligne', other: '{count} lignes' },
   '{count} opération': { one: '{count} opération', other: '{count} opérations' },
   '{count} ordre': { one: '{count} ordre', other: '{count} ordres' },

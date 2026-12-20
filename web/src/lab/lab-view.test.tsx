@@ -2,9 +2,8 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import type { HarvestStatus, LabEquityPoint, LabRun, LabState } from '../../../shared/lab.ts';
+import type { HarvestStatus, LabEquityPoint, LabRun, LabState, LabTrade } from '../../../shared/lab.ts';
 import { BLIND_SHIFT_MS, blindSource } from '../../../shared/lab-universe.ts';
-import type { TradeSummary } from '../../../shared/schemas.ts';
 import { LabView } from './LabView.tsx';
 
 // The chart needs a canvas jsdom has not: the lab chart is left out of these tests.
@@ -75,6 +74,7 @@ describe('the lab view', () => {
         return json(runs);
       },
       (url) => (url === `${API.lab}/runs/run-1` ? json(STATE) : undefined),
+      (url) => (url.endsWith('/proof') ? json(null) : undefined),
       (url) => (url.startsWith(`${API.lab}/runs/run-1/`) ? json([]) : undefined),
       (url) => (url === `${API.lab}/symbols` ? json([]) : undefined),
       (url) => (url.startsWith(`${API.lab}/proposals`) ? json([]) : undefined),
@@ -111,8 +111,9 @@ describe('the lab view', () => {
     const blind: LabRun = { ...RUN, id: 'run-2', name: 'Aveugle', blind: true, startTime: shift(day(2)), clock: shift(day(10)), turns: 2, benchmark: 'MARCHE' };
     const sessions = [2, 3, 6, 7, 8, 9, 10];
     const equityOf = (run: LabRun): LabEquityPoint[] => sessions.map((d) => ({ time: run.blind ? shift(day(d)) : day(d), nav: 10_000, cash: 10_000 }));
-    const trade = (id: string, symbol: string, openedAt: number, closedAt: number | null): TradeSummary => ({
+    const trade = (id: string, symbol: string, openedAt: number, closedAt: number | null): LabTrade => ({
       id, symbol, currency: 'USD', side: 'LONG', openedAt, closedAt, qty: 10, entryPrice: 100, exitPrice: closedAt === null ? null : 104, pnl: closedAt === null ? null : 39, commissions: 1, r: closedAt === null ? null : 1.3, decision: null, review: null, setup: null, mistakes: [],
+      bracket: null, plan: null, steps: [], exit: closedAt === null ? 'open' : 'target', closeTurn: null, risk: null, slippage: 0, excursion: null, changesFrom: null,
     });
     const trades = [trade('t1', 'T01', shift(day(3)), shift(day(8))), trade('t2', 'T02', shift(day(9)), null)];
     const state: LabState = { ...STATE, run: blind, positions: [], events: [{ at: shift(day(10)), kind: 'fill', symbol: 'T02', text: 'Entrée T02 exécutée.' }] };
@@ -121,6 +122,7 @@ describe('the lab view', () => {
       (url) => (url === `${API.lab}/runs` ? json([blind, RUN]) : undefined),
       (url) => (url === `${API.lab}/runs/run-2` ? json(state) : undefined),
       (url) => (url === `${API.lab}/runs/run-2/trades` ? json(trades) : undefined),
+      (url) => (url.endsWith('/proof') ? json(null) : undefined),
       (url) => (url.endsWith('/equity') ? json(equityOf(url.includes('run-2') ? blind : RUN)) : undefined),
       (url) => (url.startsWith(`${API.lab}/runs/`) ? json([]) : undefined),
       (url) => (url === `${API.lab}/symbols` ? json([]) : undefined),

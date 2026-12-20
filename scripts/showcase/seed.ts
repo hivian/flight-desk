@@ -148,7 +148,12 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
 // The lab's demo: six US stocks of the simulated broker's history, and a run where Hermes traded ten brackets over
 // the last months, its strategy revised once, its notes and its last turns. Nothing of it reaches the account's DB.
 const LAB_SYMBOLS = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META'];
-export const LAB_RUN_NAME = process.env.SHOWCASE_LANG === 'en' ? 'Replay 2024' : 'Rejeu 2024';
+const EN = process.env.SHOWCASE_LANG === 'en';
+export const LAB_RUN_NAME = EN ? 'Research 2022' : 'Recherche 2022';
+const LAB_HOLDOUT_NAME = EN ? 'Holdout 2023' : 'Validation 2023';
+// The lab's history stops mid-2023: the research run plays up to the holdout's eve, its holdout the half-year after.
+const LAB_HISTORY_END = deskTime('2023-06-30');
+const LAB_HOLDOUT_FROM = deskTime('2023-01-01');
 const LAB_CAPITAL = 10_000;
 const LAB_COMMISSION = 1;
 // Every twelfth bar an entry, held six bars at most, the stop 2.5 % under, the target 5 % over.
@@ -157,6 +162,9 @@ const LAB_HOLD = 6;
 const LAB_STOP = 0.025;
 const LAB_TARGET = 0.05;
 const LAB_TRADES = 10;
+// The first trades were placed before the orders kept their stop and before their changes were logged.
+const LAB_OLD_TRADES = 3;
+const LAB_HOLDOUT_TRADES = 8;
 const LAB_SETUPS = ['pullback MM20', 'cassure de range', 'retest de support'];
 const LAB_STRATEGY_V1 = `## Setups
 - **pullback MM20** : tendance haussière sur 60 séances, repli de trois à cinq barres sur la moyenne à 20, entrée sur la première barre qui reprend le plus haut de la veille.
@@ -168,108 +176,243 @@ const LAB_STRATEGY_V1 = `## Setups
 const LAB_STRATEGY_V2 = `${LAB_STRATEGY_V1}
 
 ## Révision 2
-Le retest de support perd : trois trades, −0,4 R de moyenne, deux stops touchés dans la séance. Retiré. Les pullbacks font l'essentiel : 1,2 R de moyenne sur cinq, gardés tels quels.`;
+Le retest de support est retiré : ses stops sont touchés dans la séance même, avant que le rejet ne se confirme. Les pullbacks gardent leurs règles, avec une gestion écrite : à +1 R, stop à l'entrée et moitié de la sortie à l'objectif.`;
+// Version 2's setups as rules a trader could follow by hand (lab_write_strategy's `rules`).
+const LAB_RULES_V2 = [
+  {
+    setup: 'pullback MM20', timeframe: '1D', universe: 'Les 40 valeurs du labo, volume moyen 20 séances au-dessus du plancher de liquidité, hors trois séances avant une publication.',
+    entry: 'Clôture au-dessus de la MM60 depuis 60 séances, repli de 3 à 5 barres jusqu’à la MM20 : limite au plus haut de la veille.', stop: 'Sous le plus bas de la barre d’entrée, 2,5 % au plus.',
+    exit: 'Objectif à 2 R ; à +1 R, stop à l’entrée et moitié de la sortie à l’objectif ; le reste suivi sous le dernier creux, clôturé à six barres sans objectif.', size: '1 % de la NAV au stop, deux positions au plus.', invalidation: 'Clôture sous la MM20 avant l’entrée, ou publication dans les trois séances.',
+  },
+  {
+    setup: 'cassure de range', timeframe: '1D', universe: 'Mêmes valeurs ; vingt séances sans nouveau plus haut.',
+    entry: 'Clôture au-dessus du plus haut des 20 séances, volume au-dessus de 1,5 fois sa moyenne : au marché à l’ouverture suivante.', stop: 'Sous le milieu du range, 2,5 % au plus.',
+    exit: 'Objectif à 2 R, clôturé à six barres sans objectif.', size: '1 % de la NAV au stop.', invalidation: 'Retour dans le range en clôture.',
+  },
+];
+
+type SeedFill = Parameters<ReturnType<typeof createLabStore>['fills']['insert']>[1];
+type SeedChange = Parameters<ReturnType<typeof createLabStore>['changes']['record']>[1];
+type SeedClose = { at: number; summary: string; note: string };
+type SeedTrades = { orders: LabOrder[]; fills: SeedFill[]; changes: SeedChange[]; closes: SeedClose[] };
+
+// A run's trades as the lab's ledger makes them (engine/src/lab/ledger.ts): a limit at its price or better at the open,
+// a stop at its price slipped a tick or at the open past it, a close at the market at the next open slipped a tick.
+// Each sized on the NAV when it is placed (no trade overlaps another), its risk measured as the guard measures it.
+function labTrades(bars: Map<string, Bar[]>, picks: { symbol: string; k: number; version: number; setup: string; kept: boolean; logged: boolean }[]): SeedTrades {
+  const out: SeedTrades = { orders: [], fills: [], changes: [], closes: [] };
+  const cash = (time: number) => LAB_CAPITAL + out.fills.filter((f) => f.executedAt <= time).reduce((sum, f) => sum + (f.side === 'SELL' ? 1 : -1) * f.qty * f.price - (f.commission ?? 0), 0);
+  const limit = DEFAULT_LIMIT_CONFIG.limits.TRADE_RISK_PCT;
+  for (const { symbol, k, version, setup, kept, logged } of picks) {
+    const series = bars.get(symbol)!;
+    const tick = UNIVERSE.find((f) => f.symbol === symbol)!.minTick;
+    const placedAt = series[k - 1]!.time + 18 * HOUR;
+    const nav = cash(placedAt);
+    const entry = round(series[k]!.open);
+    const stop = round(entry * (1 - LAB_STOP));
+    const target = round(entry * (1 + LAB_TARGET));
+    const qty = Math.max(1, Math.floor((nav * limit) / 100 / (entry - stop)));
+    const measured = ((qty * (entry - stop)) / nav) * 100;
+    const bracket = randomUUID();
+    const leg = (role: LabOrder['role'], orderType: LabOrder['orderType'], price: number | null, at: number, decision: LabOrder['decision'] = null, id = `${bracket}-${role}`, inBracket = bracket): LabOrder => ({
+      id, symbol, currency: 'USD', side: 'LONG', role, orderType, price, qty, bracket: inBracket, status: 'cancelled', placedAt: at, filledAt: null, decision,
+    });
+    const entryLeg = leg('entry', 'LMT', entry, placedAt, {
+      thesis: `${setup} : ${symbol} reprend le plus haut de la veille après un repli de trois barres, volume en hausse.`,
+      invalidation: `Clôture sous ${formatQuote(stop)}.`,
+      setup, strategyVersion: version, riskPct: limit,
+      checks: [{ kind: 'TRADE_RISK_PCT', measured, limit, state: measured >= limit * DEFAULT_LIMIT_CONFIG.nearRatio ? 'near' : 'ok' }],
+      ...(kept ? { stop, target } : {}),
+    });
+    const stopLeg = leg('stop', 'STP', stop, placedAt);
+    const targetLeg = leg('target', 'LMT', target, placedAt);
+    const fill = (order: LabOrder, side: 'BUY' | 'SELL', price: number, executedAt: number): SeedFill => {
+      order.status = 'filled';
+      order.filledAt = executedAt;
+      return { execId: `${order.id}.${executedAt}`, symbol, currency: 'USD', side, qty: order.qty, price, executedAt, fxToBase: 1, commission: LAB_COMMISSION, orderId: order.id, bracket: order.bracket, role: order.role };
+    };
+    entryLeg.status = 'filled';
+    out.orders.push(entryLeg, stopLeg, targetLeg);
+    out.fills.push(fill(entryLeg, 'BUY', entry, series[k]!.time));
+    let done = false;
+    for (let j = k + 1; j <= k + LAB_HOLD && !done; j++) {
+      const bar = series[j]!;
+      if (bar.low <= stop) out.fills.push(fill(stopLeg, 'SELL', round(Math.min(bar.open, stop - tick)), bar.time));
+      else if (bar.high >= target) out.fills.push(fill(targetLeg, 'SELL', round(Math.max(bar.open, target)), bar.time));
+      else continue;
+      done = true;
+    }
+    if (done) continue;
+    // Neither reached in six bars: Hermes closes at the market, the exits cancelled with it.
+    const decidedAt = series[k + LAB_HOLD]!.time + 18 * HOUR;
+    const close = leg('target', 'MKT', null, decidedAt, null, `close-${bracket}-target`, `close-${bracket}`);
+    out.orders.push(close);
+    if (logged) for (const order of [stopLeg, targetLeg]) out.changes.push({ orderId: order.id, at: decidedAt, change: 'cancel', before: null, after: null });
+    out.fills.push(fill(close, 'SELL', round(series[k + LAB_HOLD + 1]!.open - tick), series[k + LAB_HOLD + 1]!.time));
+    out.closes.push({ at: decidedAt, summary: `${symbol} : six séances sans objectif, je sors au marché comme le setup le prévoit.`, note: `Clôture de ${symbol} : le ${setup} n’a pas donné son mouvement en six barres. Sortie à l’ouverture, pas de déplacement du stop.` });
+  }
+  return out;
+}
+
+// The trade the research run managed by hand: at +1 R its stop to the entry and half its exit at the target; the
+// target reached, the stop trailed to +1 R; the rest closed at the market three bars on. Searched on the bars for a
+// path that gives it; none, and the run has no such trade.
+function managedTrade(bars: Map<string, Bar[]>, from: number, last: number, nav: number): (SeedTrades & { end: number }) | null {
+  for (let k = from; k < from + 6; k++) {
+    for (const symbol of LAB_SYMBOLS) {
+      const s = bars.get(symbol)!;
+      const tick = UNIVERSE.find((f) => f.symbol === symbol)!.minTick;
+      const entry = round(s[k]!.open);
+      const stop0 = round(entry * (1 - LAB_STOP));
+      const risk = entry - stop0;
+      const target = round(entry + 2 * risk);
+      const trail = round(entry + risk);
+      // In shares, even, for half of it to leave at the target: under the risk allowed.
+      const qty = 2 * Math.floor((nav * DEFAULT_LIMIT_CONFIG.limits.TRADE_RISK_PCT) / 100 / risk / 2);
+      const firstOf = (start: number, test: (bar: Bar) => boolean) => {
+        for (let j = start; j <= last; j++) if (test(s[j]!)) return j;
+        return null;
+      };
+      const j1 = firstOf(k, (bar) => bar.low <= stop0 || bar.high >= target || bar.close >= trail);
+      if (j1 === null || j1 > k + 8 || s[j1]!.low <= stop0 || s[j1]!.high >= target) continue;
+      const j2 = firstOf(j1 + 1, (bar) => bar.low <= entry || bar.high >= target);
+      if (j2 === null || j2 > j1 + 8 || s[j2]!.low <= entry || s[j2]!.close <= trail || j2 + 4 > last) continue;
+      const j3 = firstOf(j2 + 1, (bar) => bar.low <= trail);
+      const stopped = j3 !== null && j3 <= j2 + 3;
+      const evening = (j: number) => s[j]!.time + 18 * HOUR;
+      const bracket = randomUUID();
+      const placedAt = evening(k - 1);
+      const measured = ((qty * risk) / nav) * 100;
+      const leg = (role: LabOrder['role'], orderType: LabOrder['orderType'], price: number | null, size: number, at: number, id = `${bracket}-${role}`, inBracket = bracket): LabOrder => ({
+        id, symbol, currency: 'USD', side: 'LONG', role, orderType, price, qty: size, bracket: inBracket, status: 'filled', placedAt: at, filledAt: null, decision: null,
+      });
+      const entryLeg = { ...leg('entry', 'LMT', entry, qty, placedAt), filledAt: s[k]!.time, decision: {
+        thesis: `pullback MM20 : ${symbol} revient sur sa moyenne à 20 après trois barres de repli calme, au-dessus de la MM60 depuis trois mois ; reprise du plus haut de la veille.`,
+        invalidation: `Clôture sous ${formatQuote(stop0)}, le plus bas de la barre d’entrée.`,
+        setup: 'pullback MM20', strategyVersion: 2, riskPct: null, stop: stop0, target,
+        checks: [{ kind: 'TRADE_RISK_PCT' as const, measured, limit: DEFAULT_LIMIT_CONFIG.limits.TRADE_RISK_PCT, state: 'near' as const }],
+      } };
+      // The ledger cut the stop to the half the target left: its last size.
+      const stopLeg = { ...leg('stop', 'STP', trail, qty / 2, placedAt), status: stopped ? 'filled' as const : 'cancelled' as const };
+      const targetLeg = { ...leg('target', 'LMT', target, qty / 2, placedAt), filledAt: s[j2]!.time };
+      const fill = (order: LabOrder, side: 'BUY' | 'SELL', size: number, price: number, at: number): SeedFill =>
+        ({ execId: `${order.id}.${at}`, symbol, currency: 'USD', side, qty: size, price, executedAt: at, fxToBase: 1, commission: LAB_COMMISSION, orderId: order.id, bracket: order.bracket, role: order.role });
+      const out: SeedTrades & { end: number } = {
+        orders: [entryLeg, stopLeg, targetLeg],
+        fills: [fill(entryLeg, 'BUY', qty, entry, s[k]!.time), fill(targetLeg, 'SELL', qty / 2, round(Math.max(s[j2]!.open, target)), s[j2]!.time)],
+        changes: [
+          { orderId: stopLeg.id, at: evening(j1), change: 'price', before: stop0, after: entry },
+          { orderId: targetLeg.id, at: evening(j1), change: 'qty', before: qty, after: qty / 2 },
+          { orderId: stopLeg.id, at: evening(j2), change: 'price', before: entry, after: trail },
+        ],
+        closes: [],
+        end: j2 + 4,
+      };
+      if (stopped) {
+        stopLeg.filledAt = s[j3!]!.time;
+        out.fills.push(fill(stopLeg, 'SELL', qty / 2, round(Math.min(s[j3!]!.open, trail - tick)), s[j3!]!.time));
+        return { ...out, end: j3! };
+      }
+      const closeLeg = { ...leg('target', 'MKT', null, qty / 2, evening(j2 + 3), `close-${bracket}-target`, `close-${bracket}`), filledAt: s[j2 + 4]!.time };
+      out.orders.push(closeLeg);
+      out.changes.push({ orderId: stopLeg.id, at: evening(j2 + 3), change: 'cancel', before: null, after: null });
+      out.fills.push(fill(closeLeg, 'SELL', qty / 2, round(s[j2 + 4]!.open - tick), s[j2 + 4]!.time));
+      out.closes.push({ at: evening(j2 + 3), summary: `${symbol} : moitié prise à l’objectif, le reste clôturé avant la publication de jeudi.`, note: `Clôture du reste de ${symbol} : publication dans trois séances, et le setup interdit de la porter. Stop à +1 R jusque-là ; je sors à l’ouverture plutôt que de parier sur le chiffre.` });
+      return out;
+    }
+  }
+  return null;
+}
+
+// The NAV at every close: the cash the fills left, plus what is held at that bar's close.
+function labEquity(bars: Map<string, Bar[]>, times: readonly number[], fills: readonly SeedFill[]) {
+  return times.map((time) => {
+    const done = fills.filter((f) => f.executedAt <= time);
+    const cash = LAB_CAPITAL + done.reduce((sum, f) => sum + (f.side === 'SELL' ? 1 : -1) * f.qty * f.price - (f.commission ?? 0), 0);
+    const held = new Map<string, number>();
+    for (const f of done) held.set(f.symbol, (held.get(f.symbol) ?? 0) + (f.side === 'BUY' ? f.qty : -f.qty));
+    const value = [...held].reduce((sum, [symbol, qty]) => sum + qty * (bars.get(symbol)!.find((bar) => bar.time === time)?.close ?? 0), 0);
+    return { time, nav: round(cash + value), cash: round(cash) };
+  });
+}
 
 export function seedLab(labPath: string, now = Date.now()): void {
   const db = openDatabase(labPath);
   const lab = createLabStore(db);
   const bars = new Map<string, Bar[]>();
   for (const fixture of UNIVERSE.filter((f) => LAB_SYMBOLS.includes(f.symbol))) {
-    const series = demoHistory(fixture, '1D', now);
+    const series = demoHistory(fixture, '1D', LAB_HISTORY_END);
     bars.set(fixture.symbol, series);
     lab.symbols.upsert({ symbol: fixture.symbol, name: fixture.name, currency: 'USD', exchange: fixture.exchange, minTick: fixture.minTick });
     lab.bars.insert(fixture.symbol, series);
     lab.symbols.harvested(fixture.symbol, now);
   }
-  const clockBars = bars.get('AAPL')!;
-  const startIndex = Math.max(1, clockBars.length - 1 - LAB_EVERY * (LAB_TRADES + 2));
-  const startTime = clockBars[startIndex]!.time;
-  const clock = clockBars.at(-1)!.time;
+  const allBars = bars.get('AAPL')!;
+  // The research run's clock: the last bar before the holdout.
+  const clockIndex = allBars.findLastIndex((bar) => bar.time < LAB_HOLDOUT_FROM);
+  const startIndex = clockIndex - LAB_EVERY * (LAB_TRADES + 2) - 30;
+  const startTime = allBars[startIndex]!.time;
+  const clock = allBars[clockIndex]!.time;
   const runId = randomUUID();
-  const revisedAt = clockBars[startIndex + LAB_EVERY * 6]!.time;
-  // Each bracket on its stock's bars: in at the open, out at the stop, the target or the close six bars later.
-  type Closed = { symbol: string; qty: number; entry: number; exit: number; openedAt: number; closedAt: number };
-  const closed: Closed[] = [];
-  // Written once the run exists: the orders, the fills and the equity reference it.
-  const orders: LabOrder[] = [];
-  const fills: Parameters<typeof lab.fills.insert>[1][] = [];
-  for (let i = 0; i < LAB_TRADES; i++) {
-    const symbol = LAB_SYMBOLS[i % LAB_SYMBOLS.length]!;
-    const series = bars.get(symbol)!;
+  const revisedAt = allBars[startIndex + LAB_EVERY * 6]!.time;
+  const picks = Array.from({ length: LAB_TRADES }, (_, i) => {
     const k = startIndex + LAB_EVERY * i + 2;
-    const entry = round(series[k]!.open);
-    const stop = round(entry * (1 - LAB_STOP));
-    const target = round(entry * (1 + LAB_TARGET));
-    const qty = Math.max(1, Math.floor((LAB_CAPITAL * 0.01) / (entry - stop)));
-    let exit = round(series[k + LAB_HOLD]!.close);
-    let exitAt = series[k + LAB_HOLD]!.time;
-    let exitRole: 'stop' | 'target' | null = null;
-    for (let j = k + 1; j <= k + LAB_HOLD; j++) {
-      const bar = series[j]!;
-      if (bar.low <= stop) {
-        [exit, exitAt, exitRole] = [stop, bar.time, 'stop'];
-        break;
-      }
-      if (bar.high >= target) {
-        [exit, exitAt, exitRole] = [target, bar.time, 'target'];
-        break;
-      }
-    }
-    const bracket = randomUUID();
-    const version = series[k]!.time < revisedAt ? 1 : 2;
-    const setup = LAB_SETUPS[version === 2 ? i % 2 : i % LAB_SETUPS.length]!;
-    const leg = (role: LabOrder['role'], orderType: LabOrder['orderType'], price: number, status: LabOrder['status'], filledAt: number | null, decision: LabOrder['decision']): LabOrder => ({
-      id: randomUUID(), symbol, currency: 'USD', side: 'LONG', role, orderType, price, qty, bracket, status, placedAt: series[k - 1]!.time + 18 * HOUR, filledAt, decision,
-    });
-    const entryLeg = leg('entry', 'LMT', entry, 'filled', series[k]!.time, {
-      thesis: `${setup} : ${symbol} reprend le plus haut de la veille après un repli de trois barres, volume en hausse.`,
-      invalidation: `Clôture sous ${formatQuote(stop)}.`,
-      setup,
-      strategyVersion: version,
-      riskPct: 1,
-      checks: [],
-    });
-    const stopLeg = leg('stop', 'STP', stop, exitRole === 'stop' ? 'filled' : 'cancelled', exitRole === 'stop' ? exitAt : null, null);
-    const targetLeg = leg('target', 'LMT', target, exitRole === 'target' ? 'filled' : 'cancelled', exitRole === 'target' ? exitAt : null, null);
-    orders.push(entryLeg, stopLeg, targetLeg);
-    const out = exitRole === 'stop' ? stopLeg : targetLeg;
-    const fill = (execId: string, side: 'BUY' | 'SELL', price: number, executedAt: number, order: LabOrder) =>
-      ({ execId, symbol, currency: 'USD' as const, side, qty, price, executedAt, fxToBase: 1, commission: LAB_COMMISSION, orderId: order.id, bracket, role: order.role }) as const;
-    fills.push(fill(`${bracket}-in`, 'BUY', entry, series[k]!.time + HOUR, entryLeg), fill(`${bracket}-out`, 'SELL', exit, exitAt + 2 * HOUR, out));
-    closed.push({ symbol, qty, entry, exit, openedAt: series[k]!.time, closedAt: exitAt });
-  }
-  // The NAV at every close from the start: cash plus the open trade at that bar's close.
-  let cash = LAB_CAPITAL;
-  const equity: { time: number; nav: number; cash: number }[] = [];
-  for (let b = startIndex; b < clockBars.length; b++) {
-    const time = clockBars[b]!.time;
-    const realised = closed.filter((trade) => trade.closedAt <= time).reduce((sum, trade) => sum + trade.qty * (trade.exit - trade.entry) - 2 * LAB_COMMISSION, 0);
-    const open = closed.filter((trade) => trade.openedAt <= time && trade.closedAt > time);
-    const unrealised = open.reduce((sum, trade) => sum + trade.qty * ((bars.get(trade.symbol)!.find((bar) => bar.time === time)?.close ?? trade.entry) - trade.entry), 0);
-    const held = open.reduce((sum, trade) => sum + trade.qty * trade.entry, 0);
-    cash = LAB_CAPITAL + realised;
-    equity.push({ time, nav: round(cash + unrealised), cash: round(cash - held) });
-  }
-  const fx = { EUR: 1.08, USD: 1, HKD: 0.13 };
-  lab.runs.create({
-    id: runId, name: LAB_RUN_NAME, createdAt: now - 3 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime, endTime: null, clock, status: 'paused',
-    turns: 42, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 2, cash: round(cash), turnOpenedAt: null, notice: null, blind: false, source: null,
+    const version = allBars[k]!.time < revisedAt ? 1 : 2;
+    return { symbol: LAB_SYMBOLS[i % LAB_SYMBOLS.length]!, k, version, setup: LAB_SETUPS[version === 2 ? i % 2 : i % LAB_SETUPS.length]!, kept: i >= LAB_OLD_TRADES, logged: i >= LAB_OLD_TRADES };
   });
-  for (const order of orders) lab.orders.insert(runId, order);
-  for (const fill of fills) lab.fills.insert(runId, fill);
+  const research = labTrades(bars, picks);
+  const lastTrade = startIndex + LAB_EVERY * LAB_TRADES;
+  const navNow = labEquity(bars, [allBars[lastTrade]!.time], research.fills)[0]!.nav;
+  const managed = managedTrade(bars, lastTrade + 2, clockIndex - 20, navNow);
+  if (managed) for (const key of ['orders', 'fills', 'changes', 'closes'] as const) (research[key] as unknown[]).push(...managed[key]);
+  // The change log started with the fourth trade: the orders before it were marked then, as the migration does.
+  const logStart = picks[LAB_OLD_TRADES]!.k - 1;
+  const fx = { EUR: 1.08, USD: 1, HKD: 0.13 };
+  const equity = labEquity(bars, allBars.slice(startIndex, clockIndex + 1).map((bar) => bar.time), research.fills);
+  lab.runs.create({
+    id: runId, name: LAB_RUN_NAME, createdAt: now - 3 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime, endTime: LAB_HOLDOUT_FROM - 1, clock, status: 'done',
+    turns: 42, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 2, cash: equity.at(-1)!.cash, turnOpenedAt: null, notice: null, blind: false, source: null,
+  });
+  for (const order of research.orders) lab.orders.insert(runId, order);
+  for (const fill of research.fills) lab.fills.insert(runId, fill);
+  for (const order of research.orders.slice(0, 3 * LAB_OLD_TRADES)) lab.changes.record(runId, { orderId: order.id, at: allBars[logStart]!.time + 18 * HOUR, change: 'log_start', before: null, after: null });
+  for (const change of research.changes) lab.changes.record(runId, change);
   for (const point of equity) lab.equity.record(runId, point);
   lab.strategy.write(runId, { version: 1, writtenAt: startTime, body: LAB_STRATEGY_V1, reason: 'Première version : trois setups de continuation, 1 % de risque.' });
-  lab.strategy.write(runId, { version: 2, writtenAt: revisedAt, body: LAB_STRATEGY_V2, reason: 'Revue à 20 trades : le retest de support perd, retiré.' });
-  lab.notes.write(runId, { id: randomUUID(), writtenAt: revisedAt, kind: 'review', body: 'Vingt trades clos : 55 % de réussite, 0,7 R de moyenne, drawdown 3,1 %. Le retest de support fait les trois pires ; les pullbacks tiennent. Version 2 écrite.' });
-  lab.notes.write(runId, { id: randomUUID(), writtenAt: clockBars.at(-8)!.time, kind: 'lesson', body: 'Une entrée la veille d’une publication n’est jamais un pullback : le moteur la refuse, et il a raison.' });
+  lab.strategy.write(runId, { version: 2, writtenAt: revisedAt, body: LAB_STRATEGY_V2, reason: 'Revue : le retest de support retiré, la gestion des pullbacks écrite.', rules: LAB_RULES_V2 });
+  lab.notes.write(runId, { id: randomUUID(), writtenAt: revisedAt, kind: 'review', body: 'Revue : six trades, trop peu pour trancher sur un chiffre. Le retest de support se fait sortir dans la séance ; je le retire plutôt que de lui chercher un meilleur stop. Version 2 écrite.' });
+  lab.notes.write(runId, { id: randomUUID(), writtenAt: allBars[clockIndex - 8]!.time, kind: 'lesson', body: 'Une entrée la veille d’une publication n’est jamais un pullback : le moteur la refuse, et il a raison.' });
   // A note is dated by the run's clock, which stands still through its turn: here the last turn's start.
-  lab.notes.write(runId, { id: randomUUID(), writtenAt: clockBars.at(-6)!.time, kind: 'turn', body: 'Aucun setup propre aujourd’hui : NVDA tendu à 3 % de sa moyenne, META sous sa zone de valeur. Réveil dans cinq barres.' });
+  lab.notes.write(runId, { id: randomUUID(), writtenAt: allBars[clockIndex - 6]!.time, kind: 'turn', body: 'Aucun setup propre aujourd’hui : NVDA tendu à 3 % de sa moyenne, META sous sa zone de valeur. Réveil dans cinq barres.' });
+  // The turns Hermes closed a trade in, numbered on the way to the last three, then those.
+  research.closes.forEach((close, i) => {
+    const n = 28 + i;
+    lab.turns.open(runId, { n, clockStart: close.at, openedAt: now - (60 - n) * HOUR });
+    lab.turns.end(runId, n, { clockEnd: close.at + DAY, wake: { onFill: true }, summary: close.summary, endedAt: now - (60 - n) * HOUR + 4 * 60_000, events: [] });
+    lab.notes.write(runId, { id: randomUUID(), writtenAt: close.at, kind: 'turn', body: close.note });
+  });
   for (const n of [40, 41, 42]) {
-    const from = clockBars.at(-1 - (43 - n) * 5)!.time;
-    const to = clockBars.at(-1 - (42 - n) * 5)!.time;
+    const from = allBars[clockIndex - (43 - n) * 5]!.time;
+    const to = allBars[clockIndex - (42 - n) * 5]!.time;
     lab.turns.open(runId, { n, clockStart: from, openedAt: now - (43 - n) * HOUR });
     lab.turns.end(runId, n, { clockEnd: to, wake: { bars: 5 }, summary: n === 42 ? 'Rien à faire, réveil dans cinq barres.' : 'Position tenue, stop remonté.', endedAt: now - (43 - n) * HOUR + 3 * 60_000, events: [] });
   }
+
+  // Version 2's holdout: the half-year research never saw, played once with the strategy frozen.
+  const holdoutId = randomUUID();
+  const holdoutStart = clockIndex + 1;
+  const holdoutPicks = Array.from({ length: LAB_HOLDOUT_TRADES }, (_, i) => ({ symbol: LAB_SYMBOLS[(i + 2) % LAB_SYMBOLS.length]!, k: holdoutStart + 2 + 20 * i, version: 1, setup: LAB_SETUPS[i % 2]!, kept: true, logged: true }));
+  const holdout = labTrades(bars, holdoutPicks);
+  const holdoutEquity = labEquity(bars, allBars.slice(holdoutStart).map((bar) => bar.time), holdout.fills);
+  lab.runs.create({
+    id: holdoutId, name: LAB_HOLDOUT_NAME, createdAt: now - 2 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime: allBars[holdoutStart]!.time, endTime: null, clock: allBars.at(-1)!.time, status: 'done',
+    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: 'Fin de l’historique récolté.', blind: false, source: { runId, version: 2 },
+  });
+  for (const order of holdout.orders) lab.orders.insert(holdoutId, order);
+  for (const fill of holdout.fills) lab.fills.insert(holdoutId, fill);
+  for (const change of holdout.changes) lab.changes.record(holdoutId, change);
+  for (const point of holdoutEquity) lab.equity.record(holdoutId, point);
+  lab.strategy.write(holdoutId, { version: 1, writtenAt: allBars[holdoutStart]!.time, body: LAB_STRATEGY_V2, reason: `Reprise de la stratégie v2 du run « ${LAB_RUN_NAME} », pour un contre-test sur une autre période.`, rules: LAB_RULES_V2 });
   db.close();
 }
 

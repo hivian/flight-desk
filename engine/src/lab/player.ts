@@ -1,15 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
-import { LAB_DEFAULTS, type LabCurrency, type LabEvent, type LabOrder, type LabRun, type LabRunInput, type LabState, type Wake } from '../../../shared/lab.ts';
+import { LAB_DEFAULTS, type LabCurrency, type LabEvent, type LabOrder, type LabProof, type LabRun, type LabRunInput, type LabState, type LabTrade, type LabVersionRecord, type Wake } from '../../../shared/lab.ts';
 import type { FxRates, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
-import { matchTrades } from '../trades/match-trades.ts';
+import { matchTrades, type Trade } from '../trades/match-trades.ts';
+import { maxDrawdownOf } from '../../../shared/performance.ts';
 import { tradeSummaries } from '../trades/trade-summaries.ts';
 import { DEFAULT_LIMIT_CONFIG, DEFAULT_TICK, fxRate, rebased } from '../../../shared/risk.ts';
 import { benchmarkOf, BLIND_SHIFT_MS } from '../../../shared/lab-universe.ts';
 import { buildBlind, eraOf } from './blind.ts';
 import { commissionOf, fillsOnBar, navOf, settle } from './ledger.ts';
+import { labTradeDetail, type Planned } from './trade-detail.ts';
 import type { LabStore, StoredRun } from './lab-store.ts';
 
 export type Player = ReturnType<typeof createPlayer>;
@@ -55,12 +57,11 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   };
   const withNav = (run: StoredRun): LabRun => ({ ...run, nav: navAt(run), holdout: run.startTime >= holdoutTime(run.blind), benchmark: benchmarkOf(run.blind), benchmarkNav: benchmarkNavAt(run) });
 
-  // The stop an entry was placed with. Kept in its decision since 12 Dec. 2026; before, found back from the risk the guard
-  // measured then (percent of the NAV at the clock, for its shares, from its price or the last close at the market):
-  // the stop leg itself may have moved since, a stop raised to the entry would put the risk at nothing and the R past
-  // any measure.
-  function plannedStop(runId: string, entry: LabOrder, fxToBase: FxRates): number | null {
-    if (entry.decision?.stop !== undefined) return entry.decision.stop;
+  // The stop an entry was placed with, when its decision did not keep it (the orders before 12 Dec. 2026): found back
+  // from the risk the guard measured then (percent of the NAV at the clock, for its shares, from its price or the last
+  // close at the market). The stop leg itself may have moved since: a stop raised to the entry would put the risk at
+  // nothing and the R past any measure.
+  function rebuiltStop(runId: string, entry: LabOrder, fxToBase: FxRates): number | null {
     const measured = entry.decision?.checks.find((check) => check.kind === 'TRADE_RISK_PCT')?.measured;
     const nav = store.equity.navAt(runId, entry.placedAt);
     const from = entry.price ?? lastClose(entry.symbol, entry.placedAt);
@@ -70,24 +71,106 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     return entry.side === 'LONG' ? from - perShare : from + perShare;
   }
 
+  // A bracket's stop and target as planned, and where each is known from: kept in the entry's decision, the stop rebuilt
+  // from the risk measured, or else the leg's last price.
+  function plannedLevels(runId: string, legs: readonly LabOrder[], fxToBase: FxRates): { stop: Planned; target: Planned } {
+    const entry = legs.find((leg) => leg.role === 'entry');
+    const stopLeg = legs.find((leg) => leg.role === 'stop')?.price;
+    const targetLeg = legs.find((leg) => leg.role === 'target')?.price;
+    const rebuilt = entry && entry.decision?.stop === undefined ? rebuiltStop(runId, entry, fxToBase) : null;
+    const stop: Planned = entry?.decision?.stop !== undefined ? { price: entry.decision.stop, source: 'placed' } : rebuilt !== null ? { price: rebuilt, source: 'risk' } : stopLeg != null ? { price: stopLeg, source: 'order' } : null;
+    const target: Planned = entry?.decision?.target !== undefined ? { price: entry.decision.target, source: 'placed' } : targetLeg != null ? { price: targetLeg, source: 'order' } : null;
+    return { stop, target };
+  }
+
+  // The run's trades as the fills make them, the desk's way.
+  const matched = (runId: string): Trade[] => matchTrades(store.fills.of(runId), Object.fromEntries(store.positions.of(runId).map((p) => [p.symbol, p.qty])));
+
   // The run's trades, rebuilt from its fills as the desk's are from the broker's; each carries the decision of its
   // entry (thesis, invalidation, stop and target), its R against the stop it was placed with.
-  function trades(runId: string): TradeSummary[] {
-    const held = Object.fromEntries(store.positions.of(runId).map((p) => [p.symbol, p.qty]));
-    const matched = matchTrades(store.fills.of(runId), held);
+  function summaries(runId: string, trades: readonly Trade[]): TradeSummary[] {
     const fxToBase = store.runs.get(runId)?.fxToBase;
-    return tradeSummaries(matched, {
+    return tradeSummaries(trades, {
       orderOf: (bracket) => {
         const legs = store.orders.bracket(runId, bracket);
         const entry = legs.find((leg) => leg.role === 'entry');
-        const stop = entry && fxToBase ? (plannedStop(runId, entry, fxToBase) ?? legs.find((leg) => leg.role === 'stop')?.price) : undefined;
-        const target = entry?.decision?.target ?? legs.find((leg) => leg.role === 'target')?.price;
-        if (!entry || stop == null || target == null) return undefined;
+        const { stop, target } = fxToBase ? plannedLevels(runId, legs, fxToBase) : { stop: null, target: null };
+        if (!entry || !stop || !target) return undefined;
         const decision = entry.decision ? { thesis: entry.decision.thesis, invalidation: entry.decision.invalidation } : {};
-        return { decision, stop, target };
+        return { decision, stop: stop.price, target: target.price };
       },
       reviewOf: () => undefined,
     });
+  }
+  const trades = (runId: string): TradeSummary[] => summaries(runId, matched(runId));
+
+  // The trades as the page shows them: each with its plan, its life from its orders, fills and changes, its exit and
+  // what the bars did while it was held.
+  function tradesInFull(runId: string): LabTrade[] {
+    const run = store.runs.get(runId);
+    if (!run) return [];
+    const all = matched(runId);
+    const fills = store.fills.of(runId);
+    const changes = store.changes.of(runId);
+    return summaries(runId, all).map((summary, i) => {
+      const trade = all[i]!;
+      const legs = trade.orderRefs.flatMap((bracket) => store.orders.bracket(runId, bracket));
+      return {
+        ...summary,
+        ...labTradeDetail({
+          trade,
+          fills,
+          changes,
+          legs,
+          planned: (bracket) => plannedLevels(runId, legs.filter((leg) => leg.bracket === bracket), run.fxToBase),
+          stop: summary.decision?.stop ?? null,
+          bars: store.bars.between(trade.symbol, trade.openedAt, trade.closedAt ?? run.clock),
+          tick: store.symbols.get(trade.symbol)?.minTick ?? DEFAULT_TICK,
+          runDone: run.status === 'done',
+          navAt: (time) => store.equity.navAt(runId, time),
+          lastClose: (time) => lastClose(trade.symbol, time),
+          turnAt: (clock) => {
+            const turn = store.turns.startedAt(runId, clock);
+            return turn && { n: turn.n, summary: turn.summary, notes: store.notes.at(runId, clock, 'turn') };
+          },
+        }),
+      };
+    });
+  }
+
+  // The trades closed and the deepest fall of the NAV under the strategy version in force, since it was written: what a
+  // proposal needs.
+  function versionRecord(runId: string): LabVersionRecord | null {
+    const version = store.strategy.latest(runId);
+    if (!version) return null;
+    const closed = trades(runId).filter((trade) => trade.closedAt !== null && trade.closedAt > version.writtenAt).length;
+    const deepest = maxDrawdownOf(store.equity.of(runId).filter((point) => point.time >= version.writtenAt).map((point) => point.nav));
+    return { version: version.version, writtenAt: version.writtenAt, closed, maxDrawdownPct: Math.round(deepest * 1000) / 10 };
+  }
+
+  // Where the version in force stands: its figures here, and the run that plays its holdout. A version is known by the
+  // run that wrote it: a copy's first version is its source's.
+  function proof(runId: string): LabProof | null {
+    const run = store.runs.get(runId);
+    const record = versionRecord(runId);
+    if (!run || !record) return null;
+    const author = record.version === 1 && run.source ? run.source : { runId: run.id, version: record.version };
+    const plays = (other: StoredRun) => other.startTime >= holdoutTime(other.blind) && (other.id === run.id || (other.source?.runId === author.runId && other.source.version === author.version));
+    const found = run.startTime >= holdoutTime(run.blind) ? run : store.runs.all().find(plays);
+    if (!found) return { record, holdout: null };
+    const shown = withNav(found);
+    return {
+      record,
+      holdout: {
+        runId: found.id,
+        name: found.name,
+        status: found.status,
+        self: found.id === run.id,
+        returnPct: (shown.nav / shown.capital - 1) * 100,
+        benchmarkPct: shown.benchmarkNav === null ? null : (shown.benchmarkNav / shown.capital - 1) * 100,
+        record: found.id === run.id ? record : versionRecord(found.id),
+      },
+    };
   }
 
   // A review is due once LAB_DEFAULTS.reviewEveryTrades trades closed under the strategy version in force, or the NAV
@@ -182,7 +265,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     store.equity.record(run.id, { time: clock, nav: input.capital, cash: input.capital });
     if (taken) {
       const from = store.runs.get(input.fromRun!.runId);
-      store.strategy.write(run.id, { version: 1, writtenAt: clock, body: taken.body, reason: t('Reprise de la stratégie v{version} du run « {name} », pour un contre-test sur une autre période.', { version: taken.version, name: from?.name ?? input.fromRun!.runId }) });
+      store.strategy.write(run.id, { version: 1, writtenAt: clock, body: taken.body, ...(taken.rules ? { rules: taken.rules } : {}), reason: t('Reprise de la stratégie v{version} du run « {name} », pour un contre-test sur une autre période.', { version: taken.version, name: from?.name ?? input.fromRun!.runId }) });
     }
     return withNav(run);
   }
@@ -334,6 +417,9 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   return {
     state,
     trades,
+    tradesInFull,
+    versionRecord,
+    proof,
     reviewDue,
     createRun,
     runs: (): LabRun[] => store.runs.all().map(withNav),

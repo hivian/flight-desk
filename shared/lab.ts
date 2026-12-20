@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { msg } from './i18n.ts';
-import { LIMIT_KINDS, type Check, type Currency, type FxRates, type LimitConfig, type OrderType, type PlanLevel, type Side, Ticker } from './schemas.ts';
+import { LIMIT_KINDS, type Check, type Currency, type FxRates, type LimitConfig, type OrderType, type PlanLevel, type Side, Ticker, type TradeSummary } from './schemas.ts';
 
 // The lab: Hermes trades alone on the real daily history, from a capital, on a ledger of its own that reaches no
 // broker. The engine keeps the clock: Hermes sees the bars up to it, places orders that fill from the next bar on,
@@ -60,6 +60,9 @@ const TEXT_LENGTH = 4000;
 const STRATEGY_LENGTH = 20_000;
 const MAX_LEVELS = 20;
 const MAX_TURNS = 5000;
+const RULE_LENGTH = 600;
+const SETUP_LENGTH = 40;
+const MAX_SETUPS = 5;
 
 const Limits = z.object(Object.fromEntries(LIMIT_KINDS.map((kind) => [kind, z.number().positive()])) as Record<(typeof LIMIT_KINDS)[number], z.ZodNumber>);
 
@@ -170,11 +173,83 @@ export type LabOrder = {
   decision: LabDecision | null;
 };
 
+// A working order Hermes changed, at the run's clock: its price or size (the value before and after), or its
+// cancellation. `log_start` marks an order placed before the changes were kept: a move before that left only its result.
+export type LabOrderChange = { orderId: string; at: number; change: 'price' | 'qty' | 'cancel' | 'log_start'; before: number | null; after: number | null };
+
+// Where a level of a trade's plan comes from: kept with the order when it was placed; rebuilt afterwards from the risk
+// the guard measured then (the orders placed before 12 Dec. 2026 kept no stop); or the order's last price (neither kept:
+// a move since would be in it).
+export type LabLevelSource = 'placed' | 'risk' | 'order';
+
+// A trade's plan, read from its first entry order: what Hermes asked and what the guard measured when it was placed.
+export type LabTradePlan = {
+  placedAt: number;
+  orderType: OrderType;
+  // The entry as placed; null at the market.
+  entry: number | null;
+  // The price the guard measured the risk from: the entry, or the last close for an order at the market.
+  reference: number | null;
+  qty: number;
+  stop: number | null;
+  stopSource: LabLevelSource | null;
+  target: number | null;
+  targetSource: LabLevelSource | null;
+  // The risk Hermes asked, in percent of the NAV; null when he gave the shares.
+  riskAsked: number | null;
+  // The guard's measure of the risk to the stop, in percent of the NAV, and its limit then.
+  riskPct: number | null;
+  riskLimit: number | null;
+  // The NAV at the bar the order was placed on, in the base currency.
+  nav: number | null;
+  thesis: string;
+  invalidation: string;
+  setup: string;
+  strategyVersion: number;
+};
+
+// What happened to a trade, from its orders, their fills and their changes, at the run's clock.
+export type LabTradeStep =
+  // An entry order placed with its stop and target; a second one on the same position is an add.
+  | { kind: 'placed'; at: number; orderType: OrderType; price: number | null; qty: number; stop: number | null; stopSource: LabLevelSource | null; target: number | null; targetSource: LabLevelSource | null }
+  // A fill. `close`: the order Hermes sent to close at the market. `slippage`: what the lab took against the fill, per
+  // share (a tick at the market and on a stop triggered at its price); `gap`: filled at the open, past its price.
+  | { kind: 'fill'; at: number; role: PlanLevel; close: boolean; orderType: OrderType; orderPrice: number | null; qty: number; price: number; commission: number; slippage: number; gap: boolean; partial: boolean; add: boolean }
+  // A working order moved, resized or cancelled by Hermes. `at` null: a move the records keep only the result of, its
+  // `before` the plan's level (`rebuilt` when that level is).
+  | { kind: 'change'; at: number | null; role: PlanLevel; change: 'price' | 'qty' | 'cancel'; before: number | null; after: number | null; rebuilt: boolean }
+  // Hermes asked for the position to be closed at the market.
+  | { kind: 'close'; at: number };
+
+// How a trade left the market, by the order that filled its last exit; or still open, at the clock or at the run's end.
+export const LAB_EXIT_REASONS = ['stop', 'target', 'closed', 'open', 'runEnded'] as const;
+export type LabExitReason = (typeof LAB_EXIT_REASONS)[number];
+
+// A trade as the lab page shows it: the summary, its plan, its life step by step, how it ended, and what the bars say.
+export type LabTrade = TradeSummary & {
+  // Its first entry's bracket: the drawings Hermes tied to the trade, while it is open.
+  bracket: string | null;
+  plan: LabTradePlan | null;
+  steps: LabTradeStep[];
+  exit: LabExitReason;
+  // For a trade Hermes closed: the turn he did it in, its summary and the notes he wrote in it.
+  closeTurn: { n: number; summary: string | null; notes: string[] } | null;
+  // 1 R in the base currency: from the average entry to the planned stop, for the largest size held.
+  risk: number | null;
+  // The slippage of every fill, in the base currency: already in the fill prices, so in the P&L.
+  slippage: number;
+  // The worst and best the bars went from the average entry, per share, over the bars from the entry's to the exit's
+  // (the clock's while open), whole bars both: their order within a day is unknown.
+  excursion: { bars: number; adverse: number; favourable: number } | null;
+  // From this clock on its orders' changes are kept; null when kept since they were placed.
+  changesFrom: number | null;
+};
+
 type LabEventKind = 'fill' | 'cancelled' | 'level' | 'dividend' | 'end' | 'cap';
 export type LabEvent = { at: number; kind: LabEventKind; symbol: string | null; text: string };
 
 export type LabEquityPoint = { time: number; nav: number; cash: number };
-export type LabStrategy = { version: number; writtenAt: number; body: string; reason: string };
+export type LabStrategy = { version: number; writtenAt: number; body: string; reason: string; rules?: LabSetupRule[] };
 export type LabNote = { id: string; writtenAt: number; kind: LabNoteKind; body: string };
 export type LabTurn = {
   n: number;
@@ -267,7 +342,34 @@ export type BacktestResult = {
 };
 export type LabBacktest = { id: string; createdAt: number; clock: number; name: string; spec: Record<string, unknown>; result: BacktestResult };
 
-export const LabStrategyInput = z.object({ body: z.string().trim().min(1).max(STRATEGY_LENGTH), reason: z.string().trim().min(1).max(TEXT_LENGTH) });
+// One setup of a strategy as rules a trader could follow by hand on a chart. Its name is the one its orders carry; every
+// other field is optional while the versions written before have none.
+const ruleText = (what: string) => z.string().trim().min(1).max(RULE_LENGTH).optional().describe(what);
+export const LabSetupRule = z.strictObject({
+  setup: z.string().trim().min(1).max(SETUP_LENGTH).describe('The setup\'s name, the same as its orders\' setup.'),
+  timeframe: ruleText('The bars it reads: the daily, the weekly for the trend.'),
+  universe: ruleText('The stocks it trades and the filters they must pass (trend, liquidity, sector, the benchmark).'),
+  entry: ruleText('The trigger: the condition on a bar\'s close, the order type and its price.'),
+  stop: ruleText('Where the stop goes and how it is computed.'),
+  exit: ruleText('The target, a time exit, how the stop is moved.'),
+  size: ruleText('The size: the risk in percent of the NAV.'),
+  invalidation: ruleText('What voids the setup before the entry fills, or afterwards.'),
+});
+export type LabSetupRule = z.infer<typeof LabSetupRule>;
+export const LabStrategyInput = z.object({
+  body: z.string().trim().min(1).max(STRATEGY_LENGTH),
+  reason: z.string().trim().min(1).max(TEXT_LENGTH),
+  rules: z.array(LabSetupRule).min(1).max(MAX_SETUPS).optional().describe('Each setup of the version as rules the trader could follow by hand, numbers and indicator settings included.'),
+});
+
+// A strategy version's figures in one run, since it was written: what a review and a proposal read.
+export type LabVersionRecord = { version: number; writtenAt: number; closed: number; maxDrawdownPct: number };
+// Where the version in force stands on the way to proof: its figures in this run, and the run that plays its holdout,
+// none yet, this one, or another.
+export type LabProof = {
+  record: LabVersionRecord;
+  holdout: { runId: string; name: string; status: LabRunStatus; self: boolean; returnPct: number; benchmarkPct: number | null; record: LabVersionRecord | null } | null;
+};
 export const LabNoteInput = z.object({ kind: z.enum(LAB_NOTE_KINDS), body: z.string().trim().min(1).max(TEXT_LENGTH) });
 
 // The bars a lab chart shows, the page's and the engine's default alike.
