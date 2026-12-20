@@ -84,6 +84,16 @@ export function monthsBackToSeededWeek(now = Date.now()): number {
 const WEEKLY_NOTE =
   "Semaine de 7 trades, 3 suivis du plan.\n\nTon point faible reste la sortie : SAN quitté avant l'invalidation, AMZN gardé après elle. Les deux erreurs vont dans des sens opposés, ce qui montre que la règle n'est pas encore un réflexe.\n\nPour la semaine prochaine : note l'invalidation en prix dans le ticket et ne sors qu'à elle ou à l'objectif.";
 
+// Hermes' other notes of that week, one per section of the journal: the daily signal, a stock's dossier, the
+// observation month's review, a conversation at the desk. Hours from the week's Monday.
+const NOTES = [
+  { kind: 'review', hours: 9, symbol: null, body: "Bilan de la période d'observation, du 3 novembre au 3 décembre\n\n42 ordres envoyés, 9 au-delà d'une limite : 6 fois le nombre de trades du jour, 3 fois le risque par trade. Les dépassements viennent tous des après-midi qui suivent une perte.\n\nLimites que je fixerais : risque par trade 0,75 %, perte du jour 2 %, 4 trades par jour." },
+  { kind: 'signal', hours: 3 * 24 + 8, symbol: 'NVDA', body: "Signal du jour : NVDA — un volume à 2,6 fois sa moyenne de 20 séances, sans nouvelle, sur un plus haut de trois mois.\n\nHypothèse (confiance moyenne) : des achats d'institutions avant les résultats. À surveiller : une clôture sous 114 l'invaliderait d'ici deux semaines." },
+  { kind: 'note', hours: 6 * 24 + 18, symbol: 'MC', body: "MC — aucune position ; le trade de la semaine, acheté lundi sur le support de 640 et vendu à l'objectif. Le titre tient au-dessus de sa moyenne de 50 séances ; la prochaine résistance est vers 680." },
+  { kind: 'note', hours: 6 * 24 + 18, symbol: 'AMZN', body: "AMZN — aucune position ; gagnant malgré une invalidation franchie mardi. Le titre a repris 218, mais le gain vient du marché, pas du plan." },
+  { kind: 'conversation', hours: 5 * 24 + 11, symbol: 'MC', body: 'MC, 1D : biais haussier tant que 628 tient. On attend une clôture au-dessus de 664 pour parler de reprise de tendance.' },
+] as const;
+
 // Monday at midnight, in the desk's zone, of the week before the one of `now`: the week the engine's review names.
 const lastMonday = (now: number): number => deskTime(addDays(deskMonday(now), -7));
 
@@ -131,6 +141,7 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
   }
   // Hermes' weekly note, written on the Sunday evening of that week.
   coaching.recordNote('weekly', WEEKLY_NOTE, monday + 6 * DAY + 20 * HOUR);
+  for (const note of NOTES) coaching.recordNote(note.kind, note.body, monday + note.hours * HOUR, note.symbol);
   db.close();
 }
 

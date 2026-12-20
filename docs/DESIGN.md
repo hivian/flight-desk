@@ -16,7 +16,7 @@ par `web/src/tokens.ts`.
 | Secondaire | `rule-strong` → `set` au survol | | | Les autres actions : contour, texte `ink-2`. |
 | Gain | `good` / `good-ink` | `#3fae66` / `#6fd496` | `#127a3e` / `#0d6633` | Réservé au gain et à ce qui va bien. |
 | Perte, danger | `critical` / `critical-ink` | `#d94a42` / `#ff8a80` | `#c42b2b` / `#a3201f` | Réservé à la perte, au stop, à l'arrêt d'urgence, au compte réel. |
-| Prudence | `warning` | `#f3ad3d` | `#8a4b00` | Réservé aux alertes. |
+| Prudence | `warning` | `#f3ad3d` | `#8a4b00` | Réservé aux alertes, et au signal du jour dans le journal de Hermes. |
 | Hermès | `hermes` | `#f4c534` | `#6b4f0f` | L'or de son caducée : sa marque (le titre de sa fenêtre, tête de chaque réponse, conversation vide), le filet à gauche de ses réponses, sa marque qui respire pendant l'attente. Sa bulle en bas à droite est un voyant (`hermes-bubble`) : verre sombre dans les deux thèmes, lampe or fixe `#f4c534` qui luit, pastille des réponses à lire dans le même or. Jamais pour une donnée ni une action. |
 | Surfaces | `night`, `panel`, `raised` | `#181c20`, `#252b30`, `#30373d` | `#f0f2f6`, `#e1e5ec`, `#f8f9fb` | Contenu et graphique ; barres autour ; champs et sélections. |
 | Filets | `rule`, `rule-strong` | `#3a4249`, `#4f5861` | `#c3c9d4`, `#9aa2b1` | Séparations ; contours de boutons. |
@@ -63,6 +63,10 @@ de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure 
 - Voyants (`Annunciator`, classe `annunciator`) : verre sombre allumé dans la couleur de l'état, identique dans les deux
   thèmes. Vert compte démo, rouge compte réel, ambre mois d'observation (« Obs. J5/30 »), ambre aussi pendant un
   changement de compte. Réservés aux états qui doivent rester visibles en permanence.
+- Journal de Hermes (`JournalView.tsx`) : chaque note porte une pastille et un filet à gauche dans l'accent de sa section,
+  rappelé par un point dans le filtre. Ambre pour les signaux (l'irrégularité du jour qui demande un coup d'œil), cyan pour
+  les revues (elles jugent le plan), encre pour les conversations, gris discret pour les notes par valeur et les autres. L'or
+  de Hermès n'y entre pas : à ΔE 9,5 de l'ambre, il ne s'en distingue pas.
 
 ## Typographie
 

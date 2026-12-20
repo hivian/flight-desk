@@ -17,7 +17,7 @@ export const observationRequest = (window: ObservationWindow): Alert => ({
   message: [
     t("Période d'observation terminée, du {since} au {until} : aucune limite n'a bloqué d'ordre, chacune a été mesurée.", { since: dayFormat().format(window.since), until: dayFormat().format(window.until) }),
     t('Lis get_observation_report (dont les limites changées pendant la période et leurs motifs), puis list_trades sur la période.'),
-    t("Écris ton bilan avec record_coaching_note (kind note) : un avis psychologique (impulsivité, taille des positions, respect des stops, enchaînements après une perte, limites relevées en cours de route) et technique (sorties, R), en citant les trades."),
+    t("Écris ton bilan avec record_coaching_note (kind review) : un avis psychologique (impulsivité, taille des positions, respect des stops, enchaînements après une perte, limites relevées en cours de route) et technique (sorties, R), en citant les trades."),
     t('Termine par les limites que tu fixerais (risque par trade, perte du jour, trades par jour, risque ouvert) avec leur valeur, et propose les règles de process qui en découlent avec propose_rule.'),
   ].join(' '),
 });

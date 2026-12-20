@@ -337,6 +337,10 @@ describe('the rules and the notes', () => {
     const { call, recordNote, rejects } = fakeDesk();
     expect(await call('record_coaching_note', { kind: 'weekly', body: 'Semaine calme, deux trades tenus.' })).toEqual({ recorded: true, id: 7 });
     expect(recordNote).toHaveBeenCalledWith('weekly', 'Semaine calme, deux trades tenus.', NOW, null);
+    await call('record_coaching_note', { kind: 'signal', body: 'Signal du jour, 18 décembre 2026 : SYM.', symbol: 'SYM' });
+    expect(recordNote).toHaveBeenCalledWith('signal', 'Signal du jour, 18 décembre 2026 : SYM.', NOW, 'SYM');
+    await call('record_coaching_note', { kind: 'review', body: "Bilan de la période d'observation." });
+    expect(recordNote).toHaveBeenCalledWith('review', "Bilan de la période d'observation.", NOW, null);
     rejects('record_coaching_note', { kind: 'daily', body: 'Semaine calme.' });
     rejects('record_coaching_note', { kind: 'note', body: '' });
   });
