@@ -244,8 +244,9 @@ job_id() { awk -v name="$1" '/^  [0-9a-f]+ \[/ { id = $1 } index($0, "Name:") &&
 # written in through the container and owned by Hermes' account.
 for file in prompts/jobs/*.md; do
   name=$(header "$file" name)
-  # A job turned off in .env (HERMES_JOBS_OFF, names separated by spaces): paused if Hermes has it, never created.
-  if [[ " ${HERMES_JOBS_OFF:-} " == *" $name "* ]]; then
+  # A job turned off in .env (HERMES_JOBS_OFF: its file's name without .md, the jobs separated by spaces; the job names
+  # have spaces of their own): paused if Hermes has it, never created.
+  if [[ " ${HERMES_JOBS_OFF:-} " == *" $(basename "$file" .md | sed 's/\.local$//') "* ]]; then
     id=$(job_id "$name")
     [ -n "$id" ] && hermes cron pause "$id" >/dev/null 2>&1
     echo "  $name: off (HERMES_JOBS_OFF)."

@@ -93,15 +93,15 @@ The desk is free; Hermes is billed by Anthropic to your key, per token. What spe
 | Home Assistant voice (`voice`) | each exchange | Claude Haiku 5.5, no reasoning |
 | Coaching and verdicts (`flight-desk-coach`) | each trade closed | the main profile: Claude Opus 5.5 |
 | The lab (`trader`) | each lab session | its profile, cloned from the main one: Claude Opus 5.5 |
-| `Signal`: the morning's candidates | weekdays 08:15 | the main profile |
-| `Propositions`: paper trades from a proved strategy | weekdays 15:00 | the main profile |
+| `signal-du-jour`: the morning's candidates | weekdays 08:15 | the main profile |
+| `flight-desk-trader-live`: paper trades from a proved strategy | weekdays 15:00 | the main profile |
 | `flight-desk-weekly`: the week's review | Fridays 22:30 | the main profile |
-| `Dossiers`: the week ahead's files | Sundays 18:00 | the main profile |
+| `dossiers-flight-desk`: the week ahead's files | Sundays 18:00 | the main profile |
 | Alerts to Discord (`flight-desk`) | each alert | none: delivered as written |
 
 To spend less, in `hermes/.env`, then run `hermes/setup.sh` again:
 
-- `HERMES_JOBS_OFF="Signal Propositions"`: the scheduled jobs you do not want, by name (paused if Hermes has them).
+- `HERMES_JOBS_OFF="signal-du-jour flight-desk-trader-live"`: the scheduled jobs you do not want, by their file's name in `hermes/prompts/jobs` (paused if Hermes has them).
 - `HERMES_MODEL_ANALYST=claude-sonnet-5-5`, `HERMES_REASONING_ANALYST=medium`: a cheaper model or effort for a route's profile (`ANALYST`, `DESK`, `VOICE`, `TRADER`).
 - `HERMES_MODEL=claude-sonnet-5-5`: the main profile's model.
 
