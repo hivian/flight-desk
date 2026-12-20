@@ -14,10 +14,10 @@ import { msg, t, translated } from '../../../shared/i18n.ts';
 const LIMIT_HELP: Record<LimitChangeKind, string> = translated({
   TRADE_RISK_PCT: msg("Ce qu'un trade peut perdre si son stop est touché, en % du capital."),
   POSITION_PCT: msg("Taille d'une seule position, en % du capital."),
-  DAY_LOSS_PCT: msg('Perte du jour plus ce que ce trade peut perdre, en % du capital.'),
+  DAY_LOSS_PCT: msg('Perte du jour depuis minuit, heure du poste, plus ce que ce trade peut perdre, en % du capital.'),
   TRADES_PER_DAY: msg("Ordres envoyés aujourd'hui, celui-ci compris."),
   MARGIN_CUSHION_PCT: msg("Réserve de marge minimale pour ouvrir un trade, mesurée avant l'ordre."),
-  DAY_LOCK: msg("Bloquer les nouveaux ordres quand la perte du jour ou le nombre de trades du jour est atteint, jusqu'à la séance suivante. Sorties, stops et annulations restent permis ; le mois d'observation le suspend."),
+  DAY_LOCK: msg("Bloquer les nouveaux ordres d'entrée quand la perte du jour ou le nombre de trades du jour est atteint, jusqu'à minuit, heure du poste. Sorties, stops et annulations restent permis ; le mois d'observation le suspend."),
 });
 // The limits, then the day's lock: off until the trader turns it on.
 const ROWS: readonly LimitChangeKind[] = [...LIMIT_KINDS, DAY_LOCK];

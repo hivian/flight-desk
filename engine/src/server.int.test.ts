@@ -330,6 +330,28 @@ describe('/api/limits', () => {
     expect((await post(airbusOrder({ qty: 10 }))).statusCode).toBe(200);
   });
 
+  it('counts the day’s loss from the desk’s midnight: the lock lifts then, though IBKR’s daily still holds a US stock’s loss', async () => {
+    // IBKR keeps a US stock's day until near 6 a.m. in Paris: its daily still says −1 000 past midnight.
+    const broker = new (class extends FakeGateway {
+      override account() {
+        return { ...super.account(), dayPnl: -1_000 };
+      }
+    })({ now: () => SIMULATED_NOW, tickMs: 0 });
+    let now = SIMULATED_NOW + 7 * 3_600_000;
+    const server = buildServer({ ...createDesk(db, broker, () => now), allowedHosts: new Set(['localhost']), logger: false });
+    try {
+      await server.inject({ method: 'PUT', url: API.limits, payload: { kind: 'DAY_LOCK', value: 1, reason: 'Je m’arrête quand la journée est faite' } });
+      // 23:00 in Paris: 2,1 % of the capital lost, past the 1,5 % limit.
+      const refused = await post(airbusOrder(), server);
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json().error).toMatch(/^Verrou du jour \(perte du jour de 2,07\s%/);
+      now += 2 * 3_600_000;
+      expect((await post(airbusOrder(), server)).statusCode).toBe(200);
+    } finally {
+      await server.close();
+    }
+  });
+
   it('refuses a change without a reason or a value that makes no sense', async () => {
     const noReason = await change({ kind: 'DAY_LOSS_PCT', value: 2, reason: '' });
     expect(noReason.statusCode).toBe(400);

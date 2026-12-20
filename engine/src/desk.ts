@@ -29,6 +29,7 @@ import { createExecutionStore } from './trades/execution-store.ts';
 import { createTradeTagStore } from './trades/trade-tags.ts';
 import { JOURNAL_TAGS_PREF, journalTagsOf } from '../../shared/journal-tags.ts';
 import { accountView } from './trading/account-view.ts';
+import { createDayPnl } from './trading/day-pnl.ts';
 import { createDecisionStore } from './trading/decision-store.ts';
 import { createLimitStore, DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
 import { createObservation, observationReport } from './trading/observation.ts';
@@ -150,7 +151,9 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     if (kept?.key !== key) kept = { key, value: dayRealized(executions.all(), dayStart) };
     return kept.value;
   };
-  const account = () => accountView({ gateway, store, observing: observation.active, dayRealized: dayRealizedOf }, now());
+  // The day's P&L counted from the desk's midnight, not on IBKR's clock: the day's loss, its lock and its alert read it.
+  const dayPnl = createDayPnl(db);
+  const account = () => accountView({ gateway, store, observing: observation.active, dayRealized: dayRealizedOf, dayPnl }, now());
   const observationState = (): ObservationState => {
     const last = observation.last();
     const since = last?.since ?? now();
@@ -237,5 +240,6 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     now,
     trades,
     account,
+    dayPnl,
   };
 }
