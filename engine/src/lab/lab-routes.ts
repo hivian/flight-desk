@@ -7,7 +7,7 @@ import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import { parsed } from '../http.ts';
 import { LAB_BARS_SHOWN } from '../../../shared/lab.ts';
-import { DEFAULT_TICK } from '../../../shared/risk.ts';
+import { DEFAULT_TICK, rebased } from '../../../shared/risk.ts';
 import { Ticker } from '../../../shared/schemas.ts';
 import type { Lab } from './lab.ts';
 
@@ -39,7 +39,7 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
     const input = parsed(LabRunInput, request.body, reply);
     if (!input) return reply;
     try {
-      return reply.code(201).send(player.createRun(input, gateway.account().fxToBase));
+      return reply.code(201).send(player.createRun(input, rebased(gateway.account().fxToBase, 'EUR')));
     } catch (failure) {
       return reply.code(409).send({ error: failure instanceof Error ? failure.message : String(failure) });
     }

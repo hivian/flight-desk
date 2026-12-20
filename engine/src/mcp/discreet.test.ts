@@ -79,5 +79,8 @@ describe('maskAmounts', () => {
     expect(maskAmounts('Perte du jour : -1 234 € (-2,3 %), marge à 59 %.')).toBe('Perte du jour : [montant] (-2,3 %), marge à 59 %.');
     expect(maskAmounts('ALAB : 200 actions vendues, $5,700 de moins, soit 12 HK$ et 3 USD.')).toBe('ALAB : [quantité] actions vendues, [montant] de moins, soit [montant] et [montant].');
     expect(maskAmounts('Cours 195,50 à 16:02, stop à 194.')).toBe('Cours 195,50 à 16:02, stop à 194.');
+    // An account kept in pounds or francs, a stock in yen or kronor, in either language's format.
+    const amounts = [-1234, 1234].flatMap((value) => ['GBP', 'CHF', 'JPY', 'SEK', 'CAD', 'AUD', 'SGD'].flatMap((currency) => ['fr', 'en'].map((locale) => new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value))));
+    expect(amounts.map((amount) => maskAmounts(`Perte du jour : ${amount}.`))).toEqual(amounts.map(() => 'Perte du jour : [montant].'));
   });
 });

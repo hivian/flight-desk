@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Account, Currency, Instrument, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
+import type { Account, ListingCurrency, Instrument, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { tickRule, type TickRule } from '../../../shared/risk.ts';
@@ -27,7 +27,7 @@ const ORDERS: Record<Order, (a: TradeSummary, b: TradeSummary) => number> = {
   r: (a, b) => (b.r ?? -Infinity) - (a.r ?? -Infinity),
 };
 
-function Pnl({ trade, currency }: { trade: TradeSummary; currency: Currency }) {
+function Pnl({ trade, currency }: { trade: TradeSummary; currency: ListingCurrency }) {
   // Open, the closing column says so.
   if (trade.pnl === null) return <span className={quiet}>—</span>;
   return (
@@ -97,7 +97,7 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
 }
 
 type Props = {
-  baseCurrency: Currency;
+  baseCurrency: ListingCurrency;
   // Its entries still waiting come first; none while the account is not read.
   account: Account | null;
   instruments: readonly Instrument[];

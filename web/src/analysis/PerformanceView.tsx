@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { behaviourOf, BUSY_DAY, QUIET_DAY, winRate, type Behaviour, type Cut } from '../../../shared/behaviour.ts';
-import { type Account, type AccountHistory, type Currency } from '../../../shared/schemas.ts';
+import { type Account, type AccountHistory, type ListingCurrency } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { DAY_MONTH, formatDuration, formatFixed, formatMoney, formatPct, formatR, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
@@ -44,14 +44,14 @@ const ANCHORS = translated([
 ]);
 
 type Unit = 'money' | 'r' | 'account';
-const unitsIn = (currency: Currency): { value: Unit; label: string }[] => [
+const unitsIn = (currency: ListingCurrency): { value: Unit; label: string }[] => [
   { value: 'money', label: currency === 'EUR' ? '€' : '$' },
   { value: 'r', label: 'R' },
   { value: 'account', label: t('Compte') },
 ];
 
 // The result over a window, its curve, the statistics that say whether it holds, and the stocks it came from.
-export function PerformanceView({ baseCurrency, account }: { baseCurrency: Currency; account: Account | null }) {
+export function PerformanceView({ baseCurrency, account }: { baseCurrency: ListingCurrency; account: Account | null }) {
   // The current capital: what the figures without the Flex history measure against.
   const capital = account && Number.isFinite(account.nav) ? account.nav : null;
   const { trades, error } = useTrades();

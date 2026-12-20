@@ -5,6 +5,7 @@ import { requiredIndicatorsOf } from './analysis/required-indicators.ts';
 import { askHermes } from './analysis/ask-hermes.ts';
 import { readFileSync } from 'node:fs';
 import type { ObservationState } from '../../shared/schemas.ts';
+import { rebased } from '../../shared/risk.ts';
 import type { BrokerGateway } from './broker/gateway.ts';
 import { createCoachingStore } from './coaching/coaching-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
@@ -172,7 +173,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       now,
     },
     analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },
-    lab: { store: labStore, player: lab.player, now, fxToEur: () => gateway.account().fxToBase },
+    lab: { store: labStore, player: lab.player, now, fxToEur: () => rebased(gateway.account().fxToBase, 'EUR') },
     chart: {
       drawings,
       priceAlerts,

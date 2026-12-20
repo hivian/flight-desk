@@ -1,5 +1,5 @@
 import { futureRoots } from '../../../shared/index-futures.ts';
-import { activeStops, roundToTick } from '../../../shared/risk.ts';
+import { activeStops, fxRate, roundToTick } from '../../../shared/risk.ts';
 import { applyFill, roleOf } from '../../../shared/orders.ts';
 import { continuousRoot, isIsin, type Bar, type BrokerAccount, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
 import type { WatchItem } from '../../../shared/schemas.ts';
@@ -380,7 +380,7 @@ export class FakeGateway implements BrokerGateway {
       qty: order.qty,
       price,
       executedAt: this.#now(),
-      fxToBase: this.#account.fxToBase[currency],
+      fxToBase: fxRate(this.#account.fxToBase, currency),
       commission: COMMISSION,
     });
   }

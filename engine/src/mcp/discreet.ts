@@ -1,4 +1,5 @@
 import type { Behaviour, Cut } from '../../../shared/behaviour.ts';
+import { fxRate } from '../../../shared/risk.ts';
 import type { Account, ObservationReport, TradeSummary } from '../../../shared/schemas.ts';
 import type { JournalPosition } from '../trades/journal-reader.ts';
 
@@ -14,15 +15,16 @@ const round = (value: number) => Math.round(value * 100) / 100;
 const pct = (value: number | null | undefined, of: number): number | null =>
   value !== null && value !== undefined && Number.isFinite(value) && Number.isFinite(of) && of !== 0 ? round((value / of) * 100) : null;
 
-// An amount in a message, in the desk's formats (« 1 234 € », « -5 700 $US », « $1,234 », « 12 HK$ »), and a count
-// of shares: taken out of what Hermes reads.
-// A number with its thousands' spaces: a space counts only when a digit follows it.
-const NUMBER = '\\d(?:[\\d.,]|[\\s\\u00a0\\u202f](?=\\d))*';
-const AMOUNT = new RegExp(`[-+−]?(?:\\$US|US\\$|HK\\$|\\$|€)\\s?${NUMBER}|[-+−]?${NUMBER}\\s?(?:€|\\$US|US\\$|HK\\$|\\$|EUR|USD|HKD)(?![A-Za-z])`, 'g');
+// An amount in a message, in the desk's formats (« 1 234 € », « -5 700 $US », « $1,234 », « 12 HK$ », « £1,234 »,
+// « CHF 1,234 », « 1 234 SEK »), and a count of shares: taken out of what Hermes reads.
+// A number with its thousands' spaces: a space or a separator counts only when a digit follows it.
+const NUMBER = '\\d(?:\\d|[.,\\s\\u00a0\\u202f](?=\\d))*';
+// A currency's symbol as Intl writes it in either language ($, HK$, US$, CA$, A$, $US, $CA, £, £GB, €, ¥); a code
+// otherwise (CHF, SEK, JPY, any base IBKR keeps an account in).
+const SYMBOL = '(?:[A-Z]{1,2}\\$|\\$(?:[A-Z]{2})?|£(?:GB)?|€|¥)';
+const AMOUNT = new RegExp(`[-+−]?(?:${SYMBOL}\\s?|\\b[A-Z]{3}\\s)${NUMBER}|[-+−]?${NUMBER}\\s?(?:${SYMBOL}|[A-Z]{3})(?![A-Za-z])`, 'g');
 const SHARES = new RegExp(`${NUMBER}\\s?(actions?|titres?|shares?|parts?)\\b`, 'gi');
 export const maskAmounts = (text: string) => text.replace(AMOUNT, '[montant]').replace(SHARES, '[quantité] $1');
-
-const fxOf = (fxToBase: Account['fxToBase'], currency: string) => fxToBase[currency as keyof Account['fxToBase']] ?? Number.NaN;
 
 export function discreetAccount(account: Account) {
   const { nav, grossPositionValue, dayPnl, dayRealized, balances, cashByCurrency, positions, orders, notices, ...rest } = account;
@@ -40,7 +42,7 @@ export function discreetAccount(account: Account) {
       side: qty < 0 ? 'SHORT' : 'LONG',
       avgCost,
       marketPrice,
-      weightPct: pct(Math.abs(qty) * marketPrice * fxOf(account.fxToBase, currency), nav),
+      weightPct: pct(Math.abs(qty) * marketPrice * fxRate(account.fxToBase, currency), nav),
       pnlPct: Number.isFinite(avgCost) && avgCost !== 0 && Number.isFinite(marketPrice) ? round((Math.sign(qty || 1) * (marketPrice - avgCost) * 100) / avgCost) : null,
     })),
     orders: orders.map(({ qty, ...order }) => order),
@@ -51,7 +53,7 @@ export function discreetAccount(account: Account) {
 // A trade's result in percent of what its entry weighed, and in R as before; no quantity, no commissions.
 export function discreetTrade(trade: TradeSummary, fxToBase: Account['fxToBase']) {
   const { qty, pnl, commissions, ...rest } = trade;
-  const entryWeight = trade.entryPrice === null ? Number.NaN : Math.abs(qty) * trade.entryPrice * fxOf(fxToBase, trade.currency);
+  const entryWeight = trade.entryPrice === null ? Number.NaN : Math.abs(qty) * trade.entryPrice * fxRate(fxToBase, trade.currency);
   return { ...rest, pnlPct: pct(pnl, entryWeight) };
 }
 

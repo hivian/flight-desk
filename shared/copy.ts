@@ -111,7 +111,7 @@ export const chartOnlyMessage = (symbol: string) => {
   const foreign = foreignListing(symbol);
   if (indexTicker(symbol)) return t('{symbol} est un indice : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol });
   if (isMetal(symbol)) return t('{symbol} est un métal au comptant : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol });
-  if (foreign) return t('{symbol} est coté en {currency} : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol, currency: foreign.currency });
+  if (foreign) return t('{symbol} est coté en {currency}, une devise que le poste ne trade pas : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol, currency: foreign.currency });
   return t('{symbol} est un future continu : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol });
 };
 // What IBKR refuses on a cryptocurrency (its contract lists no STP, no OCA): the desk says it before sending.

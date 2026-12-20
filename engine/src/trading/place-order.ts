@@ -9,7 +9,7 @@ import {
   type Account,
   type Check,
   type Instrument,
-  type Currency,
+  type ListingCurrency,
   type LimitConfig,
   type ObservationWindow,
   type OrderPlaced,
@@ -46,7 +46,7 @@ export type PlaceOrderResult =
   | { kind: 'positions_unknown' }
   | { kind: 'market'; refusal: MarketRefusal }
   | { kind: 'no_price'; orderType: Exclude<OrderType, 'LMT'> }
-  | { kind: 'cap'; notional: number; cap: number; currency: Currency }
+  | { kind: 'cap'; notional: number; cap: number; currency: ListingCurrency }
   // The day's lock: the day's loss or its trades past their limit, and the trader asked that it stop new orders.
   | { kind: 'locked'; reached: Check[] }
   | ({ kind: 'placed' } & OrderPlaced)

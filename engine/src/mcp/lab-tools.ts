@@ -7,7 +7,7 @@ import { LAB_CURRENCIES, LAB_DEFAULTS, LAB_NOTE_KINDS, LabNoteInput, LabRunInput
 import { benchmarkOf, sectorOf, universeOf } from '../../../shared/lab-universe.ts';
 import { legIssue } from '../../../shared/orders.ts';
 import { closedTrades, statsOf, type Closed, maxDrawdownOf, versusBenchmark } from '../../../shared/performance.ts';
-import { firstIssueWithPath, MARKET_PRICE_RULE, OrderType, Side, TEXT_LENGTH, Ticker, type Bar, type Currency, type TradeSummary } from '../../../shared/schemas.ts';
+import { firstIssueWithPath, MARKET_PRICE_RULE, OrderType, Side, TEXT_LENGTH, Ticker, type Bar, type FxRates, type TradeSummary } from '../../../shared/schemas.ts';
 import { SWING_DEGREES, swingsOf, thresholdFor } from '../../../shared/swings.ts';
 import { addDays, deskDay, deskMonday, deskTime, deskTimeZone } from '../../../shared/time.ts';
 import { planIssueMessage } from '../../../shared/copy.ts';
@@ -21,7 +21,7 @@ import { candlesOf, DEFAULT_COUNT, DRAWINGS_DESCRIPTION, DrawingInput, Indicator
 import { DESK_CLOCK, READ_ONLY, readable, refusal } from './common.ts';
 
 // fxToEur: the account's rates to the euro, fixed into a run Hermes starts, as into one the trader does.
-export type LabDesk = { store: LabStore; player: Player; now: () => number; fxToEur: () => Record<Currency, number> };
+export type LabDesk = { store: LabStore; player: Player; now: () => number; fxToEur: () => FxRates };
 
 const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const DEFAULT_LIST = 50;

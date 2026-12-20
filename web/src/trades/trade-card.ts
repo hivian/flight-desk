@@ -1,5 +1,5 @@
 import { formatMoney, formatPct, formatQuote, formatR } from '../../../shared/format.ts';
-import type { Currency, Side, TradeSummary } from '../../../shared/schemas.ts';
+import type { ListingCurrency, Side, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MONTH_YEAR } from '../format.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -22,7 +22,7 @@ export type CardFigures = {
 };
 
 // The figures the card shows; none for a trade still open or without its entry (opened before the fills were kept).
-export function cardFigures(trade: TradeSummary, currency: Currency, options: CardOptions): CardFigures | null {
+export function cardFigures(trade: TradeSummary, currency: ListingCurrency, options: CardOptions): CardFigures | null {
   if (trade.closedAt === null || trade.entryPrice === null || trade.exitPrice === null || trade.entryPrice <= 0) return null;
   const sign = trade.side === 'LONG' ? 1 : -1;
   // The price's move the trade's way: the stock's own, before fees, whatever the size.

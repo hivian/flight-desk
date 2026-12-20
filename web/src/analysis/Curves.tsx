@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import type { Currency } from '../../../shared/schemas.ts';
+import type { ListingCurrency } from '../../../shared/schemas.ts';
 import { DATE_TIME, dateFormat, formatMoney, formatR, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import type { AccountStats, CurvePoint } from '../../../shared/performance.ts';
@@ -47,7 +47,7 @@ function Curve({ values, baseline, label, count, caption }: { values: number[]; 
 const DAY = dateFormat({ timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 
 // The cumulative result trade after trade, in money or in R.
-export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; unit: 'money' | 'r'; currency: Currency }) {
+export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; unit: 'money' | 'r'; currency: ListingCurrency }) {
   const values = [0, ...points.map((p) => (unit === 'money' ? p.pnl : p.r))];
   const render = (v: number) => (unit === 'money' ? formatMoney(v, currency, true) : formatR(v, true));
   return (
@@ -75,7 +75,7 @@ export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; u
 }
 
 // The account's value at each close, as IBKR's Flex statements give it.
-export function AccountCurve({ stats, currency }: { stats: AccountStats; currency: Currency }) {
+export function AccountCurve({ stats, currency }: { stats: AccountStats; currency: ListingCurrency }) {
   const money = (v: number) => formatMoney(v, currency);
   return (
     <Curve

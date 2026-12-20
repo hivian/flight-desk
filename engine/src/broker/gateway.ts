@@ -79,7 +79,7 @@ export interface BrokerGateway {
   // Lets go of the broker's connection, when the desk switches account.
   close?(): void;
   instruments(): Instrument[];
-  // EUR and USD stocks whose ticker or name matches, followed or not.
+  // Stocks whose ticker or name matches, followed or not: those in a currency the desk trades, the others charted only.
   searchSymbols(query: string): Promise<SymbolMatch[]>;
   // Resolves once the contract and its tick rules are known: bars and orders work for it from then on.
   follow(item: WatchItem): Promise<Instrument>;

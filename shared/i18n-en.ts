@@ -68,7 +68,7 @@ export const EN: Record<string, string | Plural> = {
   "Tu es à découvert de {qty} {symbol} : un trade acheteur retournerait la position, son stop et son objectif encore actifs. Solde d'abord par un ordre simple au marché.": 'You are short {qty} {symbol}: a long trade would reverse the position with its stop and target still working. Close it first with a single market order.',
   '{symbol} est un indice : il se suit sur le graphique, aucun ordre ne part dessus.': '{symbol} is an index: chart only, no order goes out on it.',
   '{symbol} est un métal au comptant : il se suit sur le graphique, aucun ordre ne part dessus.': '{symbol} is a spot metal: chart only, no order goes out on it.',
-  '{symbol} est coté en {currency} : il se suit sur le graphique, aucun ordre ne part dessus.': '{symbol} is quoted in {currency}: chart only, no order goes out on it.',
+  '{symbol} est coté en {currency}, une devise que le poste ne trade pas : il se suit sur le graphique, aucun ordre ne part dessus.': '{symbol} is quoted in {currency}, a currency the desk does not trade: chart only, no order goes out on it.',
   '{symbol} est un future continu : il se suit sur le graphique, aucun ordre ne part dessus.': '{symbol} is a continuous future: chart only, no order goes out on it.',
   'IBKR ne prend pas de stop sur une cryptomonnaie : ordre au marché ou limite seulement.': 'IBKR takes no stop order on a cryptocurrency: market or limit only.',
   'IBKR ne prend ni stop ni objectif attachés sur une cryptomonnaie : la position reste sans protection côté courtier.': 'IBKR takes no attached stop or target on a cryptocurrency: the position stays unprotected at the broker.',

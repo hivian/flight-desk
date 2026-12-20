@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { distancePct, RISK_PRESETS, type Exposure, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
-import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type Currency, type TradingMode } from '../../../shared/schemas.ts';
+import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal } from '../format.ts';
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { Section, Segmented, WarningIcon } from '../ui.tsx';
@@ -59,7 +59,7 @@ export function PlanSection(props: {
 type SizeProps = {
   sizing: Sizing;
   exposure: Exposure | null;
-  currency: Currency;
+  currency: ListingCurrency;
   local?: LocalCurrency;
   onRiskPctChange: (riskPct: number) => void;
   onSharesChange: (shares: number) => void;

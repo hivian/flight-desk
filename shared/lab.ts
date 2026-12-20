@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { msg } from './i18n.ts';
-import { LIMIT_KINDS, type Check, type Currency, type LimitConfig, type OrderType, type PlanLevel, type Side, Ticker } from './schemas.ts';
+import { LIMIT_KINDS, type Check, type Currency, type FxRates, type LimitConfig, type OrderType, type PlanLevel, type Side, Ticker } from './schemas.ts';
 
 // The lab: Hermes trades alone on the real daily history, from a capital, on a ledger of its own that reaches no
 // broker. The engine keeps the clock: Hermes sees the bars up to it, places orders that fill from the next bar on,
@@ -106,7 +106,7 @@ export type LabRun = {
   capital: number;
   baseCurrency: LabCurrency;
   // Fixed when the run is created, from the account's rates then.
-  fxToBase: Record<Currency, number>;
+  fxToBase: FxRates;
   startTime: number;
   // Where the run stops, when it does not run to the end of the history.
   endTime: number | null;

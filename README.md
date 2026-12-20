@@ -148,9 +148,11 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 **Trading**
 - **Chart**: 1 minute to 1 year, extended hours drawn live, about twenty indicators (anchored VWAP, volume profile,
   relative strength, Elliott Wave Oscillator…), drawing tools with an object tree.
-- **Stocks and Bitcoin**: stocks and ETFs priced in euros, dollars or Hong Kong dollars (US exchanges, Euronext, Xetra,
-  Hong Kong), by ticker, name or ISIN, and Bitcoin. Metals, futures, indices and stocks priced in other currencies
-  (London, Zurich…) on the chart only; no options, futures or forex orders.
+- **Stocks and Bitcoin**: stocks and ETFs priced in euros, dollars, pounds (London's pence included), Swiss francs,
+  Canadian and Australian dollars, Swedish, Danish and Norwegian kroner, yen or Hong Kong dollars (US exchanges,
+  Euronext, Xetra, London, Zurich, Toronto, Stockholm, Copenhagen, Oslo, Sydney, Tokyo, Hong Kong), by ticker, name or
+  ISIN, and Bitcoin. Metals, futures, indices and stocks priced in other currencies (Singapore, Johannesburg…) on the
+  chart only; no options, futures or forex orders.
 - **Orders from the plan**: entry, stop and target dragged on the chart, the quantity from the risk you choose;
   brackets, market, stop, limit, extended hours, partial exits.
 - **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning
@@ -196,8 +198,10 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
   avoids it, but IBKR bills market data per login: that one needs its own subscriptions. The live gateway restarts
   each day without asking you anything; you log in again when IBKR ends the session itself: its weekly expiry, and
   some early-morning resets of its European servers.
-- **Stocks and Bitcoin, in euros, dollars and Hong Kong dollars.** An account whose base currency is another one is not
-  supported yet; stocks priced in other currencies are charted, not traded.
+- **Stocks and Bitcoin in eleven currencies.** The account may be in any base currency IBKR keeps; stocks priced in a
+  currency outside the list above are charted, not traded. A rate the account's ledger lacks (a currency it never held)
+  comes from IBKR's forex venue, its last daily midpoint, refreshed hourly. Board lots and tick sizes are IBKR's, per
+  stock.
 - **Hermes costs what Claude costs.** Every analysis, conversation and scheduled job is billed by Anthropic to your key:
   [what each one costs, and how to spend less](./docs/HERMES.md#what-it-costs).
 

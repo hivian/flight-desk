@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chartOnly, continuousQuery, continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, foreignListing, foreignSymbol, indexSymbol, indexTicker, isMetal, hasExtendedHours } from './schemas.ts';
+import { chartOnly, continuousQuery, continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, foreignListing, listingSymbol, indexSymbol, indexTicker, isMetal, hasExtendedHours } from './schemas.ts';
 
 describe('continuous futures', () => {
   it('reads a search as one when it ends in 1, the ! optional', () => {
@@ -31,12 +31,20 @@ describe('cryptocurrencies and metals', () => {
 });
 
 describe('stocks in another currency', () => {
-  it('carry their currency after their ticker, charted only; a stock, an index or a cryptocurrency is none', () => {
-    expect(foreignSymbol('7203', 'JPY')).toBe('7203.JPY');
-    expect(foreignListing('7203.JPY')).toEqual({ ticker: '7203', currency: 'JPY' });
-    expect(chartOnly('7203.JPY')).toBe(true);
-    // Hong Kong's dollar is traded: its stocks keep their plain ticker.
-    expect(['AIR', 'BTC.USD', 'SPX.IND', 'XIACY', '1810.HKD'].map(foreignListing)).toEqual([null, null, null, null, null]);
+  it('carry their currency after their ticker, London’s dotted tickers too; a stock in euros, dollars or Hong Kong dollars, an index or a cryptocurrency none', () => {
+    expect(['7203', 'BP.', 'NOVO B', 'AIR', '1810'].map((ticker, i) => listingSymbol(ticker, ['JPY', 'GBP', 'DKK', 'EUR', 'HKD'][i]!))).toEqual(['7203.JPY', 'BP..GBP', 'NOVO B.DKK', 'AIR', '1810']);
+    expect(['7203.JPY', 'BP..GBP', 'NOVO B.DKK', 'D05.SGD'].map(foreignListing)).toEqual([
+      { ticker: '7203', currency: 'JPY' },
+      { ticker: 'BP.', currency: 'GBP' },
+      { ticker: 'NOVO B', currency: 'DKK' },
+      { ticker: 'D05', currency: 'SGD' },
+    ]);
+    expect(['AIR', 'BTC.USD', 'SPX.IND', 'XIACY', '1810.HKD', 'BRK B'].map(foreignListing)).toEqual([null, null, null, null, null, null]);
+  });
+
+  it('trade in the currencies the desk trades, and are charted only in any other', () => {
+    expect(['7203.JPY', 'VOD.GBP', 'NESN.CHF', 'SHOP.CAD', 'VOLV B.SEK', 'EQNR.NOK', 'BHP.AUD'].map(chartOnly)).toEqual([false, false, false, false, false, false, false]);
+    expect(['D05.SGD', 'NPN.ZAR'].map(chartOnly)).toEqual([true, true]);
   });
 });
 

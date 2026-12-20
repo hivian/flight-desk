@@ -17,6 +17,7 @@ import {
   quantityFor,
   roundToTick,
   sizePlan,
+  rebased,
   sizingFor,
   tickAt,
   tickDecimals,
@@ -164,6 +165,29 @@ describe('sizing', () => {
       nav: 48_000,
       fxToBase: 0.9,
     });
+  });
+
+  it('converts a stock in francs or in pence at its rate, and sizes none in a currency without one', () => {
+    const fxToBase = { EUR: 1, CHF: 1.06, GBP: 1.16, GBX: 0.0116 };
+    // NESN at 80 CHF, a 2 CHF stop: 2.12 € a share at risk, 0.5 % of 100 000 € buys 235 shares.
+    const nesn: Plan = { side: 'LONG', entry: 80, stop: 78, target: 86 };
+    const francs = sizingFor({ nav: 100_000, fxToBase }, { currency: 'CHF' }, 0.5);
+    expect(quantityFor(nesn, francs)).toBe(235);
+    expect(exposure(nesn, 235, francs).riskAmount).toBeCloseTo(498.2);
+    // VOD at 120 p and a 6 p stop sizes as at 1.20 £ and a 0.06 £ stop: the same shares, not a hundredth of them.
+    const pence = quantityFor({ side: 'LONG', entry: 120, stop: 114, target: 132 }, sizingFor({ nav: 100_000, fxToBase }, { currency: 'GBX' }, 0.5));
+    expect(pence).toBe(7183);
+    expect(pence).toBe(quantityFor({ side: 'LONG', entry: 1.2, stop: 1.14, target: 1.32 }, sizingFor({ nav: 100_000, fxToBase }, { currency: 'GBP' }, 0.5)));
+    // A currency the desk does not trade, or one IBKR has given no rate for yet: nothing to size.
+    expect(quantityFor(nesn, sizingFor({ nav: 100_000, fxToBase }, { currency: 'SGD' }, 0.5))).toBe(0);
+    expect(quantityFor(nesn, sizingFor({ nav: 100_000, fxToBase }, { currency: 'SEK' }, 0.5))).toBe(0);
+  });
+
+  it('rebases the rates to another currency: to the euro from an account kept in pounds', () => {
+    const toEuro = rebased({ GBP: 1, EUR: 0.86, USD: 0.79 }, 'EUR');
+    expect(toEuro.EUR).toBe(1);
+    expect(toEuro.GBP).toBeCloseTo(1 / 0.86);
+    expect(toEuro.USD).toBeCloseTo(0.79 / 0.86);
   });
 
   it('measures a level as a percentage away from the entry', () => {

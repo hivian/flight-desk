@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
 import { LAB_DEFAULTS, type LabCurrency, type LabEvent, type LabOrder, type LabRun, type LabRunInput, type LabState, type Wake } from '../../../shared/lab.ts';
-import type { Currency, TradeSummary } from '../../../shared/schemas.ts';
+import type { FxRates, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
 import { matchTrades } from '../trades/match-trades.ts';
 import { tradeSummaries } from '../trades/trade-summaries.ts';
-import { DEFAULT_LIMIT_CONFIG, DEFAULT_TICK } from '../../../shared/risk.ts';
+import { DEFAULT_LIMIT_CONFIG, DEFAULT_TICK, fxRate, rebased } from '../../../shared/risk.ts';
 import { benchmarkOf } from '../../../shared/lab-universe.ts';
 import { BLIND_SHIFT_MS, buildBlind, eraOf } from './blind.ts';
 import { commissionOf, fillsOnBar, navOf, settle } from './ledger.ts';
@@ -32,10 +32,9 @@ type ReviewDue = { reason: 'trades' | 'drawdown'; since: number } | null;
 export const holdoutTime = (blind: boolean): number => deskTime(LAB_DEFAULTS.holdoutFrom) + (blind ? BLIND_SHIFT_MS : 0);
 
 // The rates to the run's base currency, from the account's rates to the euro.
-export function ratesFor(base: LabCurrency, toEur: Record<Currency, number>): Record<Currency, number> {
+export function ratesFor(base: LabCurrency, toEur: FxRates): FxRates {
   if (base === 'EUR') return toEur;
-  const usd = toEur.USD > 0 ? toEur.USD : 1;
-  return { EUR: 1 / usd, USD: 1, HKD: toEur.HKD / usd };
+  return toEur.USD! > 0 ? rebased(toEur, 'USD') : { ...toEur, EUR: 1, USD: 1 };
 }
 
 // The lab's clock: one run at a time steps through the daily bars, fills what Hermes placed, and wakes Hermes when it
@@ -60,12 +59,12 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   // measured then (percent of the NAV at the clock, for its shares, from its price or the last close at the market):
   // the stop leg itself may have moved since, a stop raised to the entry would put the risk at nothing and the R past
   // any measure.
-  function plannedStop(runId: string, entry: LabOrder, fxToBase: Record<Currency, number>): number | null {
+  function plannedStop(runId: string, entry: LabOrder, fxToBase: FxRates): number | null {
     if (entry.decision?.stop !== undefined) return entry.decision.stop;
     const measured = entry.decision?.checks.find((check) => check.kind === 'TRADE_RISK_PCT')?.measured;
     const nav = store.equity.navAt(runId, entry.placedAt);
     const from = entry.price ?? lastClose(entry.symbol, entry.placedAt);
-    const fx = fxToBase[entry.currency];
+    const fx = fxRate(fxToBase, entry.currency);
     if (measured === undefined || !(measured > 0) || nav === null || from === null || !(fx > 0) || !(entry.qty > 0)) return null;
     const perShare = ((measured / 100) * nav) / (entry.qty * fx);
     return entry.side === 'LONG' ? from - perShare : from + perShare;
@@ -137,7 +136,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   // The research period and the holdout: a research run stops at the holdout's eve whatever its last day; a holdout run
   // takes a strategy written elsewhere, frozen, and each version plays the holdout once. The version is traced to the
   // run that wrote it, so a copy of it cannot play the holdout again.
-  function createRun(input: RunInput, toEur: Record<Currency, number>): LabRun {
+  function createRun(input: RunInput, toEur: FxRates): LabRun {
     const blind = input.blind ?? false;
     if (blind) buildBlind(store);
     const shift = blind ? BLIND_SHIFT_MS : 0;
@@ -226,7 +225,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
           for (const fill of outcome.fills) {
             const { order } = fill;
             const held = positions.get(symbol) ?? { symbol, currency: order.currency, qty: 0, avgCost: 0 };
-            const fx = run.fxToBase[order.currency];
+            const fx = fxRate(run.fxToBase, order.currency);
             const commission = commissionOf(order.qty, fill.price) * fx;
             const settled = settle(cash, held, { action: fill.action, qty: order.qty, price: fill.price }, fx, commission);
             cash = settled.cash;
@@ -264,7 +263,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
       for (const dividend of store.events.onDay('dividend', deskDay(clock))) {
         const position = positions.get(dividend.symbol);
         if (!position || dividend.amount === null) continue;
-        const paid = position.qty * dividend.amount * run.fxToBase[position.currency];
+        const paid = position.qty * dividend.amount * fxRate(run.fxToBase, position.currency);
         cash += paid;
         events.push({ at: clock, kind: 'dividend', symbol: dividend.symbol, text: t('Dividende {symbol} : {amount} par action, {paid} au compte.', { symbol: dividend.symbol, amount: dividend.amount, paid: Math.round(paid * 100) / 100 }) });
       }

@@ -1,5 +1,5 @@
 import type { Exposure } from '../../../shared/risk.ts';
-import type { Currency, ListingCurrency } from '../../../shared/schemas.ts';
+import type { ListingCurrency } from '../../../shared/schemas.ts';
 import type { ReactNode } from 'react';
 import { formatMoney, formatPct, formatR } from '../format.ts';
 import { Money } from '../Money.tsx';
@@ -25,8 +25,10 @@ export type LocalCurrency = { currency: ListingCurrency; fxToBase: number };
 
 // What a position is worth, in the account's currency, the stock's own beside it when it is another, and its share of
 // the capital.
-export function PositionSize({ notional, pct, currency, local }: { notional: number; pct: number; currency: Currency; local?: LocalCurrency }) {
-  const own = local && local.currency !== currency && local.fxToBase > 0 ? `${formatMoney(notional / local.fxToBase, local.currency)}, ` : '';
+export function PositionSize({ notional, pct, currency, local }: { notional: number; pct: number; currency: ListingCurrency; local?: LocalCurrency }) {
+  // A London stock in pence on an account in pounds is in the account's money already.
+  const apart = local && local.currency !== currency && !(local.currency === 'GBX' && currency === 'GBP');
+  const own = apart && local.fxToBase > 0 ? `${formatMoney(notional / local.fxToBase, local.currency)}, ` : '';
   return (
     <Line
       label={t('Taille de la position')}
@@ -39,7 +41,7 @@ export function PositionSize({ notional, pct, currency, local }: { notional: num
 
 // What an order commits, as the ticket and its summary write it alike: the loss at the stop, the gain at the target,
 // the amount engaged.
-export function ExposureLines({ exposure, currency, local, strongLoss = false }: { exposure: Exposure; currency: Currency; local?: LocalCurrency; strongLoss?: boolean }) {
+export function ExposureLines({ exposure, currency, local, strongLoss = false }: { exposure: Exposure; currency: ListingCurrency; local?: LocalCurrency; strongLoss?: boolean }) {
   const money = (value: number) => <Money value={value} currency={currency} />;
   return (
     <>

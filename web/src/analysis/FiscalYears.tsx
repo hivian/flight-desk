@@ -1,4 +1,4 @@
-import type { Currency } from '../../../shared/schemas.ts';
+import type { ListingCurrency } from '../../../shared/schemas.ts';
 import { DAY_SHORT_MONTH, formatPct, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { Block, dash } from './performance-pieces.tsx';
@@ -9,7 +9,7 @@ const yearCell = 'px-2 py-2 text-right tabular-nums';
 
 // Each fiscal year of the account (the calendar year in France), from the Flex history: what it made, and three ways
 // to read it as a return, which part only when deposits or withdrawals came during the year.
-export function FiscalYears({ years, currency }: { years: YearReturn[]; currency: Currency }) {
+export function FiscalYears({ years, currency }: { years: YearReturn[]; currency: ListingCurrency }) {
   const money = (v: number, signed = false) => <Money value={v} currency={currency} signed={signed} />;
   const rate = (v: number | null) => (v === null ? <span className="text-muted">{dash}</span> : <span className={signClass(v)}>{formatPct(v * 100, 2, true)}</span>);
   const thisYear = new Date().getFullYear();

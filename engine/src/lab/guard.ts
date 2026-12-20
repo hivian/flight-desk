@@ -1,8 +1,8 @@
 import { LIMIT_COPY, marketRefusalMessage, planIssueMessage } from '../../../shared/copy.ts';
 import { t, translated } from '../../../shared/i18n.ts';
 import { LAB_DEFAULTS, type LabOrder, type LabPosition } from '../../../shared/lab.ts';
-import { breachedKinds, evaluateOrder, marketRefusal, planIssue, quantityFor, type Plan } from '../../../shared/risk.ts';
-import type { Account, Check, Currency, LimitConfig, OrderType, Side } from '../../../shared/schemas.ts';
+import { breachedKinds, evaluateOrder, fxRate, marketRefusal, planIssue, quantityFor, type Plan } from '../../../shared/risk.ts';
+import type { Account, Check, Currency, FxRates, LimitConfig, OrderType, Side } from '../../../shared/schemas.ts';
 import { legAction } from '../../../shared/orders.ts';
 
 // The lab's guard, pure: the same checks as the desk's ticket, with no waiver. A limit breached refuses the order.
@@ -24,7 +24,7 @@ export type GuardInput = {
 export type GuardContext = {
   nav: number;
   cash: number;
-  fxToBase: Record<Currency, number>;
+  fxToBase: FxRates;
   limits: LimitConfig;
   positions: readonly (LabPosition & { marketPrice: number })[];
   orders: readonly LabOrder[];
@@ -65,7 +65,7 @@ function labAccount(ctx: GuardContext): Account {
     connected: true,
     baseCurrency: 'EUR',
     nav: ctx.nav,
-    grossPositionValue: ctx.positions.reduce((sum, p) => sum + Math.abs(p.qty) * p.marketPrice * ctx.fxToBase[p.currency], 0),
+    grossPositionValue: ctx.positions.reduce((sum, p) => sum + Math.abs(p.qty) * p.marketPrice * fxRate(ctx.fxToBase, p.currency), 0),
     dayPnl: ctx.dayPnl,
     openRiskPct: Number.NaN,
     marginCushion: 1,
@@ -87,12 +87,12 @@ export function openRisk(ctx: Pick<GuardContext, 'positions' | 'orders' | 'fxToB
     const stop = ctx.orders.find((o) => o.bracket === entry.bracket && o.role === 'stop')?.price;
     if (stop == null) continue;
     const from = entry.price ?? ctx.lastClose(entry.symbol) ?? stop;
-    risk += entry.qty * Math.abs(from - stop) * ctx.fxToBase[entry.currency];
+    risk += entry.qty * Math.abs(from - stop) * fxRate(ctx.fxToBase, entry.currency);
   }
   for (const position of ctx.positions) {
     if (!Number.isFinite(position.marketPrice)) continue;
     const long = position.qty > 0;
-    const fx = ctx.fxToBase[position.currency];
+    const fx = fxRate(ctx.fxToBase, position.currency);
     let left = Math.abs(position.qty);
     for (const stop of ctx.orders.filter((o) => o.symbol === position.symbol && o.role === 'stop' && !entries.some((e) => e.bracket === o.bracket))) {
       const qty = Math.min(stop.qty, left);
@@ -112,7 +112,7 @@ export function guardOrder(input: GuardInput, ctx: GuardContext): GuardResult {
   if (issue) return refused(planIssueMessage(issue, input.side));
   const market = marketRefusal({ ...plan, orderType: input.orderType }, ctx.last);
   if (market) return refused(marketRefusalMessage(market));
-  const fx = ctx.fxToBase[input.currency];
+  const fx = fxRate(ctx.fxToBase, input.currency);
   if (!(fx > 0)) return refused(t('Devise inconnue.'));
   if (input.qty === undefined && input.riskPct === undefined) return refused(t('Donne le risque en % de la NAV (risk_pct) ou la quantité (qty).'));
   if (input.riskPct !== undefined && !(input.riskPct > 0)) return refused(t('Le risque doit être positif.'));
@@ -129,7 +129,7 @@ export function guardOrder(input: GuardInput, ctx: GuardContext): GuardResult {
     });
     return refused(t('Limite dépassée : {limits}. La taille ou le stop doivent changer ; les limites, non.', { limits: named.join(' ; ') }));
   }
-  const reserved = ctx.orders.filter((o) => o.role === 'entry').reduce((sum, o) => sum + o.qty * (o.price ?? ctx.last) * ctx.fxToBase[o.currency], 0);
+  const reserved = ctx.orders.filter((o) => o.role === 'entry').reduce((sum, o) => sum + o.qty * (o.price ?? ctx.last) * fxRate(ctx.fxToBase, o.currency), 0);
   const notional = qty * entry * fx;
   if (notional > ctx.cash - reserved) {
     return refused(t('Liquidités insuffisantes : {needed} demandés, {available} disponibles (compte sans marge).', { needed: Math.round(notional), available: Math.round(ctx.cash - reserved) }));

@@ -295,7 +295,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
     const cancelled = await app.inject({ method: 'DELETE', url: `${API.orders}/${stop.id}` });
     expect(cancelled.statusCode).toBe(409);
     const { nav, fxToBase } = gateway.account();
-    const tooFar = onTick(symbol, plan.entry - (nav * 0.02) / fxToBase.USD);
+    const tooFar = onTick(symbol, plan.entry - (nav * 0.02) / fxToBase.USD!);
     if (tooFar > 0) expect((await patch(stop.id, tooFar)).statusCode).toBe(409);
     const tighter = onTick(symbol, last * (1 - AWAY / 2));
     expect((await patch(stop.id, tighter)).statusCode).toBe(204);

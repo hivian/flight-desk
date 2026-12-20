@@ -1,5 +1,5 @@
 import type { BacktestResult, LabBacktest, LabCompanyEvent, LabCurrency, LabDecision, LabEquityPoint, LabEvent, LabNote, LabNoteKind, LabOrder, LabOrderStatus, LabPosition, LabProposal, LabProposalStatus, LabRun, LabRunStatus, LabStrategy, LabSymbol, LabTurn, Wake } from '../../../shared/lab.ts';
-import type { Bar, Currency, Drawing, LimitConfig } from '../../../shared/schemas.ts';
+import type { Bar, Currency, Drawing, FxRates, LimitConfig } from '../../../shared/schemas.ts';
 import type { BrokerExecution } from '../broker/gateway.ts';
 import type { Db } from '../db/database.ts';
 
@@ -24,7 +24,7 @@ const runOf = (row: RunRow): StoredRun => ({
   createdAt: row.created_at,
   capital: row.capital,
   baseCurrency: row.base_currency,
-  fxToBase: JSON.parse(row.fx_json) as Record<Currency, number>,
+  fxToBase: JSON.parse(row.fx_json) as FxRates,
   startTime: row.start_time,
   endTime: row.end_time,
   clock: row.clock,
