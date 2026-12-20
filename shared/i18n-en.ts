@@ -1537,7 +1537,7 @@ export const EN: Record<string, string | Plural> = {
   'Comportement': 'Behaviour',
   'Où tu gagnes et où tu perds : la durée, l’heure d’entrée, le rythme, les rentrées après une perte, le poids des extrêmes.': 'Where you make and lose money: time held, hour of entry, pace, re-entries after a loss, the weight of the extremes.',
   'Les {count} plus gros gains font {wins}, les {count} plus grosses pertes {losses} : sans elles, {without}.': 'The {count} largest wins make {wins}, the {count} largest losses {losses}: without them, {without}.',
-  '{median} trades par jour en médiane, {max} au plus.': '{median} trades a day at the median, {max} at most.',
+  '{count} trades par jour en médiane, {max} au plus.': { one: '{count} trade a day at the median, {max} at most.', other: '{count} trades a day at the median, {max} at most.' },
   'Entrée à {hour} h': 'Entry at {hour}:00',
   'Faire un plan': 'Make a plan',
   'Entrée {entry}, stop {stop}, objectif {target}': 'Entry {entry}, stop {stop}, target {target}',

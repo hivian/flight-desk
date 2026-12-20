@@ -303,7 +303,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                   <p className="text-2xs text-ink-2">
                     {t('Les {count} plus gros gains font {wins}, les {count} plus grosses pertes {losses} : sans elles, {without}.', { count: habits.tails.count, wins: moneyText(habits.tails.wins), losses: moneyText(habits.tails.losses), without: moneyText(habits.tails.without) })}
                     {' '}
-                    {t('{median} trades par jour en médiane, {max} au plus.', { median: habits.days.median, max: habits.days.max })}
+                    {t('{count} trades par jour en médiane, {max} au plus.', { count: habits.days.median, max: habits.days.max })}
                   </p>
                 </section>
               </>
