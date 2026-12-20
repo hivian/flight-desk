@@ -33,7 +33,7 @@ Chart, plan, order and journal on one screen, the risk measured before every ord
 
 Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
 drawn on the chart, the size follows your risk, and you see what is at stake before anything reaches IBKR. It runs on
-your machine, against your own account: no cloud, no telemetry.
+your own machine, macOS, Windows or Linux, against your own account: no cloud, no telemetry.
 
 ## Talk to your desk
 
@@ -84,9 +84,10 @@ opening a stock, planning a trade, sending it and setting your limits.
 
 ## Install
 
-For the real thing: your IBKR paper and live accounts and the AI assistant. Two ways, the same desk.
+For the real thing: your IBKR paper and live accounts and the AI assistant. Docker is all it takes, on macOS, Windows or
+Linux; no Linux machine is needed. On a Linux machine that stays on, the engine can also run as a service.
 
-### With Docker alone, on any machine
+### With Docker, on macOS, Windows or Linux
 
 **You need** [Docker](https://docs.docker.com/get-docker/) (Docker Desktop on macOS and Windows), an
 [Interactive Brokers](https://www.interactivebrokers.com) account, and, for Hermes, an
@@ -107,7 +108,9 @@ docker compose up -d --build`.
 The desk restarts the gateways and Hermes when it needs to, through a proxy that lets it read their logs and restart
 them, and nothing else ([deploy/docker-api-proxy.cfg](./deploy/docker-api-proxy.cfg)).
 
-### On a Linux machine, as a service
+### Or, on a Linux machine, as a service
+
+Optional, for a machine that stays on: the engine as a user service, the gateways and Hermes in Docker.
 
 **You need** a Linux machine (a mini-PC is plenty) with [Node 24](https://nodejs.org) and
 [Docker](https://docs.docker.com/engine/install/), an [Interactive Brokers](https://www.interactivebrokers.com) account,
