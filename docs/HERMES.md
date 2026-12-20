@@ -75,3 +75,35 @@ and `prepare_order`, `prepare_exit`, `prepare_order_change`, `prepare_cancel`. T
 order, its new price or its cancel leaves when you confirm it. Each act shows as a card under the voice bar, on the page
 that talks and no other; out of a voice conversation the tools refuse.
 
+## Home Assistant (optional)
+
+Two links, both off until you set them:
+
+- **Analyses read aloud.** `HOMEASSISTANT_WEBHOOK_URL` in the desk's `.env`: the address of a Home Assistant automation's webhook (trigger « Webhook », POST). The desk posts each analysis just in, with its symbol, bias and verdict as `message`, for the automation to speak or notify.
+- **Hermes in Assist.** The route `flight-desk-voice` runs on the profile `voice` (Claude Haiku, no reasoning), reached through Hermes' OpenAI-format API (`/p/voice/v1`, key `HERMES_API_KEY`): give that address, model and key to Home Assistant's OpenAI-compatible conversation agent. With `HOMEASSISTANT_TOKEN` (a plain user's long-lived token, not an admin's) in `hermes/.env`, the profile also reaches Home Assistant's MCP server and drives what Assist exposes. Your own wording of that profile goes in `hermes/prompts/profiles/voice.local.md`, never committed.
+
+## What it costs
+
+The desk is free; Hermes is billed by Anthropic to your key, per token. What spends, and on which model:
+
+| Part | When | Model (default) |
+|---|---|---|
+| Chart analyses (`analyst`) | each one you ask for | Claude Opus 5.5, high reasoning: the dearest call of the desk |
+| Talking at the desk (`desk`) | each exchange | Claude Sonnet 5.5, no reasoning |
+| Home Assistant voice (`voice`) | each exchange | Claude Haiku 5.5, no reasoning |
+| Coaching and verdicts (`flight-desk-coach`) | each trade closed | the main profile: Claude Opus 5.5 |
+| The lab (`trader`) | each lab session | its profile, cloned from the main one: Claude Opus 5.5 |
+| `Signal`: the morning's candidates | weekdays 08:15 | the main profile |
+| `Propositions`: paper trades from a proved strategy | weekdays 15:00 | the main profile |
+| `flight-desk-weekly`: the week's review | Fridays 22:30 | the main profile |
+| `Dossiers`: the week ahead's files | Sundays 18:00 | the main profile |
+| Alerts to Discord (`flight-desk`) | each alert | none: delivered as written |
+
+To spend less, in `hermes/.env`, then run `hermes/setup.sh` again:
+
+- `HERMES_JOBS_OFF="Signal Propositions"`: the scheduled jobs you do not want, by name (paused if Hermes has them).
+- `HERMES_MODEL_ANALYST=claude-sonnet-5-5`, `HERMES_REASONING_ANALYST=medium`: a cheaper model or effort for a route's profile (`ANALYST`, `DESK`, `VOICE`, `TRADER`).
+- `HERMES_MODEL=claude-sonnet-5-5`: the main profile's model.
+
+To cap the bill whatever happens, set a monthly spend limit on the key's workspace in the [Claude Console](https://console.anthropic.com) (Settings › Limits); its Usage page shows what each day cost.
+
