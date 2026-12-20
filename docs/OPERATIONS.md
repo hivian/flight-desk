@@ -1,6 +1,32 @@
 # Operating Flight Desk
 
-What `setup.sh` does for you, step by step, and the commands you use day to day. Back to the [README](../README.md).
+Installing the desk as a service, what `setup.sh` does for you step by step, the commands you use day to day, the data
+sources, the configuration and the limits. Back to the [README](../README.md).
+
+## As a service on Linux
+
+Optional, for a machine that stays on: the engine as a user service, the gateways and Hermes in Docker. Docker alone
+runs the desk on macOS, Windows or Linux ([README](../README.md#install), [below](#run-by-docker-compose)).
+
+**You need** a Linux machine (a mini-PC is plenty) with [Node 24](https://nodejs.org) and
+[Docker](https://docs.docker.com/engine/install/), an [Interactive Brokers](https://www.interactivebrokers.com) account,
+and, for Hermes only, an [Anthropic API key](https://console.anthropic.com).
+
+```bash
+git clone https://github.com/hivian/flight-desk.git && cd flight-desk
+./setup.sh
+```
+
+`setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, starts the two IB Gateways (paper and
+live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes (Discord optional) and the voice
+at the desk and connects them, builds the page and installs the engine as a user service. Run it again after a pull: it
+skips what is already done.
+
+Then open http://127.0.0.1:8650: the page creates the desk's account and walks you through the broker, your risk limits
+and the data keys. The first to open a desk without its account creates it: do so before exposing the desk beyond this
+machine. The account menu, top right, switches between Simulation, Paper and Live (log in to IBKR in the gateway window
+and approve on IBKR Mobile). A red line runs along the top of the screen while you are on the live account. Day to day,
+`./desk` does the rest ([below](#day-to-day)).
 
 ## Manual installation
 
@@ -87,15 +113,34 @@ Switching the desk from the live account to paper also logs the live gateway out
 
 Both gateways restart daily, paper at 08:00 and live at 09:00 on their clock (`TZ`), after the IBKR European server reset (06:25 to 07:45 CET). The restart needs a live connection to IBKR. If it starts while the live gateway is still re-authenticating, it hangs on "Shutdown API". A gateway closed while it has lost IBKR's servers, as when you pick the live account again after a cut, hangs the same way. The engine reads the container log every minute, restarts the container after five minutes stuck, and sends "Live gateway restarted" through the alerts route. You then log in again from the account menu. If you pick the live account while the gateway is already at its login window, the desk opens the window without restarting the gateway. The window reconnects on its own if the gateway restarts while it is open.
 
-Known limits:
+## Limits
 
-- Without a market data subscription, IBKR gives 15-minute delayed quotes. The desk shows a badge when this is the case.
-- IBKR allows one session per login. A login dedicated to the API keeps the portal or the mobile app from kicking the gateway out.
-- The day's P&L (top bar, day loss, day lock) runs from midnight in the desk's zone, not on IBKR's clock: the account's value against its value at the day's first reading (when the engine starts during the day, the value less IBKR's own daily P&L), kept in the journal. IBKR's live P&L moves it between two account summaries, which come every 3 minutes at most and only when the value changed; each one sets it back to the value. When IBKR restarts an instrument's day (near 6 a.m. in Paris for a US stock), its daily P&L jumps while the positions' unrealized P&L stays exactly the same: the desk takes that for the restart and its figure does not move. A restart that comes while a position trading at all hours (Bitcoin) moves the unrealized P&L shows until the next summary, about 3 minutes at most; a real change taken for a restart (a commission) is set right by that summary too. A deposit or a withdrawal during the day counts as a gain or a loss.
+Flight Desk sees the market through your IBKR account, and inherits its limits.
+
+- **IBKR is the only price source.** Quotes and bars come from your market data subscriptions; without one, IBKR gives
+  15-minute delayed quotes, and the desk shows a badge when this is the case.
+- **About 100 live quotes at once.** That is what IBKR serves most accounts. The desk keeps them for your positions,
+  orders, alerts and what is on screen; the rest of a long watchlist is followed without a live price.
+- **Human speed, not tick speed.** IBKR sends sampled quotes, a few a second, not every trade, and paces history
+  requests. Built for planned trades, not scalping.
+- **One session per login.** TWS, the portal or the mobile app on the same login takes the data away and kicks the
+  gateway out; a login dedicated to the API avoids it, but IBKR bills market data per login: that one needs its own
+  subscriptions. The live gateway restarts each day without asking you anything; you log in again when IBKR ends the
+  session itself: its weekly expiry, and some early-morning resets of its European servers.
+- **Stocks and Bitcoin in eleven currencies.** Stocks and ETFs priced in euros, dollars, pounds (London's pence
+  included), Swiss francs, Canadian and Australian dollars, Swedish, Danish and Norwegian kroner, yen or Hong Kong
+  dollars (US exchanges, Euronext, Xetra, London, Zurich, Toronto, Stockholm, Copenhagen, Oslo, Sydney, Tokyo, Hong
+  Kong), and Bitcoin. Metals, futures, indices and stocks priced in other currencies (Singapore, Johannesburg…) are
+  charted, not traded; no options, futures or forex orders. The account may be in any base currency IBKR keeps. A rate
+  the account's ledger lacks (a currency it never held) comes from IBKR's forex venue, its last daily midpoint,
+  refreshed hourly. Board lots and tick sizes are IBKR's, per stock.
+- **Hermes costs what Claude costs.** Every analysis, conversation and scheduled job is billed by Anthropic to your key:
+  [what each one costs, and how to spend less](./HERMES.md#what-it-costs).
+- **The day runs on the desk's clock.** The day's P&L (top bar, day loss, day lock) runs from midnight in the desk's zone, not on IBKR's clock: the account's value against its value at the day's first reading (when the engine starts during the day, the value less IBKR's own daily P&L), kept in the journal. IBKR's live P&L moves it between two account summaries, which come every 3 minutes at most and only when the value changed; each one sets it back to the value. When IBKR restarts an instrument's day (near 6 a.m. in Paris for a US stock), its daily P&L jumps while the positions' unrealized P&L stays exactly the same: the desk takes that for the restart and its figure does not move. A restart that comes while a position trading at all hours (Bitcoin) moves the unrealized P&L shows until the next summary, about 3 minutes at most; a real change taken for a restart (a commission) is set right by that summary too. A deposit or a withdrawal during the day counts as a gain or a loss.
 
 ## Run by Docker Compose
 
-`docker compose up -d` at the root runs the whole desk in containers, on any machine with Docker: `desk`, `ib-gateway`, `ib-gateway-live`, `hermes-setup` (a one-shot run of `hermes/setup.sh` in Hermes' image), `hermes`, `docker-proxy`, and `stt` and `tts` with `COMPOSE_PROFILES=voice`. The page takes the paper account's IBKR login, the Anthropic key and Discord (Settings › IBKR account and Settings › Hermes); the desk writes them, with the secrets it makes for the others (the gateway window's password, Hermes' MCP token, API key and route secrets), in the `secrets` volume, mode 600. Each gateway waits there for what it needs. A new IBKR login restarts the paper gateway; new Hermes keys run `hermes-setup` again, then restart Hermes.
+`docker compose up -d` at the root runs the whole desk in containers, on any machine with Docker: `desk`, `ib-gateway`, `ib-gateway-live`, `hermes-setup` (a one-shot run of `hermes/setup.sh` in Hermes' image), `hermes`, `docker-proxy`, and `stt` and `tts` with `COMPOSE_PROFILES=voice`. The first start builds the desk from the clone, a few minutes. The page takes the paper account's IBKR login, the Anthropic key and Discord (Settings › IBKR account and Settings › Hermes); the desk writes them, with the secrets it makes for the others (the gateway window's password, Hermes' MCP token, API key and route secrets), in the `secrets` volume, mode 600, and never shows them again. Each gateway waits there for what it needs. A new IBKR login restarts the paper gateway; new Hermes keys run `hermes-setup` again, then restart Hermes.
 
 The desk reaches the Docker API through `docker-proxy`, an HAProxy on a network of its own with the desk alone ([deploy/docker-api-proxy.cfg](../deploy/docker-api-proxy.cfg)): the log, state and restart of the gateways and Hermes, everything else refused. An optional `.env` beside the compose file sets `DESK_PORT`, `TZ`, the data keys and `COMPOSE_PROFILES`.
 
@@ -113,6 +158,21 @@ The Performance view reads the daily account value and the trades from before th
 1. Go to Performance & Reports, then Flex Queries. Create an activity query with the sections **Equity Summary in Base**, **Cash Transactions** and **Trades** (execution level), over the last 365 days, dates as `yyyyMMdd`, times as `HHmmss`, separated by `;`.
 2. Enable the Flex Web Service and generate its token.
 3. In the desk, open Settings, Account history. Enter the query id and the token, then click "Save and fetch". "Fetch the earlier years" goes back to the opening of the account, one report per year. A report from a different account than the one on screen is refused.
+
+## Data sources
+
+Only IBKR is needed; each other source adds a feature, with a free key, and the desk runs without it. Enter the keys
+during the setup or in **Settings › Data**: they apply at once and stay on your machine (`data/data-keys.json`,
+readable by you only, never shown again). Keys still in `.env` from an older desk are taken into it at the next start.
+
+| Source | What it adds | Key | Free plan |
+|---|---|---|---|
+| [Interactive Brokers](https://www.interactivebrokers.com) | prices, bars, orders, account | your IBKR login | quotes 15 minutes late without a market data subscription |
+| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines) | Settings › Data | news included, 200 requests a minute, one news stream per account |
+| [Eulerpool](https://eulerpool.com/developers) | Hermes' fundamental analysis, fundamentals, earnings, dividends and splits on the chart, earnings alerts | Settings › Data | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
+| [Anthropic](https://console.anthropic.com) | Hermes, through your own key | in `hermes/.env` | paid per use |
+
+The free plans were checked in December 2026; providers change them, see their pricing pages.
 
 ## Commands
 
