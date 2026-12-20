@@ -22,6 +22,7 @@ const outcomes: [PlaceOrderResult, RegExp][] = [
   [{ kind: 'no_price', orderType: 'MKT' }, /Un ordre au marché/],
   [{ kind: 'no_price', orderType: 'STP' }, /Une entrée stop/],
   [{ kind: 'cap', notional: 50_000, cap: 10_000, currency: 'EUR' }, /plafond/],
+  [{ kind: 'locked', reached: [{ kind: 'TRADES_PER_DAY', measured: 5, limit: 4, state: 'breached' }] }, /^Verrou du jour \(limite de 4 trades par jour atteinte\)/],
   [{ kind: 'refused', reason: 'marge', journalError: null }, /IBKR a refusé l'ordre \(marge\)/],
   [{ kind: 'refused', reason: 'marge', journalError: 'disque plein' }, /disque plein/],
   [{ kind: 'broker_error', reason: 'timeout', journalError: null }, /n'a pas confirmé l'ordre \(timeout\).*ne sera pas doublé/],

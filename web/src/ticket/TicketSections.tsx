@@ -164,7 +164,7 @@ function StateMark({ state }: { state: CheckState }) {
   );
 }
 
-// Warnings only: a limit past is said and written with the order, it holds nothing. `cautions`: what the trader's own
+// Warnings only: a limit past is said and written with the order, it holds nothing (the day's lock, on, is a blocker). `cautions`: what the trader's own
 // record says against this order now (a loss just closed on the stock, an hour where it trails), said the same way.
 export function LimitsSection({ readiness, cautions = [] }: { readiness: Readiness; cautions?: string[] }) {
   const { checks, breached } = readiness;
@@ -193,7 +193,7 @@ export function LimitsSection({ readiness, cautions = [] }: { readiness: Readine
           </li>
         ))}
       </ul>
-      {breached.length > 0 && (
+      {breached.length > 0 && readiness.blocker === null && (
         <p className="mt-3 text-2xs text-warning">
           {breached.length > 1
             ? t("Avertissement : ces dépassements seront notés avec l'ordre, rien ne bloque l'envoi.")

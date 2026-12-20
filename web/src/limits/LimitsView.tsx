@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LIMIT_COPY } from '../../../shared/copy.ts';
-import { FLOOR_LIMITS, LIMIT_KINDS, type Currency, type LimitChangeRecord, type LimitConfig, type LimitKind } from '../../../shared/schemas.ts';
+import { DAY_LOCK, FLOOR_LIMITS, LIMIT_KINDS, type Currency, type LimitChangeKind, type LimitChangeRecord, type LimitConfig } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { errorText, getJson, putJson } from '../api.ts';
 import { DATE_TIME, LIMIT_FORMAT, parseDecimal } from '../format.ts';
@@ -10,24 +10,29 @@ import { ObservationPanel } from './ObservationPanel.tsx';
 import { ProcessRules } from './ProcessRules.tsx';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
-const LIMIT_HELP: Record<LimitKind, string> = translated({
+const LIMIT_HELP: Record<LimitChangeKind, string> = translated({
   TRADE_RISK_PCT: msg("Ce qu'un trade peut perdre si son stop est touché, en % du capital."),
   POSITION_PCT: msg("Taille d'une seule position, en % du capital."),
   DAY_LOSS_PCT: msg('Perte du jour plus ce que ce trade peut perdre, en % du capital.'),
   TRADES_PER_DAY: msg("Ordres envoyés aujourd'hui, celui-ci compris."),
   MARGIN_CUSHION_PCT: msg("Réserve de marge minimale pour ouvrir un trade, mesurée avant l'ordre."),
+  DAY_LOCK: msg("Bloquer les nouveaux ordres quand la perte du jour ou le nombre de trades du jour est atteint, jusqu'à la séance suivante. Sorties, stops et annulations restent permis ; le mois d'observation le suspend."),
 });
+// The limits, then the day's lock: off until the trader turns it on.
+const ROWS: readonly LimitChangeKind[] = [...LIMIT_KINDS, DAY_LOCK];
+const valueOf = (config: LimitConfig, kind: LimitChangeKind) => (kind === DAY_LOCK ? Number(config.dayLock ?? false) : config.limits[kind]);
 
-const shown = (kind: LimitKind, value: number) => (FLOOR_LIMITS.has(kind) ? t('min {value}', { value: LIMIT_FORMAT[kind](value) }) : LIMIT_FORMAT[kind](value));
+const shown = (kind: LimitChangeKind, value: number) => (FLOOR_LIMITS.has(kind) ? t('min {value}', { value: LIMIT_FORMAT[kind](value) }) : LIMIT_FORMAT[kind](value));
 
-function LimitEditor({ kind, onSaved, onClose }: { kind: LimitKind; onSaved: (config: LimitConfig) => void; onClose: () => void }) {
+// next: the value it takes with no figure typed, the lock turned the other way.
+function LimitEditor({ kind, next, onSaved, onClose }: { kind: LimitChangeKind; next?: number; onSaved: (config: LimitConfig) => void; onClose: () => void }) {
   const [value, setValue] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const save = () => {
-    const parsed = parseDecimal(value);
+    const parsed = next ?? parseDecimal(value);
     if (parsed === null) return setError(t('Valeur invalide.'));
     setBusy(true);
     // The engine answers with the limits now in force.
@@ -38,15 +43,17 @@ function LimitEditor({ kind, onSaved, onClose }: { kind: LimitKind; onSaved: (co
 
   return (
     <div className="mt-2 grid gap-2">
-      <label className="grid gap-1">
-        <span className="text-2xs text-ink-2">{t('Nouvelle valeur')}</span>
-        <input
-          inputMode="decimal"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          className="w-32 field px-2 py-1 text-right tabular-nums"
-        />
-      </label>
+      {next === undefined && (
+        <label className="grid gap-1">
+          <span className="text-2xs text-ink-2">{t('Nouvelle valeur')}</span>
+          <input
+            inputMode="decimal"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            className="w-32 field px-2 py-1 text-right tabular-nums"
+          />
+        </label>
+      )}
       <label className="grid gap-1">
         <span className="text-2xs text-ink-2">{t('Pourquoi tu la changes')}</span>
         <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} className="field resize-none py-2" />
@@ -65,7 +72,7 @@ function LimitEditor({ kind, onSaved, onClose }: { kind: LimitKind; onSaved: (co
 }
 
 export function LimitsView({ config, onChanged, currency }: { config: LimitConfig; onChanged: (config: LimitConfig) => void; currency: Currency }) {
-  const [editing, setEditing] = useState<LimitKind | null>(null);
+  const [editing, setEditing] = useState<LimitChangeKind | null>(null);
   // Each limit changed: the observation's report read again, the change among its own.
   const [changes, setChanges] = useState(0);
   const { data: history, error: historyError, set: setHistory, fail: historyFailed } = useEngineData<LimitChangeRecord[]>(API.limitChanges);
@@ -80,9 +87,9 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
         <ObservationPanel key={changes} currency={currency} />
         <section>
           <h2 className="text-base font-bold text-ink">{t('Limites de risque')}</h2>
-                      <p className="mt-1 mb-3 max-w-prose text-2xs text-muted">{t('Chaque ordre est contrôlé avec ces seuils. Un changement demande un motif et reste inscrit au journal.')}</p>
+                      <p className="mt-1 mb-3 max-w-prose text-2xs text-muted">{t('Chaque ordre est contrôlé avec ces seuils : un dépassement avertit et reste noté avec l’ordre ; seul le verrou du jour, activé, bloque. Un changement demande un motif et reste inscrit au journal.')}</p>
           <ul className="grid divide-y divide-rule border-y border-rule">
-            {LIMIT_KINDS.map((kind) => (
+            {ROWS.map((kind) => (
               <li key={kind} className="py-3">
                 <div className="flex items-baseline justify-between gap-4">
                   <div className="min-w-0">
@@ -90,10 +97,10 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
                     <p className="text-2xs text-muted">{LIMIT_HELP[kind]}</p>
                   </div>
                   <div className="flex shrink-0 items-baseline gap-3">
-                    <span className="tabular-nums text-ink">{shown(kind, config.limits[kind])}</span>
+                    <span className="tabular-nums text-ink">{shown(kind, valueOf(config, kind))}</span>
                     {editing !== kind && (
                       <button type="button" onClick={() => setEditing(kind)} className="btn btn-secondary text-2xs">
-                        {t('Modifier')}
+                        {kind !== DAY_LOCK ? t('Modifier') : config.dayLock ? t('Désactiver') : t('Activer')}
                       </button>
                     )}
                   </div>
@@ -101,6 +108,7 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
                 {editing === kind && (
                   <LimitEditor
                     kind={kind}
+                    {...(kind === DAY_LOCK ? { next: config.dayLock ? 0 : 1 } : {})}
                     onClose={() => setEditing(null)}
                     onSaved={(next) => {
                       onChanged(next);

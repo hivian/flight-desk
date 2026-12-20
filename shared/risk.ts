@@ -16,6 +16,7 @@ export const DEFAULT_LIMIT_CONFIG: LimitConfig = {
     MARGIN_CUSHION_PCT: 20,
   },
   nearRatio: 0.9,
+  dayLock: false,
 };
 
 // The stops that guard a position now. The stop of a bracket whose entry has not filled at all is inactive at IBKR:
@@ -202,6 +203,15 @@ export function checks(e: Exposure, account: Account, { limits, nearRatio }: Lim
       : !(value <= limit) ? 'breached' : value >= limit * nearRatio ? 'near' : 'ok';
     return { kind, measured: value, limit, state };
   });
+}
+
+// The day's lock, when the trader turned it on: the day's loss and its trades past their limit, measured as their checks
+// measure them before any new order (a measure unknown counts as past). None while the month of observation runs.
+const LOCKING_KINDS: readonly LimitKind[] = ['DAY_LOSS_PCT', 'TRADES_PER_DAY'];
+const NO_ORDER: Exposure = { qty: 0, riskAmount: 0, riskPct: 0, rewardR: 0, rewardAmount: 0, notional: 0, notionalPct: 0 };
+export function dayLock(account: Account, config: LimitConfig): Check[] {
+  if (!config.dayLock || account.observation) return [];
+  return checks(NO_ORDER, account, config).filter((c) => LOCKING_KINDS.includes(c.kind) && c.state === 'breached');
 }
 
 export const breachedKinds = (results: Check[]): LimitKind[] =>

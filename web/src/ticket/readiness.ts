@@ -1,6 +1,6 @@
-import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, marketRefusalMessage, planIssueMessage } from '../../../shared/copy.ts';
+import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, dayLockMessage, marketRefusalMessage, planIssueMessage } from '../../../shared/copy.ts';
 import { againstPosition, closesPosition, exitRole, exitThroughMarket, exposureWithPair, legIssue, loneExits, sideOf, stopPastPrice, workingExits, type OrderAction } from '../../../shared/orders.ts';
-import { breachedKinds, checks, marketRefusal, planIssue, sizePlan, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { breachedKinds, checks, dayLock, marketRefusal, planIssue, sizePlan, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { chartOnly, isCryptoSymbol, lotMessage, type Account, type OrderType, type Check, type LimitConfig, type LimitKind } from '../../../shared/schemas.ts';
 import type { AttachedLegs } from './SimpleOrder.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
@@ -34,7 +34,7 @@ type ReadinessInput = {
 export type Readiness = {
   exposure: Exposure | null;
   checks: Check[];
-  // The limits past: warnings, none holds the order.
+  // The limits past: warnings, none holds the order (the day's lock is a blocker).
   breached: LimitKind[];
   blocker: string | null;
 };
@@ -50,6 +50,7 @@ export function orderReadiness({ symbol, plan, sizing, account, limitConfig, ord
     [
       chartOnly(symbol) ? chartOnlyMessage(symbol) : null,
       account.connected ? null : t(OFFLINE),
+      dayLockMessage(dayLock(account, limitConfig)),
       plan ? null : t(NO_PLAN),
       plan && againstPosition(held, plan.side) ? againstPositionMessage(symbol, held) : null,
       plan && issue ? planIssueMessage(issue, plan.side) : null,
@@ -77,6 +78,8 @@ type SimpleInput = {
   cashQty?: number | null;
   // The shares the stock trades by (a Hong Kong board lot).
   lot?: number;
+  // The limits in force, for the day's lock on an order that opens a position; absent, no lock.
+  limitConfig?: LimitConfig;
 };
 
 type SimpleReadiness = {
@@ -89,7 +92,7 @@ type SimpleReadiness = {
 
 // The same rules the engine applies to an order alone (place-simple.ts), read before it is sent: what blocks it, in
 // the order the trader fills the ticket.
-export function simpleOrderReadiness({ symbol, account, action, orderType, price, limitPrice = null, qty, legs, lastPrice, cashQty = null, lot = 1 }: SimpleInput): SimpleReadiness {
+export function simpleOrderReadiness({ symbol, account, action, orderType, price, limitPrice = null, qty, legs, lastPrice, cashQty = null, lot = 1, limitConfig }: SimpleInput): SimpleReadiness {
   const side = sideOf(action);
   const held = account.positions.find((p) => p.symbol === symbol)?.qty ?? 0;
   const closes = closesPosition(held, action, qty ?? undefined);
@@ -127,6 +130,7 @@ export function simpleOrderReadiness({ symbol, account, action, orderType, price
     [
       chartOnly(symbol) ? chartOnlyMessage(symbol) : null,
       account.connected ? null : t(OFFLINE),
+      !closes && limitConfig ? dayLockMessage(dayLock(account, limitConfig)) : null,
       crypto && (orderType === 'STP' || orderType === 'STPLMT') ? CRYPTO_RULES.orderType : null,
       crypto && (legs.stop !== null || legs.target !== null) ? CRYPTO_RULES.legs : null,
       !market && price === null ? t(NO_PRICE) : null,

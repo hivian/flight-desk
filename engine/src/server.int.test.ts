@@ -306,6 +306,29 @@ describe('/api/limits', () => {
     expect(second.checks.find((c) => c.kind === 'TRADES_PER_DAY')?.state).toBe('breached');
   });
 
+  it('turns the day lock on with a reason the journal keeps: past the day, a new entry is refused, an exit and a cancel go; the month of observation lifts it', async () => {
+    const simple = (order: object) => app.inject({ method: 'POST', url: API.orders, payload: { kind: 'simple', clientOrderId: crypto.randomUUID(), mode: 'paper', ...order } });
+    await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'Une seule idée par jour cette semaine' });
+    // Off by default: the day's one trade done, another still leaves, a warning.
+    expect((await app.inject(API.limits)).json().dayLock).toBe(false);
+    expect((await post(airbusOrder())).statusCode).toBe(200);
+    expect((await post(airbusOrder({ qty: 10 }))).statusCode).toBe(200);
+
+    expect((await change({ kind: 'DAY_LOCK', value: 1, reason: 'Je m’arrête quand la journée est faite' })).json().dayLock).toBe(true);
+    expect((await app.inject(API.limitChanges)).json()[0]).toEqual({ kind: 'DAY_LOCK', value: 1, reason: 'Je m’arrête quand la journée est faite', at: SIMULATED_NOW + 60_000 });
+    const refused = await post(airbusOrder({ qty: 10 }));
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json().error).toMatch(/^Verrou du jour \(limite de 1 trade par jour atteinte\) : aucun nouvel ordre d’entrée avant minuit/);
+    // An order alone that adds to the long of AIR is an entry too; one that buys back the short of SAN is an exit.
+    expect((await simple({ symbol: 'AIR', action: 'BUY', orderType: 'LMT', price: 150, qty: 10 })).statusCode).toBe(409);
+    expect((await simple({ symbol: 'SAN', action: 'BUY', orderType: 'LMT', price: 88, qty: 30 })).statusCode).toBe(200);
+    const working = gateway.account().orders.find((o) => o.ownedByDesk && o.symbol === 'AIR' && o.role === 'entry')!;
+    expect((await app.inject({ method: 'DELETE', url: `${API.orders}/${working.id}` })).statusCode).toBe(204);
+
+    expect((await app.inject({ method: 'POST', url: API.observation, payload: { days: 30 } })).statusCode).toBe(200);
+    expect((await post(airbusOrder({ qty: 10 }))).statusCode).toBe(200);
+  });
+
   it('refuses a change without a reason or a value that makes no sense', async () => {
     const noReason = await change({ kind: 'DAY_LOSS_PCT', value: 2, reason: '' });
     expect(noReason.statusCode).toBe(400);
@@ -313,6 +336,11 @@ describe('/api/limits', () => {
     expect((await change({ kind: 'TRADES_PER_DAY', value: 1.5, reason: 'Essai de valeur' })).statusCode).toBe(400);
     expect((await change({ kind: 'DAY_LOSS_PCT', value: -1, reason: 'Essai de valeur' })).statusCode).toBe(400);
     expect((await change({ kind: 'NOTHING', value: 1, reason: 'Essai de valeur' })).statusCode).toBe(400);
+    // The lock is on or off; a limit never zero.
+    expect((await change({ kind: 'DAY_LOCK', value: 2, reason: 'Essai de valeur' })).statusCode).toBe(400);
+    expect((await change({ kind: 'DAY_LOCK', value: 0, reason: '' })).json().error).toBe('Écris pourquoi tu changes cette limite.');
+    expect((await change({ kind: 'DAY_LOSS_PCT', value: 0, reason: 'Essai de valeur' })).statusCode).toBe(400);
+    expect(() => db.prepare("INSERT INTO risk_limit_change (kind, value, reason, at) VALUES ('DAY_LOSS_PCT', 0, 'x', 0)").run()).toThrow(/CHECK/);
   });
 });
 

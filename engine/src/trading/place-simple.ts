@@ -1,12 +1,12 @@
 import { t } from '../../../shared/i18n.ts';
 import { closesPosition, exitRole, exitThroughMarket, exposureWithPair, legIssue, livePrice, loneExits, sideOf, stopPastPrice, workingExits } from '../../../shared/orders.ts';
 import { isCryptoSymbol, type SimpleOrderRequest, hasExtendedHours } from '../../../shared/schemas.ts';
-import { fxRate } from '../../../shared/risk.ts';
+import { dayLock, fxRate } from '../../../shared/risk.ts';
 import { guardOrder, sendToBroker, type PlaceOrderResult, type TradingDeps } from './place-order.ts';
 import { closePosition } from './order-changes.ts';
 
 // An order alone, outside any plan (a stop or a target added to a position afterwards, or an entry with its stop and
-// target ticked, each optional): no decision, no limits, no journal of its own; IBKR keeps it under its reference, and its fills come back as any other. The guards of the
+// target ticked, each optional): no decision, no limits but the day's lock on an entry, no journal of its own; IBKR keeps it under its reference, and its fills come back as any other. The guards of the
 // account still hold: the account it was prepared on, the link, a stop already past the price, the
 // cap per order for one that does not close a position. At the market, it needs a live price.
 // ponytail: idempotent through IBKR alone (open orders, the day's fills): a resend another day of one filled since
@@ -32,6 +32,9 @@ export async function placeSimpleOrder(deps: TradingDeps, order: SimpleOrderRequ
   if (order.orderType !== 'LMT' && last === null) return { kind: 'no_price', orderType: order.orderType };
   const held = account.positions.find((p) => p.symbol === order.symbol)?.qty ?? 0;
   const closes = closesPosition(held, order.action, order.qty);
+  // The day's lock holds what opens or adds to a position; an exit always leaves.
+  const reached = closes ? [] : dayLock(account, deps.limitConfig);
+  if (reached.length > 0) return { kind: 'locked', reached };
   if (order.price !== null && last !== null) {
     // An entry stop already past the price, or an exit the market would fill at once: not what the trader meant.
     if (!closes && (order.orderType === 'STP' || order.orderType === 'STPLMT') && stopPastPrice(side, order.price, last)) return { kind: 'market', refusal: { kind: 'STOP_ENTRY_PAST_PRICE', side, last } };

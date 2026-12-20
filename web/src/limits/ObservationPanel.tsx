@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
 import { LIMIT_COPY } from '../../../shared/copy.ts';
-import { OBSERVATION_DAYS, type Currency, type ObservationReport, type ObservationState } from '../../../shared/schemas.ts';
+import { DAY_LOCK, OBSERVATION_DAYS, type Currency, type ObservationReport, type ObservationState } from '../../../shared/schemas.ts';
 import { WEEK_DAYS } from '../../../shared/time.ts';
 import { deleteJson, postJson } from '../api.ts';
 import { NO_VALUE, DAY_MONTH, formatCount, formatPct, formatR, LIMIT_FORMAT } from '../format.ts';
@@ -67,7 +67,7 @@ function Report({ report, currency }: { report: ObservationReport; currency: Cur
           {report.limitChanges.map((change) => (
             <li key={change.at} className="flex items-baseline justify-between gap-4">
               <span className="text-ink-2">
-                {LIMIT_COPY[change.kind]} à {LIMIT_FORMAT[change.kind](change.value)}
+                {LIMIT_COPY[change.kind]} {change.kind === DAY_LOCK ? '' : 'à '}{LIMIT_FORMAT[change.kind](change.value)}
                 <span className="text-muted"> le {DAY_MONTH.format(change.at)}</span>
               </span>
               <span className="truncate text-2xs text-muted" title={change.reason}>

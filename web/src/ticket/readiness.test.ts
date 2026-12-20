@@ -48,6 +48,12 @@ describe('orderReadiness', () => {
     );
   });
 
+  it('holds a new trade once the day is lost, the lock on, and says why', () => {
+    const lost = { ...account, dayPnl: -800 };
+    expect(ready({ account: lost }).blocker).toBeNull();
+    expect(ready({ account: lost, limitConfig: { ...limitConfig, dayLock: true } }).blocker).toMatch(/^Verrou du jour \(perte du jour de 1,6\s%/);
+  });
+
   it('names the first thing missing, in the order the trader fills the ticket', () => {
     expect(ready({ plan: null }).blocker).toBe('Pose ton plan sur le graphique.');
     expect(ready({ plan: { ...plan, stop: 101 } }).blocker).toBe("Le stop doit être sous l'entrée.");

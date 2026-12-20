@@ -1,7 +1,7 @@
-import { formatCount, formatQuote } from './format.ts';
+import { formatCount, formatPct, formatQuote } from './format.ts';
 import { msg, t, translated } from './i18n.ts';
 import type { MarketRefusal, PlanIssue } from './risk.ts';
-import { foreignListing, indexTicker, isMetal, type CloseUnit, type LimitKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice } from './schemas.ts';
+import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice } from './schemas.ts';
 
 // The desk's words, in French here and read in its language (translated tables, t() sentences): the trading vocabulary
 // kept the same everywhere, on the page, in the engine's refusals and in the alerts to Hermes.
@@ -47,13 +47,27 @@ export const QUOTES_COPY = translated<Record<Quotes, string | null>>({
   simulated: msg('Cotations simulées'),
 });
 
-export const LIMIT_COPY = translated<Record<LimitKind, string>>({
+export const LIMIT_COPY = translated<Record<LimitChangeKind, string>>({
   TRADE_RISK_PCT: msg('Risque de ce trade'),
   POSITION_PCT: msg('Taille de la position'),
   DAY_LOSS_PCT: msg('Perte du jour au stop'),
   TRADES_PER_DAY: msg('Trades du jour'),
   MARGIN_CUSHION_PCT: msg('Réserve de marge actuelle'),
+  DAY_LOCK: msg('Verrou du jour'),
 });
+
+// Why the day's lock holds an order that opens or adds to a position, and until when; null while it holds none.
+export function dayLockMessage(reached: readonly Check[]): string | null {
+  const first = reached[0];
+  if (!first) return null;
+  const why =
+    first.kind === 'TRADES_PER_DAY'
+      ? t('limite de {trades} par jour atteinte', { trades: t('{count} trade', { count: first.limit }) })
+      : Number.isFinite(first.measured)
+        ? t('perte du jour de {loss}, ta limite est {limit}', { loss: formatPct(first.measured, 2), limit: formatPct(first.limit, 2) })
+        : t('perte du jour inconnue, IBKR ne l’a pas encore donnée');
+  return t('Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de Paris. Sorties, stops et annulations restent permis.', { why });
+}
 
 export function planIssueMessage(issue: PlanIssue, side: Side): string {
   const long = side === 'LONG';

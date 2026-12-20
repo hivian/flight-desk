@@ -1,6 +1,6 @@
 import { formatCount, formatFixed, formatMoney as moneyOf, formatPct } from '../../shared/format.ts';
 export { locale } from '../../shared/i18n.ts';
-import type { LimitKind } from '../../shared/schemas.ts';
+import type { LimitChangeKind } from '../../shared/schemas.ts';
 import { msg, t, translated, locale } from '../../shared/i18n.ts';
 import { isIncognito, MONEY_MASK } from './incognito.ts';
 
@@ -10,12 +10,13 @@ export * from '../../shared/format.ts';
 // otherwise. The engine's own writing (alerts, Hermes) keeps the shared one.
 export const formatMoney: typeof moneyOf = (value, currency, signed) => (isIncognito() ? MONEY_MASK : moneyOf(value, currency, signed));
 
-export const LIMIT_FORMAT: Record<LimitKind, (value: number) => string> = {
+export const LIMIT_FORMAT: Record<LimitChangeKind, (value: number) => string> = {
   TRADE_RISK_PCT: (v) => formatPct(v, 2),
   POSITION_PCT: (v) => formatPct(v, 0),
   DAY_LOSS_PCT: (v) => formatPct(v, 2),
   TRADES_PER_DAY: formatCount,
   MARGIN_CUSHION_PCT: (v) => formatPct(v, 0),
+  DAY_LOCK: (v) => (v === 1 ? t('activé') : t('désactivé')),
 };
 
 const UNKNOWN = msg('inconnu');
