@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { VoiceState } from './speech.ts';
-import { useVoiceKeys } from './use-voice.ts';
+import { micFailure, useVoice, useVoiceKeys } from './use-voice.ts';
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 beforeEach(() => vi.useFakeTimers());
@@ -74,5 +75,41 @@ describe('the voice keys', () => {
     }
     press({ key: 'Escape' });
     expect(voice.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a microphone the browser does not give', () => {
+  const view = () => ({ symbol: 'AAPL', period: '1D' as const, visible: null, indicators: [] });
+  const secure = (isSecure: boolean, getUserMedia?: () => Promise<MediaStream>) => {
+    vi.stubGlobal('isSecureContext', isSecure);
+    vi.stubGlobal('navigator', { mediaDevices: getUserMedia ? { getUserMedia } : undefined });
+  };
+
+  it('is told plainly: refused, missing, taken by another application, or why else', () => {
+    expect(micFailure(new DOMException('', 'NotAllowedError'))).toBe('Micro refusé : autorise-le pour le poste dans le navigateur.');
+    expect(micFailure(new DOMException('', 'NotFoundError'))).toBe('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
+    expect(micFailure(new DOMException('', 'NotReadableError'))).toBe('Le micro est pris par une autre application.');
+    expect(micFailure(new Error('boom'))).toBe('Pas de micro utilisable : boom');
+  });
+
+  it('is never asked for on a page in plain HTTP, which has none, and says so', () => {
+    const audio = vi.fn();
+    vi.stubGlobal('AudioContext', audio);
+    secure(false);
+    const { result } = renderHook(() => useVoice(view));
+    act(() => result.current.talk());
+    expect(result.current.state).toBe('off');
+    expect(result.current.error).toBe('Pas de micro sur une page en HTTP : le navigateur ne l’ouvre qu’en HTTPS, ou sur localhost.');
+    expect(audio).not.toHaveBeenCalled();
+  });
+
+  it('refused by the trader, leaves the voice closed and says why', async () => {
+    vi.useRealTimers();
+    vi.stubGlobal('AudioContext', class { close = () => Promise.resolve(); });
+    secure(true, () => Promise.reject(new DOMException('', 'NotAllowedError')));
+    const { result } = renderHook(() => useVoice(view));
+    await act(async () => result.current.talk());
+    expect(result.current.state).toBe('off');
+    expect(result.current.error).toBe('Micro refusé : autorise-le pour le poste dans le navigateur.');
   });
 });

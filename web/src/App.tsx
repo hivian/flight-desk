@@ -58,7 +58,7 @@ import { useFirstSteps, type FirstStep } from './shell/first-steps.ts';
 import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
 import { isIndicatorName } from './chart/indicator-catalog.ts';
-import { VoiceBar } from './voice/VoiceBar.tsx';
+import { VoiceBar, VoiceButton } from './voice/VoiceBar.tsx';
 
 const NO_POSITIONS: never[] = [];
 // How long the ticket stays lit when an order is prepared in it by voice.
@@ -591,7 +591,9 @@ export function App() {
       </aside>
 
       {/* Hermes, a bubble at the foot of the screen on the right; his window opens over it, on the conversation about
-          the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed. */}
+          the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed.
+          Beside it, what opens his voice without the key. */}
+      {view === 'chart' && voiceAllowed && <VoiceButton voice={voice} />}
       {view === 'chart' && (
         <HermesBubble
           ref={bubble}

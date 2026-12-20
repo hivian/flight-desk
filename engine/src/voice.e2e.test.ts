@@ -84,7 +84,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     await app.close();
   });
 
-  it('takes turns by the one key, and Escape closes it once a dialog open over it is closed', async () => {
+  it('takes turns by the one key, and Escape closes it once a dialog open over it is closed; a button opens it too', async () => {
     const status = page.locator('[role=status][data-session]');
     await expect.poll(() => status.textContent()).toContain('Hermes écoute');
     // Sent, the fake microphone's tone answered « nothing heard », or nothing said: Hermes waits for the key.
@@ -104,6 +104,10 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     expect(await status.count()).toBe(1);
     await page.keyboard.press('Escape');
     await status.waitFor({ state: 'detached' });
+
+    // Without a keyboard: the button beside Hermes' bubble opens it and listens.
+    await page.getByRole('button', { name: /^Parler à Hermes/ }).click();
+    await expect.poll(() => status.textContent()).toContain('Hermes écoute');
   });
 
   it('brings up the stock, its unit and an indicator said aloud, and shows the words and what was done', async () => {

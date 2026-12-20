@@ -5,7 +5,7 @@ import { VOICE_INDICATORS } from '../../../shared/desk-voice.ts';
 import { setLanguage } from '../../../shared/i18n.ts';
 import { CATALOG } from '../chart/indicator-catalog.ts';
 import type { useVoice, VoiceCard } from './use-voice.ts';
-import { VoiceBar } from './VoiceBar.tsx';
+import { VoiceBar, VoiceButton } from './VoiceBar.tsx';
 
 // The bars are drawn on a canvas jsdom does not paint: every call of its pen does nothing.
 vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(new Proxy({}, { get: () => () => undefined }) as never);
@@ -72,6 +72,29 @@ describe('the voice bar', () => {
     expect(screen.queryByRole('list')).toBeNull();
     rerender(<VoiceBar voice={voiceWith({ state: 'off' })} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('the button that opens the voice', () => {
+  it('opens it without a keyboard, naming the key, and goes once it is open', () => {
+    const talk = vi.fn();
+    const { rerender, container } = render(<VoiceButton voice={{ state: 'off', error: null, talk }} />);
+    const button = screen.getByRole('button', { name: 'Parler à HermesCtrl+E' });
+    expect(button.title).toBe('Ctrl+E : parler à Hermes de vive voix');
+    fireEvent.click(button);
+    expect(talk).toHaveBeenCalledOnce();
+    rerender(<VoiceButton voice={{ state: 'listening', error: null, talk }} />);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('says why the microphone was not given, the bar saying it too, with no button to talk in it', () => {
+    const error = 'Micro refusé : autorise-le pour le poste dans le navigateur.';
+    render(<VoiceButton voice={{ state: 'off', error, talk: vi.fn() }} />);
+    expect(screen.getByRole('button', { name: /^Parler à Hermes/ }).title).toBe(error);
+    cleanup();
+    render(<VoiceBar voice={voiceWith({ state: 'off', error })} />);
+    expect(screen.getByRole('status').textContent).toBe(`${error}×`);
+    expect(screen.queryByRole('button', { name: /^Parler/ })).toBeNull();
   });
 });
 

@@ -20,7 +20,18 @@ export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; o
 type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
 
 const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
+const NO_DEVICE = msg('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
+const MIC_BUSY = msg('Le micro est pris par une autre application.');
+const NOT_SECURE = msg('Pas de micro sur une page en HTTP : le navigateur ne l’ouvre qu’en HTTPS, ou sur localhost.');
 const NO_MIC = msg('Pas de micro utilisable : {error}');
+// Why the browser gave no microphone, said to the trader.
+export function micFailure(failure: unknown): string {
+  const name = failure instanceof DOMException ? failure.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return t(MIC_REFUSED);
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return t(NO_DEVICE);
+  if (name === 'NotReadableError') return t(MIC_BUSY);
+  return t(NO_MIC, { error: failure instanceof Error ? failure.message : String(failure) });
+}
 // The voice's audio is played a hair ahead, so that the chunks join without a click.
 const LEAD_S = 0.05;
 // The cards shown at once, and how long each stays: an order prepared stays until it is surely seen.
@@ -167,6 +178,8 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
   };
 
   const open = async () => {
+    // A page reached in plain HTTP over the network has no microphone at all, nor the audio worklet.
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return setError(t(NOT_SECURE));
     // Made in the key press itself: a browser lets sound start only from a gesture of the trader.
     const context = new AudioContext();
     setState('opening');
@@ -184,7 +197,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     } catch (failure) {
       void context.close();
       setState('off');
-      setError(failure instanceof DOMException && failure.name === 'NotAllowedError' ? t(MIC_REFUSED) : t(NO_MIC, { error: failure instanceof Error ? failure.message : String(failure) }));
+      setError(micFailure(failure));
       return;
     }
     const source = context.createMediaStreamSource(stream);
