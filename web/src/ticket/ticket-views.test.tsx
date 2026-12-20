@@ -5,7 +5,7 @@ import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.
 import { DEFAULT_LIMIT_CONFIG, tickRule } from '../../../shared/risk.ts';
 import { PendingOrders } from './PendingOrders.tsx';
 import { SimpleOrder } from './SimpleOrder.tsx';
-import { SetupChoice } from './TicketSections.tsx';
+import { SetupChoice, PlanSection } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 
 const tickOf = tickRule({ minTick: 0.02, tickBands: [] } as never);
@@ -84,6 +84,57 @@ describe('ticket views', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Vendre 0,0025 BTC.USD/ }));
     await waitFor(() => expect(sale.send).toHaveBeenCalledTimes(1));
     expect(vi.mocked(sale.send).mock.calls[0]![0]).toMatchObject({ kind: 'simple', symbol: 'BTC.USD', action: 'SELL', orderType: 'LMT', price: 100_000, qty: 0.0025, cashQty: null, stop: null, target: null });
+  });
+
+  it('offers a stop on the position a trailing distance, an entry its time in force, and sends them', async () => {
+    // The long's stop at 149, the price at 152: trailing 3,00, or 1,97 %; an exit offers no time in force.
+    const { submission: sent } = simple({});
+    expect(screen.queryByRole('radiogroup', { name: 'Validité' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Stop suiveur/ }));
+    expect(screen.getByText('à 3,00 du cours')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Écart en %' }));
+    expect(screen.getByText('à 1,97 % du cours')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 AIR stop suiveur à 149/ }));
+    await waitFor(() => expect(sent.send).toHaveBeenCalledTimes(1));
+    const exit = vi.mocked(sent.send).mock.calls[0]![0];
+    expect(exit).toMatchObject({ orderType: 'STP', price: 149, trail: { unit: 'percent', value: 1.97 } });
+    expect(exit).not.toHaveProperty('tif');
+    cleanup();
+
+    // An entry: until cancelled as before, for the day once chosen, which its summary says; no trailing stop of its own.
+    vi.useFakeTimers();
+    const { submission: entry } = simple({ account: account(0), side: 'LONG', orderType: 'LMT', price: 150 });
+    expect(screen.queryByRole('checkbox', { name: /Stop suiveur/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: 'À révocation' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'Jour' }));
+    fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Acheter 20 AIR/ }));
+    expect(screen.getByRole('dialog', { name: "Confirmation de l'ordre", hidden: true }).textContent).toMatch(/Ordre simple, pour la journée/);
+    act(() => void vi.advanceTimersByTime(700));
+    fireEvent.click(screen.getByRole('button', { name: "Confirmer l'envoi", hidden: true }));
+    expect(vi.mocked(entry.send).mock.calls[0]![0]).toMatchObject({ orderType: 'LMT', price: 150, qty: 20, tif: 'DAY' });
+    expect(vi.mocked(entry.send).mock.calls[0]![0]).not.toHaveProperty('trail');
+    vi.useRealTimers();
+  });
+
+  it('offers a bracket’s entry the day or until cancelled, none at the market, and its stop trailing at its distance', () => {
+    const plan = { side: 'LONG' as const, entry: 152, stop: 149, target: 160 };
+    const props = { plan, orderType: 'LMT' as const, tickOf, onSideChange: vi.fn(), onOrderTypeChange: vi.fn(), onPlanChange: vi.fn(), tif: 'DAY' as const, onTifChange: vi.fn(), trailUnit: null, onTrailUnitChange: vi.fn() };
+    const { rerender } = render(<PlanSection {...props} />);
+    expect(screen.getByRole('radio', { name: 'Jour' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('radio', { name: 'À révocation' }));
+    expect(props.onTifChange).toHaveBeenCalledWith('GTC');
+    fireEvent.click(screen.getByRole('checkbox', { name: /Stop suiveur/ }));
+    expect(props.onTrailUnitChange).toHaveBeenCalledWith('amount');
+    rerender(<PlanSection {...props} orderType="MKT" trailUnit="amount" />);
+    expect(screen.queryByRole('radiogroup', { name: 'Validité' })).toBeNull();
+    expect(screen.getByText('à 3,00 du cours')).toBeTruthy();
+  });
+
+  it('says a working order’s time in force, and a trailing stop as such', () => {
+    const stop: WorkingOrder = { id: 's1', symbol: 'AIR', action: 'SELL', role: 'stop', price: 151.5, qty: 30, ownedByDesk: true, bracket: null, tif: 'GTC', trail: { unit: 'amount', value: 3 } };
+    render(<PendingOrders orders={[stop]} account={account(30, [stop])} drafts={{}} tickOf={tickOf} onDraft={vi.fn()} />);
+    expect(screen.getByText(/Stop suiveur 30/).textContent).toBe('Stop suiveur 30 · GTC');
   });
 
   it('says what blocks an order: no quantity, IBKR away, a stop past the price', () => {

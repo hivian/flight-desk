@@ -185,6 +185,7 @@ export class FakeGateway implements BrokerGateway {
   // Sets a stock's price at once, as a test's market would; filling, the orders it reaches fill.
   setPrice(symbol: string, price: number): void {
     this.#lastPrice.set(symbol, price);
+    this.#trail(symbol);
     if (this.#fills) this.#match(symbol);
     const quote = this.quote(symbol);
     if (quote) for (const listener of this.#quoteListeners) listener(quote);
@@ -258,6 +259,8 @@ export class FakeGateway implements BrokerGateway {
         ownedByDesk: true,
         bracket: placed.brokerOrderId,
         ...(order.outsideRth && (role === 'target' || (role === 'entry' && order.orderType === 'LMT')) ? { outsideRth: true } : {}),
+        tif: role === 'entry' ? (order.tif ?? 'DAY') : 'GTC',
+        ...(role === 'stop' && order.trail ? { trail: order.trail } : {}),
       });
       this.#orders.push(leg('entry', open), leg('target', close), leg('stop', close));
       this.#entryTypes.set(`${placed.brokerOrderId}-entry`, order.orderType);
@@ -280,7 +283,7 @@ export class FakeGateway implements BrokerGateway {
       const price = order[leg];
       if (price == null) return [];
       const exit = order.action === 'BUY' ? 'SELL' : 'BUY';
-      return [{ id: `${placed.brokerOrderId}-${leg}`, symbol: order.symbol, action: exit, role: leg, price, orderType: leg === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket, ...(order.outsideRth && leg === 'target' ? { outsideRth: true } : {}) }];
+      return [{ id: `${placed.brokerOrderId}-${leg}`, symbol: order.symbol, action: exit, role: leg, price, orderType: leg === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket, tif: 'GTC', ...(order.outsideRth && leg === 'target' ? { outsideRth: true } : {}) }];
     });
     this.#refs.set(placed.brokerOrderId, order.ref);
     // At the market: filled at once at the last price, as the simulated market has no queue.
@@ -291,7 +294,7 @@ export class FakeGateway implements BrokerGateway {
       this.#emitAccount();
       return placed;
     }
-    this.#orders.push({ id, symbol: order.symbol, action: order.action, role, price: order.price, orderType: order.orderType, qty: order.qty, ownedByDesk: true, bracket, ...(order.outsideRth && (order.orderType === 'LMT' || order.orderType === 'STPLMT') ? { outsideRth: true } : {}), ...(order.orderType === 'STPLMT' && order.limitPrice != null ? { limitPrice: order.limitPrice } : {}) }, ...legs);
+    this.#orders.push({ id, symbol: order.symbol, action: order.action, role, price: order.price, orderType: order.orderType, qty: order.qty, ownedByDesk: true, bracket, tif: order.tif ?? 'GTC', ...(order.trail ? { trail: order.trail } : {}), ...(order.outsideRth && (order.orderType === 'LMT' || order.orderType === 'STPLMT') ? { outsideRth: true } : {}), ...(order.orderType === 'STPLMT' && order.limitPrice != null ? { limitPrice: order.limitPrice } : {}) }, ...legs);
     if (bracket !== null) this.#entryTypes.set(id, order.orderType);
     if (this.#fills) this.#match(order.symbol);
     this.#emitAccount();
@@ -307,7 +310,7 @@ export class FakeGateway implements BrokerGateway {
     if (!fresh) return placed;
     this.#refs.set(placed.brokerOrderId, order.ref);
     // One bracket without an entry: the leg filled takes the other with it, as at IBKR.
-    const leg = (role: 'stop' | 'target', price: number): FakeOrder => ({ id: `${placed.brokerOrderId}-${role}`, symbol: order.symbol, action: order.action, role, price, orderType: role === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket: placed.brokerOrderId });
+    const leg = (role: 'stop' | 'target', price: number): FakeOrder => ({ id: `${placed.brokerOrderId}-${role}`, symbol: order.symbol, action: order.action, role, price, orderType: role === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket: placed.brokerOrderId, tif: 'GTC', ...(role === 'stop' && order.trail ? { trail: order.trail } : {}) });
     this.#orders.push(leg('target', order.target), leg('stop', order.stop));
     if (this.#fills) this.#match(order.symbol);
     this.#emitAccount();
@@ -384,6 +387,20 @@ export class FakeGateway implements BrokerGateway {
     }
   }
 
+  // The trailing stops of the stock follow the price their distance away, as at IBKR: up under a long, down over a
+  // short, never back. A bracket's waits for its entry to fill.
+  #trail(symbol: string): void {
+    const last = this.lastPrice(symbol);
+    const fixture = fixtureOf(symbol);
+    if (last === undefined || !fixture) return;
+    for (const order of this.#orders) {
+      if (order.symbol !== symbol || !order.trail || this.#orders.some((o) => o !== order && o.bracket !== null && o.bracket === order.bracket && o.role === 'entry')) continue;
+      const distance = order.trail.unit === 'amount' ? order.trail.value : (last * order.trail.value) / 100;
+      const level = roundToTick(buys(order) ? last + distance : last - distance, fixture.minTick);
+      if (buys(order) ? level < order.price : level > order.price) order.price = level;
+    }
+  }
+
   #fill(order: FakeOrder, price: number): void {
     const signed = buys(order) ? order.qty : -order.qty;
     const next = applyFill(this.#positions.get(order.symbol) ?? { qty: 0, avgCost: 0 }, signed, price);
@@ -435,6 +452,7 @@ export class FakeGateway implements BrokerGateway {
       const fixture = fixtureOf(symbol)!;
       const sigma = fixture.dailyVol * Math.sqrt(tickMs / (MINUTES_PER_SESSION * MINUTE_MS));
       this.#lastPrice.set(symbol, roundToTick(price * Math.exp(gaussian(this.#next) * sigma), fixture.minTick));
+      this.#trail(symbol);
       if (this.#fills) this.#match(symbol);
     }
     for (const [key, series] of this.#series) {

@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { actionOf } from '../../../shared/orders.ts';
-import { accountChoice, cryptoTicker, isCryptoSymbol, lotOf, type OrderType, Side, type Account, type Instrument, type LimitConfig, hasExtendedHours } from '../../../shared/schemas.ts';
+import { accountChoice, cryptoTicker, isCryptoSymbol, lotOf, type OrderType, Side, type Account, type Instrument, type LimitConfig, hasExtendedHours, type Tif, type TrailUnit } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, parseDecimal } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { Dialog, Section, Segmented } from '../ui.tsx';
 import { Line, PositionSize } from './ExposureLines.tsx';
 import { Confirmation, RecapHeader } from './OrderRecap.tsx';
 import { simpleOrderReadiness } from './readiness.ts';
-import { SendBar, OutsideRthBox } from './TicketSections.tsx';
+import { SendBar, OutsideRthBox, TifChoice, TrailBox, trailFrom } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -64,6 +64,9 @@ export function SimpleOrder(props: Props) {
   const [typedLimit, setTypedLimit] = useState<number | null>(null);
   // Eligible outside regular hours: a limit or a stop, with its legs; never at the market, never a cryptocurrency (traded round the clock).
   const [outsideRth, setOutsideRth] = useState(false);
+  // An entry until cancelled by default, as before; a stop against the position trailing or not.
+  const [tif, setTif] = useState<Tif>('GTC');
+  const [trailUnit, setTrailUnit] = useState<TrailUnit | null>(null);
   const { mode } = account;
   const choice = accountChoice(account);
   const action = actionOf(side);
@@ -85,6 +88,12 @@ export function SimpleOrder(props: Props) {
   const stopLimit = orderType === 'STPLMT';
   const limitPrice = stopLimit ? (typedLimit ?? (price === null ? null : snapToTick(price * (1 + ((action === 'SELL' ? -1 : 1) * STOP_LIMIT_GAP_PCT) / 100), tickOf))) : null;
   const { closes, stop, target, blocker } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice, limitConfig });
+  // The time in force is an entry's to choose: an exit stays until cancelled, one at the market goes for the day.
+  const offersTif = !closes && !market && !crypto;
+  // A stop on the position held may trail, at its distance from the last price now.
+  const trailable = closes && orderType === 'STP';
+  const trail = trailable && trailUnit !== null && price !== null && lastPrice !== null ? trailFrom(lastPrice, price, trailUnit, tickOf) : null;
+  const typeWord = trail ? t('stop suiveur') : ORDER_TYPE_COPY[orderType].word;
   // The price it fills at, the last one at the market: what its stop and target stand from.
   const fillsAt = market ? lastPrice : price;
   const sign = side === 'LONG' ? 1 : -1;
@@ -102,7 +111,7 @@ export function SimpleOrder(props: Props) {
   const verb = closes ? (side === 'LONG' ? t('Acheter') : t('Vendre')) : SIDE_COPY[side].verb;
   const label = byAmount
     ? `${verb} ${instrument.symbol} ${ORDER_TYPE_COPY[orderType].word}${amount === null ? '' : ` ${t('pour {amount} {currency}', { amount: formatCount(amount), currency: instrument.currency })}`}`
-    : `${verb} ${qty === null ? '' : `${formatQty(qty)} `}${instrument.symbol} ${ORDER_TYPE_COPY[orderType].word}${market || price === null ? '' : ` ${t('à {price}', { price: priceText(price) })}`}${stopLimit && limitPrice !== null ? `, ${t('limite {limit}', { limit: priceText(limitPrice) })}` : ''}`;
+    : `${verb} ${qty === null ? '' : `${formatQty(qty)} `}${instrument.symbol} ${typeWord}${market || price === null ? '' : ` ${t('à {price}', { price: priceText(price) })}`}${stopLimit && limitPrice !== null ? `, ${t('limite {limit}', { limit: priceText(limitPrice) })}` : ''}`;
   // Past the position, the rest opens one the other way.
   const effect =
     qty !== null && closes
@@ -121,7 +130,7 @@ export function SimpleOrder(props: Props) {
     if ((!market && price === null) || qty === null) return;
     setReviewing(false);
     onConfirmed();
-    const done = await submission.send({ kind: 'simple', mode, symbol: instrument.symbol, action, orderType, price: market ? null : price, qty, cashQty: byAmount ? amount : null, stop, target, outsideRth: extended, limitPrice });
+    const done = await submission.send({ kind: 'simple', mode, symbol: instrument.symbol, action, orderType, price: market ? null : price, qty, cashQty: byAmount ? amount : null, stop, target, outsideRth: extended, limitPrice, ...(offersTif ? { tif } : {}), ...(trail ? { trail } : {}) });
     if (!done) return;
     setTypedQty(null);
     setAmount(null);
@@ -137,7 +146,9 @@ export function SimpleOrder(props: Props) {
           <div className="grid gap-2">
             <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
             <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />
+            {offersTif && <TifChoice value={tif} onChange={setTif} />}
             {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
+            {trailable && <TrailBox unit={trailUnit} trail={trail} tickOf={tickOf} onChange={setTrailUnit} />}
           </div>
           <div className="mt-3 grid gap-1.5">
             {!market && (
@@ -216,7 +227,9 @@ export function SimpleOrder(props: Props) {
                   : t('Au cours, autour de {price}, pour la journée.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
                 : crypto && action === 'BUY'
                   ? t('Achat limite crypto : exécuté tout de suite à ce prix ou mieux, sinon annulé (IBKR ne garde pas un achat limite).')
-                  : t("Ordre simple, gardé jusqu'à son annulation.")}{' '}
+                  : tif === 'DAY'
+                    ? t('Ordre simple, pour la journée.')
+                    : t("Ordre simple, gardé jusqu'à son annulation.")}{' '}
               {effect}
             </RecapHeader>
           </Confirmation>

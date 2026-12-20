@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { LEVEL_COPY, SIDE_COPY } from '../../../shared/copy.ts';
+import { LEVEL_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { type Account, type WorkingOrder } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
@@ -39,7 +39,7 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
   }, [draft]);
   const proposal = draft ?? null;
   const changed = proposal !== null && proposal !== order.price;
-  const label = order.role === 'entry' ? SIDE_COPY[order.action === 'BUY' ? 'LONG' : 'SHORT'].label : LEVEL_COPY[order.role].label;
+  const label = order.role === 'entry' ? SIDE_COPY[order.action === 'BUY' ? 'LONG' : 'SHORT'].label : order.trail ? t(TRAILING_STOP) : LEVEL_COPY[order.role].label;
   const type = (text: string) => {
     setTyping(text);
     const price = typedPrice(text);
@@ -64,6 +64,7 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
       <LineKey level={order.role} />
       <span className="truncate text-ink-2">
         {label} {formatCount(order.qty)}
+        {order.tif && <span className="text-2xs text-muted" title={TIF_COPY[order.tif].title}> · {TIF_COPY[order.tif].tag}</span>}
       </span>
       {order.price === null ? (
         <>

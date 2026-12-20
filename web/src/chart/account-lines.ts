@@ -1,5 +1,5 @@
 import { positionPnl, type TickRule } from '../../../shared/risk.ts';
-import { CLOSE_UNIT_COPY, LEVEL_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
+import { CLOSE_UNIT_COPY, LEVEL_COPY, ORDER_TYPE_COPY, SIDE_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { actionOf, roleOf } from '../../../shared/orders.ts';
 import type { Account, OpenPosition, OrderType, PlanLevel, PriceAlert, Side, WorkingOrder } from '../../../shared/schemas.ts';
 import { formatCount, formatMoney, formatPct, formatPrice } from '../format.ts';
@@ -66,7 +66,8 @@ type Money = Pick<Account, 'fxToBase' | 'baseCurrency'>;
 // The side reads at a glance: a short position must never pass for a long one.
 const positionTag = (qty: number) => `${qty > 0 ? t('▲ Long') : t('▼ Short')} ${formatCount(Math.abs(qty))}`;
 const ORDER_TAG: Record<PlanLevel, (order: WorkingOrder) => string> = {
-  stop: () => LEVEL_COPY.stop.label,
+  // A trailing stop at the level IBKR has moved it to, said as such.
+  stop: (order) => (order.trail ? t(TRAILING_STOP) : LEVEL_COPY.stop.label),
   target: () => LEVEL_COPY.target.label,
   entry: (order) => (order.action === 'BUY' ? t('Achat') : t('Vente')),
 };

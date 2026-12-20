@@ -156,7 +156,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 - **Scanner**: IBKR's top gainers and losers, most active, unusual volume and 52-week highs and lows on US, Paris,
   Xetra and Hong Kong stocks, in the watchlist panel: a click opens the chart, another adds the stock to a list.
 - **Orders from the plan**: entry, stop and target dragged on the chart, the quantity from the risk you choose;
-  brackets, market, stop, limit, extended hours, partial exits.
+  brackets, market, stop, limit, stop-limit, trailing stops, day or good-till-cancelled, extended hours, partial exits.
 - **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning
   recorded with the order, never a silent block; no order is sent twice. Optional day lock: once the day's loss or its
   number of trades is reached, new entries stop until midnight in the desk's time zone, the ticket says why; exits, stops and cancels

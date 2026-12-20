@@ -491,6 +491,49 @@ describe('IBKR gateway', () => {
     expect(sent()).toEqual([['LMT', true], ['STP', false]]);
   });
 
+  it('sends an entry for the day or until cancelled as asked, its stop and target until cancelled whatever it is', async () => {
+    const { gateway, ib } = await open();
+    const tifs = () => ib.placed.map(({ order: o }) => [o.orderType, o.tif]);
+    const bracket = { symbol: 'AIR', side: 'LONG' as const, orderType: 'LMT' as const, entry: 152, stop: 149, target: 160, qty: 40 };
+    // As before when none is asked: a bracket's entry for the day, an order alone until cancelled, at the market for the day.
+    await gateway.placeBracket({ ...bracket, ref: 'tif-1' });
+    await gateway.placeBracket({ ...bracket, ref: 'tif-2', tif: 'GTC' });
+    expect(tifs()).toEqual([['LMT', 'DAY'], ['LMT', 'GTC'], ['STP', 'GTC'], ['LMT', 'GTC'], ['LMT', 'GTC'], ['STP', 'GTC']]);
+    ib.placed.length = 0;
+    await gateway.placeSingle({ symbol: 'AIR', action: 'BUY', orderType: 'LMT', price: 150, qty: 10, ref: 'tif-3' });
+    await gateway.placeSingle({ symbol: 'AIR', action: 'BUY', orderType: 'LMT', price: 150, qty: 10, ref: 'tif-4', tif: 'DAY', stop: 145 });
+    await gateway.placeSingle({ symbol: 'AIR', action: 'BUY', orderType: 'MKT', price: null, qty: 10, ref: 'tif-5' });
+    expect(tifs()).toEqual([['LMT', 'GTC'], ['LMT', 'DAY'], ['STP', 'GTC'], ['MKT', 'DAY']]);
+  });
+
+  it('places a trailing stop as IBKR’s TRAIL from its stop price, by an amount or a percent, reads it back at the level IBKR moved it to, and moves or resizes it trailing', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(10);
+    await gateway.placeBracket({ ref: 'trail-1', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40, trail: { unit: 'amount', value: 3 } });
+    expect(ib.placed.map(({ order: o }) => o.orderType)).toEqual(['LMT', 'LMT', 'TRAIL']);
+    expect(ib.placed[2]!.order).toMatchObject({ trailStopPrice: 149, auxPrice: 3, tif: 'GTC', transmit: true });
+    expect(ib.placed[2]!.order.trailingPercent).toBeUndefined();
+    ib.placed.length = 0;
+    await gateway.placeSingle({ symbol: 'AIR', action: 'SELL', orderType: 'STP', price: 149, qty: 10, ref: 'trail-2', trail: { unit: 'percent', value: 2 } });
+    expect(ib.placed[0]!.order).toMatchObject({ orderType: 'TRAIL', trailStopPrice: 149, trailingPercent: 2, tif: 'GTC' });
+    expect(ib.placed[0]!.order.auxPrice).toBeUndefined();
+    // The price up, IBKR raises it: listed at its level now, a stop that trails.
+    ib.open.find((o) => o.order.orderRef === 'trail-2')!.order.trailStopPrice = 151.5;
+    await gateway.syncOrders();
+    const stop = gateway.account().orders.find((o) => o.price === 151.5)!;
+    expect(stop).toMatchObject({ role: 'stop', orderType: 'STP', trail: { unit: 'percent', value: 2 }, tif: 'GTC' });
+    expect(gateway.account().orders.find((o) => o.price === 149)).toMatchObject({ trail: { unit: 'amount', value: 3 } });
+    // Moved, it starts again from there; resized, it keeps trailing.
+    await gateway.changeOrderPrice(stop.id, 152);
+    expect(ib.placed.at(-1)!.order).toMatchObject({ orderType: 'TRAIL', trailStopPrice: 152, trailingPercent: 2 });
+    await gateway.changeOrderQty(stop.id, 5);
+    expect(ib.placed.at(-1)!.order).toMatchObject({ orderType: 'TRAIL', trailStopPrice: 152, trailingPercent: 2, totalQuantity: 5 });
+    // Paired with a target, the stop still trails.
+    ib.placed.length = 0;
+    await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 5, stop: 149, target: 165, ref: 'trail-3', trail: { unit: 'amount', value: 2 } });
+    expect(ib.placed.map(({ order: o }) => [o.orderType, o.trailStopPrice ?? null, o.auxPrice ?? null])).toEqual([['LMT', null, null], ['TRAIL', 149, 2]]);
+  });
+
   it('places a stop limit as IBKR’s STP LMT, alone and as the stop of a pair, reads it back as one, and moves its limit with its stop', async () => {
     const { gateway, ib } = await open();
     await gateway.placeSingle({ symbol: 'AIR', action: 'SELL', orderType: 'STPLMT', price: 149, limitPrice: 148.5, qty: 10, ref: 'sl-1', outsideRth: true });

@@ -52,6 +52,10 @@ describe('accountLines', () => {
     ]);
   });
 
+  it('draws a trailing stop at the level IBKR has moved it to, labelled as trailing', () => {
+    expect(lines([longAapl], [order({ price: 183.6, trail: { unit: 'percent', value: 2 } })])[1]).toMatchObject({ kind: 'stop', price: 183.6, label: 'Stop suiveur 20' });
+  });
+
   it('lets only the desk orders be dragged, and draws a dragged order at its draft price', () => {
     const [own] = accountLines({
       symbol: 'AAPL',

@@ -38,4 +38,28 @@ describe('simulated market', () => {
     expect(typeof before).toBe('number');
     for (const stop of stops) stop();
   });
+
+  it('trails a stop behind the price once its entry fills, never back, and fills it where the price comes down to it', async () => {
+    const gateway = new FakeGateway({ tickMs: 0, fills: true });
+    await gateway.placeBracket({ ref: 'trail', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 150, stop: 147, target: 170, qty: 10, trail: { unit: 'amount', value: 3 } });
+    const mine = (role: string) => gateway.account().orders.find((o) => o.symbol === 'AIR' && o.ownedByDesk && o.role === role);
+    expect(mine('entry')).toMatchObject({ tif: 'DAY' });
+    expect(mine('stop')).toMatchObject({ price: 147, tif: 'GTC', trail: { unit: 'amount', value: 3 } });
+    // Its entry not filled yet, it waits.
+    gateway.setPrice('AIR', 160);
+    expect(mine('stop')?.price).toBe(147);
+    gateway.setPrice('AIR', 150);
+    gateway.setPrice('AIR', 155);
+    expect(mine('stop')?.price).toBe(152);
+    gateway.setPrice('AIR', 153);
+    expect(mine('stop')?.price).toBe(152);
+    gateway.setPrice('AIR', 151.9);
+    expect(mine('stop')).toBeUndefined();
+    expect((await gateway.executions()).at(-1)).toMatchObject({ side: 'SELL', qty: 10, price: 151.9, orderRef: 'trail' });
+
+    // A short's stop alone, by a percent: down with the price.
+    await gateway.placeSingle({ symbol: 'SAN', action: 'BUY', orderType: 'STP', price: 97, qty: 30, ref: 'trail-san', trail: { unit: 'percent', value: 2 } });
+    gateway.setPrice('SAN', 90);
+    expect(gateway.account().orders.find((o) => o.id.endsWith('SAN') && o.ownedByDesk)).toMatchObject({ price: 91.8, trail: { unit: 'percent', value: 2 } });
+  });
 });

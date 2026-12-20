@@ -25,7 +25,7 @@ import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { messageOf } from '../../../shared/errors.ts';
 import { brokerFuture, continuousName, futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, tickAt } from '../../../shared/risk.ts';
-import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, DEFAULT_CURRENCY, foreignListing, indexSymbol, indexTicker, isCurrency, isCurrencyCode, isIsin, isMetal, listingSymbol, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Currency, type FxRates, type Instrument, type OpenPosition, type OrderType, type Period, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession } from '../../../shared/schemas.ts';
+import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, DEFAULT_CURRENCY, foreignListing, indexSymbol, indexTicker, isCurrency, isCurrencyCode, isIsin, isMetal, listingSymbol, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Currency, type FxRates, type Instrument, type OpenPosition, type OrderType, type Period, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession, type Trail } from '../../../shared/schemas.ts';
 import { sessionAt, sessionHoursOf, type TradingHours } from './trading-hours.ts';
 import type { PlanLevel, WatchItem, Company, ScanCode, ScanMarket, ScanRow } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type SingleOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder } from './gateway.ts';
@@ -39,6 +39,7 @@ import { CANCELLED_STATUSES, INACTIVE_STATUS,
   isEndOfHistory,
   isBefore,
   isDead,
+  isStopType,
   openRiskPct,
   rawOrdersOf,
   toBar,
@@ -206,6 +207,12 @@ const ENTRY_TYPE: Record<OrderType, IbkrOrderType> = {
   MKT: IbkrOrderType.MKT,
   STPLMT: IbkrOrderType.STP_LMT,
 };
+
+// A stop at its price, or trailing from it (IBKR's TRAIL: its first level in trailStopPrice, the distance in auxPrice or
+// trailingPercent).
+const stopFields = (price: number, trail?: Trail): Pick<Order, 'orderType' | 'auxPrice' | 'trailStopPrice' | 'trailingPercent'> =>
+  trail ? { orderType: IbkrOrderType.TRAIL, trailStopPrice: price, ...(trail.unit === 'amount' ? { auxPrice: trail.value } : { trailingPercent: trail.value }) } : { orderType: IbkrOrderType.STP, auxPrice: price };
+const isStopOrder = (o: OpenOrder) => isStopType(String(o.order.orderType));
 
 // contract: the bars' and the orders'; quoteContract: the quotes'. They differ for a continuous future, whose chain has
 // bars but no quotes: those come from the month it stands for now.
@@ -895,7 +902,9 @@ export class IbkrGateway implements BrokerGateway {
       // Outside regular hours when asked: a limit only. A market order IBKR holds for the open; a plain stop would
       // trigger on a pre-market print and wait for the open as a market order.
       ...(order.outsideRth && order.orderType === 'LMT' ? { outsideRth: true } : {}),
-      tif: TimeInForce.DAY,
+      // The entry for the day unless asked until cancelled; its stop and target stay until cancelled either way: IBKR
+      // takes children of another time in force, and cancels them with an entry that expires unfilled.
+      tif: order.tif ?? TimeInForce.DAY,
       orderRef: order.ref,
       account: this.#accountId,
       transmit: false,
@@ -915,8 +924,7 @@ export class IbkrGateway implements BrokerGateway {
     const stop: Order = {
       action: exit,
       totalQuantity: order.qty,
-      orderType: IbkrOrderType.STP,
-      auxPrice: order.stop,
+      ...stopFields(order.stop, order.trail),
       parentId,
       tif: TimeInForce.GTC,
       orderRef: order.ref,
@@ -973,7 +981,7 @@ export class IbkrGateway implements BrokerGateway {
     // Outside regular hours: the target, and the stop only as a stop limit.
     const extended = order.outsideRth ? { outsideRth: true } : {};
     this.#ib.placeOrder(targetId, tracked.contract, { ...shared, ...extended, orderType: IbkrOrderType.LMT, lmtPrice: order.target, transmit: true });
-    this.#ib.placeOrder(stopId, tracked.contract, { ...shared, ...(order.stopLimit != null ? { ...extended, orderType: IbkrOrderType.STP_LMT, auxPrice: order.stop, lmtPrice: order.stopLimit } : { orderType: IbkrOrderType.STP, auxPrice: order.stop }), transmit: true });
+    this.#ib.placeOrder(stopId, tracked.contract, { ...shared, ...(order.stopLimit != null ? { ...extended, orderType: IbkrOrderType.STP_LMT, auxPrice: order.stop, lmtPrice: order.stopLimit } : stopFields(order.stop, order.trail)), transmit: true });
     await acknowledged;
     const placed = { brokerOrderId: String(targetId) };
     this.#placed.set(order.ref, placed);
@@ -1006,11 +1014,11 @@ export class IbkrGateway implements BrokerGateway {
       ...(amount ? { cashQty: order.cashQty! } : {}),
       orderType: ENTRY_TYPE[order.orderType],
       ...(order.orderType === 'LMT' && order.price !== null ? { lmtPrice: order.price } : {}),
-      ...(order.orderType === 'STP' && order.price !== null ? { auxPrice: order.price } : {}),
+      ...(order.orderType === 'STP' && order.price !== null ? stopFields(order.price, order.trail) : {}),
       ...(order.orderType === 'STPLMT' && order.price !== null && order.limitPrice != null ? { auxPrice: order.price, lmtPrice: order.limitPrice } : {}),
       ...(order.outsideRth && (order.orderType === 'LMT' || order.orderType === 'STPLMT') ? { outsideRth: true } : {}),
-      // A stop or a limit stays until cancelled; one at the market goes today or not at all.
-      tif: crypto ? (order.orderType === 'MKT' || order.action === 'BUY' ? TimeInForce.IOC : TimeInForce.GTC) : order.orderType === 'MKT' ? TimeInForce.DAY : TimeInForce.GTC,
+      // A stop or a limit stays until cancelled unless asked for the day; one at the market goes today or not at all.
+      tif: crypto ? (order.orderType === 'MKT' || order.action === 'BUY' ? TimeInForce.IOC : TimeInForce.GTC) : order.orderType === 'MKT' ? TimeInForce.DAY : (order.tif ?? TimeInForce.GTC),
       orderRef: order.ref,
       account: this.#accountId,
       transmit: legs.length === 0,
@@ -1106,8 +1114,7 @@ export class IbkrGateway implements BrokerGateway {
     // working, IBKR would count them with the close as shares to sell, and on a stock it cannot lend refuse the lot as
     // a short sale (ANT, 19 Nov. 2026). A leg that fills meanwhile (the stop hit) is no failure: the position is read
     // again before the close, and sized to what is left.
-    const isStop = (o: OpenOrder) => o.order.orderType === IbkrOrderType.STP;
-    const legs = this.#openOrders.filter((o) => o.contract.conId === conId && o.order.clientId === this.#clientId && !isDead(o)).sort((a, b) => Number(isStop(a)) - Number(isStop(b)));
+    const legs = this.#openOrders.filter((o) => o.contract.conId === conId && o.order.clientId === this.#clientId && !isDead(o)).sort((a, b) => Number(isStopOrder(a)) - Number(isStopOrder(b)));
     let filledMeanwhile = false;
     for (const leg of legs) {
       try {
@@ -1120,7 +1127,7 @@ export class IbkrGateway implements BrokerGateway {
           filledMeanwhile = true;
           continue;
         }
-        throw new OrderRefused(t("{what} de {symbol} n'a pas pu être annulé avant la clôture ({reason}) : il reste en place, rien n'est vendu.", { what: LEVEL_COPY[isStop(leg) ? 'stop' : 'target'].subject, symbol, reason: message }));
+        throw new OrderRefused(t("{what} de {symbol} n'a pas pu être annulé avant la clôture ({reason}) : il reste en place, rien n'est vendu.", { what: LEVEL_COPY[isStopOrder(leg) ? 'stop' : 'target'].subject, symbol, reason: message }));
       }
     }
     // The shares still held, after a fill during the cancels has reached the position stream.
@@ -1190,7 +1197,9 @@ export class IbkrGateway implements BrokerGateway {
         ? { auxPrice: order.auxPrice }
         : order.orderType === IbkrOrderType.STP_LMT
           ? { auxPrice: order.auxPrice, lmtPrice: order.lmtPrice }
-          : { lmtPrice: order.lmtPrice }),
+          : order.orderType === IbkrOrderType.TRAIL
+            ? { trailStopPrice: order.trailStopPrice, ...(order.trailingPercent !== undefined ? { trailingPercent: order.trailingPercent } : { auxPrice: order.auxPrice }) }
+            : { lmtPrice: order.lmtPrice }),
       // Kept through every change: a stop moved must not lose its extended hours.
       ...(order.outsideRth ? { outsideRth: true } : {}),
       transmit: true,
@@ -1201,12 +1210,14 @@ export class IbkrGateway implements BrokerGateway {
   async changeOrderPrice(id: string, price: number): Promise<void> {
     const open = await this.#ownOpenOrder(id);
     const { orderId, order, contract } = open;
+    // A trailing stop moved starts again from the new level, at the same distance.
+    const trailing = order.orderType === IbkrOrderType.TRAIL;
     const stop = order.orderType === IbkrOrderType.STP || order.orderType === IbkrOrderType.STP_LMT;
-    if (!stop && order.orderType !== IbkrOrderType.LMT) throw new Error(t('Seuls les ordres limite et stop se modifient ici ({type}).', { type: String(order.orderType) }));
-    const priceOf = (o: Order) => (stop ? o.auxPrice : o.lmtPrice);
+    if (!stop && !trailing && order.orderType !== IbkrOrderType.LMT) throw new Error(t('Seuls les ordres limite et stop se modifient ici ({type}).', { type: String(order.orderType) }));
+    const priceOf = (o: Order) => (trailing ? o.trailStopPrice : stop ? o.auxPrice : o.lmtPrice);
     // A stop limit moved keeps its limit at the same distance from its stop.
     const limitWith = order.orderType === IbkrOrderType.STP_LMT && order.lmtPrice != null && order.auxPrice != null ? { lmtPrice: Number((order.lmtPrice + (price - order.auxPrice)).toFixed(4)) } : {};
-    const changed = this.#resubmitted(open, stop ? { auxPrice: price, ...limitWith } : { lmtPrice: price });
+    const changed = this.#resubmitted(open, trailing ? { trailStopPrice: price } : stop ? { auxPrice: price, ...limitWith } : { lmtPrice: price });
     const applied = this.#confirm(
       [orderId],
       (open) => open.some((o) => o.orderId === orderId && Math.abs((priceOf(o.order) ?? Number.NaN) - price) < PRICE_TOLERANCE),
@@ -1307,7 +1318,7 @@ export class IbkrGateway implements BrokerGateway {
     for (const o of this.#openOrders) {
       if (!wasAlive.has(o.orderId) || !isDead(o) || o.order.clientId !== this.#clientId || this.#cancelling.has(o.orderId)) continue;
       const symbol = this.#symbolOf(o.contract.conId) ?? o.contract.symbol ?? '?';
-      const level: PlanLevel = !o.order.parentId && !o.order.ocaGroup ? 'entry' : o.order.orderType === IbkrOrderType.STP ? 'stop' : 'target';
+      const level: PlanLevel = !o.order.parentId && !o.order.ocaGroup ? 'entry' : isStopOrder(o) ? 'stop' : 'target';
       const what = LEVEL_COPY[level].object;
       const held = this.#positions.some((p) => p.contract.conId === o.contract.conId && p.pos !== 0);
       if (String(o.orderState.status) === INACTIVE_STATUS) this.#notice(t('IBKR a refusé {what} de {symbol} (ordre {id}).', { what, symbol, id: o.orderId }));

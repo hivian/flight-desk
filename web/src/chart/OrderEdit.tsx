@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { API } from '../../../shared/api.ts';
-import { LEVEL_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
+import { LEVEL_COPY, ORDER_TYPE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
 import type { Account, WorkingOrder } from '../../../shared/schemas.ts';
 import { errorText, patchJson } from '../api.ts';
-import { formatCount, formatPrice, parseDecimal } from '../format.ts';
+import { formatCount, formatPrice, parseDecimal, trailText } from '../format.ts';
 import { Dialog } from '../ui.tsx';
 
 type Props = {
@@ -97,7 +97,8 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
       </div>
       <div className="grid gap-1.5 border-t border-rule pt-3">
         <p className="text-2xs text-ink-2">
-          {order.orderType ? ORDER_TYPE_COPY[order.orderType].label : t('Type inconnu')}
+          {order.trail ? t('{type}, à {distance} du cours', { type: t(TRAILING_STOP), distance: trailText(order.trail, tickOf) }) : order.orderType ? ORDER_TYPE_COPY[order.orderType].label : t('Type inconnu')}
+          {order.tif && ` · ${TIF_COPY[order.tif].label}`}
           {order.orderType === 'STPLMT' && order.limitPrice != null && ` · ${t('limite {limit}', { limit: formatPrice(order.limitPrice, tickOf) })}`}
           {extendedHours && ` · ${order.outsideRth ? t('exécutable aussi hors séance') : t('en séance seulement (9 h 30 – 16 h New York)')}`}
         </p>

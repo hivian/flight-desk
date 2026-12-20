@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { LIMIT_COPY, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { distancePct, type Exposure, type Plan } from '../../../shared/risk.ts';
-import type { AccountChoice, ListingCurrency, LimitKind, OrderType } from '../../../shared/schemas.ts';
-import { formatPct } from '../format.ts';
+import { LIMIT_COPY, MODE_COPY, ORDER_TYPE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
+import { distancePct, type Exposure, type Plan, type TickRule } from '../../../shared/risk.ts';
+import type { AccountChoice, ListingCurrency, LimitKind, OrderType, Tif, Trail } from '../../../shared/schemas.ts';
+import { formatPct, trailText } from '../format.ts';
 import { Dialog } from '../ui.tsx';
 import { ExposureLines, Line, type LocalCurrency } from './ExposureLines.tsx';
 import { orderHeadline } from './TicketSections.tsx';
@@ -18,6 +18,10 @@ type Props = {
   symbol: string;
   plan: Plan;
   outsideRth?: boolean;
+  // The entry's time in force, none at the market; the stop's trailing distance, none for a plain stop.
+  tif?: Tif | null;
+  trail?: Trail | null;
+  tickOf?: TickRule;
   orderType: OrderType;
   exposure: Exposure;
   mode: AccountChoice;
@@ -39,7 +43,7 @@ export function OrderRecap(props: Props) {
 }
 
 // The bracket as it will leave: its prices, what it risks, the limits it goes past.
-function Recap({ symbol, plan, orderType, exposure, mode, currency, local, breached, outsideRth, priceText, onConfirm, onBack }: Props) {
+function Recap({ symbol, plan, orderType, exposure, mode, currency, local, breached, outsideRth, tif, trail, tickOf, priceText, onConfirm, onBack }: Props) {
   return (
     <Confirmation mode={mode} onConfirm={onConfirm} onBack={onBack}>
       <RecapHeader mode={mode} headline={orderHeadline(plan.side, exposure.qty, symbol)}>
@@ -50,8 +54,10 @@ function Recap({ symbol, plan, orderType, exposure, mode, currency, local, breac
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
         <Line label={t('Stop')} value={priceText(plan.stop)} hint={`(${formatPct(distancePct(plan, 'stop'), 1, true)})`} />
+        {trail && tickOf && <Line label={t(TRAILING_STOP)} value={trailText(trail, tickOf)} hint={t('(du cours, depuis le stop)')} />}
         <Line label={t('Objectif')} value={priceText(plan.target)} hint={`(${formatPct(distancePct(plan, 'target'), 1, true)})`} />
         <ExposureLines exposure={exposure} currency={currency} local={local} strongLoss />
+        {tif && <Line label={t('Validité')} value={TIF_COPY[tif].label} hint={t('(l’entrée ; le stop et l’objectif restent jusqu’à annulation)')} />}
         {outsideRth && <Line label={t('Heures')} value={t('aussi hors séance')} hint={t('(l’entrée limite et l’objectif ; le stop reste en séance)')} />}
       </dl>
 
