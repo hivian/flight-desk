@@ -242,5 +242,8 @@ endorsed by or sponsored by Interactive Brokers or TradingView. Try it on the si
 
 ## Licence
 
-[GNU AGPL-3.0](./LICENSE). You may use, modify and share it; if you run a modified version for others over a network,
+[GNU AGPL-3.0](./LICENSE).
+Hermes' voice at the desk is Kyutai's [Pocket TTS](https://github.com/kyutai-labs/pocket-tts) with the voice `charles`,
+speaker p254 of the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0); another voice of its
+catalogue is one setting away ([docs/HERMES.md](./docs/HERMES.md#voice-at-the-desk)). You may use, modify and share it; if you run a modified version for others over a network,
 you must share your changes under the same licence.

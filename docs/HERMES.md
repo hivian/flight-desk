@@ -49,8 +49,10 @@ Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation wi
 `./setup.sh` sets it up when you say yes to the voice: it starts two speech servers with Hermes (the `voice` profile of
 `hermes/docker-compose.yml`: NVIDIA's Canary 1B v2 to hear you, Kyutai's Pocket TTS to speak, both on the CPU, about
 4 GB of memory, the models downloaded at the first start) and gives the desk the key of Hermes' API. Its voice speaks
-`VOICE_LANGUAGE` of `hermes/.env`, the desk's language: change it there, then `./desk hermes start`. By hand, the engine
-needs three things, set in `.env`:
+`VOICE_LANGUAGE` of `hermes/.env`, the desk's language, with the voice `VOICE_NAME` (`charles` by default): any voice of
+[Pocket TTS's catalogue](https://huggingface.co/kyutai/tts-voices), each under its own licence. Change them there, run
+`./setup.sh` again (it gives the voice's name to the desk), then `./desk hermes start`. With the one compose file, set
+`VOICE_LANGUAGE` and `VOICE_NAME` in the `.env` beside it. By hand, the engine needs three things, set in `.env`:
 
 - `HERMES_API_KEY`: the key of Hermes' OpenAI-format API (the one in `hermes/.env`). Without it the voice is off.
 - `VOICE_STT`: a [Wyoming](https://github.com/rhasspy/wyoming) speech-to-text server, `host:port` (default
