@@ -74,7 +74,7 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
         />
         <Source
           title={t('Discord (facultatif)')}
-          adds={t('Hermes sur ton téléphone : ses analyses et ses propositions dans un salon, et tu lui écris là-bas. Les alertes y vont aussi, une fois allumées dans Réglages › Hermes.')}
+          adds={t('Hermes sur ton téléphone : ses analyses et ses propositions dans un salon, et tu lui écris là-bas. Les alertes y vont aussi, une fois allumées dans Réglages › Notifications.')}
           where={`${HERMES_GUIDE}#discord`}
           whereLabel={t('Créer le bot')}
           configured={hermes.discord}
