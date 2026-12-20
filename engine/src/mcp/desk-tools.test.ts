@@ -27,14 +27,22 @@ const trade = (patch: Partial<TradeSummary>): TradeSummary => ({
   r: 2.9,
   decision,
   review: null,
+  setup: null,
+  mistakes: [],
   ...patch,
 });
 // Closed and decided, to be judged; closed without a decision (placed elsewhere); judged already; still open.
 const judgeable = trade({ id: 'judgeable' });
 const elsewhere = trade({ id: 'elsewhere', decision: null, openedAt: NOW - 5 * HOUR, closedAt: NOW - 4 * HOUR, pnl: -20 });
-const judged = trade({ id: 'judged', openedAt: NOW - 2 * DAY_MS, closedAt: NOW - 2 * DAY_MS + HOUR, review: { verdict: 'plan_followed', reasons: 'Tenu.', reviewedAt: NOW - DAY_MS, brokenRules: [] } });
+const judged = trade({ id: 'judged', openedAt: NOW - 2 * DAY_MS, closedAt: NOW - 2 * DAY_MS + HOUR, review: { verdict: 'plan_followed', reasons: 'Tenu.', reviewedAt: NOW - DAY_MS, brokenRules: [], mistakes: [] } });
 const open = trade({ id: 'open', openedAt: NOW - 30 * 60_000, closedAt: null, exitPrice: null, pnl: null, r: null });
 const TRADES = [judgeable, elsewhere, judged, open];
+
+// The trader's lists, each with a tag retired since some trades took it.
+const TAGS = {
+  setups: [{ id: 'breakout', name: 'Cassure', retired: false }, { id: 'gap', name: 'Gap', retired: true }],
+  mistakes: [{ id: 'moved-stop', name: 'Stop déplacé', retired: false }, { id: 'fomo', name: 'FOMO', retired: true }],
+};
 
 const account = (mode: Account['mode'] = 'paper') => ({ mode, connected: true, baseCurrency: 'EUR', nav: 100_000, tradesToday: 1, observation: null }) as unknown as Account;
 const LIMITS = { TRADE_RISK_PCT: 0.5 } as unknown as Limits;
@@ -62,6 +70,7 @@ function fakeDesk(patch: Partial<DeskReader> = {}) {
     alertsSince: (since) => alerts.filter((a) => a.sentAt >= since),
     coaching: { notes: (limit: number) => [{ id: 1, kind: 'note', body: 'Trop de trades.', writtenAt: NOW - DAY_MS }].slice(0, limit), recordReview, recordNote } as unknown as CoachingStore,
     rules: { adopted: () => [{ id: 'r-adopted' }], all: () => [{ id: 'r-adopted', status: 'adopted' }], propose } as unknown as RulesStore,
+    journalTags: () => TAGS,
     observation: () => ({ active: null, last: null, report: null }),
     company: async (symbol) => (symbol === 'AIR' ? ({ name: 'Airbus SE' } as never) : null),
     marketContext: async () => null,
@@ -128,6 +137,15 @@ describe('list_trades', () => {
     expect(((await withJournal.call('list_trades', { account: 'live' })) as { trades: { id: string }[] }).trades.map((t) => t.id)).toEqual(['live-1']);
     const onLive = fakeDesk({ account: () => account('live') });
     expect(((await onLive.call('list_trades', { account: 'live' })) as { trades: { id: string }[] }).trades.map((t) => t.id)).toEqual(['judgeable', 'elsewhere', 'judged']);
+  });
+
+  it('names the setup and the mistakes as the trader does, a retired setup still on the trades that carry it', async () => {
+    const tagged = trade({ id: 'tagged', decision: { ...decision!, setup: 'gap' }, setup: 'gap', mistakes: ['moved-stop', 'fomo'], review: { verdict: 'early_exit', reasons: 'Sorti avant.', reviewedAt: NOW, brokenRules: [], mistakes: ['moved-stop'] } });
+    const { call } = fakeDesk({ trades: () => [tagged, trade({ id: 'bare' })] });
+    const [first, second] = ((await call('list_trades')) as { trades: TradeSummary[] }).trades;
+    expect(first).toMatchObject({ setup: 'Gap', mistakes: ['Stop déplacé', 'FOMO'], decision: { setup: 'Gap', stop: 148 }, review: { mistakes: ['Stop déplacé'] } });
+    expect(second).toMatchObject({ setup: null, mistakes: [] });
+    expect(await call('get_trade', { trade_id: 'tagged' })).toMatchObject({ setup: 'Gap', mistakes: ['Stop déplacé', 'FOMO'] });
   });
 
   it('refuses a limit out of bounds or a day not written as one', () => {
@@ -258,9 +276,17 @@ describe('record_review', () => {
   it('records one verdict on a trade to be judged, with the adopted rules it broke', async () => {
     const { call, recordReview } = fakeDesk();
     expect(await call('record_review', { ...review, broken_rules: ['r-adopted'] })).toEqual({ recorded: true, trade_id: 'judgeable', verdict: 'plan_followed' });
-    expect(recordReview).toHaveBeenCalledWith('judgeable', 'plan_followed', review.reasons, NOW, ['r-adopted']);
+    expect(recordReview).toHaveBeenCalledWith('judgeable', 'plan_followed', review.reasons, NOW, ['r-adopted'], []);
     expect(await call('record_review', review)).toEqual({ recorded: true, trade_id: 'judgeable', verdict: 'plan_followed' });
-    expect(recordReview).toHaveBeenLastCalledWith('judgeable', 'plan_followed', review.reasons, NOW, []);
+    expect(recordReview).toHaveBeenLastCalledWith('judgeable', 'plan_followed', review.reasons, NOW, [], []);
+  });
+
+  it('proposes mistakes of the trader’s list with the verdict, never one retired or outside it', async () => {
+    const { call, recordReview } = fakeDesk();
+    expect(await call('record_review', { ...review, mistakes: ['moved-stop'] })).toEqual({ recorded: true, trade_id: 'judgeable', verdict: 'plan_followed' });
+    expect(recordReview).toHaveBeenLastCalledWith('judgeable', 'plan_followed', review.reasons, NOW, [], ['moved-stop']);
+    expect(await call('record_review', { ...review, mistakes: ['fomo', 'ghost', 'moved-stop'] })).toEqual({ error: 'Erreurs hors de la liste du trader : fomo, ghost. Lis-la avec list_rules.' });
+    expect(recordReview).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a rule not adopted before anything else, an unknown trade, one judged, one open or placed elsewhere', async () => {
@@ -290,7 +316,7 @@ describe('record_review', () => {
 describe('the rules and the notes', () => {
   it('lists the rules, proposes one while the trader has room to decide, and refuses past five waiting', async () => {
     const { call, propose } = fakeDesk();
-    expect(await call('list_rules')).toEqual([{ id: 'r-adopted', status: 'adopted' }]);
+    expect(await call('list_rules')).toEqual({ rules: [{ id: 'r-adopted', status: 'adopted' }], ...TAGS });
     const proposal = { text: 'Stop posé avant d’envoyer.', reason: 'Deux trades sans stop la semaine passée.' };
     expect(await call('propose_rule', proposal)).toEqual({ proposed: true, id: 'rule-1' });
     expect(propose).toHaveBeenCalledWith(proposal.text, proposal.reason, NOW);

@@ -2,12 +2,14 @@ import { useState } from 'react';
 import type { Account, ListingCurrency, Instrument, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { ORDER_TYPE_COPY } from '../../../shared/copy.ts';
+import { tagName, type JournalTag } from '../../../shared/journal-tags.ts';
 import { tickRule, type TickRule } from '../../../shared/risk.ts';
-import { deleteJson, errorText } from '../api.ts';
+import { deleteJson, errorText, patchJson } from '../api.ts';
+import { useJournalTags } from '../limits/journal-tags.ts';
 import { DATE_TIME, formatPrice, formatQty, formatQuote, formatR, SIDE_TAG, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
-import { LoadState, toolClass, ViewHeader } from '../ui.tsx';
+import { LoadState, Menu, toolClass, ViewHeader } from '../ui.tsx';
 import { TradeCardDialog } from './TradeCardDialog.tsx';
 import { cardFigures } from './trade-card.ts';
 import { useTrades } from './use-trades.ts';
@@ -34,6 +36,62 @@ function Pnl({ trade, currency }: { trade: TradeSummary; currency: ListingCurren
     <span className={signClass(trade.pnl)} title={t('Net des frais')}>
       <Money value={trade.pnl} currency={currency} signed />
     </span>
+  );
+}
+
+// The setup filter's choice for the trades without one: no tag id has a `!`.
+const NO_SETUP = '!none';
+
+// Picked in the ticket, the setup is part of the decision and stays as sent; otherwise the trader sets it here, a
+// retired one still shown on the trades that carry it.
+function SetupCell({ trade, setups, onChange }: { trade: TradeSummary; setups: JournalTag[]; onChange: (setup: string | null) => void }) {
+  if (trade.decision?.setup) return <span title={t('Choisi dans le ticket')}>{tagName(setups, trade.decision.setup)}</span>;
+  return (
+    <select aria-label={t('Setup du trade {symbol}', { symbol: trade.symbol })} value={trade.setup ?? ''} onChange={(event) => onChange(event.target.value || null)} className="field max-w-40 border-transparent bg-transparent px-1 py-0.5 text-2xs hover:border-rule">
+      <option value="">—</option>
+      {setups
+        .filter((tag) => !tag.retired || tag.id === trade.setup)
+        .map((tag) => (
+          <option key={tag.id} value={tag.id}>
+            {tag.name}
+          </option>
+        ))}
+    </select>
+  );
+}
+
+// The mistakes of a closed trade, ticked in a list under its button: the trader's own tags, those Hermes proposed with
+// his verdict marked beside, for the trader to take or leave.
+function MistakesCell({ trade, mistakes, onChange }: { trade: TradeSummary; mistakes: JournalTag[]; onChange: (ids: string[]) => void }) {
+  const proposed = trade.review?.mistakes ?? [];
+  const names = (ids: readonly string[]) => ids.map((id) => tagName(mistakes, id)).join(', ');
+  return (
+    <Menu
+      id={`mistakes-${trade.id}`}
+      label={t('Erreurs du trade {symbol}', { symbol: trade.symbol })}
+      className={`${toolClass} max-w-48 text-2xs`}
+      button={
+        trade.mistakes.length > 0 ? (
+          <span className="truncate text-critical-ink">{names(trade.mistakes)}</span>
+        ) : (
+          <span className="truncate text-muted">{proposed.length > 0 ? t('Hermes : {names}', { names: names(proposed) }) : '+'}</span>
+        )
+      }
+    >
+      {mistakes
+        .filter((tag) => !tag.retired || trade.mistakes.includes(tag.id))
+        .map((tag) => (
+          <label key={tag.id} className="flex items-center gap-2 rounded-control px-2 py-1 text-2xs whitespace-nowrap hover:bg-raised">
+            <input
+              type="checkbox"
+              checked={trade.mistakes.includes(tag.id)}
+              onChange={(event) => onChange(event.target.checked ? [...trade.mistakes, tag.id] : trade.mistakes.filter((id) => id !== tag.id))}
+            />
+            {tag.name}
+            {proposed.includes(tag.id) && <span className="ml-auto pl-3 text-muted">{t('proposée par Hermes')}</span>}
+          </label>
+        ))}
+    </Menu>
   );
 }
 
@@ -68,8 +126,8 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
           </>
         )}
       </td>
-      {[0, 1, 2, 3].map((i) => (
-        // Exit, P&L, fees, R: the P&L and the R stay on a phone, as in the trades' rows.
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        // Exit, P&L, fees, R, setup, mistakes: the P&L and the R stay on a phone, as in the trades' rows.
         <td key={i} className={`${cell} ${i === 1 || i === 3 ? '' : 'max-desk:hidden'}`}>
           <span className={quiet}>—</span>
         </td>
@@ -106,7 +164,8 @@ type Props = {
 // Every trade on its row, the open ones tinted in the plan's colour, the ones still waiting for their entry above them
 // in the warning's: nothing opens under a row, the figures are all.
 export function TradesView({ baseCurrency, account, instruments }: Props) {
-  const { trades, error } = useTrades();
+  const { trades, error, update } = useTrades();
+  const [{ setups, mistakes }] = useJournalTags();
   // The trade whose picture is being made.
   const [sharing, setSharing] = useState<TradeSummary | null>(null);
   // The entry whose cancel is being asked, and how the last one went.
@@ -115,6 +174,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
   const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null);
   const [order, setOrder] = useState<Order>('recent');
   const [stock, setStock] = useState('');
+  const [setupShown, setSetupShown] = useState('');
   if (!trades) return <LoadState error={error} waiting={t('Chargement des trades…')} />;
   const pending = (account?.orders ?? []).filter((order) => order.role === 'entry');
   const tickOf = (symbol: string) => {
@@ -131,6 +191,14 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
       )
       .finally(() => setBusy(false));
   };
+  // The trader's tags on a trade: shown at once, put back if the engine refuses them.
+  const tag = (trade: TradeSummary, change: { setup?: string | null; mistakes?: string[] }) => {
+    update({ ...trade, ...change });
+    void patchJson<TradeSummary>(`${API.trades}/${encodeURIComponent(trade.id)}`, change).then(update, (failure: unknown) => {
+      update(trade);
+      setOutcome({ ok: false, message: errorText(failure) });
+    });
+  };
   const header = <ViewHeader title={t('Trades')}>{t('Tes trades relevés chez IBKR, ceux qui attendent leur entrée compris.')}</ViewHeader>;
   if (trades.length === 0 && pending.length === 0) {
     return (
@@ -142,7 +210,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
   }
   return (
     <div className="min-h-0 overflow-auto px-4 py-6 desk:px-8">
-      {/* The table takes the width it needs: ten columns, read side by side. */}
+      {/* The table takes the width it needs: twelve columns, read side by side. */}
       <div className="mx-auto max-w-6xl">
         {header}
         <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs">
@@ -153,6 +221,17 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
                 {symbol}
               </option>
             ))}
+          </select>
+          <select aria-label={t('Setup')} value={setupShown} onChange={(event) => setSetupShown(event.target.value)} className="field py-1 text-2xs">
+            <option value="">{t('Tous les setups')}</option>
+            <option value={NO_SETUP}>{t('Sans setup')}</option>
+            {setups
+              .filter((tag) => !tag.retired || trades.some((trade) => trade.setup === tag.id))
+              .map((tag) => (
+                <option key={tag.id} value={tag.id}>
+                  {tag.name}
+                </option>
+              ))}
           </select>
           <select aria-label={t('Trier par')} value={order} onChange={(event) => setOrder(event.target.value as Order)} className="field py-1 text-2xs">
             <option value="recent">{t('Les plus récents')}</option>
@@ -178,6 +257,8 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
                 {t('Frais')}
               </th>
               <th className={`${narrow} text-right`}>R</th>
+              <th className={`${narrow} text-left max-desk:hidden`}>{t('Setup')}</th>
+              <th className={`${narrow} text-left max-desk:hidden`}>{t('Erreurs')}</th>
               <th className="py-2" />
             </tr>
           </thead>
@@ -186,7 +267,10 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
               <PendingRow key={order.id} order={order} tickOf={tickOf(order.symbol)} busy={busy} onCancel={setAsking} />
             ))}
             {/* The latest event first, its close or else its open: a trade just closed comes up to the top. */}
-            {trades.filter((trade) => stock === '' || trade.symbol === stock).toSorted(ORDERS[order]).map((trade) => {
+            {trades
+              .filter((trade) => (stock === '' || trade.symbol === stock) && (setupShown === '' || (setupShown === NO_SETUP ? trade.setup === null : trade.setup === setupShown)))
+              .toSorted(ORDERS[order])
+              .map((trade) => {
               const open = trade.closedAt === null;
               return (
                 <tr key={trade.id} className={`border-b border-rule ${open ? 'bg-set/10' : ''}`}>
@@ -214,6 +298,12 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
                     <Money value={trade.commissions} currency={baseCurrency} />
                   </td>
                   <td className={cell}>{trade.r === null ? <span className={quiet}>—</span> : formatR(trade.r, true)}</td>
+                  <td className="px-3 py-1 text-2xs max-desk:hidden">
+                    <SetupCell trade={trade} setups={setups} onChange={(setup) => tag(trade, { setup })} />
+                  </td>
+                  <td className="px-3 py-1 max-desk:hidden">
+                    {open ? <span className={quiet}>—</span> : <MistakesCell trade={trade} mistakes={mistakes} onChange={(ids) => tag(trade, { mistakes: ids })} />}
+                  </td>
                   <td className="w-full py-1 pl-3">
                     {/* A closed trade with its entry known: its picture, seen before it is saved or copied. */}
                     {cardFigures(trade, baseCurrency, { amount: false, r: false }) && (

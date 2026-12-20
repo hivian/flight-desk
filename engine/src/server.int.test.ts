@@ -9,6 +9,7 @@ import { buildServer } from './server.ts';
 import { createDesk } from './desk.ts';
 import { airbusOrder, ScriptedBroker, SIMULATED_NOW } from './test-fixtures.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
+import { createDecisionStore } from './trading/decision-store.ts';
 import { createWatchlistStore } from './watchlist/watchlists-store.ts';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -432,6 +433,20 @@ describe('GET /api/trades', () => {
     expect(trade!.r).toBeCloseTo(236 / 120);
   });
 
+  it('keeps the setup picked in the ticket with the decision, which a tag set afterwards does not replace, and tags the mistakes once closed', async () => {
+    const order = airbusOrder({ symbol: 'TTE', decision: { setup: 'breakout' } });
+    await post(order);
+    expect(createDecisionStore(db).order(order.clientOrderId)?.decision).toEqual({ setup: 'breakout' });
+    const tag = (payload: object, id = 'e1') => app.inject({ method: 'PATCH', url: `${API.trades}/${id}`, payload });
+    createExecutionStore(db).record([fill('e1', 'BUY', 152, order.clientOrderId), fill('e1-exit', 'SELL', 158, null)]);
+    expect((await app.inject(API.trades)).json<TradeSummary[]>()[0]).toMatchObject({ id: 'e1', setup: 'breakout', mistakes: [], decision: { setup: 'breakout' } });
+    expect((await tag({ setup: 'pullback' })).json()).toEqual({ error: 'Ce trade garde le setup choisi dans le ticket.' });
+    expect((await tag({ mistakes: ['moved-stop', 'early-exit'] })).json()).toMatchObject({ id: 'e1', setup: 'breakout', mistakes: ['moved-stop', 'early-exit'] });
+    expect((await tag({ mistakes: ['moved-stop'] })).json()).toMatchObject({ mistakes: ['moved-stop'] });
+    expect((await tag({ mistakes: [] }, 'nope')).statusCode).toBe(404);
+    expect((await tag({ mistakes: ['Pas un id'] })).statusCode).toBe(400);
+  });
+
   it("serves a stock's orders at their execution price, held or not", async () => {
     // Airbus: the simulated account holds 30, bought 40 in one order filled in two pieces, then 10 sold.
     const air = (execId: string, permId: number, side: BrokerExecution['side'], qty: number, price: number) => ({ ...fill(execId, side, price, null), symbol: 'AIR', permId, qty });
@@ -595,6 +610,19 @@ describe('trades placed without a decision', () => {
   it('lets new orders go while a trade placed outside the desk has no thesis', async () => {
     outsideTrade();
     expect((await post(airbusOrder())).statusCode).toBe(200);
+  });
+
+  it('takes a setup set afterwards on a trade placed elsewhere, changed or taken back, the mistakes kept', async () => {
+    outsideTrade();
+    const tag = (payload: object) => app.inject({ method: 'PATCH', url: `${API.trades}/tws-1`, payload }).then((r) => r.json<TradeSummary>());
+    expect((await app.inject(API.trades)).json<TradeSummary[]>()[0]).toMatchObject({ id: 'tws-1', decision: null, setup: null, mistakes: [] });
+    expect(await tag({ setup: 'pullback' })).toMatchObject({ setup: 'pullback', mistakes: [] });
+    expect(await tag({ mistakes: ['fomo'] })).toMatchObject({ setup: 'pullback', mistakes: ['fomo'] });
+    expect(await tag({ setup: null })).toMatchObject({ setup: null, mistakes: ['fomo'] });
+    // Airbus, still held: no mistake on a trade before its close.
+    createExecutionStore(db).record([{ execId: 'tws-air', permId: 9, orderRef: null, symbol: 'AIR', currency: 'EUR', side: 'BUY', qty: 30, price: 150, executedAt: SIMULATED_NOW, fxToBase: 1, commission: 3 }]);
+    const held = await app.inject({ method: 'PATCH', url: `${API.trades}/tws-air`, payload: { mistakes: ['fomo'] } });
+    expect(held.json()).toEqual({ error: 'Les erreurs se notent sur un trade clôturé.' });
   });
 
   it('keeps the trader\'s own rules adopted, and lets a proposal be adopted or rejected once', async () => {

@@ -5,8 +5,8 @@ import { accountStats, bySymbol, closedTrades, performanceOf, sharpe, splitWindo
 const DAY = 86_400_000;
 const MONDAY = Date.UTC(2026, 10, 2, 15);
 // Opened at MONDAY and closed `day` days later: a trade's holding time is its day count.
-const trade = (id: string, day: number, pnl: number | null, r: number | null = null, symbol = 'TTE') =>
-  ({ id, symbol, openedAt: MONDAY, closedAt: pnl === null ? null : MONDAY + day * DAY, pnl, r, commissions: pnl === null ? 0 : 2 }) as TradeSummary;
+const trade = (id: string, day: number, pnl: number | null, r: number | null = null, symbol = 'TTE', tags: Partial<Pick<TradeSummary, 'setup' | 'mistakes'>> = {}) =>
+  ({ id, symbol, openedAt: MONDAY, closedAt: pnl === null ? null : MONDAY + day * DAY, pnl, r, commissions: pnl === null ? 0 : 2, setup: null, mistakes: [], ...tags }) as TradeSummary;
 
 describe('statsOf', () => {
   const trades = closedTrades([
@@ -165,5 +165,29 @@ describe('performanceOf', () => {
     expect(at({ symbol: 'AIR' }).symbols).toEqual(['AIR', 'TTE']);
     expect(at({}).ratio).toEqual({ missing: 'days' });
     expect(at({ capital: null }).ratio).toEqual({ missing: 'capital' });
+  });
+
+  it('counts each setup and each mistake over the period, the most traded first, the untagged trades in none', () => {
+    const tagged = [
+      trade('a', 0, 100, 1, 'AIR', { setup: 'breakout' }),
+      trade('b', 1, -50, -0.5, 'AIR', { setup: 'breakout', mistakes: ['moved-stop', 'fomo'] }),
+      trade('c', 2, 80, 2, 'TTE', { setup: 'breakout' }),
+      // A retired setup is an id as any other: its trades still count under it.
+      trade('d', 3, -40, -1, 'TTE', { setup: 'gap', mistakes: ['moved-stop'] }),
+      trade('e', 4, 20, null, 'TTE', { mistakes: ['fomo'] }),
+      trade('open', 5, null, null, 'TTE', { setup: 'gap' }),
+      // Before the 7 days: out of the period.
+      trade('old', -10, 500, 5, 'TTE', { setup: 'gap' }),
+    ];
+    const { setups, mistakes } = performanceOf(tagged, null, { window: '7', symbol: '', capital: null, now: MONDAY + 6 * DAY });
+    expect(setups.map(({ key, stats }) => [key, stats.trades, stats.winRate, stats.expectancyR, stats.pnl])).toEqual([
+      ['breakout', 3, 2 / 3, 2.5 / 3, 130],
+      ['gap', 1, 0, -1, -40],
+    ]);
+    // The cost of a mistake: its trades, and the R they made, a trade without a stop counted but with no R.
+    expect(mistakes.map(({ key, stats }) => [key, stats.trades, stats.totalR])).toEqual([
+      ['moved-stop', 2, -1.5],
+      ['fomo', 2, -0.5],
+    ]);
   });
 });

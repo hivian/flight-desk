@@ -360,11 +360,15 @@ describe('a trade judged by Hermes', () => {
       expect(read).toMatchObject({ id: closed!.id, entryPrice: 58, exitPrice: 62, decision: { thesis: 'Cassure du range hebdo', stop: 56, target: 62 } });
       expect((read.pricePath as { bars: unknown[] }).bars.length).toBeGreaterThan(0);
       const reasons = "Sortie à l'objectif prévu, sans toucher au stop : le plan est tenu.";
-      expect(text(await client.callTool({ name: 'record_review', arguments: { trade_id: closed!.id, verdict: 'plan_followed', reasons } }))).toMatchObject({ recorded: true });
+      // A mistake of the trader's list proposed with it, from the lists list_rules gives.
+      expect(text(await client.callTool({ name: 'list_rules', arguments: {} }))).toMatchObject({ mistakes: expect.arrayContaining([expect.objectContaining({ id: 'early-exit' })]) });
+      expect(text(await client.callTool({ name: 'record_review', arguments: { trade_id: closed!.id, verdict: 'plan_followed', reasons, mistakes: ['early-exit'] } }))).toMatchObject({ recorded: true });
       expect(await client.callTool({ name: 'record_review', arguments: { trade_id: closed!.id, verdict: 'lucky_win', reasons } })).toMatchObject({ isError: true });
 
       const [shown] = (await server.inject(API.trades)).json<TradeSummary[]>();
-      expect(shown!.review).toMatchObject({ verdict: 'plan_followed', reasons });
+      expect(shown!.review).toMatchObject({ verdict: 'plan_followed', reasons, mistakes: ['early-exit'] });
+      // Proposed only: the trade carries the trader's own tags, none yet.
+      expect(shown!.mistakes).toEqual([]);
     } finally {
       await client.close();
       await desk.mcp.close();

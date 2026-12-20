@@ -786,7 +786,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByText('Pas de nouvelle entrée après deux pertes dans la journée').waitFor();
 
     await page.getByRole('radio', { name: 'Règles' }).click();
-    await page.getByRole('button', { name: 'Retirer' }).click();
+    // The rule's own button: each setup and mistake below has one named after it.
+    await page.getByRole('button', { name: 'Retirer', exact: true }).click();
     await page.getByText('Aucune règle adoptée.').waitFor();
   });
 

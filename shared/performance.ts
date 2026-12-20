@@ -163,6 +163,13 @@ export function bySymbol(trades: readonly Closed[]): SymbolResult[] {
   return [...results.values()].sort((a, b) => b.pnl - a.pnl);
 }
 
+// The trades under each key they carry (a setup, the mistakes tagged), with the statistics of each group, the most
+// traded first; a trade with none is in no group.
+export function byTag(trades: readonly Closed[], keysOf: (trade: Closed) => readonly string[]): { key: string; stats: Stats }[] {
+  const groups = Map.groupBy(trades.flatMap((trade) => keysOf(trade).map((key) => ({ key, trade }))), (each) => each.key);
+  return [...groups].map(([key, each]) => ({ key, stats: statsOf(each.map((e) => e.trade)) })).sort((a, b) => b.stats.trades - a.stats.trades);
+}
+
 // other: interest, dividends and fees over the days, out of the trades; what the account made is end − start − flows,
 // the trades' share of it that less `other`.
 export type AccountStats = { start: number; end: number; flows: number; other: number; twr: number; maxDrawdown: number; sharpe: number | null; days: AccountDay[] };
@@ -313,6 +320,8 @@ export function performanceOf(trades: readonly TradeSummary[], history: readonly
     account,
     ratio,
     ranked: bySymbol(current),
+    setups: byTag(current, (t) => (t.setup ? [t.setup] : [])),
+    mistakes: byTag(current, (t) => t.mistakes),
   };
 }
 

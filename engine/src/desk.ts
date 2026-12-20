@@ -26,6 +26,8 @@ import { createHermesSettings } from './settings/hermes-settings.ts';
 import { currentTrades, testTrades } from './trades/current-trades.ts';
 import { dayRealized } from './trades/day-trades.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
+import { createTradeTagStore } from './trades/trade-tags.ts';
+import { JOURNAL_TAGS_PREF, journalTagsOf } from '../../shared/journal-tags.ts';
 import { accountView } from './trading/account-view.ts';
 import { createDecisionStore } from './trading/decision-store.ts';
 import { createLimitStore, DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
@@ -93,6 +95,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   const store = createDecisionStore(db);
   const executions = createExecutionStore(db);
   const coaching = createCoachingStore(db);
+  const tags = createTradeTagStore(db);
   const rules = createRulesStore(db);
   const limits = createLimitStore(db, DEFAULT_LIMIT_CONFIG);
   const hermes = createHermesSettings(db, now);
@@ -136,7 +139,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   const trades = () => {
     const { positions, positionsKnown } = gateway.account();
     const key = `${changes.get()!.n} ${String(db.pragma('data_version', { simple: true }))} ${positionsKnown === false ? '?' : positions.map((p) => `${p.symbol}:${p.qty}`).join(',')}`;
-    if (built?.key !== key) built = { key, trades: currentTrades(executions, gateway, store, coaching, new Set(testTrades(db).read() ?? [])) };
+    if (built?.key !== key) built = { key, trades: currentTrades(executions, gateway, store, coaching, tags, new Set(testTrades(db).read() ?? [])) };
     return built.trades;
   };
   // The day's realized, computed again only when a fill or a fee is written, or the day changes: the account is read at
@@ -171,6 +174,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       alertsSince: alertLog.deliveredSince,
       coaching,
       rules,
+      journalTags: () => journalTagsOf(prefs.get(JOURNAL_TAGS_PREF)),
       observation: observationState,
       company,
       marketContext: async (symbol) => {
@@ -215,6 +219,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     prefs,
     limits,
     coaching,
+    tags,
     rules,
     hermes,
     accountHistory,

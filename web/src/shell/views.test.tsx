@@ -108,7 +108,7 @@ describe('views', () => {
   it('lists every trade on its row, the latest event first, the open ones tinted, nothing to unfold; the closed one makes its picture', async () => {
     const trade = (id: string, closedAt: number | null): TradeSummary => ({
       id, symbol: id === 'open' ? 'AIR' : 'TTE', currency: 'EUR', side: 'LONG', openedAt: 1_700_000_000_000, closedAt, qty: 10,
-      entryPrice: id === 'before' ? null : 58, exitPrice: closedAt ? 60 : null, pnl: closedAt ? 18 : null, commissions: 2, r: closedAt ? 1.2 : null, decision: null, review: null,
+      entryPrice: id === 'before' ? null : 58, exitPrice: closedAt ? 60 : null, pnl: closedAt ? 18 : null, commissions: 2, r: closedAt ? 1.2 : null, decision: null, review: null, setup: null, mistakes: [],
     });
     vi.stubGlobal('fetch', vi.fn(async () => json([trade('open', null), trade('closed', 1_700_000_100_000), trade('before', null)])));
     render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
@@ -126,8 +126,8 @@ describe('views', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: '' } });
     fireEvent.change(screen.getByRole('combobox', { name: 'Trier par' }), { target: { value: 'pnl' } });
     expect(screen.getAllByRole('row')[1]!.textContent).toContain('TTE');
-    // Nothing unfolds under a row: the one button is the closed trade's picture, which the open ones have not.
-    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Image du trade TTE']);
+    // Nothing unfolds under a row: the closed trade's buttons are its mistakes' list and its picture, which the open ones have not.
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Erreurs du trade TTE', 'Image du trade TTE']);
     fireEvent.click(screen.getByRole('button', { name: 'Image du trade TTE' }));
     const dialog = await screen.findByRole('dialog', { name: 'Image du trade' });
     expect(within(dialog).getByRole('button', { name: 'Enregistrer' })).toBeTruthy();
@@ -136,6 +136,53 @@ describe('views', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json([])));
     render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
     await screen.findByText(/Aucun trade relevé/);
+  });
+
+  it('sets the setup of a trade without one, keeps the ticket’s, tags the mistakes of a closed trade with Hermes’ proposals marked, and filters by setup', async () => {
+    const trade = (id: string, patch: Partial<TradeSummary>): TradeSummary => ({
+      id, symbol: id.toUpperCase(), currency: 'EUR', side: 'LONG', openedAt: 1_700_000_000_000, closedAt: 1_700_000_100_000, qty: 10,
+      entryPrice: 58, exitPrice: 60, pnl: 18, commissions: 2, r: 1, decision: null, review: null, setup: null, mistakes: [], ...patch,
+    });
+    const trades = [
+      trade('desk', { decision: { setup: 'breakout', stop: 57, target: 62 }, setup: 'breakout', review: { verdict: 'early_exit', reasons: 'Sorti avant.', reviewedAt: 1_700_000_200_000, brokenRules: [], mistakes: ['moved-stop'] } }),
+      trade('tws', {}),
+      trade('held', { closedAt: null, exitPrice: null, pnl: null, r: null }),
+    ];
+    const patched: { url: string; body: unknown }[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === 'PATCH') {
+          const body = JSON.parse(init.body as string) as Partial<TradeSummary>;
+          patched.push({ url, body });
+          return json({ ...trades.find((t) => url.endsWith(`/${t.id}`)), ...body });
+        }
+        return url === API.trades ? json(trades) : json({ error: 'aucune' }, 404);
+      }),
+    );
+    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
+    await screen.findByRole('cell', { name: 'DESK' });
+    const row = (symbol: string) => screen.getAllByRole('row').find((r) => r.textContent!.includes(symbol))!;
+    // Picked in the ticket: shown, not changeable. Placed elsewhere: chosen here, the retired setups not offered.
+    expect(within(row('DESK')).queryByRole('combobox')).toBeNull();
+    expect(within(row('DESK')).getByText('Cassure')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup du trade TWS' }), { target: { value: 'pullback' } });
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Setup du trade TWS' }).value).toBe('pullback');
+    await waitFor(() => expect(patched).toEqual([{ url: `${API.trades}/tws`, body: { setup: 'pullback' } }]));
+    // Hermes' proposal waits in the button until the trader ticks it; an open trade has no mistakes yet.
+    expect(within(row('DESK')).getByRole('button', { name: 'Erreurs du trade DESK' }).textContent).toBe('Hermes : Stop déplacé');
+    expect(within(row('DESK')).getByText('proposée par Hermes')).toBeTruthy();
+    fireEvent.click(within(row('DESK')).getByRole('checkbox', { name: /Stop déplacé/, hidden: true }));
+    // Ticked at once, a second one added to it before the engine answers.
+    fireEvent.click(within(row('DESK')).getByRole('checkbox', { name: 'FOMO', hidden: true }));
+    expect(within(row('DESK')).getByRole('button', { name: 'Erreurs du trade DESK' }).textContent).toBe('Stop déplacé, FOMO');
+    await waitFor(() => expect(patched.at(-1)).toEqual({ url: `${API.trades}/desk`, body: { mistakes: ['moved-stop', 'fomo'] } }));
+    expect(within(row('HELD')).queryByRole('button', { name: /Erreurs/ })).toBeNull();
+    // Filtered on a setup, or on the trades still without one.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup' }), { target: { value: 'breakout' } });
+    expect(screen.getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('DESK')]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup' }), { target: { value: '!none' } });
+    expect(screen.getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('HELD')]);
   });
 
   it('puts the entries still waiting at IBKR first, cancels the desk’s own after asking, and leaves the others alone', async () => {

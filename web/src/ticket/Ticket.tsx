@@ -9,7 +9,7 @@ import { OrderRecap } from './OrderRecap.tsx';
 import { PendingOrders } from './PendingOrders.tsx';
 import { orderReadiness } from './readiness.ts';
 import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
-import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SendBar, SizeSection } from './TicketSections.tsx';
+import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SendBar, SetupChoice, SizeSection } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { t } from '../../../shared/i18n.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
@@ -72,6 +72,9 @@ export function Ticket(props: Props) {
   const [review, setReview] = useState<Review | null>(null);
   // Eligible outside regular hours: kept from one order to the next, never with a market entry.
   const [outsideRth, setOutsideRth] = useState(false);
+  // The setup picked for this trade: let go once the order leaves, or on another stock.
+  const [setup, setSetup] = useState<string | null>(null);
+  useEffect(() => setSetup(null), [instrument.symbol]);
   const tickOf = useMemo(() => tickRule(instrument), [instrument]);
   const crypto = isCryptoSymbol(instrument.symbol);
 
@@ -108,7 +111,7 @@ export function Ticket(props: Props) {
   async function send({ plan: sent, orderType: type, exposure: sized, breached, outsideRth: extended }: Review) {
     setReview(null);
     props.onConfirmed();
-    await submission.send({
+    const placed = await submission.send({
       mode,
       symbol: instrument.symbol,
       side: sent.side,
@@ -117,11 +120,15 @@ export function Ticket(props: Props) {
       stop: sent.stop,
       target: sent.target,
       qty: sized.qty,
-      decision: props.decision ? { thesis: props.decision.thesis.slice(0, DECISION_MAX), ...(props.decision.invalidation.length >= DECISION_MIN ? { invalidation: props.decision.invalidation.slice(0, DECISION_MAX) } : {}) } : {},
+      decision: {
+        ...(props.decision && { thesis: props.decision.thesis.slice(0, DECISION_MAX), ...(props.decision.invalidation.length >= DECISION_MIN ? { invalidation: props.decision.invalidation.slice(0, DECISION_MAX) } : {}) }),
+        ...(setup && { setup }),
+      },
       // Sent past them, written with the order.
       acknowledgedBreaches: breached,
       outsideRth: extended,
     });
+    if (placed) setSetup(null);
   }
 
   return (
@@ -202,6 +209,7 @@ export function Ticket(props: Props) {
               )
             )}
             <SizeSection sizing={sizing} exposure={exposure} currency={currency} local={local} onRiskPctChange={props.onRiskPctChange} onSharesChange={props.onSharesChange} />
+            <SetupChoice value={setup} onChange={setSetup} />
             <LimitsSection readiness={readiness} cautions={cautions} />
             <RulesReminder />
           </fieldset>

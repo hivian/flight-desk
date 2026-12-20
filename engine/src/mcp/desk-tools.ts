@@ -30,6 +30,7 @@ import type { MarketContext } from '../../../shared/market-context.ts';
 import { DESK_CLOCK, READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
 import { DISCREET_NOTE, discreetAccount, discreetBehaviour, discreetPosition, discreetReport, discreetTrade, maskAmounts } from './discreet.ts';
 import type { JournalReader } from '../trades/journal-reader.ts';
+import { MAX_TAGS, tagName, type JournalTags } from '../../../shared/journal-tags.ts';
 
 const DEFAULT_LIST = 20;
 const MAX_LIST = 200;
@@ -47,6 +48,8 @@ export type DeskReader = {
   alertsSince: (since: number) => { message: string; sentAt: number }[];
   coaching: CoachingStore;
   rules: RulesStore;
+  // The trader's setups and mistakes, as the Rules view keeps them.
+  journalTags: () => JournalTags;
   observation: () => ObservationState;
   // A company's profile and dated events (reports, dividends, splits), by symbol; null when the desk has none.
   company: (symbol: string) => Promise<Company | null>;
@@ -65,6 +68,18 @@ export type DeskReader = {
 
 const MONEY_NOTE =
   `Prices are in the stock's own currency, a London stock's in pence (currency GBX, a hundredth of a pound); pnl and commissions in the account's base currency (baseCurrency), a USD trade converted at its fills' exchange rate, so pnl is not (exit − entry) × qty in dollars. r is pnl over the risk to the planned stop, both in the base currency. Times are ${deskTimeZone}.`;
+
+// A trade with its setup and mistakes by the names the trader gave them; list_rules has their ids.
+function named(trade: TradeSummary, { setups, mistakes }: JournalTags): TradeSummary {
+  const mistakeNames = (ids: readonly string[]) => ids.map((id) => tagName(mistakes, id));
+  return {
+    ...trade,
+    setup: trade.setup && tagName(setups, trade.setup),
+    mistakes: mistakeNames(trade.mistakes),
+    decision: trade.decision && { ...trade.decision, ...(trade.decision.setup && { setup: tagName(setups, trade.decision.setup) }) },
+    review: trade.review && { ...trade.review, mistakes: mistakeNames(trade.review.mistakes) },
+  };
+}
 
 // The live journal, or the refusal to give when the desk has none open.
 const liveJournalOr = (desk: DeskReader): JournalReader | { error: ReturnType<typeof refusal> } => desk.liveJournal ?? { error: refusal(t('Le journal du compte réel n’est pas ouvert sur ce poste.')) };
@@ -88,7 +103,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'list_trades',
     {
       description:
-        `Trades of the Flight Desk account (paper or live, as account.mode says; account: live reads the real account's journal when the desk is on another account), newest first, rebuilt from IBKR fills. A trade sent from the desk's ticket carries its decision: the order's entry, stop and target (the older ones also a thesis and an invalidation). A trade placed elsewhere (TWS, the phone) has none, which is allowed. Each carries Hermes' verdict if any. pnl is net of commissions. ${MONEY_NOTE}`,
+        `Trades of the Flight Desk account (paper or live, as account.mode says; account: live reads the real account's journal when the desk is on another account), newest first, rebuilt from IBKR fills. A trade sent from the desk's ticket carries its decision: the order's entry, stop and target (the older ones also a thesis and an invalidation). A trade placed elsewhere (TWS, the phone) has none, which is allowed. Each carries its setup (picked in the ticket, or set afterwards by the trader) and the mistakes the trader tagged once it closed, by their names (the lists are in list_rules), and Hermes' verdict if any. pnl is net of commissions. ${MONEY_NOTE}`,
       inputSchema: {
         account: z.enum(['current', 'live']).default('current').describe('live: the real account, from its journal when the desk is on another account.'),
         status: z.enum(['closed', 'open', 'all']).default('closed'),
@@ -106,7 +121,8 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
         .filter((t) => t.openedAt >= from)
         .filter((t) => status === 'all' || (status === 'closed') === (t.closedAt !== null))
         .filter((t) => !unreviewed_only || awaitsReview(t));
-      const shown = trades.slice(0, limit);
+      const tags = desk.journalTags();
+      const shown = trades.slice(0, limit).map((trade) => named(trade, tags));
       const { baseCurrency, fxToBase } = desk.account();
       return readable(desk.discreet() ? { discreet: true, note: DISCREET_NOTE, baseCurrency, trades: shown.map((trade) => discreetTrade(trade, fxToBase)) } : { baseCurrency, trades: shown });
     },
@@ -133,13 +149,14 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'get_trade',
     {
       description:
-        `One trade with its decision, its verdict and the price path from before the entry to after the exit (OHLCV bars, each at its opening time), to judge whether the exit followed the plan: the stop and the target (the invalidation too on the older decisions). ${MONEY_NOTE}`,
+        `One trade with its decision, its setup and the mistakes the trader tagged, its verdict and the price path from before the entry to after the exit (OHLCV bars, each at its opening time), to judge whether the exit followed the plan: the stop and the target (the invalidation too on the older decisions). ${MONEY_NOTE}`,
       inputSchema: { trade_id: z.string().min(1) },
       annotations: READ_ONLY,
     },
     async ({ trade_id }) => {
-      const trade = desk.trades().find((t) => t.id === trade_id);
-      if (!trade) return refusal(t('Trade introuvable : {id}.', { id: trade_id }));
+      const found = desk.trades().find((t) => t.id === trade_id);
+      if (!found) return refusal(t('Trade introuvable : {id}.', { id: trade_id }));
+      const trade = named(found, desk.journalTags());
       const { baseCurrency, fxToBase } = desk.account();
       const shown = desk.discreet() ? { discreet: true, note: DISCREET_NOTE, ...discreetTrade(trade, fxToBase) } : trade;
       return readable({ ...shown, baseCurrency, pricePath: await pricePath(trade, desk.bars, desk.now()) });
@@ -258,18 +275,22 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
         verdict: TradeReviewInput.shape.verdict,
         reasons: TradeReviewInput.shape.reasons,
         broken_rules: z.array(z.string()).max(20).default([]).describe('Ids of the adopted rules (list_rules) this trade broke; empty when it kept them all.'),
+        mistakes: z.array(z.string()).max(MAX_TAGS).default([]).describe("Ids of the mistakes of the trader's list (list_rules, mistakes, not retired) the trade shows: proposed to the trader, whose own tags count. Empty when none."),
       },
       annotations: WRITE_ONCE,
     },
-    async ({ trade_id, verdict, reasons, broken_rules }) => {
+    async ({ trade_id, verdict, reasons, broken_rules, mistakes }) => {
       const adopted = new Set(desk.rules.adopted().map((rule) => rule.id));
       const unknown = broken_rules.filter((id) => !adopted.has(id));
       if (unknown.length > 0) return refusal(t('Règles inconnues ou non adoptées : {ids}. Lis-les avec list_rules.', { ids: unknown.join(', ') }));
+      const offered = new Set(desk.journalTags().mistakes.flatMap((tag) => (tag.retired ? [] : [tag.id])));
+      const unlisted = mistakes.filter((id) => !offered.has(id));
+      if (unlisted.length > 0) return refusal(t('Erreurs hors de la liste du trader : {ids}. Lis-la avec list_rules.', { ids: unlisted.join(', ') }));
       const trade = desk.trades().find((t) => t.id === trade_id);
       if (!trade) return refusal(t('Trade introuvable : {id}.', { id: trade_id }));
       if (trade.review) return refusal(t('Ce trade a déjà son verdict.'));
       if (!awaitsReview(trade)) return refusal(t("Ce trade n'est pas à juger : il faut qu'il soit clôturé, avec sa décision et une entrée connue."));
-      if (!desk.coaching.recordReview(trade_id, verdict, reasons, desk.now(), broken_rules)) return refusal(t('Ce trade a déjà son verdict.'));
+      if (!desk.coaching.recordReview(trade_id, verdict, reasons, desk.now(), broken_rules, mistakes)) return refusal(t('Ce trade a déjà son verdict.'));
       return readable({ recorded: true, trade_id, verdict });
     },
   );
@@ -278,10 +299,13 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'list_rules',
     {
       description:
-        'The rules of process: adopted ones (recalled in the ticket, to check on each verdict with record_review broken_rules), proposed ones waiting for the trader, rejected and retired ones. For each, the verdicts since its adoption (judged) and how many found it broken.',
+        "The rules of process (rules): adopted ones (recalled in the ticket, to check on each verdict with record_review broken_rules), proposed ones waiting for the trader, rejected and retired ones; for each, the verdicts since its adoption (judged) and how many found it broken. And the trader's two closed lists, by id and name: the setups he trades (setups) and the mistakes he tags on a closed trade (mistakes), to propose with record_review mistakes; a retired one is offered no more and still names the older trades.",
       annotations: READ_ONLY,
     },
-    async () => readable(desk.rules.all()),
+    async () => {
+      const { setups, mistakes } = desk.journalTags();
+      return readable({ rules: desk.rules.all(), setups, mistakes });
+    },
   );
 
   server.registerTool(

@@ -1,5 +1,6 @@
 import type { ParsedOrderRequest, TradeDecision, TradeReview, TradeSummary } from '../../../shared/schemas.ts';
 import type { Trade } from './match-trades.ts';
+import type { TradeTags } from './trade-tags.ts';
 
 type PlannedOrder = Pick<ParsedOrderRequest, 'decision' | 'stop' | 'target'>;
 
@@ -7,6 +8,8 @@ type DecisionSources = {
   orderOf: (orderRef: string) => PlannedOrder | undefined;
   reviewOf: (tradeId: string) => TradeReview | undefined;
   isTest?: (tradeId: string) => boolean;
+  // The trader's tags; none in the lab.
+  tagsOf?: (tradeId: string) => TradeTags;
 };
 
 function decisionOf(trade: Trade, { orderOf }: DecisionSources): TradeDecision | null {
@@ -26,12 +29,16 @@ export function tradeSummaries(trades: readonly Trade[], sources: DecisionSource
       decision?.stop != null && rest.entryPrice !== null && entryFxToBase !== null
         ? Math.abs(rest.entryPrice - decision.stop) * rest.qty * entryFxToBase
         : 0;
+    const tags = sources.tagsOf?.(id);
     return {
       ...rest,
       id,
       r: rest.pnl !== null && risk > 0 ? rest.pnl / risk : null,
       decision,
       review: sources.reviewOf(id) ?? null,
+      // The decision's setup is the one picked at that instant: a tag set afterwards does not replace it.
+      setup: decision?.setup ?? tags?.setup ?? null,
+      mistakes: tags?.mistakes ?? [],
       ...(sources.isTest?.(id) && { test: true as const }),
     };
   });

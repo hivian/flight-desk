@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { LimitConfig, ObservationReport } from '../../shared/schemas.ts';
 import { AccountSwitcher, reconnect } from './shell/AccountSwitcher.tsx';
 import { LimitsView } from './limits/LimitsView.tsx';
 import { ProcessRules } from './limits/ProcessRules.tsx';
+import { JournalTagsEditor } from './limits/JournalTagsEditor.tsx';
+import type { JournalTags } from '../../shared/journal-tags.ts';
 import { FlexSettingsForm } from './settings/FlexSettingsForm.tsx';
 import { HermesSettingsForm, useHermesSettings } from './settings/HermesSettingsForm.tsx';
 
@@ -146,6 +148,47 @@ describe('rules and settings', () => {
     fireEvent.change(screen.getByLabelText('Nouvelle règle'), { target: { value: 'Jamais plus de 1 % par trade' } });
     fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
     await screen.findByText('Jamais plus de 1 % par trade');
+  });
+
+  it('keeps the setups and the mistakes: renamed in place, retired and taken back, a new one added, never twice the same name', async () => {
+    const kept: JournalTags[] = [];
+    // Nothing kept yet: the lists the trader starts from, then each change written over them.
+    engine((url, init) => {
+      if (url !== `${API.prefs}/journal-tags` || init?.method !== 'PUT') return undefined;
+      kept.push(JSON.parse(init.body as string) as JournalTags);
+      return new Response(null, { status: 204, headers: { etag: `"${kept.length}"` } });
+    });
+    render(<JournalTagsEditor />);
+    const setups = screen.getByRole('heading', { name: 'Setups' }).closest('section')!;
+    const mistakes = screen.getByRole('heading', { name: 'Erreurs' }).closest('section')!;
+    const rename = within(setups).getByLabelText('Renommer Cassure');
+    fireEvent.change(rename, { target: { value: 'Cassure de range' } });
+    fireEvent.blur(rename);
+    // An empty name puts the old one back.
+    const emptied = within(setups).getByLabelText('Renommer Pullback');
+    fireEvent.change(emptied, { target: { value: ' ' } });
+    fireEvent.blur(emptied);
+    expect(within(setups).getByLabelText<HTMLInputElement>('Renommer Pullback').value).toBe('Pullback');
+    fireEvent.click(within(setups).getByRole('button', { name: 'Retirer Retournement' }));
+    fireEvent.click(within(setups).getByRole('button', { name: 'Retirer Pullback' }));
+    expect(within(setups).queryByLabelText('Renommer Pullback')).toBeNull();
+    fireEvent.click(within(setups).getByRole('button', { name: 'Reprendre Pullback' }));
+    fireEvent.change(within(mistakes).getByLabelText('Nouvelle erreur'), { target: { value: 'fomo' } });
+    expect(within(mistakes).getByRole('button', { name: 'Ajouter' })).toHaveProperty('disabled', true);
+    fireEvent.change(within(mistakes).getByLabelText('Nouvelle erreur'), { target: { value: 'Revanche' } });
+    fireEvent.click(within(mistakes).getByRole('button', { name: 'Ajouter' }));
+    await waitFor(() =>
+      expect(kept.at(-1)).toEqual({
+        setups: [
+          { id: 'breakout', name: 'Cassure de range', retired: false },
+          { id: 'support', name: 'Rebond sur support', retired: false },
+          { id: 'pullback', name: 'Pullback', retired: false },
+          { id: 'reversal', name: 'Retournement', retired: true },
+        ],
+        mistakes: expect.arrayContaining([{ id: 'fomo', name: 'FOMO', retired: false }, { id: expect.stringMatching(/^[a-z0-9-]+$/), name: 'Revanche', retired: false }]),
+      }),
+    );
+    expect(kept.at(-1)!.mistakes).toHaveLength(7);
   });
 
   it('saves the Hermes alert route, and says when it lacks its address', async () => {

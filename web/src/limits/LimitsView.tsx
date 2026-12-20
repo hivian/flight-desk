@@ -8,6 +8,7 @@ import { ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
 import { ObservationPanel } from './ObservationPanel.tsx';
 import { ProcessRules } from './ProcessRules.tsx';
+import { JournalTagsEditor } from './JournalTagsEditor.tsx';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
 const LIMIT_HELP: Record<LimitChangeKind, string> = translated({
@@ -157,6 +158,7 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
           )}
         </section>
         <ProcessRules />
+        <JournalTagsEditor />
       </div>
     </div>
   );

@@ -8,6 +8,7 @@ import type { DecisionStore } from '../trading/decision-store.ts';
 import type { ExecutionStore } from './execution-store.ts';
 import { matchTrades } from './match-trades.ts';
 import { tradeSummaries } from './trade-summaries.ts';
+import type { TradeTagStore } from './trade-tags.ts';
 
 // Trades of the desk's own test suites on the paper account, by id: judged and counted as any other, shown as tests.
 export const testTrades = (db: Db) => deskSetting(db, 'test_trades', z.array(z.string()));
@@ -22,6 +23,7 @@ export function currentTrades(
   gateway: BrokerGateway,
   store: DecisionStore,
   coaching: CoachingStore,
+  tags: TradeTagStore,
   tests: ReadonlySet<string> = new Set(),
 ): TradeSummary[] {
   const { positions, positionsKnown } = gateway.account();
@@ -31,6 +33,7 @@ export function currentTrades(
     orderOf: (ref: string) => store.order(ref),
     reviewOf: (id: string) => coaching.review(id),
     isTest: (id: string) => tests.has(id),
+    tagsOf: tags.of,
   };
   return tradeSummaries(matchTrades(executions.all(), held), sources).toSorted((a, b) => b.openedAt - a.openedAt);
 }

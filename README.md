@@ -164,18 +164,19 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 
 **Record**
 - **Journal**: insert-only; each order frozen with the limits of that moment, fills from any client grouped into trades
-  with net P&L and R.
+  with net P&L and R. Each trade takes a setup from your own list, picked in the ticket or set afterwards for a trade
+  placed elsewhere, and the mistakes you tag once it closes.
 - **Performance**, as IBKR reports it: TWR and IRR by fiscal year, win rate, profit factor, expectancy, drawdown, a P&L
-  calendar.
+  calendar, the results by setup and what each mistake cost in R.
 - **Imported statements**: a Fortuneo PEA or a DeGiro account, read from their CSV exports and kept apart from the IBKR
   account (Performance › Imported statements): trades, cash, costs, positions at cost.
-- **Rules**: risk limits and the day lock with a change log, process rules, and an observation month that blocks
-  nothing, the lock included, and ends in a report.
+- **Rules**: risk limits and the day lock with a change log, process rules, your setups and mistakes, and an observation
+  month that blocks nothing, the lock included, and ends in a report.
 
 **Hermes** (optional, on Claude, through [Hermes Agent](https://github.com/NousResearch/hermes-agent) and MCP)
 - **Analyses**: standard, Elliott wave or fundamental (with the Eulerpool key), levels and scenarios drawn on the chart, a plan loaded into the ticket; every
   swing call scored 5 and 20 days later against the S&P 500, and each plan on whether its target or its stop came first.
-- **Coaching**: a verdict on each trade, and his journal, one page of everything he writes for you: the weekly review,
+- **Coaching**: a verdict on each trade with the mistakes he sees from your list, and his journal, one page of everything he writes for you: the weekly review,
   the notes of your conversations at the desk, the observation month report. A note about a stock also shows in his
   window on its chart.
 - **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its

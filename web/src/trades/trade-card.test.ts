@@ -20,6 +20,8 @@ const trade = (patch: Partial<TradeSummary> = {}): TradeSummary => ({
   r: 5.77,
   decision: null,
   review: null,
+  setup: null,
+  mistakes: [],
   ...patch,
 });
 const all = { amount: true, r: true };
