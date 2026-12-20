@@ -83,7 +83,7 @@ describe('the lab trades', () => {
     expect(text).toContain('Chaque déplacement et chaque annulation de Hermes est gardé avec sa séance.');
     // The result: net of commissions, the slippage said to be in the prices, R and the excursions with how.
     expect(text).toMatch(/6\s€ de commissions déduites ; 2\s€ de glissement, déjà dans les prix d’exécution\./);
-    expect(text).toMatch(/1 R = 100\s€ : de l’entrée moyenne au stop prévu, pour 20 actions/);
+    expect(text).toMatch(/1 R = 100\s€ : de l’entrée moyenne au stop prévu, pour 20 actions\. R du schéma : distance de prix ; résultat : net des commissions\./);
     expect(text).toMatch(/Pire : -0,6 R · -3,00 · -3 %/);
     expect(text).toMatch(/Meilleur : \+1,8 R · 9,00 · \+9 %/);
     expect(text).toContain('l’ordre des prix dans la journée n’est pas connu');

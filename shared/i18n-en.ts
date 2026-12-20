@@ -2352,6 +2352,7 @@ export const EN: Record<string, string | Plural> = {
   'Le plan et le chemin du prix sur une même échelle': 'The plan and the price’s path on one scale',
   'Du plus bas au plus haut des bougies tenues': 'From the lowest to the highest of the bars held',
   'La barre grise : du plus bas au plus haut des bougies tenues ({bars}).': 'The grey bar: from the lowest to the highest of the bars held ({bars}).',
+  'R du schéma : distance de prix ; résultat : net des commissions.': 'R on the plan: price distance; result: net of commissions.',
   achat: 'buy',
   'vente à découvert': 'short sale',
   vente: 'sale',

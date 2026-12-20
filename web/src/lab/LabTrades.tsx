@@ -43,6 +43,8 @@ const MISSING = translated({
   nav: msg('Aucune valeur du compte relevée à cette séance.'),
   excursion: msg('Aucune bougie du run entre l’entrée et la sortie, ou une entrée inconnue.'),
 });
+// Two R for one exit: the plan's from prices alone, the result's net of commissions. Said wherever both are shown.
+const R_BASIS = msg('R du schéma : distance de prix ; résultat : net des commissions.');
 const DATES_HOW = msg('Les dates sont celles des séances : une exécution, la séance où elle a lieu ; un ordre passé, déplacé ou annulé, la séance dont Hermes lisait la clôture : il agit au plus tôt à la suivante.');
 const EXCURSION_HOW = msg('Sur les bougies journalières du run, de celle de l’entrée à celle de la sortie comprises, depuis le prix d’entrée moyen : le plus bas et le plus haut atteints. Une bougie compte entière, avant l’exécution comme après : l’ordre des prix dans la journée n’est pas connu.');
 const TABS = ['detail', 'chart'] as const;
@@ -111,7 +113,9 @@ export function TradesBlock({ run, trades, sessions }: { run: LabRun; trades: La
                   {t('Durée')}
                 </th>
                 <th className="py-1 pr-3 text-right font-normal">{t('P&L')}</th>
-                <th className="py-1 pr-3 text-right font-normal">R</th>
+                <th className="py-1 pr-3 text-right font-normal" title={t(R_BASIS)}>
+                  R
+                </th>
                 <th className="py-1 font-normal">
                   <span className="sr-only">{t('Graphique')}</span>
                 </th>
@@ -383,7 +387,10 @@ function Ladder({ trade }: { trade: LabTrade }) {
           ))}
         </div>
       </div>
-      {range && <figcaption className="text-2xs text-muted">{t('La barre grise : du plus bas au plus haut des bougies tenues ({bars}).', { bars: t('{count} bougie', { count: trade.excursion!.bars }) })}</figcaption>}
+      <figcaption className="text-2xs text-muted">
+        {range && `${t('La barre grise : du plus bas au plus haut des bougies tenues ({bars}).', { bars: t('{count} bougie', { count: trade.excursion!.bars }) })} `}
+        {t(R_BASIS)}
+      </figcaption>
     </figure>
   );
 }
@@ -508,7 +515,7 @@ function ResultPart({ run, trade }: { run: LabRun; trade: LabTrade }) {
             : t('{commissions} de commissions déduites ; {slippage} de glissement, déjà dans les prix d’exécution.', { commissions: formatMoney(trade.commissions, currency), slippage: formatMoney(trade.slippage, currency) })}
         </Tile>
         <Tile label="R" value={trade.r === null ? dash : formatR(trade.r, true)} tone={signClass(trade.r)}>
-          {trade.risk === null ? t('Sans stop prévu connu, pas de R.') : t('1 R = {amount} : de l’entrée moyenne au stop prévu, pour {shares}', { amount: formatMoney(trade.risk, currency), shares: t('{count} action', { count: trade.qty }) })}
+          {trade.risk === null ? t('Sans stop prévu connu, pas de R.') : `${t('1 R = {amount} : de l’entrée moyenne au stop prévu, pour {shares}', { amount: formatMoney(trade.risk, currency), shares: t('{count} action', { count: trade.qty }) })}. ${t(R_BASIS)}`}
         </Tile>
         <Tile label={t('Pire et meilleur écart')} value={excursion ? <span className="text-figure">{unit ? `${formatR(-excursion.adverse / unit)} / ${formatR(excursion.favourable / unit, true)}` : `${formatQuote(-excursion.adverse)} / ${formatQuote(excursion.favourable)}`}</span> : dash}>
           {excursion ? (
