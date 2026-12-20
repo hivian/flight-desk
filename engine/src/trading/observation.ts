@@ -4,7 +4,7 @@ import type { Db } from '../db/database.ts';
 import { deskSetting } from '../db/desk-setting.ts';
 import { mean } from '../../../shared/numbers.ts';
 import { observationProgress } from '../../../shared/observation.ts';
-import { DAY_MS, parisDay, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, deskDay, deskTime } from '../../../shared/time.ts';
 
 const KEY = 'observation';
 const Stored = z.object({ since: z.number(), until: z.number() });
@@ -21,9 +21,9 @@ export function createObservation(db: Db, now: () => number) {
       const window = last();
       return window && now() >= window.since && now() < window.until ? window : null;
     },
-    // From the start of its first day, Paris time: the day it begins on counts whole.
+    // From the start of its first day, in the desk's zone: the day it begins on counts whole.
     start(days: number): ObservationWindow {
-      const since = parisTime(parisDay(now()));
+      const since = deskTime(deskDay(now()));
       const window = { since, until: since + days * DAY_MS };
       save(window);
       return window;
@@ -71,7 +71,7 @@ export function observationReport(
   }
   const risks = sent.flatMap((o) => o.checks.filter((c) => c.kind === 'TRADE_RISK_PCT' && Number.isFinite(c.measured)).map((c) => c.measured));
   const perDay = new Map<string, number>();
-  for (const order of sent) perDay.set(parisDay(order.submittedAt), (perDay.get(parisDay(order.submittedAt)) ?? 0) + 1);
+  for (const order of sent) perDay.set(deskDay(order.submittedAt), (perDay.get(deskDay(order.submittedAt)) ?? 0) + 1);
   const stopChanges = changes.filter((c) => isStopChange(c) && within(c.at));
   const closed = trades.filter((t) => t.closedAt !== null && t.pnl !== null && within(t.closedAt));
   const rs = closed.flatMap((t) => (t.r === null ? [] : [t.r]));

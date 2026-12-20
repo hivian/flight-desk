@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PARIS_TIME_ZONE, zonedTime } from '../../../shared/time.ts';
+import { deskTimeZone, zonedTime } from '../../../shared/time.ts';
 import { atLoginWindow, createGatewayWatchdog, stuckRestart } from './gateway-watchdog.ts';
 
 // The live gateway's log as IBC writes it, around a daily restart.
-const AT = (h: number, m: number, s = 0) => zonedTime(PARIS_TIME_ZONE, 2026, 11, 14, h, m, s);
+const AT = (h: number, m: number, s = 0) => zonedTime(deskTimeZone, 2026, 11, 14, h, m, s);
 const STUCK = [
   'remove Client 1',
   '2026-11-14 07:55:31:076 IBC: detected frame entitled: Attempt 81: Authenticating...; event=Lost focus',

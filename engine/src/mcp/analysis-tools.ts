@@ -22,13 +22,13 @@ import { fearGreedAt, type FearGreedPoint } from '../../../shared/fear-greed.ts'
 import { SWING_DEGREES, positionsOf, snapTurns, swingsOf, thresholdFor } from '../../../shared/swings.ts';
 import { planIssueMessage } from '../../../shared/copy.ts';
 import { DRIFT_DAYS, earningsSurprise } from '../../../shared/earnings.ts';
-import { parisDay, parisTime } from '../../../shared/time.ts';
+import { deskDay, deskTime, deskTimeZone } from '../../../shared/time.ts';
 import type { AnalysisStore } from '../analysis/analysis-store.ts';
 import type { Asked } from '../analysis/ask-hermes.ts';
 import type { RequiredIndicator, TemplateKind } from '../analysis/required-indicators.ts';
 import type { createDrawingSetStore } from '../drawings/drawing-set-store.ts';
 import type { createDrawingStore } from '../drawings/drawing-store.ts';
-import { PARIS_TIME, READ_ONLY, readable, refusal } from './common.ts';
+import { DESK_CLOCK, READ_ONLY, readable, refusal } from './common.ts';
 import { language, msg, t, translated } from '../../../shared/i18n.ts';
 
 export const DEFAULT_COUNT = 150;
@@ -56,7 +56,7 @@ const BAR_COLUMNS = ['time', 'open', 'high', 'low', 'close', 'volume'] as const;
 // line may hold words too: a volume bar's class).
 const rounded = (value: number) => Math.round(value * 1e4) / 1e4;
 const tidy = <T,>(value: T): T | number | null => (typeof value !== 'number' ? value : Number.isFinite(value) ? Number(value.toPrecision(6)) : null);
-const barRows = (bars: readonly Bar[]) => bars.map((bar) => [PARIS_TIME.format(bar.time), rounded(bar.open), rounded(bar.high), rounded(bar.low), rounded(bar.close), rounded(bar.volume)]);
+const barRows = (bars: readonly Bar[]) => bars.map((bar) => [DESK_CLOCK.format(bar.time), rounded(bar.open), rounded(bar.high), rounded(bar.low), rounded(bar.close), rounded(bar.volume)]);
 // The pack's bars on the unit asked: the range the trader looked at with context before it, within these bounds; and
 // the latest bars of the sub-wave unit.
 const PACK_BARS = { min: 150, max: 400, before: 100 };
@@ -98,8 +98,8 @@ const kept = (drawings: readonly DrawingInput[]) => drawings.filter((d) => !NOT_
 const SCENARIOS = ['haussier', 'baissier'] as const;
 const SCENARIO_WORD = translated<Record<(typeof SCENARIOS)[number], string>>({ haussier: msg('haussier'), baissier: msg('baissier') });
 const CHOSEN_NAMES: readonly string[] = [...COMPUTED_INDICATORS, FEAR_GREED, ...FUNDAMENTAL_INDICATORS];
-// A point in time as the tools give it back: a Paris day, or a Paris day and time.
-const PARIS_MOMENT = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?$/;
+// A point in time as the tools give it back: a day, or a day and time, in the desk's zone.
+const DESK_MOMENT = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?$/;
 // The headlines given with an analysis: the stock's own, over the range on screen widened by a week before it.
 const NEWS_SHOWN = 12;
 const NEWS_BEFORE_MS = 7 * DAY_MS;
@@ -131,9 +131,9 @@ export type AnalysisDesk = {
   now: () => number;
 };
 
-const parisMoment = (text: string): number | null => {
-  const match = PARIS_MOMENT.exec(text.trim());
-  return match ? parisTime(match[1]!, Number(match[2] ?? 0), Number(match[3] ?? 0)) : null;
+const deskMoment = (text: string): number | null => {
+  const match = DESK_MOMENT.exec(text.trim());
+  return match ? deskTime(match[1]!, Number(match[2] ?? 0), Number(match[3] ?? 0)) : null;
 };
 export const candlesOf = (bars: readonly Bar[]) => bars.map(({ time, ...bar }) => ({ timestamp: time, ...bar }));
 const ELLIOTT_TOOLS = ['elliottImpulse', 'elliottCorrection', 'elliottTriangle', 'elliottCombo', 'elliottTripleCombo'] as const;
@@ -164,7 +164,7 @@ export const IndicatorChoice = z.object({
     .describe(`RS only: the stock or ETF it is read against, one the desk follows (SPY, QQQ, a sector ETF such as SMH, XLV, XSW); ${DEFAULT_BENCHMARK} when left out.`),
 });
 
-// A drawing as Hermes gives it: its tool, its points as Paris days or moments, a text, a look, a pane.
+// A drawing as Hermes gives it: its tool, its points as the desk's days or moments, a text, a look, a pane.
 export const DrawingInput = z.object({
   tool: z.enum(DRAWING_TOOLS),
   points: z.array(z.object({ time: z.string(), price: z.number().finite() })).min(1).max(6),
@@ -179,16 +179,16 @@ export const DrawingInput = z.object({
 });
 export type DrawingInput = z.infer<typeof DrawingInput>;
 export const DRAWINGS_DESCRIPTION =
-  'Each drawing takes as many points as its tool: 1 for horizontalStraightLine, horizontalRayLine, priceLine, verticalStraightLine, simpleAnnotation, simpleTag, anchoredVwap (the VWAP from that bar on: results, a gap, a major high or low); 2 for segment, rayLine, straightLine, arrow, horizontalSegment, fibonacciLine, fibRetracement (A start, B end of the move), rect, priceRange; 3 for parallelStraightLine, priceChannelLine, fibExtension (A, B, C); 4 for elliottCorrection and elliottCombo (origin and three turns); 6 for elliottImpulse, elliottTriangle and elliottTripleCombo (origin and five turns). A point\'s time is a Paris day (YYYY-MM-DD) or day and time (YYYY-MM-DD HH:mm) as get_bars gives them; a future time projects.';
+  `Each drawing takes as many points as its tool: 1 for horizontalStraightLine, horizontalRayLine, priceLine, verticalStraightLine, simpleAnnotation, simpleTag, anchoredVwap (the VWAP from that bar on: results, a gap, a major high or low); 2 for segment, rayLine, straightLine, arrow, horizontalSegment, fibonacciLine, fibRetracement (A start, B end of the move), rect, priceRange; 3 for parallelStraightLine, priceChannelLine, fibExtension (A, B, C); 4 for elliottCorrection and elliottCombo (origin and three turns); 6 for elliottImpulse, elliottTriangle and elliottTripleCombo (origin and five turns). A point's time is a day (YYYY-MM-DD) or day and time (YYYY-MM-DD HH:mm) in ${deskTimeZone}, as get_bars gives them; a future time projects.`;
 
 // The drawings Hermes gives, checked and built for a stock: each with its tool's number of points, its times read as
-// Paris moments; the first refused stops the lot.
+// moments of the desk's zone; the first refused stops the lot.
 export function parseDrawings(drawings: readonly DrawingInput[], symbol: string): { drawings: Drawing[] } | { error: string } {
   const built: Drawing[] = [];
   for (const [i, drawing] of drawings.entries()) {
     const wanted = DRAWING_POINTS[drawing.tool];
     if (drawing.points.length !== wanted) return { error: t('Tracé {n} ({tool}) : {wanted} point(s) attendu(s), {got} reçu(s).', { n: i + 1, tool: drawing.tool, wanted, got: drawing.points.length }) };
-    const points = drawing.points.map((p) => ({ timestamp: parisMoment(p.time), value: p.price }));
+    const points = drawing.points.map((p) => ({ timestamp: deskMoment(p.time), value: p.price }));
     if (points.some((p) => p.timestamp === null)) return { error: t('Tracé {n} : une date n’est ni YYYY-MM-DD ni YYYY-MM-DD HH:mm.', { n: i + 1 }) };
     const parsed = Drawing.safeParse({
       id: randomUUID(),
@@ -283,7 +283,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       id,
       author: yours.has(id) ? 'hermes' : 'trader',
       tool,
-      points: points.map((p) => ({ time: PARIS_TIME.format(p.timestamp), price: p.value })),
+      points: points.map((p) => ({ time: DESK_CLOCK.format(p.timestamp), price: p.value })),
       ...(text ? { text } : {}),
       ...(style ? { style } : {}),
       ...(pane ? { pane } : {}),
@@ -326,7 +326,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_analysis_pack',
     {
       description:
-        "Everything a standard or Elliott analysis reads first, in one call (a chat message takes get_analysis_request and what its question needs): `request`, as get_analysis_request gives it; `chart`, the unit asked: its bars as rows of `columns` [time (Paris), open, high, low, close, volume], oldest first, the range in view with context before it; its swings at three degrees (large, medium, small) on its whole history; the analysis' indicators with their settings, their values aligned with those bars (the template's on an Elliott analysis, the trader's own on a standard one); `drawings`, the chart's levels and counts with their author; and on an Elliott analysis `above`, the unit above (its swings, for the waves of the larger degree), and `subwaves`, the unit under (its latest bars, swings and the template's indicators); on a fundamental analysis `fundamentals`: the last eight quarters as get_fundamentals gives them, and `today`, the P/E, P/S, FCF yield and EV/EBITDA at today's close; `earnings`, when the desk knows the company: `lastSurprise`, the last report's EPS against its estimate (`pct`, in percent) while under " + DRIFT_DAYS + " days old (a stock tends to drift the surprise's way some sixty sessions after it: a weak but steady wind, weigh it, never lean on it alone), and `nextReport`. Call it in the same turn as get_wave_reference, get_account, get_analysis_record and get_market_context: the message names the stock. get_bars, get_swings and get_indicators remain for what the pack lacks.",
+        `Everything a standard or Elliott analysis reads first, in one call (a chat message takes get_analysis_request and what its question needs): \`request\`, as get_analysis_request gives it; \`chart\`, the unit asked: its bars as rows of \`columns\` [time (${deskTimeZone}), open, high, low, close, volume], oldest first, the range in view with context before it; its swings at three degrees (large, medium, small) on its whole history; the analysis' indicators with their settings, their values aligned with those bars (the template's on an Elliott analysis, the trader's own on a standard one); \`drawings\`, the chart's levels and counts with their author; and on an Elliott analysis \`above\`, the unit above (its swings, for the waves of the larger degree), and \`subwaves\`, the unit under (its latest bars, swings and the template's indicators); on a fundamental analysis \`fundamentals\`: the last eight quarters as get_fundamentals gives them, and \`today\`, the P/E, P/S, FCF yield and EV/EBITDA at today's close; \`earnings\`, when the desk knows the company: \`lastSurprise\`, the last report's EPS against its estimate (\`pct\`, in percent) while under ${DRIFT_DAYS} days old (a stock tends to drift the surprise's way some sixty sessions after it: a weak but steady wind, weigh it, never lean on it alone), and \`nextReport\`. Call it in the same turn as get_wave_reference, get_account, get_analysis_record and get_market_context: the message names the stock. get_bars, get_swings and get_indicators remain for what the pack lacks.`,
       inputSchema: { id: z.string() },
       annotations: READ_ONLY,
     },
@@ -356,7 +356,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
         lower ? desk.bars(symbol, lower).catch(() => []) : [],
         desk.company(symbol).catch(() => null),
       ]);
-      const today = parisDay(desk.now());
+      const today = deskDay(desk.now());
       const nextReport = company?.earnings.find((r) => r.date >= today && r.epsActual === null)?.date ?? null;
       const surprise = earningsSurprise(company, today);
       if (bars.length === 0) return noBars(symbol);
@@ -435,7 +435,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
   server.registerTool(
     'get_bars',
     {
-      description: `A stock's latest bars on a unit of time, oldest first, as rows of \`columns\`: [time (Paris), open, high, low, close, volume]. Units: ${Period.options.join(', ')}.`,
+      description: `A stock's latest bars on a unit of time, oldest first, as rows of \`columns\`: [time (${deskTimeZone}), open, high, low, close, volume]. Units: ${Period.options.join(', ')}.`,
       inputSchema: { symbol: z.string(), period: Period, count: z.number().int().min(1).max(MAX_COUNT).default(DEFAULT_COUNT) },
       annotations: READ_ONLY,
     },
@@ -474,7 +474,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       for (const [i, count] of counts.entries()) {
         const wanted = DRAWING_POINTS[count.tool];
         if (count.points.length !== wanted) return refusal(t('Tracé {n} ({tool}) : {wanted} point(s) attendu(s), {got} reçu(s).', { n: i + 1, tool: count.tool, wanted, got: count.points.length }));
-        const points = count.points.map((p) => ({ timestamp: parisMoment(p.time), value: p.price }));
+        const points = count.points.map((p) => ({ timestamp: deskMoment(p.time), value: p.price }));
         if (points.some((p) => p.timestamp === null)) return refusal(t('Tracé {n} : une date n’est ni YYYY-MM-DD ni YYYY-MM-DD HH:mm.', { n: i + 1 }));
         const { turns, running, fits, patterns, log } = countOn(count.tool, points as Point[], bars);
         checked.push({ name: count.name, tool: count.tool, turns: turns.map((turn) => ({ time: turn.timestamp, price: turn.value })), running, fits, patterns: patterns.map(weighed), log: { fits: log.fits, patterns: log.patterns.map(weighed) } });
@@ -487,7 +487,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_swings',
     {
       description:
-        "A stock's swings on a unit of time, as a zigzag finds them on its bars: the market's turns, each at its bar's very high or low (times in Paris), oldest first, alternating high and low, the last one still running. Given at three degrees by default, the largest first (large, medium, small: the thresholds at which the bars give about 6, 10 and 20 turns), or at the thresholds in percent you ask. Count Elliott waves on these turns, the larger degree on the larger swings, never on turns read off the bars by eye.",
+        `A stock's swings on a unit of time, as a zigzag finds them on its bars: the market's turns, each at its bar's very high or low (times in ${deskTimeZone}), oldest first, alternating high and low, the last one still running. Given at three degrees by default, the largest first (large, medium, small: the thresholds at which the bars give about 6, 10 and 20 turns), or at the thresholds in percent you ask. Count Elliott waves on these turns, the larger degree on the larger swings, never on turns read off the bars by eye.`,
       inputSchema: {
         symbol: z.string(),
         period: Period,
@@ -507,7 +507,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_indicators',
     {
       description:
-        "Any indicator of the desk's chart computed on a stock and a unit of time, as the chart draws it, on the bars before too (warm-up included). Each line's values follow `times` (Paris), null where not yet defined. VRVP gives the volume profile of the bars returned (POC, value area). FNG gives the crypto Fear & Greed Index of alternative.me at each bar's close, from 0 (extreme fear, 25 and under) to 100 (extreme greed, 76 and over), since February 2018: the crypto market's mood, for a stock tied to it. The fundamentals (P/E, FCF yield, EV/EBITDA, growth, margin, shares) come from get_fundamentals.",
+        `Any indicator of the desk's chart computed on a stock and a unit of time, as the chart draws it, on the bars before too (warm-up included). Each line's values follow \`times\` (${deskTimeZone}), null where not yet defined. VRVP gives the volume profile of the bars returned (POC, value area). FNG gives the crypto Fear & Greed Index of alternative.me at each bar's close, from 0 (extreme fear, 25 and under) to 100 (extreme greed, 76 and over), since February 2018: the crypto market's mood, for a stock tied to it. The fundamentals (P/E, FCF yield, EV/EBITDA, growth, margin, shares) come from get_fundamentals.`,
       inputSchema: {
         symbol: z.string(),
         period: Period,
@@ -527,7 +527,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       return readable({
         symbol,
         period,
-        times: candles.slice(-count).map((c) => PARIS_TIME.format(c.timestamp)),
+        times: candles.slice(-count).map((c) => DESK_CLOCK.format(c.timestamp)),
         indicators: await Promise.all(indicators.map((choice) => indicatorOf(period, candles, count, choice))),
       });
     },
@@ -537,7 +537,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_drawings',
     {
       description:
-        "The drawings on a stock's chart (levels, trend lines, zones, Fibonacci, Elliott waves, annotations): tool, points (time in Paris, price), text, look, pane, and who drew it: the trader, or you (hermes) in an analysis of the conversation.",
+        `The drawings on a stock's chart (levels, trend lines, zones, Fibonacci, Elliott waves, annotations): tool, points (time in ${deskTimeZone}, price), text, look, pane, and who drew it: the trader, or you (hermes) in an analysis of the conversation.`,
       inputSchema: { symbol: z.string() },
       annotations: READ_ONLY,
     },
@@ -645,7 +645,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const lastPrice = bars.at(-1)?.close ?? null;
       let shown: (typeof SCENARIOS)[number] | null = null;
       for (const set of sets) {
-        const saved = desk.drawingSets.save({ id: randomUUID(), name: t('Elliott {scenario} · {symbol} · {day}', { scenario: SCENARIO_WORD[set.name], symbol: request.symbol, day: parisDay(at) }), symbol: request.symbol, lastPrice, drawings: set.drawings }, at);
+        const saved = desk.drawingSets.save({ id: randomUUID(), name: t('Elliott {scenario} · {symbol} · {day}', { scenario: SCENARIO_WORD[set.name], symbol: request.symbol, day: deskDay(at) }), symbol: request.symbol, lastPrice, drawings: set.drawings }, at);
         if (set.name !== SCENARIOS[0]) continue;
         desk.drawings.removeOfSets(request.symbol);
         for (const drawing of set.drawings) {

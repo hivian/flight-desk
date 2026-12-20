@@ -1,7 +1,7 @@
 import { LAB_DEFAULTS, type HarvestStatus } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE, type LabUniverseItem } from '../../../shared/lab-universe.ts';
 import { isCurrency, type Company } from '../../../shared/schemas.ts';
-import { parisTime } from '../../../shared/time.ts';
+import { deskTime } from '../../../shared/time.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import type { LabStore } from './lab-store.ts';
 import { DEFAULT_TICK } from '../../../shared/risk.ts';
@@ -28,7 +28,7 @@ const MAX_PAGES = 30;
 // The universe's daily bars, read once from the broker and kept: each stock paged back to LAB_DEFAULTS.historyFrom.
 // Runs again for the stocks not yet done; a stock the broker refuses is marked and skipped.
 export function createHarvester({ store, gateway, now, log, company = async () => null, paceMs = DEFAULT_PACE_MS, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }: Deps) {
-  const from = parisTime(LAB_DEFAULTS.historyFrom);
+  const from = deskTime(LAB_DEFAULTS.historyFrom);
   let running = false;
   let current: string | null = null;
 

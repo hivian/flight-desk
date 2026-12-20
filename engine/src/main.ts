@@ -26,7 +26,7 @@ import { createLogoStore } from './watchlist/logos.ts';
 import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
 import { createFearGreed } from './sentiment/fear-greed.ts';
 import { awaitsOutcome, companyEvents, createCompanyStore, type CompanyEvents } from './fundamentals/company.ts';
-import { parisDay } from '../../shared/time.ts';
+import { deskDay } from '../../shared/time.ts';
 import { clock } from './monitor/alerts.ts';
 import { scoreAnalyses } from './analysis/analysis-scoring.ts';
 import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, stuckRestart } from './broker/gateway-watchdog.ts';
@@ -362,7 +362,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // background, four requests a week at most; the day of its report, the copy is asked again for the outcome.
   const heldEvents = (): Record<string, CompanyEvents> => {
     if (!company.configured) return {};
-    const today = parisDay(Date.now());
+    const today = deskDay(Date.now());
     return Object.fromEntries(
       account().positions.flatMap((position) => {
         const isin = gateway.instruments().find((i) => i.symbol === position.symbol)?.isin;

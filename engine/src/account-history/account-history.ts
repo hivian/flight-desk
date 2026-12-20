@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { addDays, parisDay } from '../../../shared/time.ts';
+import { addDays, deskDay } from '../../../shared/time.ts';
 import { z } from 'zod';
 import type { AccountDay, FlexChange, FlexStatus } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
@@ -131,7 +131,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
     // of the 365 before those, end to end, until one holds no day of the account.
     backfill: () =>
       fetching(async (token, queryId) => {
-        let to = addDays(firstDay.get()?.day ?? parisDay(now()), -1);
+        let to = addDays(firstDay.get()?.day ?? deskDay(now()), -1);
         for (let year = 0; year < BACKFILL.maxYears; year++) {
           if (year > 0) await wait(BACKFILL.pauseMs);
           const from = addDays(to, 1 - STATEMENT_DAYS);

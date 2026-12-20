@@ -2,14 +2,16 @@ import { useState, type ReactNode } from 'react';
 import type { LabNote, LabNoteKind, LabRun, LabStrategy, LabTurn } from '../../../shared/lab.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { Block } from '../analysis/performance-pieces.tsx';
-import { dateFormat } from '../format.ts';
+import { dateFormat, type DateFormat } from '../format.ts';
 // The shared formatter, never masked: a turn's cost is no account's money.
 import { formatMoney } from '../../../shared/format.ts';
 import { Markdown } from '../Markdown.tsx';
 import { Segmented } from '../ui.tsx';
 import { usePolled } from './use-lab.ts';
+import { deskTimeZone } from '../../../shared/time.ts';
 
-export const DAY = dateFormat({ timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
+// Market days, in the desk's zone: the engine's, which the page learns at login.
+export const DAY: DateFormat = { format: (at) => dateFormat({ timeZone: deskTimeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(at) };
 const SLOW_MS = 15_000;
 const TURNS_SHOWN = 12;
 const REVIEWS_SHOWN = 30;

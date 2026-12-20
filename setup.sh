@@ -57,6 +57,8 @@ if [ "$broker" = ibkr ] && $docker_ok; then
   if [ ! -f gateway/.env ]; then
     cp gateway/.env.template gateway/.env
     set_var gateway/.env TWS_USERID "$(ask "IBKR login of the paper account (TWS_USERID):")"
+    # The gateways' clock is the desk's zone: the engine reads their log stamps in it.
+    set_var gateway/.env TZ "$(node --env-file-if-exists=.env --input-type=module -e "console.log((await import('./shared/time.ts')).deskTimeZone)")"
   fi
   if [ ! -f gateway/secrets/tws_password ]; then
     (umask 077 && ask_secret "Password of the paper account:" >gateway/secrets/tws_password)

@@ -19,10 +19,10 @@ import {
 import type { CoachingStore } from '../coaching/coaching-store.ts';
 import { MAX_PROPOSED, type RulesStore } from '../coaching/rules-store.ts';
 import { pricePath, type BarSource } from '../trades/price-path.ts';
-import { DAY_MS, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, deskTime, deskTimeZone } from '../../../shared/time.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
-import { PARIS_TIME, READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
+import { DESK_CLOCK, READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
 import { DISCREET_NOTE, discreetAccount, discreetBehaviour, discreetPosition, discreetReport, discreetTrade, maskAmounts } from './discreet.ts';
 import type { JournalReader } from '../trades/journal-reader.ts';
 
@@ -57,7 +57,7 @@ export type DeskReader = {
 };
 
 const MONEY_NOTE =
-  'Prices are in the stock\'s own currency; pnl and commissions in the account\'s base currency (baseCurrency), a USD trade converted at its fills\' exchange rate, so pnl is not (exit − entry) × qty in dollars. r is pnl over the risk to the planned stop, both in the base currency. Times are Europe/Paris.';
+  `Prices are in the stock's own currency; pnl and commissions in the account's base currency (baseCurrency), a USD trade converted at its fills' exchange rate, so pnl is not (exit − entry) × qty in dollars. r is pnl over the risk to the planned stop, both in the base currency. Times are ${deskTimeZone}.`;
 
 // The live journal, or the refusal to give when the desk has none open.
 const liveJournalOr = (desk: DeskReader): JournalReader | { error: ReturnType<typeof refusal> } => desk.liveJournal ?? { error: refusal(t('Le journal du compte réel n’est pas ouvert sur ce poste.')) };
@@ -86,13 +86,13 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
         account: z.enum(['current', 'live']).default('current').describe('live: the real account, from its journal when the desk is on another account.'),
         status: z.enum(['closed', 'open', 'all']).default('closed'),
         unreviewed_only: z.boolean().default(false).describe('Only closed trades with a decision and no verdict yet.'),
-        since: z.iso.date().optional().describe('Opened on or after this day (YYYY-MM-DD), from midnight in Paris.'),
+        since: z.iso.date().optional().describe(`Opened on or after this day (YYYY-MM-DD), from midnight in ${deskTimeZone}.`),
         limit: z.number().int().min(1).max(MAX_LIST).default(DEFAULT_LIST),
       },
       annotations: READ_ONLY,
     },
     async ({ account, status, unreviewed_only, since, limit }) => {
-      const from = since ? parisTime(since) : 0;
+      const from = since ? deskTime(since) : 0;
       const journal = account === 'live' && desk.account().mode !== 'live' ? liveJournalOr(desk) : null;
       if (journal && 'error' in journal) return journal.error;
       const trades = (journal ? journal.trades() : desk.trades())
@@ -109,7 +109,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'get_behaviour',
     {
       description:
-        "The trader's habits over the last days, from the closed trades: by time held (< 15 min to > 5 days), by the Paris hour the trade opened, trades a day (busy days of 10 and more against quiet ones of 3 and fewer), re-entries within 15 min of a loss on the same stock, and the weight of the 5 % largest wins and losses. Each cut: trades, wins, pnl in the base currency. Cite them with their figures in the weekly review: where the trader makes and loses money, not only the averages.",
+        `The trader's habits over the last days, from the closed trades: by time held (< 15 min to > 5 days), by the hour the trade opened (${deskTimeZone}), trades a day (busy days of 10 and more against quiet ones of 3 and fewer), re-entries within 15 min of a loss on the same stock, and the weight of the 5 % largest wins and losses. Each cut: trades, wins, pnl in the base currency. Cite them with their figures in the weekly review: where the trader makes and loses money, not only the averages.`,
       inputSchema: { days: z.number().int().min(1).max(366).default(30).describe('The closed trades of the last so many days.') },
       annotations: READ_ONLY,
     },
@@ -199,9 +199,9 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     },
     async () => {
       const { active, last, report } = desk.observation();
-      const dates = (w: { since: number; until: number } | null) => w && { since: PARIS_TIME.format(w.since), until: PARIS_TIME.format(w.until) };
+      const dates = (w: { since: number; until: number } | null) => w && { since: DESK_CLOCK.format(w.since), until: DESK_CLOCK.format(w.until) };
       const told = report && (desk.discreet() ? discreetReport(report, desk.account().nav) : report);
-      return readable({ active: active !== null, window: dates(last), ...(desk.discreet() ? { discreet: true, note: DISCREET_NOTE } : {}), report: told && { ...told, window: dates(told.window), limitChanges: told.limitChanges.map((c) => ({ ...c, at: PARIS_TIME.format(c.at) })) } });
+      return readable({ active: active !== null, window: dates(last), ...(desk.discreet() ? { discreet: true, note: DISCREET_NOTE } : {}), report: told && { ...told, window: dates(told.window), limitChanges: told.limitChanges.map((c) => ({ ...c, at: DESK_CLOCK.format(c.at) })) } });
     },
   );
 

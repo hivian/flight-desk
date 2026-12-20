@@ -5,7 +5,7 @@ import { LAB_CURRENCIES, LAB_DEFAULTS, type HarvestStatus, type LabBacktest, typ
 import { BLIND_UNIVERSE, blindSource } from '../../../shared/lab-universe.ts';
 import { accountStats, closedTrades, statsOf } from '../../../shared/performance.ts';
 import { LIMIT_KINDS, type Currency, type LimitKind, type Limits, type TradeSummary } from '../../../shared/schemas.ts';
-import { parisDay } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 import { deleteJson, errorText, patchJson, postJson } from '../api.ts';
 import { AccountCurve, TradeCurve } from '../analysis/Curves.tsx';
 import { Block, dash, Tile } from '../analysis/performance-pieces.tsx';
@@ -255,7 +255,7 @@ function BacktestsBlock({ base, revision }: { base: string; revision: unknown })
   );
 }
 
-const equityDays = (points: readonly LabEquityPoint[]) => points.map((p) => ({ day: parisDay(p.time), nav: p.nav, flows: 0, other: 0 }));
+const equityDays = (points: readonly LabEquityPoint[]) => points.map((p) => ({ day: deskDay(p.time), nav: p.nav, flows: 0, other: 0 }));
 
 // One run: its controls, its figures, its curves, Hermes' chart, trades, strategy, notes and turns.
 function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {

@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from 'playwright';
-import { parisDay } from '../../shared/time.ts';
+import { deskDay } from '../../shared/time.ts';
 import { FIRST_STEPS_KEY } from '../../web/src/shell/first-steps.ts';
 import { MANTRA_READ_KEY } from '../../web/src/shell/mantra.ts';
 
@@ -9,7 +9,7 @@ import { MANTRA_READ_KEY } from '../../web/src/shell/mantra.ts';
 export const TRADER_BROWSER = { locale: 'fr-FR', timezoneId: 'Europe/Paris' };
 // The morning mantra (MantraGate) holds a fresh browser twenty seconds at the day's first opening: read for the day,
 // its dialog stays closed.
-export const mantraRead = (target: Page | BrowserContext) => target.addInitScript(([key, day]) => localStorage.setItem(key, day), [MANTRA_READ_KEY, parisDay(Date.now())] as const);
+export const mantraRead = (target: Page | BrowserContext) => target.addInitScript(([key, day]) => localStorage.setItem(key, day), [MANTRA_READ_KEY, deskDay(Date.now())] as const);
 // A trader back at the desk: the mantra read, and the First steps guide hidden, its card sitting over the chart's lower
 // left where the tests click and double-click.
 export const returningTrader = async (target: Page | BrowserContext) => {

@@ -12,7 +12,7 @@ const EXAMPLE_LINES = [
 export const exampleMantra = () => EXAMPLE_LINES.map((line) => t(line)).join('\n');
 const PREF_KEY = 'mantra';
 export const MANTRA_STORAGE_KEY = 'desk-mantra';
-// The Paris day the mantra was last read in this browser.
+// The desk's day the mantra was last read in this browser.
 export const MANTRA_READ_KEY = 'desk-mantra-read';
 
 const parse = (stored: unknown): string => (typeof stored === 'string' ? stored : '');

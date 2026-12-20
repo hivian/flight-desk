@@ -1,14 +1,14 @@
 import type { AlertLog } from './alert-log.ts';
 import { activeAlerts, type Alert, type Snapshot } from './alerts.ts';
 import type { Notify } from './hermes.ts';
-import { DAY_MS, MINUTE_MS, PARIS_TIME_ZONE } from '../../../shared/time.ts';
-import { parisDay } from '../../../shared/time.ts';
+import { DAY_MS, MINUTE_MS, deskTimeZone } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 import { messageOf } from '../../../shared/errors.ts';
 
 const REMIND_AFTER_MS = DAY_MS;
 // A failed send waits this long before the next try, instead of one try per pass while Hermes is down.
 const RETRY_AFTER_FAILURE_MS = 5 * MINUTE_MS;
-const DAY_FORMAT = new Intl.DateTimeFormat('fr-FR', { timeZone: PARIS_TIME_ZONE, day: 'numeric', month: 'short', year: 'numeric' });
+const DAY_FORMAT = new Intl.DateTimeFormat('fr-FR', { timeZone: deskTimeZone, day: 'numeric', month: 'short', year: 'numeric' });
 
 // Where an alert goes: the page always, Hermes' alert route (Discord) and mail when set. Each keeps its own record in
 // the alert log, its keys under its prefix (the page's bare, as the alerts the trader received): one down is tried
@@ -32,7 +32,7 @@ export function createMonitor({ read, channels, log, now }: MonitorDeps) {
     const snapshot: Snapshot = {
       ...read(),
       day: DAY_FORMAT.format(at),
-      today: parisDay(at),
+      today: deskDay(at),
     };
     const due = activeAlerts(snapshot);
     const sent: Alert[] = [];

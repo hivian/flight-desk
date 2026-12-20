@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MCP_PATH } from '../../../shared/api.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 import type { Bar } from '../../../shared/schemas.ts';
-import { DAY_MS, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { FakeGateway } from '../broker/fake-gateway.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk, type Desk } from '../desk.ts';
@@ -14,7 +14,7 @@ import { weeklyBars } from './lab-tools.ts';
 const HOST = '127.0.0.1';
 const TOKEN = 'a-token-long-enough-for-the-test';
 // Thursday 2 Jan 2020, then a Friday, then the next week.
-const DAY0 = parisTime('2020-01-02');
+const DAY0 = deskTime('2020-01-02');
 const day = (n: number) => DAY0 + n * DAY_MS;
 const AAPL: Bar[] = [
   { time: day(0), open: 100, high: 101, low: 99, close: 100, volume: 1_000_000 },

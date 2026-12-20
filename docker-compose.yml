@@ -4,9 +4,9 @@
 # The page creates the desk's account, then takes the paper account's IBKR login and the model's key (Anthropic) and
 # applies them; the live account opens from its menu, in IB Gateway's window. Nothing else to fill in: the desk makes
 # the secrets the containers share (the gateway window's password, Hermes' tokens) in the `secrets` volume.
-# An .env beside this file is optional: DESK_PORT, TZ, the data keys (Alpaca, Eulerpool), and COMPOSE_PROFILES=voice
-# (with VOICE_LANGUAGE=en or fr, and VOICE_NAME a Pocket TTS voice, charles by default) for the voice at the desk,
-# about 4 GB of memory more.
+# An .env beside this file is optional: DESK_PORT, TZ (the desk's time zone, Europe/Paris by default), the data keys
+# (Alpaca, Eulerpool), and COMPOSE_PROFILES=voice (with VOICE_LANGUAGE=en or fr, and VOICE_NAME a Pocket TTS voice,
+# charles by default) for the voice at the desk, about 4 GB of memory more.
 # Update: git pull && docker compose pull && docker compose up -d --build. To try the desk alone on the simulated broker, see the README.
 # The same containers as ./setup.sh runs on a Linux machine (gateway/, hermes/), the engine in a container of its own.
 name: flight-desk
@@ -18,6 +18,7 @@ x-gateway-env: &gateway-env
   TWOFA_TIMEOUT_ACTION: restart
   RELOGIN_AFTER_TWOFA_TIMEOUT: "yes"
   AUTO_RESTART_TIME: ${AUTO_RESTART_TIME:-08:00 AM}
+  # The desk's zone, as the desk's TZ below: it reads IBC's log stamps in it.
   TIME_ZONE: ${TZ:-Europe/Paris}
   TZ: ${TZ:-Europe/Paris}
   JAVA_HEAP_SIZE: ${JAVA_HEAP_SIZE:-768}

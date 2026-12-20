@@ -5,15 +5,15 @@ import { closedTrades, maxDrawdownOf, statsOf } from '../../../shared/performanc
 import type { TradeSummary } from '../../../shared/schemas.ts';
 import { getJson } from '../api.ts';
 import { Block, dash } from '../analysis/performance-pieces.tsx';
-import { dateFormat, formatPct, formatR } from '../format.ts';
+import { formatPct, formatR } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { t } from '../../../shared/i18n.ts';
+import { DAY } from './LabJournal.tsx';
 
 const MOST_COMPARED = 4;
 const CURVE = { width: 600, height: 180, pad: 8 };
 // One stroke per run, told apart by its dash: the palette stays the desk's inks.
 const DASHES = ['', '6 4', '2 3', '10 3 2 3'];
-const DAY = dateFormat({ timeZone: 'Europe/Paris', day: 'numeric', month: 'short', year: 'numeric' });
 
 type Measured = { run: LabRun; equity: LabEquityPoint[]; trades: TradeSummary[] };
 

@@ -9,7 +9,7 @@ import { legIssue } from '../../../shared/orders.ts';
 import { closedTrades, statsOf, type Closed, maxDrawdownOf, versusBenchmark } from '../../../shared/performance.ts';
 import { firstIssueWithPath, MARKET_PRICE_RULE, OrderType, Side, TEXT_LENGTH, Ticker, type Bar, type Currency, type TradeSummary } from '../../../shared/schemas.ts';
 import { SWING_DEGREES, swingsOf, thresholdFor } from '../../../shared/swings.ts';
-import { addDays, parisDay, parisMonday, parisTime } from '../../../shared/time.ts';
+import { addDays, deskDay, deskMonday, deskTime, deskTimeZone } from '../../../shared/time.ts';
 import { planIssueMessage } from '../../../shared/copy.ts';
 import { planIssue } from '../../../shared/risk.ts';
 import { BacktestInput, runBacktest } from '../lab/backtest.ts';
@@ -18,7 +18,7 @@ import { holdoutTime } from '../lab/player.ts';
 import type { LabStore, StoredRun } from '../lab/lab-store.ts';
 import type { Player } from '../lab/player.ts';
 import { candlesOf, DEFAULT_COUNT, DRAWINGS_DESCRIPTION, DrawingInput, IndicatorChoice, MAX_COUNT, MAX_DRAWINGS, MAX_INDICATORS, parseDrawings } from './analysis-tools.ts';
-import { PARIS_TIME, READ_ONLY, readable, refusal } from './common.ts';
+import { DESK_CLOCK, READ_ONLY, readable, refusal } from './common.ts';
 
 // fxToEur: the account's rates to the euro, fixed into a run Hermes starts, as into one the trader does.
 export type LabDesk = { store: LabStore; player: Player; now: () => number; fxToEur: () => Record<Currency, number> };
@@ -36,17 +36,17 @@ const WakeInput = z.object({
   levels: z.array(z.object({ symbol: Ticker, price: z.number().positive() })).max(20).optional().describe('Wake when a close crosses one of these prices.'),
 });
 
-const MONEY_NOTE = "Prices are in the stock's own currency; cash, nav, pnl and commissions in the run's base currency (baseCurrency), a USD stock converted at the run's fixed rate when the base is the euro. Commissions follow IBKR's fixed pricing (half a cent a share, a dollar at least); a market order and a triggered stop slip a tick. r is pnl over the risk to the planned stop. Times are Paris days: the clock is the last daily bar you see, orders fill from the next bar on, never on the bar you see.";
+const MONEY_NOTE = `Prices are in the stock's own currency; cash, nav, pnl and commissions in the run's base currency (baseCurrency), a USD stock converted at the run's fixed rate when the base is the euro. Commissions follow IBKR's fixed pricing (half a cent a share, a dollar at least); a market order and a triggered stop slip a tick. r is pnl over the risk to the planned stop. Times are days in ${deskTimeZone}: the clock is the last daily bar you see, orders fill from the next bar on, never on the bar you see.`;
 const MAX_PROPOSALS = 50;
 // The latest trades of a backtest sent back: the figures speak for the rest.
 const MAX_BACKTEST_TRADES = 40;
 
-// Daily bars folded week by week (Paris Monday), the week stamped with its first bar.
+// Daily bars folded week by week (the desk's Monday), the week stamped with its first bar.
 export function weeklyBars(days: readonly Bar[]): Bar[] {
   const weeks: Bar[] = [];
   let week: string | null = null;
   for (const day of days) {
-    const monday = parisMonday(day.time);
+    const monday = deskMonday(day.time);
     const last = weeks.at(-1);
     if (!last || monday !== week) {
       weeks.push({ ...day });
@@ -100,7 +100,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   const liquid = (symbol: string, clock: number) => (dollarVolume(symbol, clock) ?? 0) >= LAB_DEFAULTS.minDollarVolume;
   // The next report after the clock's day, when within the blackout: no entry the day before a publication.
   const reportAhead = (symbol: string, clock: number) => {
-    const day = parisDay(clock);
+    const day = deskDay(clock);
     const report = store.events.nextAfter(symbol, 'report', day);
     return report && report.day <= addDays(day, LAB_DEFAULTS.earningsBlackoutDays) ? report : undefined;
   };
@@ -202,7 +202,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         const ranges = bars.slice(-SCREEN_BARS.adr).map((bar) => ((bar.high - bar.low) / bar.close) * 100);
         const adrPct = ranges.length ? Math.round((ranges.reduce((sum, range) => sum + range, 0) / ranges.length) * 100) / 100 : null;
         const volume = dollarVolume(symbol, run.clock);
-        const day = parisDay(run.clock);
+        const day = deskDay(run.clock);
         return [{
           symbol, name, sector: sectorOf(symbol), currency, minTick, close: last.close, lastBar: last.time,
           [`change${SCREEN_BARS.short}Pct`]: change(SCREEN_BARS.short), [`change${SCREEN_BARS.long}Pct`]: change(SCREEN_BARS.long), adrPct,
@@ -218,7 +218,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_get_bars',
     {
-      description: `A stock's bars up to the run's clock (OHLCV, times in Paris), oldest first, on the daily unit or the weekly one folded from it. Never a bar after the clock: what comes next is what you trade.`,
+      description: `A stock's bars up to the run's clock (OHLCV, times in ${deskTimeZone}), oldest first, on the daily unit or the weekly one folded from it. Never a bar after the clock: what comes next is what you trade.`,
       inputSchema: { run_id: z.string(), symbol: z.string(), period: LabPeriod.default('1D'), count: z.number().int().min(1).max(MAX_COUNT).default(DEFAULT_COUNT) },
       annotations: READ_ONLY,
     },
@@ -233,7 +233,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_get_indicators',
     {
-      description: `Any indicator of the desk's chart computed on a stock's lab bars up to the clock, as the chart draws it, on the bars before too (warm-up included). Each line's values follow \`times\` (Paris), null where not yet defined. VRVP gives the volume profile of the bars returned. RS reads against the run's benchmark by default (SPY, MARCHE in a blind run), or the one you name among its stocks. Indicators: ${COMPUTED_INDICATORS.join(', ')}.`,
+      description: `Any indicator of the desk's chart computed on a stock's lab bars up to the clock, as the chart draws it, on the bars before too (warm-up included). Each line's values follow \`times\` (${deskTimeZone}), null where not yet defined. VRVP gives the volume profile of the bars returned. RS reads against the run's benchmark by default (SPY, MARCHE in a blind run), or the one you name among its stocks. Indicators: ${COMPUTED_INDICATORS.join(', ')}.`,
       inputSchema: { run_id: z.string(), symbol: z.string(), period: LabPeriod.default('1D'), indicators: z.array(IndicatorChoice).min(1).max(MAX_INDICATORS), count: z.number().int().min(1).max(MAX_COUNT).default(DEFAULT_COUNT) },
       annotations: READ_ONLY,
     },
@@ -247,7 +247,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         symbol,
         period,
         clock: run.clock,
-        times: shown.map((c) => PARIS_TIME.format(c.timestamp).slice(0, 10)),
+        times: shown.map((c) => DESK_CLOCK.format(c.timestamp).slice(0, 10)),
         indicators: indicators.map(({ name, params, benchmark }) => {
           const against = name === 'RS' ? (benchmark ?? benchmarkOf(run.blind)) : null;
           const reference = against ? candlesOf(barsOf(run, against, period, MAX_COUNT)) : undefined;
@@ -368,7 +368,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         return [{ symbol: item.symbol, currency: known.currency, minTick: known.minTick, sector: item.sector, bars: all(item.symbol), reports: store.events.of(item.symbol).filter((event) => event.kind === 'report').map((event) => event.day) }];
       });
       const benchBars = all(benchmark);
-      const outcome = runBacktest(input, { stocks, benchmark: benchBars, from: input.from ? parisTime(input.from) : (benchBars[0]?.time ?? 0), to: Math.min(run.clock, holdoutTime(run.blind) - 1), capital: run.capital, fxToBase: run.fxToBase, limits: run.limits });
+      const outcome = runBacktest(input, { stocks, benchmark: benchBars, from: input.from ? deskTime(input.from) : (benchBars[0]?.time ?? 0), to: Math.min(run.clock, holdoutTime(run.blind) - 1), capital: run.capital, fxToBase: run.fxToBase, limits: run.limits });
       if (outcome.kind === 'refused') return refusal(outcome.reason);
       const { run_id: _id, ...spec } = { run_id, ...input };
       store.backtests.insert(run_id, { id: randomUUID(), createdAt: now(), clock: run.clock, name: input.name, spec, result: outcome.result });
@@ -407,14 +407,14 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_get_drawings',
     {
-      description: "Your drawings on a stock's lab chart (levels, lines, zones, annotations): id, tool, points (Paris time, price), text, look, pane. Build on them, do not redraw them; lab_draw removes the stale ones.",
+      description: `Your drawings on a stock's lab chart (levels, lines, zones, annotations): id, tool, points (${deskTimeZone} time, price), text, look, pane. Build on them, do not redraw them; lab_draw removes the stale ones.`,
       inputSchema: { run_id: z.string(), symbol: z.string() },
       annotations: READ_ONLY,
     },
     async ({ run_id, symbol }) => {
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
-      return readable(store.drawings.of(run_id, symbol).map(({ id, tool, points, text, style, pane }) => ({ id, tool, points: points.map((p) => ({ time: PARIS_TIME.format(p.timestamp).slice(0, 10), price: p.value })), ...(text ? { text } : {}), ...(style ? { style } : {}), ...(pane ? { pane } : {}) })));
+      return readable(store.drawings.of(run_id, symbol).map(({ id, tool, points, text, style, pane }) => ({ id, tool, points: points.map((p) => ({ time: DESK_CLOCK.format(p.timestamp).slice(0, 10), price: p.value })), ...(text ? { text } : {}), ...(style ? { style } : {}), ...(pane ? { pane } : {}) })));
     },
   );
 

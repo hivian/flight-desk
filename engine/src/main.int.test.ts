@@ -33,6 +33,8 @@ const start = () => {
       DESK_LISTS_PATH: join(dir, 'desk-lists.db'),
       DESK_AUTH_PATH: join(dir, 'desk-auth.json'),
       DESK_WEB_ROOT: join(dir, 'no-page'),
+      // The desk's zone, given to the page with the session.
+      TZ: 'America/New_York',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -67,7 +69,7 @@ describe('the engine, started as the service starts it', () => {
     expect((await fetch(`${BASE}${API.instruments}`)).status).toBe(401);
     const cookie = await createAccount();
     const headers = { cookie };
-    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toEqual({ required: true, authenticated: true, name: 'Ada', broker: 'fake', mode: 'paper', switching: null, failure: null });
+    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toEqual({ required: true, authenticated: true, name: 'Ada', broker: 'fake', mode: 'paper', switching: null, failure: null, timeZone: 'America/New_York' });
     expect((await (await fetch(`${BASE}${API.instruments}`, { headers })).json()).length).toBeGreaterThan(0);
     const { watchlists } = await (await fetch(`${BASE}${API.watchlists}`, { headers })).json();
     expect(watchlists.map((l: { name: string }) => l.name)).toEqual(['Watchlist']);

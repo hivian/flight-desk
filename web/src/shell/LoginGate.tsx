@@ -7,10 +7,18 @@ import { Logo, Wordmark } from './Brand.tsx';
 import { SetupScreen } from './Onboarding.tsx';
 import { ENGINE_RETRY_MS, engineRetrying, useRetryCountdown } from '../use-engine.ts';
 import { msg, t } from '../../../shared/i18n.ts';
+import { setDeskTimeZone } from '../../../shared/time.ts';
 
 const SESSION_EXPIRED = msg('Session expirée : saisissez à nouveau le mot de passe.');
 const CAPS_LOCK = msg('Verrouillage des majuscules activé.');
 const CHECKING = msg('Vérification…');
+
+// The session's state, the desk's zone taken from it before anything counts days with it.
+const readSession = () =>
+  getJson<SessionState>(API.session).then((session) => {
+    if (session.timeZone) setDeskTimeZone(session.timeZone);
+    return session;
+  });
 
 // The desk opens once its password is given; a session that expires brings this screen back.
 export function LoginGate({ children }: { children: ReactNode }) {
@@ -31,7 +39,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       clearTimeout(retry);
-      getJson<SessionState>(API.session).then(
+      readSession().then(
         (session) => {
           setState(session);
           setRetryAt(null);
@@ -58,7 +66,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   if (state && (!state.required || state.authenticated)) return children;
   // A desk without its account yet: created here, its session opened at once.
-  if (state?.setup) return <SetupScreen onCreated={() => void getJson<SessionState>(API.session).then(setState, () => undefined)} />;
+  if (state?.setup) return <SetupScreen onCreated={() => void readSession().then(setState, () => undefined)} />;
   // The engine's answer a round trip away and nothing wrong yet: the night alone, the desk perhaps right behind it.
   const shown = retryAt === null ? notice : engineRetrying(seconds);
   const booting = state === null && shown === null;
@@ -79,7 +87,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
             setBusy(true);
             setError(null);
             postJson(API.session, { password })
-              .then(() => getJson<SessionState>(API.session))
+              .then(readSession)
               .then((session) => {
                 setPassword('');
                 setNotice(null);

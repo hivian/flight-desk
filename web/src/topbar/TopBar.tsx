@@ -20,7 +20,7 @@ import { setIncognito, useIncognito } from '../incognito.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
 import type { View } from '../shell/views.ts';
-import { parisDay } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 const CAMERA_ICON = (
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
     <path d="M2.5 6h3l1.5-2h4L12.5 6h3v8.5h-13z" />
@@ -158,7 +158,7 @@ export function TopBar(props: Props) {
         {/* On a phone the report and the quotes' state give way: the ticket says both, and the row keeps the cog. */}
         {props.company && (
           <div className="desk:contents max-desk:hidden">
-            <CompanyMenu company={props.company} today={parisDay(Date.now())} />
+            <CompanyMenu company={props.company} today={deskDay(Date.now())} />
           </div>
         )}
         <div className="desk:contents max-desk:hidden">

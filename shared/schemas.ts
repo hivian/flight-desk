@@ -804,6 +804,8 @@ export type SessionState = {
   mode?: AccountChoice;
   switching?: AccountChoice | null;
   failure?: string | null;
+  // The desk's zone (TZ or the machine's): its days and hours, which the page counts in too.
+  timeZone?: string;
 };
 const DESK_BROKERS = ['fake', 'ibkr'] as const;
 export type DeskBroker = (typeof DESK_BROKERS)[number];

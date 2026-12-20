@@ -3,14 +3,14 @@ import { API } from '../../../shared/api.ts';
 import type { HarvestStatus, LabRun, LabState, LabSymbol } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { Bar, TradeSummary } from '../../../shared/schemas.ts';
-import { DAY_MS, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { FakeGateway } from '../broker/fake-gateway.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
 
-const DAY0 = parisTime('2020-01-02');
+const DAY0 = deskTime('2020-01-02');
 const day = (n: number) => DAY0 + n * DAY_MS;
 const AAPL: Bar[] = Array.from({ length: 6 }, (_, i) => ({ time: day(i), open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: 1 }));
 

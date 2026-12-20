@@ -1,6 +1,6 @@
 import { mean, sum } from './numbers.ts';
 import type { AccountDay, TradeSummary } from './schemas.ts';
-import { DAY_MS, parisDay } from './time.ts';
+import { DAY_MS, deskDay } from './time.ts';
 
 const TRADING_DAYS_PER_YEAR = 252;
 // Below this many traded days the Sharpe ratio is withheld: one winning trade among flat sessions would score high
@@ -107,7 +107,7 @@ export function statsOf(trades: readonly Closed[]): Stats {
 // to the last is a session, a flat one at 0: the capital is exposed whether a trade closes or not.
 export function sharpe(trades: readonly Closed[], capital: number): number | null {
   const byDay = new Map<string, number>();
-  for (const t of trades) byDay.set(parisDay(t.closedAt), (byDay.get(parisDay(t.closedAt)) ?? 0) + t.pnl / capital);
+  for (const t of trades) byDay.set(deskDay(t.closedAt), (byDay.get(deskDay(t.closedAt)) ?? 0) + t.pnl / capital);
   if (byDay.size < SHARPE_MIN_DAYS || !(capital > 0)) return null;
   const days = [...byDay.keys()].sort();
   const returns: number[] = [];
@@ -298,14 +298,14 @@ export function performanceOf(trades: readonly TradeSummary[], history: readonly
   const days = WINDOW_DAYS[window];
   const { current, previous } = splitWindow(closed.filter((t) => !symbol || t.symbol === symbol), days, now);
   // Account-wide: left out when one stock is picked.
-  const account = !symbol && history ? accountStats(history, days === null ? null : parisDay(now - days * DAY_MS)) : null;
+  const account = !symbol && history ? accountStats(history, days === null ? null : deskDay(now - days * DAY_MS)) : null;
   const tradesSharpe = capital !== null ? sharpe(current, capital) : null;
   const ratio: SharpeShown =
     account?.sharpe != null
       ? { value: account.sharpe, base: 'account' }
       : tradesSharpe !== null
         ? { value: tradesSharpe, base: 'capital' }
-        : { missing: capital === null ? 'capital' : new Set(current.map((t) => parisDay(t.closedAt))).size < SHARPE_MIN_DAYS ? 'days' : 'flat' };
+        : { missing: capital === null ? 'capital' : new Set(current.map((t) => deskDay(t.closedAt))).size < SHARPE_MIN_DAYS ? 'days' : 'flat' };
   return {
     symbols: [...new Set(closed.map((t) => t.symbol))].sort(),
     stats: statsOf(current),
