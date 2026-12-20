@@ -16,7 +16,7 @@ const base: ChartAnalysis = {
   status: 'pending',
   answer: null,
   bias: null,
-  outcome: { closeAt: null, close5: null, close20: null },
+  outcome: { closeAt: null, close5: null, close20: null, benchmarkAt: null, benchmark5: null, benchmark20: null, planHit: null },
   chosenIndicators: [],
   drawingIds: [],
   plan: null,

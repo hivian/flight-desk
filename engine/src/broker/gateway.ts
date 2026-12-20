@@ -89,6 +89,8 @@ export interface BrokerGateway {
   // The stock's market context (shared/market-context.ts), given the company's calendar for the move its options price in
   // through the next report; absent from a broker without one (the simulated one).
   marketContext?(symbol: string, company: Company | null): Promise<MarketContext | null>;
+  // The S&P 500's daily bars, the market Hermes' calls are scored against; absent from a broker without them.
+  benchmarkBars?(): Promise<Bar[]>;
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session?: ChartSession): () => void;
   onAccount(listener: (account: BrokerAccount) => void): () => void;
   // Last price and previous close of every followed stock given a live quote, as they change.

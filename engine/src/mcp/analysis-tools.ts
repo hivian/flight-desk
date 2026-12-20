@@ -1,4 +1,4 @@
-import { moveOf, recordOf, RECENT_SCORED, hasDetailSection } from '../../../shared/analysis-record.ts';
+import { moveOf, netMoveOf, recordOf, RECENT_SCORED, RECORD_MIN_CALLS, hasDetailSection } from '../../../shared/analysis-record.ts';
 import { DAY_MS, HOUR_MS } from '../../../shared/time.ts';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
@@ -376,13 +376,26 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_analysis_record',
     {
       description:
-        'Your own record: each of your analyses with a bullish or bearish bias, scored against the daily close five and twenty sessions after its day (right when the close moved your way; the move signed your way, in percent), the recent ones listed. Read it before analysing: where you were wrong lately, and on which stocks.',
+        'Your own record, swing calls only (a daily unit or above; an analysis on an intraday chart is left out): each analysis with a bullish or bearish bias, scored five and twenty sessions after its day on its move net of the S&P 500 over the same sessions, the S&P 500 for every stock (right when the stock beat the market your way: a bullish call must outrun it, a bearish one lag it; `averageNetPct`, beside `averageMovePct` the raw move, both signed your way, in percent); and the calls that gave a plan, by which of its target or stop the daily highs and lows touched first within twenty sessions (`plans.hits`: target, stop, neither; a day touching both counts as the stop). Every figure comes with its count (`calls`); under ' +
+          RECORD_MIN_CALLS +
+          ' calls a figure is null, too few to read. The recent calls listed. Read it before analysing: where you were wrong lately, and on which stocks.',
       inputSchema: { limit: z.number().int().min(1).max(100).default(RECENT_SCORED) },
       annotations: READ_ONLY,
     },
     async ({ limit }) => {
       const scored = desk.analyses.scored();
-      const recent = scored.slice(0, limit).map(({ symbol, period, bias, requestedAt, outcome }) => ({ symbol, period, bias, at: requestedAt, closeAt: outcome.closeAt, move5Pct: moveOf({ bias, outcome }, 5), move20Pct: moveOf({ bias, outcome }, 20) }));
+      const recent = scored.slice(0, limit).map((call) => ({
+        symbol: call.symbol,
+        period: call.period,
+        bias: call.bias,
+        at: call.requestedAt,
+        closeAt: call.outcome.closeAt,
+        move5Pct: moveOf(call, 5),
+        net5Pct: netMoveOf(call, 5),
+        move20Pct: moveOf(call, 20),
+        net20Pct: netMoveOf(call, 20),
+        plan: call.outcome.planHit,
+      }));
       return readable({ ...recordOf(scored), recent });
     },
   );

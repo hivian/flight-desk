@@ -22,7 +22,7 @@ type Deps = {
 
 // The trader's requests of analyses: sent to Hermes' analysis route at once, answered later through the MCP tools.
 export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawings, hermes, now, fundamentalsReady }: Deps): void {
-  // Hermes' record: its biases against the closes five and twenty sessions later, and the last calls scored.
+  // Hermes' record: his swing calls against the market five and twenty sessions later and his plans, the last calls scored.
   app.get(`${API.analyses}/record`, async () => {
     const scored = analyses.scored();
     return { ...recordOf(scored), recent: scored.slice(0, RECENT_SCORED).map(({ id, symbol, period, bias, requestedAt, outcome }) => ({ id, symbol, period, bias, requestedAt, outcome })) };

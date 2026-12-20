@@ -13,7 +13,7 @@ const analysis: ChartAnalysis = {
   status: 'done',
   answer: ['NVDA finit sa quatrième vague : biais haussier à trois semaines.', '## En bref', '- Repli en zigzag, pas en impulsion.', '- Volume sous sa moyenne.', '## Niveaux', '- 104,90 — invalidation', '- 128–131 — extension', '## Scénarios', '- Haussier : clôture au-dessus de 115,20.', '## Détail', 'EWO −2,1.'].join('\n'),
   bias: 'haussier',
-  outcome: { closeAt: null, close5: null, close20: null },
+  outcome: { closeAt: null, close5: null, close20: null, benchmarkAt: null, benchmark5: null, benchmark20: null, planHit: null },
   chosenIndicators: [],
   drawingIds: [],
   plan: null,

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { SCORED_BIASES } from '../../../shared/analysis-record.ts';
-import type { AnalysisBias, AnalysisIndicator, AnalysisOutcome, AnalysisPlan, AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
+import { SCORED_BIASES, SCORED_PERIODS } from '../../../shared/analysis-record.ts';
+import type { AnalysisBias, AnalysisIndicator, AnalysisOutcome, AnalysisPlan, AnalysisRequest, ChartAnalysis, PlanHit } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
 
 // The analyses listed per stock, the newest first: enough to read back.
@@ -25,15 +25,20 @@ type Row = {
   closeAt: number | null;
   close5: number | null;
   close20: number | null;
+  benchmarkAt: number | null;
+  benchmark5: number | null;
+  benchmark20: number | null;
+  planHit: PlanHit | null;
   requestedAt: number;
   answeredAt: number | null;
 };
 const COLUMNS = `id, symbol, period, kind, question, indicators_json AS indicatorsJson, visible_json AS visibleJson, status, answer, bias,
   chosen_indicators_json AS chosenIndicatorsJson, drawing_ids_json AS drawingIdsJson, plan_json AS planJson,
-  close_at AS closeAt, close_5 AS close5, close_20 AS close20, requested_at AS requestedAt, answered_at AS answeredAt`;
-const analysisOf = ({ indicatorsJson, visibleJson, chosenIndicatorsJson, drawingIdsJson, planJson, closeAt, close5, close20, ...row }: Row): ChartAnalysis => ({
+  close_at AS closeAt, close_5 AS close5, close_20 AS close20, benchmark_at AS benchmarkAt, benchmark_5 AS benchmark5,
+  benchmark_20 AS benchmark20, plan_hit AS planHit, requested_at AS requestedAt, answered_at AS answeredAt`;
+const analysisOf = ({ indicatorsJson, visibleJson, chosenIndicatorsJson, drawingIdsJson, planJson, closeAt, close5, close20, benchmarkAt, benchmark5, benchmark20, planHit, ...row }: Row): ChartAnalysis => ({
   ...row,
-  outcome: { closeAt, close5, close20 },
+  outcome: { closeAt, close5, close20, benchmarkAt, benchmark5, benchmark20, planHit },
   indicators: JSON.parse(indicatorsJson),
   visible: visibleJson === null ? null : JSON.parse(visibleJson),
   chosenIndicators: JSON.parse(chosenIndicatorsJson),
@@ -58,14 +63,15 @@ export function createAnalysisStore(db: Db) {
        drawing_ids_json = @drawingIdsJson, plan_json = @planJson, answered_at = @answeredAt
      WHERE id = @id AND status = 'pending'`,
   );
-  const scoredBiases = SCORED_BIASES.map((bias) => `'${bias}'`).join(', ');
-  const unscored = db.prepare<[], Row>(
-    `SELECT ${COLUMNS} FROM chart_analysis WHERE status = 'done' AND bias IN (${scoredBiases}) AND (close_5 IS NULL OR close_20 IS NULL) ORDER BY requested_at`,
+  const listed = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
+  const calls = `status = 'done' AND bias IN (${listed(SCORED_BIASES)}) AND period IN (${listed(SCORED_PERIODS)})`;
+  // An analysis scored before the benchmark was read is read again for it.
+  const unscored = db.prepare<[], Row>(`SELECT ${COLUMNS} FROM chart_analysis WHERE ${calls} AND (close_5 IS NULL OR close_20 IS NULL OR benchmark_20 IS NULL) ORDER BY requested_at`);
+  const scored = db.prepare<[number], Row>(`SELECT ${COLUMNS} FROM chart_analysis WHERE ${calls} AND close_at IS NOT NULL ORDER BY requested_at DESC LIMIT ?`);
+  const setOutcome = db.prepare(
+    `UPDATE chart_analysis SET close_at = @closeAt, close_5 = @close5, close_20 = @close20, benchmark_at = @benchmarkAt, benchmark_5 = @benchmark5,
+       benchmark_20 = @benchmark20, plan_hit = @planHit WHERE id = @id`,
   );
-  const scored = db.prepare<[number], Row>(
-    `SELECT ${COLUMNS} FROM chart_analysis WHERE status = 'done' AND bias IN (${scoredBiases}) AND close_at IS NOT NULL ORDER BY requested_at DESC LIMIT ?`,
-  );
-  const setOutcome = db.prepare('UPDATE chart_analysis SET close_at = @closeAt, close_5 = @close5, close_20 = @close20 WHERE id = @id');
   const deleteOne = db.prepare('DELETE FROM chart_analysis WHERE id = ?');
   const deleteSymbol = db.prepare('DELETE FROM chart_analysis WHERE symbol = ?');
   const answeredBefore = db.prepare<[string, number, number], Row>(
@@ -113,10 +119,10 @@ export function createAnalysisStore(db: Db) {
       }).changes === 1
         ? get(id)
         : null,
-    // The analyses with a bias still missing a close, the oldest first; the closes written as the sessions come.
+    // The swing analyses with a bias still missing a close, the oldest first; the closes written as the sessions come.
     unscored: () => unscored.all().map(analysisOf),
     score: (id: string, outcome: AnalysisOutcome) => setOutcome.run({ id, ...outcome }).changes === 1,
-    // The analyses scored, the newest first: Hermes' record is read from them.
+    // The swing analyses scored, the newest first: Hermes' record is read from them.
     scored: (limit = Number.MAX_SAFE_INTEGER) => scored.all(limit).map(analysisOf),
     // The conversation on a stock before a question: the exchanges answered, the oldest first.
     conversation: (symbol: string, before: number) => answeredBefore.all(symbol, before, CONVERSATION_MAX).map(analysisOf).reverse(),
