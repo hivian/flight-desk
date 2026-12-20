@@ -27,7 +27,7 @@ const engine = (...routes: Route[]) => {
   return asked;
 };
 
-const HARVEST: HarvestStatus = { running: false, done: 2, total: 40, current: null, failed: [{ symbol: 'MC', error: 'introuvable' }] };
+const HARVEST: HarvestStatus = { running: false, done: 2, total: 40, current: null, failed: [{ symbol: 'MC', error: 'introuvable' }], source: 'ibkr', sources: ['ibkr'] };
 const RUN: LabRun = {
   id: 'run-1',
   name: 'Essai',
@@ -52,6 +52,7 @@ const RUN: LabRun = {
   holdout: false,
   benchmark: 'SPY',
   benchmarkNav: 10_100,
+  barSources: ['ibkr'],
 };
 const STATE: LabState = { run: RUN, positions: [{ symbol: 'AIR', currency: 'EUR', qty: 20, avgCost: 100, marketPrice: 112.5 }], orders: [], events: [{ at: RUN.clock, kind: 'fill', symbol: 'AIR', text: 'Entrée AIR exécutée : BUY 20 à 100.' }], strategy: null, turn: null, reviewDue: false };
 
@@ -83,6 +84,9 @@ describe('the lab view', () => {
     render(<LabView onProposal={vi.fn()} />);
     expect(await screen.findByText(/2 valeurs sur 40 récoltées/)).toBeTruthy();
     expect(screen.getByText(/Refusées : MC/)).toBeTruthy();
+    expect(screen.getByText(/Bougies : IBKR \(bougies TRADES, ajustées des splits\)\./)).toBeTruthy();
+    // Without Alpaca's keys, nothing to harvest again.
+    expect(screen.queryByRole('button', { name: 'Récolter à nouveau depuis Alpaca' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Récolter l’historique' }));
     await waitFor(() => expect(asked).toContain(`POST ${API.lab}/harvest`));
 
@@ -96,6 +100,7 @@ describe('the lab view', () => {
     // The run opens: its status, its clock, its figures, Hermes' events, and its controls.
     expect(await screen.findByRole('radio', { name: /Essai · En pause/ })).toBeTruthy();
     expect(await screen.findByText(/Horloge au 10 janv. 2020, tour 3 sur 300/)).toBeTruthy();
+    expect(screen.getByText(/Bougies jouées : IBKR/)).toBeTruthy();
     expect(screen.getByText(/Entrée AIR exécutée : BUY 20 à 100\./)).toBeTruthy();
     expect(screen.getByText(/Position AIR : 20 à 100,00, dernier 112,50/)).toBeTruthy();
     expect(screen.getByTestId('lab-chart')).toBeTruthy();
@@ -154,5 +159,28 @@ describe('the lab view', () => {
     expect(within(compare).getByText('Aveugle').closest('tr')!.textContent).toContain('3 séances');
     expect(screen.getByText(/la page montre les vraies dates/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/20[78]\d/);
+  });
+
+  it('offers to harvest again from Alpaca, said and confirmed first', async () => {
+    const asked = engine(
+      (url) => (url === `${API.lab}/harvest` ? json({ ...HARVEST, source: 'alpaca' }) : undefined),
+      (url) => (url === `${API.lab}/runs` ? json([]) : undefined),
+      (url) => (url === `${API.lab}/symbols` ? json([]) : undefined),
+      (url) => (url.startsWith(`${API.lab}/proposals`) ? json([]) : undefined),
+      (url) => (url.endsWith('/api/prefs/lab-turn-cost') ? json(0.6) : undefined),
+    );
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    render(<LabView onProposal={vi.fn()} />);
+    expect(await screen.findByText(/lues une fois chez Alpaca, sans passerelle/)).toBeTruthy();
+    const again = screen.getByRole('button', { name: 'Récolter à nouveau depuis Alpaca' });
+    fireEvent.click(again);
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/gardent leurs ordres.*Merck/));
+    expect(asked).not.toContain(`POST ${API.lab}/harvest`);
+    confirm.mockReturnValue(true);
+    fireEvent.click(again);
+    await waitFor(() => expect(asked).toContain(`POST ${API.lab}/harvest`));
+    const sent = vi.mocked(fetch).mock.calls.find(([url, init]) => url === `${API.lab}/harvest` && init?.method === 'POST')![1] as RequestInit;
+    expect(JSON.parse(sent.body as string)).toEqual({ replace: true });
   });
 });

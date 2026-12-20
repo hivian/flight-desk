@@ -1,9 +1,14 @@
+import Database from 'better-sqlite3';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAB_DEFAULTS } from '../../../shared/lab.ts';
-import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
+import { BLIND_UNIVERSE, LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { Bar, Instrument, WatchItem } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { openDatabase, type Db } from '../db/database.ts';
+import { buildBlind } from './blind.ts';
 import { createHarvester } from './harvest.ts';
 import { createLabStore, type LabStore } from './lab-store.ts';
 
@@ -81,4 +86,95 @@ describe('the harvest', () => {
     await vi.waitFor(() => expect(harvester.status().running).toBe(false));
     expect(gateway.requests.length).toBe(asked);
   });
+
+  it('reads the bars from Alpaca once its keys are set, marks them so, and replaces IBKR’s only when asked, keeping them apart', async () => {
+    const gateway = scriptedGateway();
+    const ibkr = createHarvester({ store, gateway, now: () => 1, log: () => undefined, wait: async () => undefined });
+    ibkr.start();
+    await vi.waitFor(() => expect(ibkr.status().running).toBe(false));
+    expect(store.symbols.get('MSFT')).toMatchObject({ source: 'ibkr', adjustment: 'split', bars: 500 });
+
+    // Alpaca's bars: a close of 1000 + i, up to yesterday, New York's date.
+    const at = Date.parse('2026-12-21T15:00:00Z');
+    const untils: number[] = [];
+    const alpacaBars: Bar[] = ALL.slice(100, 400).map((bar) => ({ ...bar, close: bar.close + 900 }));
+    const daily = vi.fn(async (_symbol: string, from: number, until: number) => {
+      untils.push(until);
+      return alpacaBars.filter((bar) => bar.time >= from);
+    });
+    const asked = gateway.requests.length;
+    const alpaca = createHarvester({ store, gateway, now: () => at, log: () => undefined, alpaca: () => daily });
+    expect(alpaca.status()).toMatchObject({ source: 'alpaca', sources: ['ibkr'] });
+    alpaca.start();
+    await vi.waitFor(() => expect(alpaca.status().running).toBe(false));
+    // The stocks done stay IBKR's; the others come from Alpaca, without the gateway.
+    expect(gateway.requests.length).toBe(asked);
+    expect(daily).toHaveBeenCalledTimes(LAB_UNIVERSE.length - 2);
+    expect(untils.every((until) => until === Date.UTC(2026, 11, 21))).toBe(true);
+    expect(store.symbols.get('NVDA')).toMatchObject({ source: 'alpaca', adjustment: 'split', currency: 'USD', bars: 300, failed: null, harvestedAt: at });
+    expect(store.symbols.get('MSFT')).toMatchObject({ source: 'ibkr', bars: 500 });
+    expect(alpaca.status().sources).toEqual(['alpaca', 'ibkr']);
+
+    // Asked to replace: IBKR's bars kept apart with their source, Alpaca's in their place. A run over keeps its sources;
+    // one paused plays on Alpaca's from its clock, and says so.
+    const run = db.prepare("INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, clock, status, max_turns, limits_json, cash) VALUES (?, ?, 1, 10000, 'USD', '{}', 0, 0, ?, 100, '{}', 10000)");
+    run.run('done', 'Fini', 'done');
+    run.run('paused', 'En pause', 'paused');
+    buildBlind(store);
+    const alias = BLIND_UNIVERSE.find((item) => item.source === 'MSFT')!.symbol;
+    expect(store.symbols.get(alias)).toMatchObject({ source: 'ibkr', bars: 500 });
+    alpaca.start({ replace: true });
+    await vi.waitFor(() => expect(alpaca.status().running).toBe(false));
+    expect(store.symbols.get('MSFT')).toMatchObject({ source: 'alpaca', bars: 300, from: FROM });
+    expect(store.bars.lastClose('MSFT', Number.MAX_SAFE_INTEGER)).toBe(alpacaBars.at(-1)!.close);
+    const kept = db.prepare<[string, string], { symbol: string; source: string; adjustment: string; n: number; last: number }>('SELECT symbol, source, adjustment, count(*) AS n, max(close) AS last FROM lab_bar_replaced WHERE symbol IN (?, ?) GROUP BY symbol, source, adjustment ORDER BY symbol').all('AAPL', 'MSFT');
+    expect(kept).toEqual([
+      { symbol: 'AAPL', source: 'ibkr', adjustment: 'split', n: 500, last: ALL.at(-1)!.close },
+      { symbol: 'MSFT', source: 'ibkr', adjustment: 'split', n: 500, last: ALL.at(-1)!.close },
+    ]);
+    // Its blind alias follows at once, its old bars kept apart too.
+    expect(store.symbols.get(alias)).toMatchObject({ source: 'alpaca', bars: 300 });
+    expect(db.prepare<[string], { n: number }>('SELECT count(*) AS n FROM lab_bar_replaced WHERE symbol = ?').get(alias)!.n).toBe(500);
+    expect(alpaca.status().sources).toEqual(['alpaca']);
+    expect(store.runs.all().map((r) => [r.id, r.barSources])).toEqual(expect.arrayContaining([['done', ['ibkr']], ['paused', ['alpaca', 'ibkr']]]));
+  });
 });
+
+// The migration that records where the lab's bars come from.
+const BAR_SOURCE = 51;
+const MIGRATIONS = new URL('../db/migrations/', import.meta.url);
+
+describe('migration 051 on a lab harvested before it', () => {
+  let dir: string | undefined;
+  afterEach(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+    dir = undefined;
+  });
+
+  it('marks every stock and run IBKR’s, split-adjusted, and keeps every bar as it was', () => {
+    dir = mkdtempSync(join(tmpdir(), 'flight-desk-lab-'));
+    const path = join(dir, 'desk-lab.db');
+    const before = new Database(path);
+    before.transaction(() => {
+      for (const file of readdirSync(MIGRATIONS).sort()) {
+        if (Number(/^(\d+)-/.exec(file)?.[1]) < BAR_SOURCE) before.exec(readFileSync(new URL(file, MIGRATIONS), 'utf8'));
+      }
+    })();
+    before.pragma(`user_version = ${BAR_SOURCE - 1}`);
+    before.prepare("INSERT INTO lab_symbol (symbol, name, currency, exchange, min_tick, isin, harvested_at) VALUES ('AAPL', 'Apple', 'USD', 'NASDAQ', 0.01, NULL, 5)").run();
+    const bar = before.prepare('INSERT INTO lab_bar (symbol, time, open, high, low, close, volume) VALUES (?, ?, ?, ?, ?, ?, ?)');
+    for (const b of ALL.slice(100, 110)) bar.run('AAPL', b.time, b.open, b.high, b.low, b.close, b.volume);
+    before
+      .prepare("INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, clock, status, max_turns, limits_json, cash) VALUES ('r1', 'Recherche', 1, 10000, 'USD', '{}', ?, ?, 'done', 100, '{}', 10000)")
+      .run(FROM, FROM);
+    before.close();
+
+    const after = openDatabase(path);
+    const lab = createLabStore(after);
+    expect(lab.symbols.get('AAPL')).toMatchObject({ source: 'ibkr', adjustment: 'split', bars: 10, harvestedAt: 5 });
+    expect(lab.bars.lastClose('AAPL', Number.MAX_SAFE_INTEGER)).toBe(ALL[109]!.close);
+    expect(lab.runs.get('r1')).toMatchObject({ barSources: ['ibkr'] });
+    after.close();
+  });
+});
+

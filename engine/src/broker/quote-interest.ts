@@ -11,23 +11,23 @@ export function createQuoteInterest(
   { alerted, listed }: { alerted: () => readonly string[]; listed: (listId: string) => readonly string[] },
 ) {
   const pages = new Set<PageShown>();
-  let shown = new Set<string>();
+  let charts: string[] = [];
+  let others: string[] = [];
   let told: string | null = null;
+  // In the order of interest, for a broker that can quote only so many (Alpaca's stream): the charts shown, the
+  // positions, the working orders, then the alerts and the lists shown.
   const tell = () => {
     const { positions, orders } = gateway.account();
-    const quoted = new Set([...shown, ...positions.map((p) => p.symbol), ...orders.map((o) => o.symbol)]);
-    const key = [...quoted].sort().join();
+    const quoted = new Set([...charts, ...positions.map((p) => p.symbol), ...orders.map((o) => o.symbol), ...others]);
+    const key = [...quoted].join();
     if (key === told) return;
     told = key;
     gateway.quoteOnly?.(quoted);
   };
   // The alerts and the lists read again: a page opened or closed, a list or an alert changed.
   const reread = () => {
-    shown = new Set(alerted());
-    for (const { chart, list } of pages) {
-      if (chart) shown.add(chart);
-      for (const symbol of list ? listed(list) : []) shown.add(symbol);
-    }
+    charts = [...pages].flatMap(({ chart }) => (chart ? [chart] : []));
+    others = [...alerted(), ...[...pages].flatMap(({ list }) => (list ? listed(list) : []))];
     tell();
   };
   const stop = gateway.onAccount(tell);

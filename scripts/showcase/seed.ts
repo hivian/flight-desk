@@ -376,7 +376,7 @@ export function seedLab(labPath: string, now = Date.now()): void {
     bars.set(fixture.symbol, series);
     lab.symbols.upsert({ symbol: fixture.symbol, name: fixture.name, currency: 'USD', exchange: fixture.exchange, minTick: fixture.minTick });
     lab.bars.insert(fixture.symbol, series);
-    lab.symbols.harvested(fixture.symbol, now);
+    lab.symbols.harvested(fixture.symbol, now, 'simulated', 'none');
   }
   const allBars = bars.get('AAPL')!;
   // The research run's clock: the last bar before the holdout.

@@ -23,16 +23,17 @@ export function buildBlind(store: LabStore): number {
     const first = bars[0];
     if (!first || !(first.close > 0)) continue;
     const scale = START_PRICE / first.close;
+    // An alias whose stock was harvested again from another source: its bars archived and written anew, as the stock's.
+    const alias = store.symbols.get(item.symbol);
     store.symbols.upsert({ symbol: item.symbol, name: item.name, currency: real.currency, exchange: item.primaryExchange, minTick: real.minTick * scale, isin: null });
-    store.bars.insert(
-      item.symbol,
-      bars.map((bar) => ({ time: bar.time + BLIND_SHIFT_MS, open: bar.open * scale, high: bar.high * scale, low: bar.low * scale, close: bar.close * scale, volume: bar.volume / scale })),
-    );
+    const blindBars = bars.map((bar) => ({ time: bar.time + BLIND_SHIFT_MS, open: bar.open * scale, high: bar.high * scale, low: bar.low * scale, close: bar.close * scale, volume: bar.volume / scale }));
+    if (alias?.harvestedAt != null && alias.source !== real.source) store.bars.replace(item.symbol, blindBars, real.harvestedAt);
+    else store.bars.insert(item.symbol, blindBars);
     store.events.replace(
       item.symbol,
       store.events.of(item.source).map((event) => ({ kind: event.kind, day: addDays(event.day, BLIND_SHIFT_DAYS), amount: event.kind === 'dividend' && event.amount !== null ? event.amount * scale : null })),
     );
-    store.symbols.harvested(item.symbol, real.harvestedAt);
+    store.symbols.harvested(item.symbol, real.harvestedAt, real.source, real.adjustment);
     built++;
   }
   return built;

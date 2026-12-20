@@ -137,7 +137,14 @@ export type LabRun = {
   // its dividends left out.
   benchmark: string;
   benchmarkNav: number | null;
+  // Where the bars it played on came from, as harvested when it was made (IBKR's for every run before 20 Dec. 2026).
+  barSources: LabBarSource[];
 };
+
+// The lab's bars: IBKR's TRADES bars or Alpaca's consolidated (SIP) ones, both adjusted for splits only, the dividends
+// being the lab's own events; or the simulated broker's (the demo, a harvest on it), real in nothing.
+export const LAB_BAR_SOURCES = ['ibkr', 'alpaca', 'simulated'] as const;
+export type LabBarSource = (typeof LAB_BAR_SOURCES)[number];
 
 export type LabPosition = { symbol: string; currency: Currency; qty: number; avgCost: number };
 
@@ -275,9 +282,12 @@ export type LabSymbol = {
   to: number | null;
   harvestedAt: number | null;
   failed: string | null;
+  source: LabBarSource;
+  adjustment: string;
 };
 
-export type HarvestStatus = { running: boolean; done: number; total: number; current: string | null; failed: { symbol: string; error: string }[] };
+// source: where the next harvest reads, Alpaca once its keys are set; sources: those of the stocks harvested now.
+export type HarvestStatus = { running: boolean; done: number; total: number; current: string | null; failed: { symbol: string; error: string }[]; source: LabBarSource; sources: LabBarSource[] };
 
 export type LabState = {
   run: LabRun;
@@ -318,6 +328,8 @@ export type LabProposal = {
   status: LabProposalStatus;
 };
 export const LabProposalChange = z.object({ status: z.enum(['opened', 'dismissed']) });
+// A harvest asked for: `replace`, the stocks harvested from another source read again from Alpaca.
+export const HarvestRequest = z.object({ replace: z.boolean().optional() });
 
 // A backtest Hermes ran on the run's stocks up to its clock: the rules as it gave them, what they made, and when.
 export type BacktestResult = {

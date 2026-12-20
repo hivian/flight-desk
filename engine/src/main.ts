@@ -1,14 +1,18 @@
 import { createDeskVoice } from './voice/desk-voice.ts';
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { messageOf } from '../../shared/errors.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
-import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, type AccountChoice, type DeskAlert } from '../../shared/schemas.ts';
+import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, SIM_PRICES, type AccountChoice, type DeskAlert, type SimPrices } from '../../shared/schemas.ts';
+import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { FakeGateway } from './broker/fake-gateway.ts';
+import { alpacaDailyBars, createAlpacaMarket } from './broker/alpaca-market.ts';
+import { UNIVERSE } from './broker/demo-bars.ts';
+import { createExecutionStore } from './trades/execution-store.ts';
 import { createDockerApi } from './broker/docker-api.ts';
 import { stopGateway } from './broker/gateway-command.ts';
 import type { BrokerGateway } from './broker/gateway.ts';
@@ -125,15 +129,21 @@ const news = createSwitchableNews(() => {
 const logos = createLogoStore(join(dirname(config.dbPath), 'logos'));
 const fundamentals = createFundamentalsStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
 const company = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
-const savedMode = (): AccountChoice => {
+const savedChoice = (): { mode: AccountChoice; prices: SimPrices } => {
   try {
-    const { mode } = JSON.parse(readFileSync(choiceFile, 'utf8'));
-    return ACCOUNT_CHOICES.includes(mode) ? mode : 'paper';
+    const { mode, prices } = JSON.parse(readFileSync(choiceFile, 'utf8'));
+    return { mode: ACCOUNT_CHOICES.includes(mode) ? mode : 'paper', prices: SIM_PRICES.includes(prices) ? prices : 'simulated' };
   } catch {
-    return 'paper';
+    return { mode: 'paper', prices: 'simulated' };
   }
 };
+// The Simulation's prices as last picked: on the real ones, it opens on Alpaca's market, with a journal of its own, so
+// fills on simulated prices and on real ones never mix.
+let simPrices = savedChoice().prices;
 const DB_PATH: Record<AccountChoice, string> = { paper: config.dbPath, live: config.liveDbPath, sim: config.simDbPath };
+const REAL_SIM_DB_PATH = join(dirname(config.simDbPath), `${basename(config.simDbPath, '.db')}-alpaca.db`);
+// Alpaca's market data names no company: the lab's universe and the demo's stocks do.
+const nameOf = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol)?.name ?? UNIVERSE.find((f) => f.symbol === symbol && f.currency === 'USD')?.name ?? null;
 const ACCOUNT_LOG: Record<AccountChoice, string> = { paper: 'Compte démo ouvert.', live: 'Compte RÉEL ouvert.', sim: 'Simulation ouverte.' };
 // Runs the docker command line, both outputs together: the live gateway's container log, its restart. In a container
 // (Docker Compose), the same two through the Docker API's proxy.
@@ -154,7 +164,8 @@ const LIVE_STOP_SECONDS = 5;
 
 const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le menu du compte, sa fenêtre IB Gateway s’y ouvre.');
 
-type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };
+// prices: the Simulation's, null for the IBKR accounts.
+type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway; prices: SimPrices | null };
 
 // Opens the account's database and its broker connection, and checks that IBKR names the account as asked: a desk
 // believing it trades paper while connected to the live account is the one mistake this guards against. The simulation
@@ -164,7 +175,9 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
   if (mode === 'live' && !auth.required()) {
     throw new Error(t('Pose d’abord le mot de passe du poste (npm run set-password) : le compte réel ne s’ouvre pas sans.'));
   }
-  const path = DB_PATH[mode];
+  const alpaca = mode === 'sim' && simPrices === 'alpaca' ? dataKeys.alpaca() : null;
+  if (mode === 'sim' && simPrices === 'alpaca' && !alpaca) console.warn('Simulation sur prix réels sans clés Alpaca : elle s’ouvre sur ses prix simulés.');
+  const path = alpaca ? REAL_SIM_DB_PATH : DB_PATH[mode];
   const fresh = !existsSync(path);
   const db = openDatabase(path);
   try {
@@ -172,6 +185,19 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
     const watchlists = createWatchlistStore(listsDb);
     // The stocks of the lists, and those a price alert waits on: their quotes are what triggers it.
     const followed = [...new Map([...watchlists.followed(), ...createPriceAlertStore(listsDb).followed()].map((item) => [item.symbol, item])).values()];
+    if (alpaca) {
+      // The lists are the desk's, as on the IBKR accounts: their US stocks on Alpaca's prices, the others listed
+      // without any. Its own fills, kept in its journal, rebuild its positions and cash.
+      watchlists.seed(FIRST_LIST, FIRST_WATCHLIST);
+      const market = createAlpacaMarket({ ...alpaca, now: Date.now, log: (line) => console.warn(`Alpaca : ${line}`), nameOf });
+      try {
+        await market.followAll([...watchlists.followed(), ...followed]);
+      } catch (failure) {
+        market.close();
+        throw failure;
+      }
+      return { mode, db, gateway: new FakeGateway({ fills: true, simulated: true, market, journal: createExecutionStore(db).all() }), prices: 'alpaca' };
+    }
     if (config.broker !== 'ibkr' || mode === 'sim') {
       // The simulated broker starts from its own stocks; the ones the lists add to it are followed again here.
       const gateway = new FakeGateway(mode === 'sim' ? { fills: true, simulated: true } : {});
@@ -179,7 +205,7 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
       for (const item of followed) {
         if (!gateway.instruments().some((i) => i.symbol === item.symbol)) await gateway.follow(item).catch(() => undefined);
       }
-      return { mode, db, gateway };
+      return { mode, db, gateway, prices: mode === 'sim' ? 'simulated' : null };
     }
     watchlists.seed(FIRST_LIST, FIRST_WATCHLIST);
     const port = mode === 'live' ? config.ibkr.livePort : config.ibkr.port;
@@ -203,7 +229,7 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
       gateway.close();
       throw new Error(refusal);
     }
-    return { mode, db, gateway };
+    return { mode, db, gateway, prices: null };
   } catch (failure) {
     db.close();
     throw failure;
@@ -215,7 +241,7 @@ const discard = ({ db, gateway }: Prepared) => {
   db.close();
 };
 
-async function start({ mode, db, gateway }: Prepared): Promise<Running> {
+async function start({ mode, db, gateway, prices }: Prepared): Promise<Running> {
   // The passes that need the broker stop with it on a logout; the others (Flex, Hermes' requests) run until the desk
   // closes. A closing desk waits for the passes under way before its database closes.
   const timers = { broker: [] as NodeJS.Timeout[], desk: [] as NodeJS.Timeout[] };
@@ -259,6 +285,10 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     lab: labDb,
     company: companyOf,
     companyByIsin: async (isin) => (company.configured ? company.get(isin).catch(() => null) : null),
+    alpacaDaily: () => {
+      const keys = dataKeys.alpaca();
+      return keys && ((symbol, from, until) => alpacaDailyBars(keys, symbol, from, until));
+    },
     fundamentals: fundamentalsOf,
     fearGreed,
     news: () => news.state(),
@@ -299,7 +329,15 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     mail: { settings: mail, notifier: mailNotifier },
     pushes: pushes.feed,
     gatewayScreen: config.gatewayScreen,
-    accountSwitch: { switchTo: session.switchTo, logout: session.logout, state: session.state },
+    accountSwitch: {
+      // The Simulation picked again on other prices opens anew on them.
+      switchTo: (next, nextPrices) => {
+        if (next === 'sim' && nextPrices) simPrices = nextPrices;
+        return session.switchTo(next, next === 'sim' && nextPrices !== undefined && nextPrices !== prices);
+      },
+      logout: session.logout,
+      state: session.state,
+    },
     maxOrderValue: config.maxOrderValue,
     news,
     logos,
@@ -503,7 +541,7 @@ const session = createAccountSession<Prepared>({
           await stopGateway(config.ibcCommands.host, config.ibcCommands.paper);
         }
       : null,
-  remember: (mode) => writeFileSync(choiceFile, JSON.stringify({ mode })),
+  remember: (mode) => writeFileSync(choiceFile, JSON.stringify({ mode, prices: simPrices })),
   swapDelayMs: SWITCH_DELAY_MS,
   answerWithinMs: SWITCH_ANSWER_MS,
   log: (failure, message) => console.error(`${message} : ${messageOf(failure)}`),
@@ -511,7 +549,7 @@ const session = createAccountSession<Prepared>({
 
 // At start, the account last chosen; the paper one if the live gateway is not logged in, the simulation if paper does not
 // open either: the engine always serves, the trader picks the account again from the page.
-await session.open(savedMode());
+await session.open(savedChoice().mode);
 
 // systemd's stop and a Ctrl-C: the account's snapshot taken, the timers and the broker closed, within a deadline past
 // which the process goes anyway (a gateway that does not answer). Without this the process died at once, mid-write.

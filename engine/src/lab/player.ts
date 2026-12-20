@@ -238,7 +238,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
       throw new Error(t('Cette version de stratégie a déjà joué la période de validation : une seule fois par version.'));
     }
     const askedEnd = input.endDay ? deskTime(input.endDay) + shift : null;
-    const run: StoredRun = {
+    const run: Omit<StoredRun, 'barSources'> = {
       id: randomUUID(),
       name: input.name,
       createdAt: now(),
@@ -267,7 +267,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
       const from = store.runs.get(input.fromRun!.runId);
       store.strategy.write(run.id, { version: 1, writtenAt: clock, body: taken.body, ...(taken.rules ? { rules: taken.rules } : {}), reason: t('Reprise de la stratégie v{version} du run « {name} », pour un contre-test sur une autre période.', { version: taken.version, name: from?.name ?? input.fromRun!.runId }) });
     }
-    return withNav(run);
+    return withNav(store.runs.get(run.id)!);
   }
 
   const levelLabel = (role: 'entry' | 'stop' | 'target') => t(LEVEL_COPY[role].label);

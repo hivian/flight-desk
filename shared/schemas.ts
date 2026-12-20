@@ -100,7 +100,9 @@ export const isCurrencyCode = (value: unknown): value is ListingCurrency => type
 const ListingCurrencySchema = z.string().regex(CURRENCY_CODE, { error: () => t('Devise inconnue.') });
 // Each traded currency's rate to the base one, absent or NaN until known.
 export type FxRates = Partial<Record<Currency, number>>;
-export type Quotes = 'realtime' | 'delayed' | 'simulated';
+// alpaca: real prices 15 minutes late, the Simulation's market on real prices (its fills go on them); unavailable: a
+// stock that market does not price (outside the US), listed without any price.
+export type Quotes = 'realtime' | 'delayed' | 'simulated' | 'alpaca' | 'unavailable';
 export type PlanLevel = (typeof PLAN_LEVELS)[number];
 
 export type PriceIncrement = { lowEdge: number; increment: number };
@@ -189,7 +191,8 @@ export type WatchlistsState = { watchlists: Watchlist[]; instruments: Instrument
 const QUOTE_SESSIONS = ['regular', 'pre', 'post', 'overnight'] as const;
 export type QuoteSession = (typeof QUOTE_SESSIONS)[number];
 // The last price with its session, and the previous session's close, for the day's change.
-export type Quote = { symbol: string; last: number; previousClose: number | null; session: QuoteSession };
+// polled: read again each minute over REST, past the stream's limit (the Simulation on real prices).
+export type Quote = { symbol: string; last: number; previousClose: number | null; session: QuoteSession; polled?: true };
 
 export type Bar = {
   time: number;
@@ -258,12 +261,28 @@ export type BrokerAccount = {
   positionsKnown?: boolean;
   // The simulation's account, not IBKR's.
   simulated?: boolean;
+  // The market data source of a simulation on real prices; absent on simulated prices and at IBKR.
+  feed?: MarketFeed;
   orders: WorkingOrder[];
   // What IBKR did to the desk's orders on its own (a stop cancelled, an entry refused late, a stop cut down to the
   // position), newest first: none of it would show otherwise.
   notices?: BrokerNotice[];
 };
 export type BrokerNotice = { at: number; message: string };
+// The Simulation's prices: its own random walk, or the real US market from Alpaca (keys set in Réglages › Données).
+export const SIM_PRICES = ['simulated', 'alpaca'] as const;
+export type SimPrices = (typeof SIM_PRICES)[number];
+// Alpaca's stream as the Simulation on real prices holds it: its state, the stocks it streams (up to the plan's limit)
+// and those read again each minute over REST.
+const MarketFeedSchema = z.object({
+  source: z.literal('alpaca'),
+  state: z.enum(['live', 'connecting', 'offline']),
+  problem: z.string().nullable(),
+  streamed: z.number(),
+  polled: z.number(),
+  limit: z.number(),
+});
+export type MarketFeed = z.infer<typeof MarketFeedSchema>;
 // A currency's cash, in that currency, and its value in the base currency (NaN without IBKR's rate): a negative one is
 // a margin loan in that currency, charged that currency's rate whatever the total of the currencies says.
 type CurrencyCash = { currency: string; amount: number; base: number };
@@ -340,6 +359,7 @@ export const UNKNOWN_BALANCES: AccountBalances = {
 export const AccountWire = z.object({
   mode: TradingMode,
   simulated: z.boolean().optional(),
+  feed: MarketFeedSchema.optional(),
   connected: z.boolean(),
   baseCurrency: ListingCurrencySchema,
   nav: Measure,
@@ -861,7 +881,8 @@ export type JournalRead = { seen: number; unread: number };
 export type McpStatus = { state: 'off' | 'listening' | 'error'; error: string | null; lastCallAt: number | null };
 export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boolean };
 // Switching the account the desk trades: the live one asks for an explicit yes.
-export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional() });
+// prices: the Simulation's, when it is the one picked.
+export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional(), prices: z.enum(SIM_PRICES).optional() });
 // The account a desk is on, as the trader picks it.
 export const accountChoice = (account: Pick<BrokerAccount, 'mode' | 'simulated'>): AccountChoice => (account.simulated ? 'sim' : account.mode);
 export type AccountSwitch = z.infer<typeof AccountSwitch>;
@@ -883,6 +904,8 @@ export type SessionState = {
   failure?: string | null;
   // The desk's zone (TZ or the machine's): its days and hours, which the page counts in too.
   timeZone?: string;
+  // Alpaca's keys set: the Simulation may run on the real US prices.
+  realPrices?: boolean;
 };
 const DESK_BROKERS = ['fake', 'ibkr'] as const;
 export type DeskBroker = (typeof DESK_BROKERS)[number];

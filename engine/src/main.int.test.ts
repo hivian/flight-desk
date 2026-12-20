@@ -69,7 +69,7 @@ describe('the engine, started as the service starts it', () => {
     expect((await fetch(`${BASE}${API.instruments}`)).status).toBe(401);
     const cookie = await createAccount();
     const headers = { cookie };
-    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toEqual({ required: true, authenticated: true, name: 'Ada', broker: 'fake', mode: 'paper', switching: null, failure: null, timeZone: 'America/New_York' });
+    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toEqual({ required: true, authenticated: true, name: 'Ada', broker: 'fake', mode: 'paper', switching: null, failure: null, timeZone: 'America/New_York', realPrices: false });
     expect((await (await fetch(`${BASE}${API.instruments}`, { headers })).json()).length).toBeGreaterThan(0);
     const { watchlists } = await (await fetch(`${BASE}${API.watchlists}`, { headers })).json();
     expect(watchlists.map((l: { name: string }) => l.name)).toEqual(['Watchlist']);
@@ -97,6 +97,6 @@ describe('the engine, started as the service starts it', () => {
       if (mode !== 'sim') await new Promise((resolve) => setTimeout(resolve, 300));
     }
     expect(mode).toBe('sim');
-    expect(JSON.parse(readFileSync(join(dir, 'desk-account.json'), 'utf8'))).toEqual({ mode: 'sim' });
+    expect(JSON.parse(readFileSync(join(dir, 'desk-account.json'), 'utf8'))).toEqual({ mode: 'sim', prices: 'simulated' });
   }, 40_000);
 });

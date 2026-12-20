@@ -7,6 +7,9 @@ import { formatFixed, formatPct, formatPrice, formatQty, NO_VALUE, signClass } f
 import { Dialog, Menu, NameDialog } from '../ui.tsx';
 import type { Watchlists } from './use-watchlists.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
+import { QUOTES_COPY } from '../../../shared/copy.ts';
+
+const POLLED = msg('Relu chaque minute : au-delà des 30 valeurs du flux d’Alpaca, que le graphique, les positions et les ordres passent avant.');
 
 const LIST_MENU = 'watchlist-menu';
 const columns = 'grid grid-cols-[minmax(0,1fr)_4.75rem_4rem_4rem] items-baseline gap-x-2';
@@ -123,7 +126,17 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
             )}
             <span className="truncate text-2xs text-muted">{instrument?.name}</span>
           </span>
-          <span className="text-right tabular-nums text-ink">{quote ? price(quote.last) : NO_VALUE}</span>
+          {/* A stock without a price in the Simulation on real prices says so; one read each minute, past the stream's
+              limit, is underlined. */}
+          {instrument?.quotes === 'unavailable' ? (
+            <span title={QUOTES_COPY.unavailable ?? undefined} className="text-right text-2xs text-muted">
+              {t('Indisponible')}
+            </span>
+          ) : (
+            <span title={quote?.polled ? t(POLLED) : undefined} className={`text-right tabular-nums text-ink ${quote?.polled ? 'underline decoration-muted decoration-dotted' : ''}`}>
+              {quote ? price(quote.last) : NO_VALUE}
+            </span>
+          )}
           {/* The day's change in the gains' green or the losses' red, its sign written too. */}
           <span className={`text-right tabular-nums ${change === null ? 'text-ink-2' : signClass(change)}`}>
             {change === null ? NO_VALUE : `${change > 0 ? '+' : ''}${changeText(change)}`}

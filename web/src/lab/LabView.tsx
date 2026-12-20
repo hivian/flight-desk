@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { API } from '../../../shared/api.ts';
 import { LEVEL_COPY, LIMIT_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { LAB_CURRENCIES, LAB_DEFAULTS, type HarvestStatus, type LabBacktest, type LabEquityPoint, type LabProposal, type LabRun, type LabRunStatus, type LabState, type LabSymbol, type LabTrade } from '../../../shared/lab.ts';
+import { LAB_CURRENCIES, LAB_DEFAULTS, type HarvestStatus, type LabBacktest, type LabBarSource, type LabEquityPoint, type LabProposal, type LabRun, type LabRunStatus, type LabState, type LabSymbol, type LabTrade } from '../../../shared/lab.ts';
 import { BLIND_UNIVERSE, realTime } from '../../../shared/lab-universe.ts';
 import { mean, median } from '../../../shared/numbers.ts';
 import { accountStats, closedTrades, statsOf } from '../../../shared/performance.ts';
@@ -57,32 +57,58 @@ type ProposalToOpen = Pick<LabProposal, 'symbol' | 'side' | 'orderType' | 'entry
 // The unit each limit is set in; the trades a day are a count.
 const LIMIT_UNIT: Record<LimitKind, () => string> = { TRADE_RISK_PCT: () => '%', POSITION_PCT: () => '%', DAY_LOSS_PCT: () => '%', TRADES_PER_DAY: () => t('trades'), MARGIN_CUSHION_PCT: () => '%' };
 
-// What the lab trades, and how far its bars are harvested: the button reads the rest from the broker.
+// Where the lab's bars come from, as the page names it.
+const BAR_SOURCE = translated<Record<LabBarSource, string>>({ ibkr: msg('IBKR (bougies TRADES, ajustées des splits)'), alpaca: msg('Alpaca (toutes les places US, ajustées des splits)'), simulated: msg('simulées (démo)') });
+const barSourcesText = (sources: readonly LabBarSource[]) => sources.map((source) => BAR_SOURCE[source]).join(' + ');
+// What harvesting again from Alpaca does to the runs already played, said before it is done. Measured on 20 Dec. 2026
+// over 79 431 days of the 40 stocks (docs/OPERATIONS.md).
+const REPLACE_WARNING = msg(
+  'Remplacer les bougies IBKR par celles d’Alpaca ? Les runs déjà joués gardent leurs ordres, leurs exécutions et leurs chiffres, et leurs anciennes bougies restent gardées à part ; leurs graphiques et Hermes liront les nouvelles. Un run pas fini jouera la suite sur elles, marqué IBKR + Alpaca. Mesuré le 20 déc. 2026 : mêmes clôtures sauf 677 jours sur 79 431, dont Merck avant le 3 juin 2021 (+4,9 % chez Alpaca, qui n’ajuste pas la scission d’Organon) et des séances de mars 2020 (jusqu’à 8,5 %) ; volumes d’Alpaca 1,2 à 2,5 fois ceux d’IBKR, ce qui change le plancher de liquidité.',
+);
+
+// What the lab trades, and how far its bars are harvested: from Alpaca once its keys are set, from the broker otherwise.
 function HarvestBlock() {
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
   const { data: status, error, reload } = usePolled<HarvestStatus>(`${API.lab}/harvest`, busy ? FAST_MS : SLOW_MS);
   const running = status?.running ?? false;
-  const start = () => {
+  const start = (replace: boolean) => {
+    if (replace && !window.confirm(t(REPLACE_WARNING))) return;
     setBusy(true);
-    void postJson<HarvestStatus>(`${API.lab}/harvest`, {})
-      .then(() => reload())
+    setFailure(null);
+    void postJson<HarvestStatus>(`${API.lab}/harvest`, replace ? { replace } : {})
+      .then(() => reload(), (cause: unknown) => setFailure(errorText(cause)))
       .finally(() => setBusy(false));
   };
+  const alpaca = status?.source === 'alpaca';
+  const replaceable = alpaca && status.sources.some((source) => source !== 'alpaca');
   return (
     <Block
       id="lab-harvest"
       title={t('Historique')}
-      lead={t('Les bougies journalières réelles de {count} valeurs américaines depuis {from}, lues une fois chez IBKR avec la passerelle démo connectée.', { count: status?.total ?? 0, from: LAB_DEFAULTS.historyFrom })}
+      lead={
+        alpaca
+          ? t('Les bougies journalières réelles de {count} valeurs américaines depuis {from}, lues une fois chez Alpaca, sans passerelle.', { count: status.total, from: LAB_DEFAULTS.historyFrom })
+          : t('Les bougies journalières réelles de {count} valeurs américaines depuis {from}, lues une fois chez IBKR avec la passerelle démo connectée.', { count: status?.total ?? 0, from: LAB_DEFAULTS.historyFrom })
+      }
       controls={
-        <button type="button" disabled={busy || running} onClick={start} className="btn btn-secondary text-2xs">
-          {running ? t('Récolte en cours…') : t('Récolter l’historique')}
-        </button>
+        <>
+          <button type="button" disabled={busy || running} onClick={() => start(false)} className="btn btn-secondary text-2xs">
+            {running ? t('Récolte en cours…') : t('Récolter l’historique')}
+          </button>
+          {replaceable && (
+            <button type="button" disabled={busy || running} onClick={() => start(true)} className="btn btn-secondary text-2xs">
+              {t('Récolter à nouveau depuis Alpaca')}
+            </button>
+          )}
+        </>
       }
     >
-      {error && <p className="text-2xs text-critical-ink">{error}</p>}
+      {(error ?? failure) && <p className="text-2xs text-critical-ink">{error ?? failure}</p>}
       {status && (
         <p className="text-2xs text-ink-2">
           {t('{done} valeurs sur {total} récoltées.', { done: status.done, total: status.total })}
+          {status.sources.length > 0 && ` ${t('Bougies : {source}.', { source: barSourcesText(status.sources) })}`}
           {status.current && ` ${t('En cours : {symbol}.', { symbol: status.current })}`}
           {status.failed.length > 0 && ` ${t('Refusées : {symbols}.', { symbols: status.failed.slice(0, FAILED_SHOWN).map((f) => f.symbol).join(', ') + (status.failed.length > FAILED_SHOWN ? ` (+${status.failed.length - FAILED_SHOWN})` : '') })}`}
         </p>
@@ -345,7 +371,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </div>
       </div>
       <p className="text-2xs text-ink-2">
-        {t(TIMEFRAME)}
+        {t(TIMEFRAME)} {t('Bougies jouées : {source}.', { source: barSourcesText(run.barSources) })}
         {perTurn !== null && <span title={t('Les séances passées du départ du run à l’horloge, une par bougie du run, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
       </p>
       {(run.notice || failure) && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}

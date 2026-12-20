@@ -24,7 +24,8 @@ skips what is already done.
 
 Then open http://127.0.0.1:8650: the page creates the desk's account and walks you through the broker, your risk limits
 and the data keys. The first to open a desk without its account creates it: do so before exposing the desk beyond this
-machine. The account menu, top right, switches between Simulation, Paper and Live (log in to IBKR in the gateway window
+machine. The account menu, top right, switches between Simulation (on real US prices too, with Alpaca's keys:
+[below](#alpaca-market-data)), Paper and Live (log in to IBKR in the gateway window
 and approve on IBKR Mobile). A red line runs along the top of the screen while you are on the live account. Day to day,
 `./desk` does the rest ([below](#day-to-day)).
 
@@ -168,11 +169,52 @@ readable by you only, never shown again). Keys still in `.env` from an older des
 | Source | What it adds | Key | Free plan |
 |---|---|---|---|
 | [Interactive Brokers](https://www.interactivebrokers.com) | prices, bars, orders, account | your IBKR login | quotes 15 minutes late without a market data subscription |
-| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines) | Settings › Data | news included, 200 requests a minute, one news stream per account |
+| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines); real US prices for the Simulation account; the lab's daily bars without the gateway ([below](#alpaca-market-data)) | Settings › Data | US stocks only, prices 15 minutes late, 200 requests a minute, 30 symbols on one quote stream, one news stream |
 | [Eulerpool](https://eulerpool.com/developers) | Hermes' fundamental analysis, fundamentals, earnings, dividends and splits on the chart, earnings alerts | Settings › Data | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
 | [Anthropic](https://console.anthropic.com) | Hermes, through your own key | in `hermes/.env` | paid per use |
 
 The free plans were checked in December 2026; providers change them, see their pricing pages.
+
+### Alpaca market data
+
+With Alpaca's keys, the desk reads market data from Alpaca as well as IBKR, read only: it never calls Alpaca's trading
+API. Measured on 20 Dec. 2026 with a free (Basic) key:
+
+- **Delayed.** The free plan serves the consolidated tape (SIP, every US venue) 15 minutes late. Both the history and
+  the stream (`delayed_sip`) are, so they join on the same clock: a chart's live bar starts from the last bar of its
+  history and takes the stream's minutes from there.
+- **US stocks only.** No Euronext, no Xetra, no Hong Kong, no crypto, no index (SPY stands in for the S&P 500).
+- **Limits.** 200 REST calls a minute; one connection to the quote stream per key (a second engine on the same keys is
+  refused, code 406); 30 symbols on that stream (the 31st is refused, code 405). The desk subscribes the open chart
+  first, then the positions, the working orders, the alerts and the lists shown; the symbols past 30 are read again
+  every minute over REST and underlined dotted in the watchlist. The stream reconnects on its own, a little later
+  each time (1 s up to 30 s), and subscribes the same symbols again.
+- **History.** Daily bars from 2016-01-04 (UBER from its listing, 2019-05-10), adjusted here for splits only.
+
+**Simulation on real prices.** In the account menu, *Simulation sur prix réels* (shown once the keys are set) runs the
+simulated broker's book on Alpaca's prices: it fills your orders on them, with IBKR's fixed pricing as commission,
+from $50,000 in dollars. It has its own journal (`desk-sim-alpaca.db` beside `DESK_SIM_DB_PATH`), and works on the same
+watchlists as Paper and Live. The top bar says « Différé 15 min » and the account menu « prix réels ». A stock Alpaca
+does not price (a Paris or Hong Kong one in your lists) stays listed, marked « Indisponible », and takes no order: a
+simulated price beside real ones would be fiction. If Alpaca stops answering, the prices stop and the account menu says
+the stream is cut; nothing simulated fills the gap. Search finds any US ticker typed whole (Alpaca's data has no
+search by name), and the scanner offers the day's movers and most active US stocks (no 52-week scans). The plain
+Simulation, prices and fills simulated, stays as it was: `npm run showcase`, the tests and the e2e run on it.
+
+**The lab's bars.** With the keys, *Récolter l'historique* reads the daily bars from Alpaca, without the gateway and on
+any account; without them, from IBKR through the paper gateway, as before. Alpaca's bars are adjusted for splits only,
+as IBKR's TRADES bars: the lab pays the dividends itself, so nothing is counted twice. Each stock records its source
+and adjustment, and each run the sources it played on (the Lab view and Hermes' `lab_get_run` say them). Stocks
+already harvested are never rewritten: *Récolter à nouveau depuis Alpaca*, offered once the keys are set, replaces
+IBKR's bars after a confirmation. The old bars are kept in `lab_bar_replaced`; past runs keep their orders, fills and
+figures, but their charts and Hermes then read the new bars; a run not finished plays on from its clock on them and
+is marked IBKR + Alpaca. It is refused while a run plays.
+
+Compared on the 40 stocks from 2019-01-02 to 2026-11-27 (79,431 days, split-adjusted): the median difference of the
+closes is 0 for every stock; 677 days differ by more than 0.1 %. 609 of them are Merck before 2021-06-03, which
+IBKR adjusted for the Organon spin-off and Alpaca does not (+4.88 %); the others are mostly March 2020 (up to 8.5 %,
+CVX on 2020-03-16). Alpaca's daily volume is 1.2 to 2.5 times IBKR's (median 1.8), which counts for the lab's
+liquidity floor.
 
 ## Commands
 
@@ -212,7 +254,7 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 | `DESK_MAX_ORDER_VALUE` | unset | cap per order, in the account currency |
 | `TZ` | the machine's zone (`Europe/Paris` in Docker Compose) | the desk's time zone, an IANA name such as `America/New_York`; an invalid one is ignored. Its days (calendar, the day's limits, alerts, the lab) and the hours in its stats and in what Hermes reads. The page shows moments on the browser's clock and counts days in this zone. Give the gateways the same (`TZ` of `gateway/.env`, which `setup.sh` writes; the root compose shares it): the engine reads their log in it |
 | `DESK_DB_PATH` | `data/desk-demo.db` | SQLite journal of the paper account (an old `data/desk.db` is renamed at startup) |
-| `DESK_SIM_DB_PATH` | `data/desk-sim.db` | SQLite journal of the Simulation account (simulated broker) |
+| `DESK_SIM_DB_PATH` | `data/desk-sim.db` | SQLite journal of the Simulation account (simulated broker); the Simulation on real prices keeps its own beside it, `-alpaca` added to the name |
 | `DESK_LAB_DB_PATH` | `data/desk-lab.db` | the lab: the harvested daily bars and the runs where Hermes trades alone |
 | `DESK_LIVE_DB_PATH` / `DESK_LISTS_PATH` / `DESK_AUTH_PATH` | `data/desk-live.db` / `data/desk-lists.db` / `data/desk-auth.json` | live account journal, watchlists shared by the accounts, desk password |
 | `DESK_WEB_ROOT` | `dist/web` | interface served in production |

@@ -1,0 +1,255 @@
+import websocket from '@fastify/websocket';
+import Fastify from 'fastify';
+import type { AddressInfo } from 'node:net';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Bar, Quote, WatchItem } from '../../../shared/schemas.ts';
+import { alpacaDailyBars, createAlpacaMarket, createAlpacaStream, POLL_MS } from './alpaca-market.ts';
+import { FakeGateway, REAL_SIM_CASH_USD } from './fake-gateway.ts';
+import type { BrokerExecution } from './gateway.ts';
+
+// Friday 18 Dec. 2026, 11:02 in New York: the stream's minutes are those of 10:47, the plan's 15 minutes late.
+const NOW = Date.parse('2026-12-18T16:02:00Z');
+const now = () => NOW;
+const log = () => undefined;
+const AAPL: WatchItem = { symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' };
+const MSFT: WatchItem = { symbol: 'MSFT', currency: 'USD', primaryExchange: 'NASDAQ' };
+const NVDA: WatchItem = { symbol: 'NVDA', currency: 'USD', primaryExchange: 'NASDAQ' };
+const MC: WatchItem = { symbol: 'MC', currency: 'EUR', primaryExchange: 'SBF' };
+
+class FakeSocket {
+  sent: { action: string; trades?: string[] }[] = [];
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  send(data: string) {
+    this.sent.push(JSON.parse(data));
+  }
+  close() {
+    this.onclose?.();
+  }
+  hear(...messages: unknown[]) {
+    this.onmessage?.({ data: JSON.stringify(messages) });
+  }
+}
+
+const raw = (t: string, o: number, h: number, l: number, c: number, v: number) => ({ t, o, h, l, c, v });
+
+// Alpaca's REST, as far as the market reads it: snapshots of the stocks it knows, bars newest first.
+function fakeAlpaca(prices: Record<string, number>, bars: Record<string, ReturnType<typeof raw>[]> = {}) {
+  const asked: URL[] = [];
+  const fetcher = (async (input: URL) => {
+    asked.push(input);
+    const symbols = (input.searchParams.get('symbols') ?? '').split(',');
+    if (input.pathname === '/v2/stocks/snapshots') {
+      const body = Object.fromEntries(symbols.filter((s) => s in prices).map((s) => [s, { latestTrade: { p: prices[s], t: '2026-12-18T15:44:59Z' }, prevDailyBar: raw('2026-12-17T05:00:00Z', 1, 1, 1, prices[s]! - 1, 1) }]));
+      return Response.json(body);
+    }
+    if (input.pathname === '/v2/stocks/bars') {
+      const limit = Number(input.searchParams.get('limit'));
+      return Response.json({ bars: Object.fromEntries(symbols.map((s) => [s, (bars[s] ?? []).slice(0, limit)])), next_page_token: null });
+    }
+    return new Response('not found', { status: 404 });
+  }) as unknown as typeof fetch;
+  return { fetcher, asked };
+}
+
+function marketOn(socket: FakeSocket, fetcher: typeof fetch, limit = 30) {
+  const market = createAlpacaMarket({ key: 'k', secret: 's', now, log, connect: () => socket as unknown as WebSocket, fetcher, limit });
+  socket.hear({ T: 'success', msg: 'connected' });
+  socket.hear({ T: 'success', msg: 'authenticated' });
+  return market;
+}
+
+const subscriptions = (socket: FakeSocket) => socket.sent.filter((m) => m.action === 'subscribe' || m.action === 'unsubscribe').map((m) => `${m.action} ${m.trades!.join(',')}`);
+
+describe('Alpaca market data', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('reconnects to the stream after a cut, with a longer wait, and subscribes the same symbols again', async () => {
+    // A real WebSocket server standing in for Alpaca's, met by Node's own WebSocket.
+    const app = Fastify();
+    await app.register(websocket);
+    const heard: string[][] = [];
+    const sockets: { close: () => void }[] = [];
+    app.get('/v2/delayed_sip', { websocket: true }, (socket) => {
+      const held = new Set<string>();
+      sockets.push(socket);
+      const said: string[] = [];
+      heard.push(said);
+      socket.send(JSON.stringify([{ T: 'success', msg: 'connected' }]));
+      socket.on('message', (data: Buffer) => {
+        const message = JSON.parse(String(data)) as { action: string; key?: string; trades?: string[] };
+        said.push(`${message.action} ${message.trades?.join(',') ?? message.key}`);
+        if (message.action === 'auth') return socket.send(JSON.stringify([{ T: 'success', msg: 'authenticated' }]));
+        for (const symbol of message.trades ?? []) {
+          if (message.action === 'subscribe') held.add(symbol);
+          else held.delete(symbol);
+        }
+        socket.send(JSON.stringify([{ T: 'subscription', trades: [...held], bars: [...held] }]));
+      });
+    });
+    await app.listen({ port: 0, host: '127.0.0.1' });
+    const url = `ws://127.0.0.1:${(app.server.address() as AddressInfo).port}/v2/delayed_sip`;
+    const states: boolean[] = [];
+    const stream = createAlpacaStream({ key: 'k', secret: 's', log, connect: () => new WebSocket(url), onTrade: () => undefined, onMinute: () => undefined, onState: (reconnected) => states.push(reconnected), limit: 2 });
+    try {
+      stream.want(['AAPL', 'MSFT', 'NVDA']);
+      await vi.waitFor(() => expect(stream.streamed()).toEqual(['AAPL', 'MSFT']));
+      expect(heard[0]).toEqual(['auth k', 'subscribe AAPL,MSFT']);
+      expect(stream.state()).toEqual({ state: 'live', problem: null });
+
+      sockets[0]!.close();
+      await vi.waitFor(() => expect(stream.state().state).toBe('offline'));
+      expect(stream.streamed()).toEqual([]);
+      await vi.waitFor(() => expect(stream.streamed()).toEqual(['AAPL', 'MSFT']), { timeout: 3000 });
+      expect(heard[1]).toEqual(['auth k', 'subscribe AAPL,MSFT']);
+      // Live, cut, live again: the second time says it came back.
+      expect(states.filter((s) => s)).toEqual([true]);
+
+      // A new order of interest: off first, then on, within the plan's limit.
+      stream.want(['NVDA', 'AAPL']);
+      await vi.waitFor(() => expect(heard[1]!.slice(2)).toEqual(['unsubscribe MSFT', 'subscribe NVDA']));
+      await vi.waitFor(() => expect([...stream.streamed()].sort()).toEqual(['AAPL', 'NVDA']));
+    } finally {
+      stream.close();
+      await app.close();
+    }
+  });
+
+  it('streams the chart, the positions and the orders first, within the limit, polls the rest and marks it, and prices no foreign stock', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher, asked } = fakeAlpaca({ AAPL: 270, MSFT: 480, NVDA: 180 });
+    const market = marketOn(socket, fetcher, 2);
+    await market.followAll([AAPL, MSFT, NVDA, MC]);
+    // Only the plain US tickers are asked: MC in euros never reaches Alpaca.
+    expect(asked[0]!.searchParams.get('symbols')).toBe('AAPL,MSFT,NVDA');
+    expect(market.instruments().map((i) => [i.symbol, i.quotes])).toEqual([
+      ['AAPL', 'alpaca'],
+      ['MSFT', 'alpaca'],
+      ['NVDA', 'alpaca'],
+      ['MC', 'unavailable'],
+    ]);
+    expect(market.quote('MC')).toBeUndefined();
+    await expect(market.bars('MC', '1D')).rejects.toThrow(/actions américaines/);
+    expect(subscriptions(socket)).toEqual(['subscribe AAPL,MSFT']);
+
+    // The chart on NVDA, MC in a list: NVDA takes the first place, MSFT goes to the poll.
+    market.quoteOnly(new Set(['NVDA', 'MC', 'AAPL']));
+    expect(subscriptions(socket).slice(1)).toEqual(['unsubscribe MSFT', 'subscribe NVDA']);
+    socket.hear({ T: 'subscription', trades: ['AAPL', 'NVDA'], bars: ['AAPL', 'NVDA'] });
+    expect(market.state()).toEqual({ source: 'alpaca', state: 'live', problem: null, streamed: 2, polled: 1, limit: 2 });
+
+    const quotes: Quote[] = [];
+    market.onQuote((quote) => quotes.push(quote));
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(asked.at(-1)!.searchParams.get('symbols')).toBe('MSFT');
+    expect(quotes).toEqual([{ symbol: 'MSFT', last: 480, previousClose: 479, session: 'regular', polled: true }]);
+
+    // A streamed trade reaches the desk at the next push, not marked.
+    socket.hear({ T: 't', S: 'NVDA', p: 181.25, t: '2026-12-18T15:45:01Z' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(quotes.at(-1)).toEqual({ symbol: 'NVDA', last: 181.25, previousClose: 179, session: 'regular' });
+
+    // A plan's refusal is said, in the desk's words.
+    socket.hear({ T: 'error', code: 405, msg: 'symbol limit exceeded' });
+    expect(market.state().problem).toMatch(/30 valeurs/);
+    market.close();
+  });
+
+  it('builds the live bar on the history’s last bar, from the minute the plan lets REST read: no minute twice, none invented', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    // The 5-minute bar of 10:45 New York as REST serves it at 11:02: its minutes up to 10:46, the 15 minutes' limit.
+    const { fetcher, asked } = fakeAlpaca({ AAPL: 270 }, { AAPL: [raw('2026-12-18T15:45:00Z', 270, 271, 269.5, 270.5, 1000)] });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL]);
+    const bars: Bar[] = [];
+    market.onBar('AAPL', '5m', (bar) => bars.push(bar));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked.at(-1)!.searchParams.get('end')).toBe('2026-12-18T15:46:59.999Z');
+
+    // 10:46 is already in REST's bar: ignored. 10:47 and on join it.
+    socket.hear({ T: 'b', S: 'AAPL', ...raw('2026-12-18T15:46:00Z', 270.4, 275, 270.4, 274, 999) });
+    socket.hear({ T: 'b', S: 'AAPL', ...raw('2026-12-18T15:47:00Z', 270.5, 272, 270.2, 271.5, 50) });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(bars.at(-1)).toEqual({ time: Date.parse('2026-12-18T15:45:00Z'), open: 270, high: 272, low: 269.5, close: 271.5, volume: 1050 });
+
+    // The next bucket opens on the stream's own minute.
+    socket.hear({ T: 'b', S: 'AAPL', ...raw('2026-12-18T15:50:00Z', 271.6, 271.8, 271.4, 271.7, 30) });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(bars.at(-1)).toEqual({ time: Date.parse('2026-12-18T15:50:00Z'), open: 271.6, high: 271.8, low: 271.4, close: 271.7, volume: 30 });
+
+    // No series for a stock Alpaca does not price: nothing comes, rather than a simulated bar.
+    await market.followAll([MC]);
+    const foreign: Bar[] = [];
+    market.onBar('MC', '5m', (bar) => foreign.push(bar));
+    socket.hear({ T: 'b', S: 'MC', ...raw('2026-12-18T15:50:00Z', 1, 1, 1, 1, 1) });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(foreign).toEqual([]);
+    market.close();
+  });
+
+  it('reads a stock’s daily bars split-adjusted from the SIP, page after page, at New York’s date', async () => {
+    const pages = [
+      { bars: { AAPL: [raw('2019-01-02T05:00:00Z', 38.7, 39.7, 38.6, 39.5, 148e6)] }, next_page_token: 'p2' },
+      { bars: { AAPL: [raw('2019-01-03T05:00:00Z', 35.9, 36.4, 35.5, 35.5, 365e6)] }, next_page_token: null },
+    ];
+    const asked: URL[] = [];
+    const fetcher = (async (input: URL) => {
+      asked.push(input);
+      return Response.json(pages[asked.length - 1]);
+    }) as unknown as typeof fetch;
+    const bars = await alpacaDailyBars({ key: 'k', secret: 's' }, 'AAPL', Date.UTC(2019, 0, 1), Date.UTC(2019, 0, 4), fetcher);
+    expect(bars.map((bar) => bar.time)).toEqual([Date.UTC(2019, 0, 2), Date.UTC(2019, 0, 3)]);
+    expect(asked.map((url) => [url.searchParams.get('adjustment'), url.searchParams.get('feed'), url.searchParams.get('page_token')])).toEqual([
+      ['split', 'sip', null],
+      ['split', 'sip', 'p2'],
+    ]);
+  });
+});
+
+// The Simulation on real prices: the simulated broker's book and fills, on Alpaca's prices.
+describe('Simulation on real prices', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('opens on the trader’s lists, prices the US stocks, leaves the others unpriced, and fills orders on the real prices', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher } = fakeAlpaca({ AAPL: 270, MSFT: 480 });
+    const market = marketOn(socket, fetcher);
+    // The lists shared with Paper and Live: two US stocks and a Paris one.
+    await market.followAll([AAPL, MSFT, MC]);
+    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    expect(gateway.instruments().map((i) => [i.symbol, i.quotes])).toEqual([
+      ['AAPL', 'alpaca'],
+      ['MSFT', 'alpaca'],
+      ['MC', 'unavailable'],
+    ]);
+    expect(gateway.quote('AAPL')).toMatchObject({ last: 270 });
+    // The desk's quote feed, opened after the lists were read, gets their last prices at once.
+    const told: string[] = [];
+    gateway.onQuote((quote) => told.push(`${quote.symbol} ${quote.last}`));
+    expect(told).toEqual(['AAPL 270', 'MSFT 480']);
+    expect(gateway.account()).toMatchObject({ simulated: true, baseCurrency: 'USD', nav: REAL_SIM_CASH_USD, positions: [], feed: { source: 'alpaca', state: 'live' } });
+    await expect(gateway.placeSingle({ ref: 'mc', symbol: 'MC', action: 'BUY', qty: 1, orderType: 'MKT', price: null })).rejects.toThrow(/Pas de cours/);
+
+    // A limit under the market waits; the real price coming through it fills it at that price, IBKR's commission on it.
+    await gateway.placeSingle({ ref: 'buy', symbol: 'AAPL', action: 'BUY', qty: 10, orderType: 'LMT', price: 268 });
+    expect(await gateway.executions()).toEqual([]);
+    socket.hear({ T: 't', S: 'AAPL', p: 267.9, t: '2026-12-18T15:45:02Z' });
+    await vi.advanceTimersByTimeAsync(500);
+    const [fill] = await gateway.executions();
+    expect(fill).toMatchObject({ symbol: 'AAPL', side: 'BUY', qty: 10, price: 267.9, currency: 'USD', fxToBase: 1, commission: 1 });
+    expect(gateway.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, avgCost: 267.9 }]);
+    expect(gateway.account().balances!.cash).toBeCloseTo(REAL_SIM_CASH_USD - 2679 - 1, 6);
+    market.close();
+
+    // Opened again on its journal: the same position and cash, rebuilt from the fills.
+    const again = marketOn(new FakeSocket(), fetcher);
+    await again.followAll([AAPL]);
+    const reopened = new FakeGateway({ fills: true, simulated: true, market: again, now, journal: [fill as BrokerExecution] });
+    expect(reopened.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, avgCost: 267.9 }]);
+    expect(reopened.account().balances!.cash).toBeCloseTo(REAL_SIM_CASH_USD - 2680, 6);
+    again.close();
+  });
+});

@@ -37,4 +37,15 @@ describe('createQuoteInterest', () => {
     close();
     expect(told.at(-1)).toEqual(['SAN', 'TTE']);
   });
+
+  it('tells them in the order of interest: the chart, the positions, the working orders, then the alerts and the list', () => {
+    const account = { positions: [{ symbol: 'AIR' }], orders: [{ symbol: 'TTE' }, { symbol: 'AIR' }] } as unknown as BrokerAccount;
+    const told: string[][] = [];
+    const interest = createQuoteInterest(
+      { account: () => account, onAccount: () => () => {}, quoteOnly: (symbols) => told.push([...symbols]) },
+      { alerted: () => ['SAN'], listed: () => ['NVDA', 'AIR', 'AVGO'] },
+    );
+    interest.open({ chart: 'MSFT', list: 'semis' });
+    expect(told.at(-1)).toEqual(['MSFT', 'AIR', 'TTE', 'SAN', 'NVDA', 'AVGO']);
+  });
 });

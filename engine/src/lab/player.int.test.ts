@@ -345,7 +345,7 @@ describe('ratesFor', () => {
   });
 
   it('plays a blind run on the aliases: prices from 100, dates moved on, no ISIN, its own era and holdout', () => {
-    store.symbols.harvested('AAPL', 1);
+    store.symbols.harvested('AAPL', 1, 'ibkr', 'split');
     const run = player.createRun({ name: 'Aveugle', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR', blind: true }, FX);
     const alias = BLIND_UNIVERSE.find((item) => item.source === 'AAPL')!.symbol;
     expect(run).toMatchObject({ blind: true, holdout: false, benchmark: 'MARCHE', clock: day(0) + BLIND_SHIFT_MS, endTime: holdoutTime(true) - 1 });

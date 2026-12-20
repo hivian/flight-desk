@@ -107,8 +107,8 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
 
   server.registerTool(
     'lab_list_runs',
-    { description: 'The lab runs: id, name, status (ready, playing, paused, done, stuck), clock, turns done over the cap, NAV. Your turn message names the run_id; this finds it again.', annotations: READ_ONLY },
-    async () => readable(player.runs().map(({ id, name, status, clock, turns, maxTurns, nav, cash, capital }) => ({ id, name, status, clock, turns, maxTurns, nav, cash, capital }))),
+    { description: 'The lab runs: id, name, status (ready, playing, paused, done, stuck), clock, turns done over the cap, NAV, and where the bars it played on came from (barSources: ibkr, alpaca, simulated). Your turn message names the run_id; this finds it again.', annotations: READ_ONLY },
+    async () => readable(player.runs().map(({ id, name, status, clock, turns, maxTurns, nav, cash, capital, barSources }) => ({ id, name, status, clock, turns, maxTurns, nav, cash, capital, barSources }))),
   );
 
   server.registerTool(
@@ -146,7 +146,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_get_run',
     {
-      description: `A run now: its clock (the last bar you see), status, turns done over the cap, capital, cash, NAV, the benchmark (SPY, MARCHE in a blind run) bought with the capital at the start and held (benchmarkNav: what you must beat, risk counted), whether the run is blind (names, prices and dates masked) or a holdout (the validation period, strategy frozen), the base currency and the fixed exchange rates, the last day when the run has one, the risk open now in percent of the NAV against its cap (all positions to their stops and entries waiting, ${LAB_DEFAULTS.maxOpenRiskPct} % at most) and the cap of ${LAB_DEFAULTS.maxPerSector} stocks a sector, the risk limits in force (percent of NAV unless named; a breached one refuses the order, with no waiver: change the size or the stop, never ask for the limit to move), the version of your strategy, whether a review is due (then no new entry until you wrote a review note or a new version), the positions at their last close, the working orders (each leg with its bracket), what happened since your last turn (fills, legs cancelled, dividends, levels crossed), the turn in flight, and the trades count. ${MONEY_NOTE}`,
+      description: `A run now: its clock (the last bar you see), status, turns done over the cap, capital, cash, NAV, the benchmark (SPY, MARCHE in a blind run) bought with the capital at the start and held (benchmarkNav: what you must beat, risk counted), whether the run is blind (names, prices and dates masked) or a holdout (the validation period, strategy frozen), the base currency and the fixed exchange rates, the last day when the run has one, where its bars came from (barSources: ibkr for IBKR's TRADES bars, alpaca for Alpaca's consolidated tape, both adjusted for splits only, dividends paid apart; simulated for the demo's), the risk open now in percent of the NAV against its cap (all positions to their stops and entries waiting, ${LAB_DEFAULTS.maxOpenRiskPct} % at most) and the cap of ${LAB_DEFAULTS.maxPerSector} stocks a sector, the risk limits in force (percent of NAV unless named; a breached one refuses the order, with no waiver: change the size or the stop, never ask for the limit to move), the version of your strategy, whether a review is due (then no new entry until you wrote a review note or a new version), the positions at their last close, the working orders (each leg with its bracket), what happened since your last turn (fills, legs cancelled, dividends, levels crossed), the turn in flight, and the trades count. ${MONEY_NOTE}`,
       inputSchema: { run_id: z.string() },
       annotations: READ_ONLY,
     },
@@ -157,7 +157,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const trades = player.trades(run_id);
       const due = player.reviewDue(run_id);
       return readable({
-        run: { id: run.id, name: run.name, status: run.status, clock: run.clock, endTime: run.endTime, turns: run.turns, maxTurns: run.maxTurns, capital: run.capital, cash: run.cash, nav: run.nav, benchmark: run.benchmark, benchmarkNav: run.benchmarkNav, blind: run.blind, holdout: run.holdout, baseCurrency: run.baseCurrency, fxToBase: run.fxToBase, limits: run.limits.limits, strategyVersion: run.strategyVersion, notice: run.notice },
+        run: { id: run.id, name: run.name, status: run.status, clock: run.clock, endTime: run.endTime, turns: run.turns, maxTurns: run.maxTurns, capital: run.capital, cash: run.cash, nav: run.nav, benchmark: run.benchmark, benchmarkNav: run.benchmarkNav, blind: run.blind, holdout: run.holdout, baseCurrency: run.baseCurrency, fxToBase: run.fxToBase, limits: run.limits.limits, strategyVersion: run.strategyVersion, notice: run.notice, barSources: run.barSources },
         openRiskPct: Math.round((openRisk({ positions, orders, fxToBase: run.fxToBase, lastClose: (symbol) => store.bars.lastClose(symbol, run.clock) }) / run.nav) * 10_000) / 100,
         caps: { maxOpenRiskPct: LAB_DEFAULTS.maxOpenRiskPct, maxPerSector: LAB_DEFAULTS.maxPerSector },
         reviewDue,

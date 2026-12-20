@@ -1,0 +1,526 @@
+import { z } from 'zod';
+import { messageOf } from '../../../shared/errors.ts';
+import { msg, t, translated } from '../../../shared/i18n.ts';
+import type { Bar, ChartSession, Instrument, MarketFeed, Period, Quote, QuoteSession, ScanCode, ScanMarket, ScanRow, SymbolMatch, WatchItem } from '../../../shared/schemas.ts';
+import { MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
+
+// Alpaca's market data, read only: the bars and last prices of US stocks for the Simulation on real prices and for the
+// lab's harvest. Never its trading API. The free plan serves the consolidated tape (SIP) 15 minutes late, history and
+// stream alike, so both join on the same clock. Measured on 20 Dec. 2026 with a free key: 30 symbols on the stream
+// (the 31st answered 405), one connection per stream (a second answered 406), 200 REST calls a minute
+// (x-ratelimit-limit), daily history from 2016-01-04.
+const DATA_URL = 'https://data.alpaca.markets';
+const STREAM_URL = 'wss://stream.data.alpaca.markets/v2/delayed_sip';
+export const ALPACA_DELAY_MS = 15 * MINUTE_MS;
+export const STREAM_SYMBOLS = 30;
+// The stocks past the stream's limit: their last price read again over REST, all of them in one call.
+export const POLL_MS = MINUTE_MS;
+// Pushed to the desk at most this often: a liquid stock trades many times a second.
+const FLUSH_MS = 500;
+const REQUEST_TIMEOUT_MS = 15_000;
+const RECONNECT_MS = { min: 1_000, max: 30_000 };
+const PAGE_BARS = 500;
+const SNAPSHOT_BATCH = 100;
+// Alpaca's history starts here (2016-01-04 for the stocks it held then): asked from its first day.
+const HISTORY_START = '2016-01-01';
+const ZONE = 'America/New_York';
+const OPEN_MINUTE = 9 * 60 + 30;
+const CLOSE_MINUTE = 16 * 60;
+// Splits only, as IBKR's TRADES bars: the lab pays the dividends itself (lab_company_event), from Eulerpool.
+export const ALPACA_ADJUSTMENT = 'split';
+
+export type AlpacaKeys = { key: string; secret: string };
+
+const TIMEFRAME: Record<Period, string | null> = {
+  '1m': '1Min',
+  '2m': '2Min',
+  '3m': '3Min',
+  '5m': '5Min',
+  '10m': '10Min',
+  '15m': '15Min',
+  '30m': '30Min',
+  '1h': '1Hour',
+  '2h': '2Hour',
+  '3h': '3Hour',
+  '4h': '4Hour',
+  '1D': '1Day',
+  '1W': '1Week',
+  '2W': null,
+  '1M': '1Month',
+  '3M': '3Month',
+  '6M': '6Month',
+  '1Y': '12Month',
+};
+const STEP_MINUTES: Partial<Record<Period, number>> = { '1m': 1, '2m': 2, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '3h': 180, '4h': 240 };
+
+const PROBLEMS = translated<Record<number, string>>({
+  402: msg('Clés Alpaca refusées : vérifie-les dans Réglages › Données.'),
+  405: msg('Limite de 30 valeurs du flux Alpaca atteinte : les suivantes sont relues chaque minute.'),
+  406: msg('Une autre connexion (un autre moteur ?) tient le seul flux de cotations de ces clés Alpaca.'),
+  409: msg('Ces clés Alpaca n’ont pas droit au flux SIP différé.'),
+});
+const NOT_COVERED = msg('{symbol} : Alpaca ne couvre que les actions américaines, pas de prix réel pour elle dans la Simulation.');
+const NO_TWO_WEEKS = msg('Alpaca ne sert pas de bougies de 2 semaines : choisis 1 semaine ou 1 mois.');
+
+const RawBar = z.object({ t: z.string(), o: z.number(), h: z.number(), l: z.number(), c: z.number(), v: z.number() });
+type RawBar = z.infer<typeof RawBar>;
+const BarsPage = z.object({ bars: z.record(z.string(), z.array(RawBar)).nullable().catch({}), next_page_token: z.string().nullable().optional() });
+const Snapshot = z.object({
+  latestTrade: z.object({ p: z.number(), t: z.string() }).nullable().optional(),
+  dailyBar: RawBar.nullable().optional(),
+  prevDailyBar: RawBar.nullable().optional(),
+});
+const Snapshots = z.record(z.string(), Snapshot.nullable().catch(null));
+const Mover = z.object({ symbol: z.string() });
+const Movers = z.object({ gainers: z.array(Mover).catch([]), losers: z.array(Mover).catch([]) });
+const Actives = z.object({ most_actives: z.array(Mover).catch([]) });
+const Control = z.object({ T: z.string(), msg: z.string().optional(), code: z.number().optional() });
+const Trade = z.object({ T: z.literal('t'), S: z.string(), p: z.number(), t: z.string() });
+const MinuteBar = RawBar.extend({ T: z.literal('b'), S: z.string() });
+const Subscription = z.object({ T: z.literal('subscription'), trades: z.array(z.string()).catch([]) });
+
+type Fetch = typeof fetch;
+
+async function getJson(keys: AlpacaKeys, path: string, params: Record<string, string>, fetcher: Fetch): Promise<unknown> {
+  const url = new URL(path, DATA_URL);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+  const response = await fetcher(url, { headers: { 'APCA-API-KEY-ID': keys.key, 'APCA-API-SECRET-KEY': keys.secret }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  if (!response.ok) {
+    const said = await response.text().catch(() => '');
+    throw new Error(t('Alpaca a répondu {status} : {message}', { status: response.status, message: said.slice(0, 200).trim() }));
+  }
+  return response.json();
+}
+
+// The New York calendar day of an instant, stamped at its midnight UTC: a daily bar's time, as IBKR's and the lab's.
+const nyDayStamp = (at: number) => {
+  const { year, month, day } = zonedParts(at, ZONE);
+  return Date.UTC(year, month - 1, day);
+};
+const nyMinute = (at: number) => {
+  const { hour, minute } = zonedParts(at, ZONE);
+  return hour * 60 + minute;
+};
+// The regular session, 09:30 to 16:00 New York. An hour bar is Alpaca's, on the clock: the one of 09:00 holds the last
+// half hour of the pre-market. ponytail: holidays and early closes come from Alpaca's bars themselves.
+const inRegular = (at: number, period: Period) => {
+  const minute = nyMinute(at);
+  const step = STEP_MINUTES[period] ?? 1;
+  return minute + step > OPEN_MINUTE && minute < CLOSE_MINUTE;
+};
+export function sessionOf(at: number): QuoteSession {
+  const minute = nyMinute(at);
+  return minute < OPEN_MINUTE ? 'pre' : minute >= CLOSE_MINUTE ? 'post' : 'regular';
+}
+
+const intraday = (period: Period) => STEP_MINUTES[period] !== undefined;
+const toBar = (raw: RawBar, period: Period): Bar => {
+  const at = Date.parse(raw.t);
+  return { time: intraday(period) ? at : nyDayStamp(at), open: raw.o, high: raw.h, low: raw.l, close: raw.c, volume: raw.v };
+};
+
+// The bar a moment falls in: an intraday one on Alpaca's clock (from New York's midnight), a day at its date, a week
+// on its Monday, a month on its first day.
+export function bucketOf(at: number, period: Period): number {
+  const step = STEP_MINUTES[period];
+  if (step !== undefined) {
+    const { year, month, day } = zonedParts(at, ZONE);
+    const midnight = zonedTime(ZONE, year, month, day);
+    return midnight + Math.floor((at - midnight) / (step * MINUTE_MS)) * step * MINUTE_MS;
+  }
+  const { year, month, day, weekday } = zonedParts(at, ZONE);
+  if (period === '1D') return Date.UTC(year, month - 1, day);
+  if (period === '1W') return Date.UTC(year, month - 1, day - weekday);
+  const months = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 }[period as '1M'] ?? 1;
+  return Date.UTC(year, month - 1 - ((month - 1) % months), 1);
+}
+
+// A page of a stock's bars, oldest first, ending before `to` (now less the plan's 15 minutes when absent).
+export async function alpacaBars(keys: AlpacaKeys, symbol: string, period: Period, options: { to?: number; session?: ChartSession; now: number; limit?: number; fetcher?: Fetch }): Promise<Bar[]> {
+  const timeframe = TIMEFRAME[period];
+  if (timeframe === null) throw new Error(t(NO_TWO_WEEKS));
+  const end = Math.min(options.to === undefined ? Number.POSITIVE_INFINITY : options.to - 1, options.now - ALPACA_DELAY_MS);
+  const body = BarsPage.parse(
+    await getJson(keys, '/v2/stocks/bars', { symbols: symbol, timeframe, start: HISTORY_START, end: new Date(end).toISOString(), limit: String(options.limit ?? PAGE_BARS), adjustment: ALPACA_ADJUSTMENT, feed: 'sip', sort: 'desc' }, options.fetcher ?? fetch),
+  );
+  const bars = (body.bars?.[symbol] ?? []).map((raw) => toBar(raw, period)).reverse();
+  return options.session === 'extended' || !intraday(period) ? bars : bars.filter((bar) => inRegular(bar.time, period));
+}
+
+// A stock's daily bars from `from` to `until`, every page, for the lab's harvest.
+export async function alpacaDailyBars(keys: AlpacaKeys, symbol: string, from: number, until: number, fetcher: Fetch = fetch): Promise<Bar[]> {
+  const bars: Bar[] = [];
+  let token: string | null | undefined = null;
+  do {
+    const params: Record<string, string> = { symbols: symbol, timeframe: '1Day', start: new Date(from).toISOString(), end: new Date(until).toISOString(), limit: '10000', adjustment: ALPACA_ADJUSTMENT, feed: 'sip' };
+    if (token) params.page_token = token;
+    const body = BarsPage.parse(await getJson(keys, '/v2/stocks/bars', params, fetcher));
+    bars.push(...(body.bars?.[symbol] ?? []).map((raw) => toBar(raw, '1D')));
+    token = body.next_page_token;
+  } while (token);
+  return bars;
+}
+
+type Snap = z.infer<typeof Snapshot>;
+async function snapshots(keys: AlpacaKeys, symbols: readonly string[], fetcher: Fetch): Promise<Map<string, Snap>> {
+  const found = new Map<string, Snap>();
+  for (let i = 0; i < symbols.length; i += SNAPSHOT_BATCH) {
+    const batch = symbols.slice(i, i + SNAPSHOT_BATCH);
+    const body = Snapshots.parse(await getJson(keys, '/v2/stocks/snapshots', { symbols: batch.join(','), feed: 'delayed_sip' }, fetcher));
+    for (const [symbol, snap] of Object.entries(body)) if (snap?.latestTrade) found.set(symbol, snap);
+  }
+  return found;
+}
+
+// A ticker Alpaca may know: a plain US one in dollars; the desk's own marks (NQ1!, SPX.IND, BTC.USD, VOD.GBP) are not.
+const US_TICKER = /^[A-Z]{1,5}$/;
+const usTicker = (symbol: string, currency: string) => currency === 'USD' && US_TICKER.test(symbol);
+
+type StreamOptions = AlpacaKeys & {
+  log: (line: string) => void;
+  connect?: (url: string) => WebSocket;
+  onTrade: (symbol: string, price: number, at: number) => void;
+  onMinute: (symbol: string, bar: Bar) => void;
+  // The stream authenticated again after a cut, or changed state.
+  onState: (reconnected: boolean) => void;
+  limit?: number;
+};
+
+// The delayed SIP stream, one connection for the engine: the symbols wanted, the first `limit` of them subscribed in
+// that order, again after each cut, which is retried a little later each time.
+export function createAlpacaStream({ key, secret, log, connect = (url) => new WebSocket(url), onTrade, onMinute, onState, limit = STREAM_SYMBOLS }: StreamOptions) {
+  let socket: WebSocket | null = null;
+  let authenticated = false;
+  let everLive = false;
+  let problem: string | null = null;
+  let wanted: string[] = [];
+  let subscribed: string[] = [];
+  let backoff = RECONNECT_MS.min;
+  let reconnect: NodeJS.Timeout | null = null;
+  let closed = false;
+
+  const send = (message: object) => socket?.send(JSON.stringify(message));
+  // Off first, then on: the plan counts the symbols held at once.
+  const sync = () => {
+    if (!authenticated) return;
+    const target = wanted.slice(0, limit);
+    const off = subscribed.filter((symbol) => !target.includes(symbol));
+    const on = target.filter((symbol) => !subscribed.includes(symbol));
+    if (off.length > 0) send({ action: 'unsubscribe', trades: off, bars: off });
+    if (on.length > 0) send({ action: 'subscribe', trades: on, bars: on });
+    subscribed = target;
+  };
+
+  const receive = (message: unknown) => {
+    const trade = Trade.safeParse(message);
+    if (trade.success) return onTrade(trade.data.S, trade.data.p, Date.parse(trade.data.t));
+    const bar = MinuteBar.safeParse(message);
+    if (bar.success) return onMinute(bar.data.S, toBar(bar.data, '1m'));
+    const subscription = Subscription.safeParse(message);
+    if (subscription.success) {
+      subscribed = subscription.data.trades;
+      return;
+    }
+    const control = Control.safeParse(message);
+    if (!control.success) return;
+    const { T, msg: said, code } = control.data;
+    if (T === 'success' && said === 'connected') send({ action: 'auth', key, secret });
+    else if (T === 'success' && said === 'authenticated') {
+      const reconnected = everLive;
+      authenticated = everLive = true;
+      problem = null;
+      backoff = RECONNECT_MS.min;
+      subscribed = [];
+      sync();
+      log('flux de cotations ouvert');
+      onState(reconnected);
+    } else if (T === 'error') {
+      problem = (code !== undefined && PROBLEMS[code]) || `Alpaca : ${said ?? 'erreur inconnue'}`;
+      log(`${problem} (code ${code ?? '?'})`);
+      onState(false);
+    }
+  };
+
+  const open = () => {
+    reconnect = null;
+    const ws = connect(STREAM_URL);
+    socket = ws;
+    ws.onmessage = (event) => {
+      try {
+        const parsed: unknown = JSON.parse(String(event.data));
+        for (const message of Array.isArray(parsed) ? parsed : [parsed]) receive(message);
+      } catch (failure) {
+        log(`message d'Alpaca illisible : ${messageOf(failure)}`);
+      }
+    };
+    ws.onclose = () => {
+      if (socket !== ws) return;
+      socket = null;
+      if (authenticated) log('flux de cotations coupé, reconnexion');
+      authenticated = false;
+      subscribed = [];
+      onState(false);
+      if (closed) return;
+      reconnect = setTimeout(open, backoff);
+      backoff = Math.min(backoff * 2, RECONNECT_MS.max);
+    };
+  };
+  open();
+
+  return {
+    // The symbols in priority order: the first `limit` are streamed.
+    want(symbols: readonly string[]) {
+      wanted = [...symbols];
+      sync();
+    },
+    streamed: (): readonly string[] => (authenticated ? subscribed : []),
+    state: () => ({ state: authenticated ? ('live' as const) : socket ? ('connecting' as const) : ('offline' as const), problem }),
+    close() {
+      closed = true;
+      if (reconnect) clearTimeout(reconnect);
+      socket?.close();
+    },
+  };
+}
+
+type Series = { symbol: string; period: Period; session: ChartSession; bar: Bar | null; from: number; listeners: Set<(bar: Bar) => void>; dirty: boolean };
+type MarketOptions = AlpacaKeys & {
+  now: () => number;
+  log: (line: string) => void;
+  // A stock's name, when the desk knows it (its lists, the lab's universe): Alpaca's market data gives none.
+  nameOf?: (symbol: string) => string | null;
+  connect?: (url: string) => WebSocket;
+  fetcher?: Fetch;
+  limit?: number;
+};
+
+// The real US market for the Simulation: the stocks followed, their bars and last prices from Alpaca, the chart's live
+// bar built on the stream's minutes from the last bar of the history, so the two join without a jump. A stock Alpaca
+// does not price stays listed, unavailable: no simulated price stands in for a real one.
+export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null, connect, fetcher = fetch, limit = STREAM_SYMBOLS }: MarketOptions) {
+  const keys = { key, secret };
+  const instruments = new Map<string, Instrument>();
+  const quotes = new Map<string, Quote>();
+  const previousClose = new Map<string, number | null>();
+  const pending = new Map<string, Quote>();
+  const series = new Map<string, Series>();
+  // The stream's latest minutes of each stock, for a chart opened between two of them.
+  const minutes = new Map<string, Bar[]>();
+  const quoteListeners = new Set<(quote: Quote) => void>();
+  const stateListeners = new Set<() => void>();
+  let priority: string[] = [];
+  let pollProblem: string | null = null;
+
+  const priced = (symbol: string) => instruments.get(symbol)?.quotes === 'alpaca';
+  const tellState = () => stateListeners.forEach((listener) => listener());
+
+  // The live bar starts from the history's last bar up to the minute the plan lets REST read, then takes the stream's
+  // minutes from there: none counted twice, none skipped while the stream holds the stock.
+  async function seed(entry: Series): Promise<void> {
+    const from = Math.floor((now() - ALPACA_DELAY_MS) / MINUTE_MS) * MINUTE_MS;
+    const [last] = (await alpacaBars(keys, entry.symbol, entry.period, { to: from, session: entry.session, now: now(), limit: 1, fetcher })).slice(-1);
+    entry.from = from;
+    entry.bar = last && last.time === bucketOf(from - 1, entry.period) ? { ...last } : null;
+    for (const minute of minutes.get(entry.symbol) ?? []) addMinute(entry, minute);
+    entry.dirty = entry.bar !== null;
+  }
+
+  function addMinute(entry: Series, minute: Bar): void {
+    if (minute.time < entry.from || (entry.session === 'regular' && !inRegular(minute.time, '1m'))) return;
+    const time = bucketOf(minute.time, entry.period);
+    const bar = entry.bar;
+    if (bar && bar.time === time) {
+      entry.bar = { ...bar, high: Math.max(bar.high, minute.high), low: Math.min(bar.low, minute.low), close: minute.close, volume: bar.volume + minute.volume };
+    } else if (!bar || time > bar.time) {
+      entry.bar = { ...minute, time };
+    } else return;
+    entry.dirty = true;
+  }
+
+  const onTrade = (symbol: string, price: number, at: number) => {
+    if (!priced(symbol)) return;
+    pending.set(symbol, { symbol, last: price, previousClose: previousClose.get(symbol) ?? null, session: sessionOf(at) });
+    for (const entry of series.values()) {
+      const bar = entry.bar;
+      if (entry.symbol !== symbol || at < entry.from || (entry.session === 'regular' && !inRegular(at, '1m'))) continue;
+      const time = bucketOf(at, entry.period);
+      // The trade's price on the bar, its volume left to the minute's bar, which counts only the trades bars take.
+      if (bar && bar.time === time) entry.bar = { ...bar, high: Math.max(bar.high, price), low: Math.min(bar.low, price), close: price };
+      else if (!bar || time > bar.time) entry.bar = { time, open: price, high: price, low: price, close: price, volume: 0 };
+      entry.dirty = true;
+    }
+  };
+  const onMinute = (symbol: string, minute: Bar) => {
+    const kept = [...(minutes.get(symbol) ?? []).filter((m) => m.time !== minute.time), minute].slice(-60);
+    minutes.set(symbol, kept);
+    for (const entry of series.values()) if (entry.symbol === symbol) addMinute(entry, minute);
+  };
+
+  const stream = createAlpacaStream({
+    key,
+    secret,
+    log,
+    ...(connect ? { connect } : {}),
+    limit,
+    onTrade,
+    onMinute,
+    // Back after a cut: the live bars read again from REST, the minutes missed meanwhile with them.
+    onState: (reconnected) => {
+      if (reconnected) for (const entry of series.values()) void seed(entry).catch((failure: unknown) => log(`bougie en direct de ${entry.symbol} non relue : ${messageOf(failure)}`));
+      tellState();
+    },
+  });
+
+  const flush = setInterval(() => {
+    for (const quote of pending.values()) {
+      quotes.set(quote.symbol, quote);
+      quoteListeners.forEach((listener) => listener(quote));
+    }
+    pending.clear();
+    for (const entry of series.values()) {
+      if (!entry.dirty || !entry.bar) continue;
+      entry.dirty = false;
+      const bar = { ...entry.bar };
+      entry.listeners.forEach((listener) => listener(bar));
+    }
+  }, FLUSH_MS);
+  flush.unref();
+
+  // The last prices of the stocks Alpaca prices, in one call: the followed ones at first, then each minute those the
+  // stream does not hold (past its limit, or while it is cut), marked as read so.
+  async function poll(symbols: readonly string[], polled: boolean): Promise<void> {
+    if (symbols.length === 0) return;
+    const found = await snapshots(keys, symbols, fetcher);
+    for (const [symbol, snap] of found) {
+      previousClose.set(symbol, snap.prevDailyBar?.c ?? null);
+      const trade = snap.latestTrade!;
+      const quote: Quote = { symbol, last: trade.p, previousClose: snap.prevDailyBar?.c ?? null, session: sessionOf(Date.parse(trade.t)), ...(polled ? { polled: true } : {}) };
+      quotes.set(symbol, quote);
+      quoteListeners.forEach((listener) => listener(quote));
+    }
+  }
+  const polledSymbols = () => {
+    const streamed = new Set(stream.streamed());
+    return [...instruments.keys()].filter((symbol) => priced(symbol) && !streamed.has(symbol));
+  };
+  const polling = setInterval(() => {
+    poll(polledSymbols(), true).then(
+      () => {
+        if (pollProblem === null) return;
+        pollProblem = null;
+        tellState();
+      },
+      (failure: unknown) => {
+        pollProblem = messageOf(failure);
+        log(`cotations non relues : ${pollProblem}`);
+        tellState();
+      },
+    );
+  }, POLL_MS);
+  polling.unref();
+
+  // What the stream holds: the stocks in the desk's order (chart, positions, orders, alerts and lists shown), then the
+  // other followed ones, Alpaca's alone.
+  const resubscribe = () => {
+    const ordered = [...new Set([...priority, ...instruments.keys()])].filter(priced);
+    stream.want(ordered);
+  };
+
+  const instrumentOf = (item: WatchItem, covered: boolean): Instrument => ({
+    symbol: item.symbol,
+    name: nameOf(item.symbol) ?? item.symbol,
+    currency: item.currency,
+    exchange: item.primaryExchange,
+    isin: null,
+    minTick: 0.01,
+    tickBands: [{ lowEdge: 0, increment: 0.0001 }, { lowEdge: 1, increment: 0.01 }],
+    quotes: covered ? 'alpaca' : 'unavailable',
+  });
+
+  return {
+    instruments: () => [...instruments.values()],
+    // Followed in one call to Alpaca for all of them: the lists' stocks as the account opens.
+    async followAll(items: readonly WatchItem[]): Promise<void> {
+      const fresh = items.filter((item) => !instruments.has(item.symbol));
+      const asked = fresh.filter((item) => usTicker(item.symbol, item.currency)).map((item) => item.symbol);
+      const found = asked.length > 0 ? await snapshots(keys, asked, fetcher) : new Map<string, Snap>();
+      for (const item of fresh) instruments.set(item.symbol, instrumentOf(item, found.has(item.symbol)));
+      await poll([...found.keys()], false);
+      resubscribe();
+    },
+    async follow(item: WatchItem): Promise<Instrument> {
+      await this.followAll([item]);
+      return instruments.get(item.symbol)!;
+    },
+    unfollow(symbol: string): void {
+      instruments.delete(symbol);
+      resubscribe();
+    },
+    // A ticker typed, whole: Alpaca's market data has no search by name. Listed on « SMART », IBKR's routing, for the
+    // other accounts to find it by its symbol and currency.
+    async search(query: string, known: readonly SymbolMatch[]): Promise<SymbolMatch[]> {
+      const wanted = query.trim().toUpperCase();
+      const matches = known.filter((match) => match.symbol.startsWith(wanted) || match.name.toUpperCase().includes(wanted));
+      if (!US_TICKER.test(wanted) || matches.some((match) => match.symbol === wanted)) return matches;
+      const found = await snapshots(keys, [wanted], fetcher);
+      return found.has(wanted) ? [{ symbol: wanted, name: nameOf(wanted) ?? wanted, currency: 'USD', exchange: 'SMART' }, ...matches] : matches;
+    },
+    // Alpaca's screener, US only: the day's movers and the most traded. No 52-week ranking there.
+    async scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]> {
+      if (market !== 'US') return [];
+      let symbols: string[] = [];
+      if (code === 'TOP_PERC_GAIN' || code === 'TOP_PERC_LOSE') {
+        const movers = Movers.parse(await getJson(keys, '/v1beta1/screener/stocks/movers', { top: '50' }, fetcher));
+        symbols = (code === 'TOP_PERC_GAIN' ? movers.gainers : movers.losers).map((row) => row.symbol);
+      } else if (code === 'MOST_ACTIVE' || code === 'HOT_BY_VOLUME') {
+        const by = code === 'MOST_ACTIVE' ? 'volume' : 'trades';
+        symbols = Actives.parse(await getJson(keys, '/v1beta1/screener/stocks/most-actives', { by, top: '50' }, fetcher)).most_actives.map((row) => row.symbol);
+      }
+      return symbols.map((symbol, i) => ({ rank: i + 1, symbol, name: nameOf(symbol) ?? symbol, currency: 'USD', exchange: 'SMART' }));
+    },
+    async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {
+      if (!priced(symbol)) throw new Error(t(NOT_COVERED, { symbol }));
+      return alpacaBars(keys, symbol, period, { session, now: now(), fetcher, ...(to === undefined ? {} : { to }) });
+    },
+    onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session: ChartSession = 'regular'): () => void {
+      const id = `${symbol}|${period}|${session}`;
+      let entry = series.get(id);
+      if (!entry) {
+        const fresh: Series = { symbol, period, session, bar: null, from: Number.POSITIVE_INFINITY, listeners: new Set(), dirty: false };
+        entry = fresh;
+        series.set(id, fresh);
+        if (priced(symbol) && TIMEFRAME[period] !== null) void seed(fresh).catch((failure: unknown) => log(`bougie en direct de ${symbol} non lue : ${messageOf(failure)}`));
+      }
+      const kept = entry;
+      kept.listeners.add(listener);
+      return () => {
+        kept.listeners.delete(listener);
+        if (kept.listeners.size === 0) series.delete(id);
+      };
+    },
+    quote: (symbol: string): Quote | undefined => quotes.get(symbol),
+    onQuote(listener: (quote: Quote) => void): () => void {
+      quoteListeners.add(listener);
+      return () => quoteListeners.delete(listener);
+    },
+    onState(listener: () => void): () => void {
+      stateListeners.add(listener);
+      return () => stateListeners.delete(listener);
+    },
+    // The desk's order of interest: the open charts, the positions, the working orders, then the alerts and lists shown.
+    quoteOnly(symbols: ReadonlySet<string>): void {
+      priority = [...symbols];
+      resubscribe();
+    },
+    state(): MarketFeed {
+      const { state, problem } = stream.state();
+      return { source: 'alpaca', state, problem: problem ?? pollProblem, streamed: stream.streamed().length, polled: polledSymbols().length, limit };
+    },
+    close(): void {
+      clearInterval(flush);
+      clearInterval(polling);
+      stream.close();
+    },
+  };
+}
+export type AlpacaMarket = ReturnType<typeof createAlpacaMarket>;
