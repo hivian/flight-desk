@@ -142,6 +142,9 @@ describe('the lab view', () => {
     expect(open.textContent).toContain('9 janv. 2020');
     expect(open.textContent).toContain('1 séance');
     expect(screen.getByText('Durée moyenne d’un trade').parentElement!.textContent).toMatch(/3 séances.*médiane 3/);
+    // The run's own prices, rescaled, said as such beside the real names.
+    expect(screen.getByRole('columnheader', { name: 'Entrée (prix du run)' })).toBeTruthy();
+    expect(screen.getByText(/Les prix restent ceux du run, ramenés à 100 au départ : pas les cours réels\./)).toBeTruthy();
 
     // The compare table: both runs on the real calendar, the blind one shifted back, the other left as it is.
     const compare = (await screen.findByRole('columnheader', { name: 'Durée moyenne' })).closest('table')!;

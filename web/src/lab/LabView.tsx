@@ -29,6 +29,8 @@ const MOMENT = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', min
 const FAST_MS = 3000;
 const SLOW_MS = 15_000;
 // What the lab trades, by the engine's rules (shared/lab.ts, player.ts): said in the form and on every run.
+// A blind run's prices are its own, rescaled: said wherever they sit beside a real name.
+const BLIND_PRICES = msg('Prix du run aveugle, ramenés à 100 au départ : pas les cours réels.');
 const TIMEFRAME = msg('Unité de temps : la bougie journalière (1D). Hermes décide entre deux séances, et un ordre passé s’exécute au plus tôt à la séance suivante : ni scalp ni intraday.');
 
 const STATUS: Record<LabRunStatus, string> = translated({ ready: msg('Prêt'), playing: msg('En lecture'), paused: msg('En pause'), done: msg('Terminé'), stuck: msg('Bloqué') });
@@ -349,12 +351,12 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
       </div>
       <p className="text-2xs text-ink-2">
         {t(TIMEFRAME)}
-        {perTurn !== null && <span title={t('Les bougies passées du départ du run à l’horloge, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
+        {perTurn !== null && <span title={t('Les séances passées du départ du run à l’horloge, une par bougie du run, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
       </p>
       {(run.notice || failure) && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}
       {reviewDue && <p role="status" className="text-2xs text-warning-ink">{t('Revue exigée : Hermes doit relire ses statistiques et écrire une revue (ou une nouvelle version) avant tout nouvel ordre.')}</p>}
       {run.endTime !== null && <p className="text-2xs text-ink-2">{t('Dernier jour du run : {day}.', { day: DAY.format(realTime(run, run.endTime)) })}</p>}
-      {run.blind && <p className="text-2xs text-ink-2">{t('Run aveugle : la page montre les vraies dates, et la vraie valeur entre parenthèses, pour toi seul ; Hermes voit des alias, des prix ramenés à 100 au départ et des dates décalées de 56 ans.')}</p>}
+      {run.blind && <p className="text-2xs text-ink-2">{t('Run aveugle : la page montre les vraies dates, et la vraie valeur entre parenthèses, pour toi seul ; Hermes voit des alias et des dates décalées de 56 ans. Les prix restent ceux du run, ramenés à 100 au départ : pas les cours réels.')}</p>}
       {run.turnOpenedAt !== null && <p className="text-2xs text-ink-2">{t('Tour en cours chez Hermes depuis {at}.', { at: MOMENT.format(run.turnOpenedAt) })}</p>}
 
       <Block id="lab-figures" title={t('Le compte du labo')} lead={t('Capital de départ, valeur au jour de l’horloge, et les trades clôturés mesurés comme dans Performance.')}>
@@ -376,7 +378,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           {account && (
             <section className="grid gap-2">
               <h3 className="text-2xs font-bold text-muted">{t('Valeur du compte, bougie par bougie')}</h3>
-              <AccountCurve stats={account} currency={baseCurrency} />
+              <AccountCurve stats={account} currency={baseCurrency} count={t('{count} séance', { count: account.days.length })} />
             </section>
           )}
           {closed.length > 0 && (
@@ -408,6 +410,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         }
       >
         {symbol ? <LabChart run={run} symbol={symbol} trades={trades ?? []} /> : <p className="text-ink-2">{t('Récolte l’historique pour voir un graphique.')}</p>}
+        {symbol && run.blind && <p className="text-2xs text-muted">{`${t(BLIND_PRICES)} ${t('Le graphique, ses tracés, et les positions et ordres ci-dessous sont dans ces prix.')}`}</p>}
         {(positions.length > 0 || orders.length > 0) && (
           <div className="grid gap-1 text-2xs text-ink-2">
             {positions.map((p) => (
@@ -445,8 +448,12 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
                   <th className="py-1 pr-3 font-normal">{t('Valeur')}</th>
                   <th className="py-1 pr-3 font-normal">{t('Sens')}</th>
                   <th className="py-1 pr-3 text-right font-normal">{t('Qté')}</th>
-                  <th className="py-1 pr-3 text-right font-normal">{t('Entrée')}</th>
-                  <th className="py-1 pr-3 text-right font-normal">{t('Sortie')}</th>
+                  <th className="py-1 pr-3 text-right font-normal" title={run.blind ? t(BLIND_PRICES) : undefined}>
+                    {run.blind ? t('Entrée (prix du run)') : t('Entrée')}
+                  </th>
+                  <th className="py-1 pr-3 text-right font-normal" title={run.blind ? t(BLIND_PRICES) : undefined}>
+                    {run.blind ? t('Sortie (prix du run)') : t('Sortie')}
+                  </th>
                   <th className="py-1 pr-3 text-right font-normal" title={t(HELD_HOW)}>
                     {t('Durée')}
                   </th>

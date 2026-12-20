@@ -79,8 +79,8 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
             ))}
           </svg>
           <figcaption className="flex justify-between text-2xs text-muted">
-            <span>{t('Base 100 au départ de chaque run ; l’axe compte les bougies.')}</span>
-            <span>{t('{count} bougie', { count: longest })}</span>
+            <span>{t('Base 100 au départ de chaque run ; l’axe compte les séances.')}</span>
+            <span>{t('{count} séance', { count: longest })}</span>
           </figcaption>
         </figure>
       )}

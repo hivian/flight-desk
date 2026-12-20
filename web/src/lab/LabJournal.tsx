@@ -93,8 +93,8 @@ function Turns({ turns, notes, run, sessions, turnCost, controls, limits }: { tu
                     <span className="text-ink-2">
                       <span className="font-bold text-ink">{t('Tour {n}', { n: turn.n })}</span> · {day(turn.clockStart)}
                       {turn.clockEnd !== null && turn.clockEnd !== turn.clockStart && ` → ${day(turn.clockEnd)}`}
-                      {ran !== null && <span title={t('Les bougies que l’horloge a passées à ce réveil, comptées sur celles du run.')}>{` · ${t('{count} séance', { count: ran })}`}</span>}
-                      {turn.wake && ` · ${t('réveil')} ${turn.wake.bars !== undefined ? t('{count} bougie', { count: turn.wake.bars }) : ''}${turn.wake.onFill ? ` ${t('à l’exécution')}` : ''}${turn.wake.levels?.length ? ` ${t('à un niveau')}` : ''}`}
+                      {ran !== null && <span title={t('Les séances que l’horloge a passées à ce réveil, une par bougie du run.')}>{` · ${t('{count} séance', { count: ran })}`}</span>}
+                      {turn.wake && ` · ${t('réveil')} ${turn.wake.bars !== undefined ? t('{count} séance', { count: turn.wake.bars }) : ''}${turn.wake.onFill ? ` ${t('à l’exécution')}` : ''}${turn.wake.levels?.length ? ` ${t('à un niveau')}` : ''}`}
                       {turn.endedAt === null && ` · ${t('en cours')}`}
                     </span>
                     {turn.summary && <span className="mt-0.5 block max-w-prose text-ink">{turn.summary}</span>}
