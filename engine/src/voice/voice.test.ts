@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Bar } from '../../../shared/schemas.ts';
 import { setLanguage } from '../../../shared/i18n.ts';
-import { chartContext, createConversations } from './voice.ts';
+import { chartContext, createConversations, speechPieces } from './voice.ts';
 import { encodeEvent, eventReader } from './wyoming.ts';
 
 describe('Wyoming events', () => {
@@ -72,5 +72,37 @@ describe('a conversation', () => {
     ]);
     now += 31 * 60_000 + DAY;
     expect(talks.messages('s', 'g', 'encore')).toHaveLength(2);
+  });
+});
+
+describe('a long turn heard', () => {
+  // Sentences of 4 s with a pause of half a second after each, as PCM at 16 kHz.
+  const second = 16_000 * 2;
+  const turn = (sentences: number) =>
+    Buffer.concat(
+      Array.from({ length: sentences }, () => {
+        const voice = Buffer.alloc(4 * second);
+        for (let at = 0; at < voice.length; at += 2) voice.writeInt16LE(Math.round(Math.sin(at / 6) * 8000), at);
+        return Buffer.concat([voice, Buffer.alloc(second / 2)]);
+      }),
+    );
+
+  it('goes in pieces of 15 s at most, each cut in a pause, the whole kept', () => {
+    const pcm = turn(13); // 58.5 s
+    const pieces = speechPieces(pcm);
+    expect(pieces.length).toBeGreaterThanOrEqual(4);
+    expect(pieces.every((piece) => piece.length <= 15 * second)).toBe(true);
+    expect(Buffer.concat(pieces).equals(pcm)).toBe(true);
+    let at = 0;
+    for (const piece of pieces.slice(0, -1)) {
+      at += piece.length;
+      // In the half second of quiet after a sentence.
+      expect((at / second) % 4.5).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('goes whole when it is short', () => {
+    const pcm = turn(3);
+    expect(speechPieces(pcm)).toEqual([pcm]);
   });
 });

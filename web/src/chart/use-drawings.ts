@@ -273,9 +273,12 @@ export function useDrawings(chart: KChart | null, symbol: string, prefs: Drawing
         if (TEXT_TOOLS.has(overlay.name)) editText(overlay.id, textOf(overlay) ?? '');
       },
     });
-    // Escape before the drawing is done lets the tool go, a point already placed with it, as on TradingView.
+    // Escape before the drawing is done lets the tool go, a point already placed with it, as on TradingView; taken, it
+    // leaves the voice open.
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !finished) setActiveTool(null);
+      if (event.key !== 'Escape' || finished) return;
+      event.preventDefault();
+      setActiveTool(null);
     };
     window.addEventListener('keydown', onKey);
     return () => {

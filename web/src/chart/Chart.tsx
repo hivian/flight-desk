@@ -120,9 +120,13 @@ type MenuAt = { x: number; y: number; alertPrice: string | null };
 function ContextMenu({ at, closeUnit, indicators, onAddAlert, onClearIndicators, onClearDrawings, onClose }: { at: MenuAt; closeUnit: CloseUnit | null; indicators: number; onAddAlert: (closeUnit: CloseUnit | null) => void; onClearIndicators: () => void; onClearDrawings: () => void; onClose: () => void }) {
   const item = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left text-ink-2 hover:bg-raised hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent';
   const close = useEffectEvent(onClose);
-  // Escape closes it wherever the focus is: its first item may be disabled, and take none.
+  // Escape closes it wherever the focus is: its first item may be disabled, and take none. Taken, it leaves the voice open.
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && close();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      close();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);

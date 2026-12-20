@@ -14,7 +14,42 @@ const CHUNK_BYTES = MIC_RATE * 2;
 export type HermesVoice = { url: string; key: string };
 type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
+// Canary hears a long turn badly: past some 30 s it drops whole sentences and slows (60 s took it 26 to 32 s and lost a
+// fifth of the words). A turn goes to it in pieces of 15 s at most, each cut in its quietest 300 ms between 6 and 15 s,
+// a pause between two sentences most of the time: 60 s then took 13 to 16 s, nothing lost.
+const FRAME_BYTES = (MIC_RATE / 50) * 2; // 20 ms
+const PIECE_FRAMES = 15 * 50;
+const SHORTEST_PIECE_FRAMES = 6 * 50;
+const CUT_FRAMES = 15;
+
+export function speechPieces(pcm: Buffer): Buffer[] {
+  const energy = Array.from({ length: Math.floor(pcm.length / FRAME_BYTES) }, (_, frame) => {
+    let sum = 0;
+    for (let at = frame * FRAME_BYTES; at < (frame + 1) * FRAME_BYTES; at += 2) sum += pcm.readInt16LE(at) ** 2;
+    return sum;
+  });
+  const pieces: Buffer[] = [];
+  let start = 0;
+  while (energy.length - start > PIECE_FRAMES) {
+    let cut = start + PIECE_FRAMES;
+    let quietest = Infinity;
+    for (let from = start + SHORTEST_PIECE_FRAMES; from + CUT_FRAMES <= start + PIECE_FRAMES; from++) {
+      const level = energy.slice(from, from + CUT_FRAMES).reduce((a, b) => a + b, 0);
+      if (level < quietest) [quietest, cut] = [level, from + Math.floor(CUT_FRAMES / 2)];
+    }
+    pieces.push(pcm.subarray(start * FRAME_BYTES, cut * FRAME_BYTES));
+    start = cut;
+  }
+  return [...pieces, pcm.subarray(start * FRAME_BYTES)];
+}
+
 export async function transcribe(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Promise<string> {
+  const heard: string[] = [];
+  for (const piece of speechPieces(pcm)) heard.push(await hear(stt, piece, signal));
+  return heard.filter(Boolean).join(' ');
+}
+
+async function hear(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Promise<string> {
   const ears = wyoming(stt, signal);
   try {
     // In the desk's language: the trader speaks the one his desk is in.

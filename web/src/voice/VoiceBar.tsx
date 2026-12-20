@@ -1,20 +1,30 @@
 import { useEffect, useRef } from 'react';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
-import { VOICE_KEY, type useVoice, type VoiceState } from './use-voice.ts';
+import type { VoiceState } from './speech.ts';
+import { VOICE_KEY, type useVoice } from './use-voice.ts';
 
 const STATE_LABEL = translated<Record<Exclude<VoiceState, 'off'>, string>>({
   opening: msg('Hermes ouvre le micro…'),
+  waiting: msg('Hermes attend'),
   listening: msg('Hermes écoute'),
   thinking: msg('Hermes réfléchit…'),
   speaking: msg('Hermes parle'),
 });
+// What the key, and its button, does now: send while Hermes listens, cut him off while he thinks or speaks, else talk.
+const TALK_LABEL = translated<Record<Exclude<VoiceState, 'opening'>, string>>({
+  off: msg('Parler'),
+  waiting: msg('Parler'),
+  listening: msg('Envoyer'),
+  thinking: msg('Couper'),
+  speaking: msg('Couper'),
+});
 const BARS = 28;
 
 // The spoken conversation, a lamp at the top right of the page, clear of the ticket and of the price axis: the sound heard or said as bars of gold, what Hermes is
-// doing, the key that closes it. Under it, the trader's last words as Hermes heard them, and a card for each thing he
-// did on the desk: an order prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal.
-// Nothing of it is kept.
+// doing, the key's next step on a button (talk, send, cut him off) and a button that closes it, as Escape does. Under
+// it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order prepared
+// waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
 export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
@@ -56,9 +66,15 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
         </span>
         {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" />}
         <span className="whitespace-nowrap">{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
-        <kbd className="text-2xs opacity-70" title={t('{key} ferme la conversation', { key: VOICE_KEY })}>
-          {VOICE_KEY}
-        </kbd>
+        {state !== 'opening' && (
+          <button type="button" onClick={voice.talk} className="flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
+            {TALK_LABEL[state]}
+            <kbd className="text-2xs font-normal opacity-70">{VOICE_KEY}</kbd>
+          </button>
+        )}
+        <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
+          ×
+        </button>
       </div>
       {heard && (
         <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">

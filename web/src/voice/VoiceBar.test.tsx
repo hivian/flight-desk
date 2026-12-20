@@ -47,6 +47,25 @@ describe('the voice bar', () => {
     }
   });
 
+  it('names the key’s next step on its button, and closes on the other', () => {
+    const talk = vi.fn();
+    const close = vi.fn();
+    const { rerender } = render(<VoiceBar voice={voiceWith({ state: 'listening', talk, close })} />);
+    const steps = (['waiting', 'listening', 'thinking', 'speaking'] as const).map((state) => {
+      rerender(<VoiceBar voice={voiceWith({ state, talk, close })} />);
+      return [screen.getByRole('status').textContent, screen.getByRole('button', { name: /^(Parler|Envoyer|Couper)/ }).textContent];
+    });
+    expect(steps).toEqual([
+      ['Hermes attendParlerCtrl+E×', 'ParlerCtrl+E'],
+      ['Hermes écouteEnvoyerCtrl+E×', 'EnvoyerCtrl+E'],
+      ['Hermes réfléchit…CouperCtrl+E×', 'CouperCtrl+E'],
+      ['Hermes parleCouperCtrl+E×', 'CouperCtrl+E'],
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: /^Couper/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fermer la conversation' }));
+    expect([talk.mock.calls.length, close.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('shows neither words nor cards before Hermes has heard anything, and nothing at all once closed', () => {
     const { rerender, container } = render(<VoiceBar voice={voiceWith({})} />);
     expect(screen.queryByLabelText('Ce que Hermes a entendu')).toBeNull();

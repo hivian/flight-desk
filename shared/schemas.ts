@@ -482,7 +482,8 @@ export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 // What Hermes may read of the account through its tools: everything, or, discreet, proportions only (percent of the
 // account, R), never an amount nor a quantity.
 // discreet: Hermes reads proportions only; voice: Cmd+E opens the spoken conversation on the chart.
-export const HermesPrefs = z.object({ discreet: z.boolean().default(false), voice: z.boolean().default(true) });
+// voiceEnd: how the trader's spoken turn ends, by Cmd+E again or at the pause after a sentence.
+export const HermesPrefs = z.object({ discreet: z.boolean().default(false), voice: z.boolean().default(true), voiceEnd: z.enum(['key', 'silence']).default('key') });
 export type HermesPrefs = z.infer<typeof HermesPrefs>;
 // The desk's language, kept under the preference `language`.
 export const LanguageSchema = z.enum(LANGUAGES);

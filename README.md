@@ -29,7 +29,7 @@ own machine, macOS, Windows or Linux, against your own account: no cloud, no tel
 
 ## What it does
 
-- **[Talk to your desk](https://hivian.github.io/flight-desk/#voice)**: press Cmd+E (Ctrl+E on Linux and Windows); Hermes sees your chart, names the bias you may not see and works the desk.
+- **[Talk to your desk](https://hivian.github.io/flight-desk/#voice)**: press Cmd+E (Ctrl+E on Linux and Windows), talk, press it again to send; Hermes sees your chart, names the bias you may not see and works the desk.
 - **[The plan is the order](https://hivian.github.io/flight-desk/#plan)**: entry, stop and target on the chart, the size from your risk, the stake and every limit shown before you send.
 - **[An analyst on your chart](https://hivian.github.io/flight-desk/#analyst)**: standard, Elliott wave or fundamental readings, levels and scenarios drawn, every call scored against the S&P 500.
 - **[A coach and an observation month](https://hivian.github.io/flight-desk/#coaching)**: a verdict on each trade, a month of limits measured without blocking, then a report.

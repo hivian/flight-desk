@@ -1,19 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import { VoiceEvent, type DeskCommand } from '../../../shared/desk-voice.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 import type { Period } from '../../../shared/schemas.ts';
 import { ApiError, listen, parse } from '../api.ts';
-import { BARGE_IN_FRAMES, sentenceFinder, toSpeechRate } from './speech.ts';
+import { toSpeechRate, turnTaker, type VoiceEnd, type VoiceState } from './speech.ts';
 
-// Talking with Hermes at the desk (Cmd+E): the microphone is listened to, each sentence goes to the engine with the
-// chart on screen, and his voice comes back as it is made. While he thinks the microphone is not heard; while he speaks,
-// the trader talking over him cuts him off, and his words are the next question.
+// Talking with Hermes at the desk, by one key (Cmd+E): it opens the voice and listens, sends what the trader said, and
+// cuts Hermes off to listen again; Escape closes it. Each turn goes to the engine with the chart on screen, and his
+// voice comes back as it is made. While he thinks the microphone is not heard. The trader may send at his pauses
+// instead (Settings): then he talking over Hermes cuts him off, his words the next question.
 // What he heard and what he did on the desk come back on the live stream, for this page's conversation alone: the
 // words shown, each command carried out on the page and shown as a card.
-// The shortcut as the trader's keyboard names it: Cmd on a Mac, Ctrl elsewhere (both open the voice everywhere).
+// The shortcut as the trader's keyboard names it: Cmd on a Mac, Ctrl elsewhere (both work everywhere).
 export const VOICE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘E' : 'Ctrl+E';
-export type VoiceState = 'off' | 'opening' | 'listening' | 'thinking' | 'speaking';
 // A card under the bar: something done on the desk (done), or an order prepared that waits for the trader (prepared).
 // `open`: the page what was done leads to (a note kept: the journal), opened from the card.
 export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; open?: 'journal' };
@@ -37,9 +37,10 @@ type Live = {
   session: string;
   turn: AbortController | null;
   sources: AudioBufferSourceNode[];
+  turns: ReturnType<typeof turnTaker>;
 };
 
-export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand) => void = () => undefined) {
+export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand) => void = () => undefined, end: VoiceEnd = 'key') {
   const [state, setShown] = useState<VoiceState>('off');
   const [error, setError] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
@@ -54,9 +55,11 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
   };
   const viewNow = useRef(view);
   const commandNow = useRef(onCommand);
+  const endNow = useRef(end);
   useEffect(() => {
     viewNow.current = view;
     commandNow.current = onCommand;
+    endNow.current = end;
   });
 
   const card = (text: string, tone: VoiceCard['tone'], open?: VoiceCard['open']) => {
@@ -82,8 +85,15 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
   // Hermes silenced: his turn stopped wherever it is, the voice already sent to the speaker dropped.
   const hush = (current: Live) => {
     current.turn?.abort();
+    current.turn = null;
     for (const source of current.sources) source.stop();
     current.sources = [];
+  };
+  // A step of the conversation carried out: Hermes cut off, the trader's words sent, or the state that follows shown.
+  const step = (current: Live, { state: next, speech, cut }: ReturnType<Live['turns']['key']>) => {
+    if (cut) hush(current);
+    if (speech) void turn(current, speech);
+    else if (next !== now.current) setState(next);
   };
 
   const close = () => {
@@ -95,6 +105,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
       void current.context.close();
     }
     setState('off');
+    setError(null);
     setHeard(null);
     setCards([]);
   };
@@ -152,7 +163,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     // The bar closed, or the trader's next question already asked over this answer.
     if (live.current !== current || current.turn !== mine) return;
     current.turn = null;
-    setState('listening');
+    setState(endNow.current === 'key' ? 'waiting' : 'listening');
   };
 
   const open = async () => {
@@ -186,21 +197,17 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     source.connect(mic);
     speaker.connect(context.destination);
     speaker.connect(out);
-    const current: Live = { context, stream, mic, out, speaker, session: crypto.randomUUID(), turn: null, sources: [] };
+    const current: Live = { context, stream, mic, out, speaker, session: crypto.randomUUID(), turn: null, sources: [], turns: turnTaker(() => endNow.current) };
     live.current = current;
-    const finder = sentenceFinder();
-    capture.port.onmessage = (event: MessageEvent<Float32Array>) => {
-      const state = now.current;
-      if (state !== 'listening' && state !== 'speaking') return finder.reset();
-      const speech = finder.push(toSpeechRate(event.data, context.sampleRate), state === 'speaking' ? BARGE_IN_FRAMES : undefined);
-      // The trader talking over Hermes: he stops, and the rest of the sentence is listened to as a question.
-      if (state === 'speaking' && finder.hearing()) {
-        hush(current);
-        setState('listening');
-      }
-      if (speech) void turn(current, speech);
-    };
-    setState('listening');
+    capture.port.onmessage = (event: MessageEvent<Float32Array>) => step(current, current.turns.mic(now.current, toSpeechRate(event.data, context.sampleRate)));
+    step(current, current.turns.opened());
+  };
+
+  // Cmd+E, or the bar's button: the voice opened, what was said sent, or Hermes cut off to listen.
+  const talk = () => {
+    const current = live.current;
+    if (current) step(current, current.turns.key(now.current));
+    else if (now.current === 'off') void open();
   };
 
   // The bar closed with the page.
@@ -213,9 +220,31 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     cards,
     // The conversation's id, which the engine's news names.
     session: () => live.current?.session ?? null,
-    // What the bar draws: the trader's voice while he talks, Hermes' while he answers.
-    analyser: () => (state === 'speaking' ? live.current?.out : live.current?.mic) ?? null,
-    toggle: () => (live.current || state === 'opening' ? close() : void open()),
-    dismissError: () => setError(null),
+    // What the bar draws: the trader's voice while he is listened to, Hermes' while he answers.
+    analyser: () => (state === 'speaking' ? live.current?.out : state === 'listening' ? live.current?.mic : null) ?? null,
+    talk,
+    close,
   };
+}
+
+// Cmd+E and Escape, on any page. Escape closes the voice unless something else takes it: a modal dialog or a menu
+// open, or a handler that marks it taken (a drawing let go, the chart's menu or the Hermes window closed).
+export function useVoiceKeys(voice: Pick<ReturnType<typeof useVoice>, 'state' | 'error' | 'talk' | 'close'>, allowed: boolean) {
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    if (!allowed) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'e') {
+      event.preventDefault();
+      // Held down, the key repeats: one press, one step.
+      if (!event.repeat) voice.talk();
+      return;
+    }
+    if (event.key !== 'Escape' || (voice.state === 'off' && !voice.error) || document.querySelector('dialog:modal, :popover-open')) return;
+    // Once every other handler has had it.
+    setTimeout(() => event.defaultPrevented || voice.close());
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => onKey(event);
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 }

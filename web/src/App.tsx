@@ -55,7 +55,7 @@ import { useIncognito } from './incognito.ts';
 import { useHermesPrefs } from './settings/hermes-prefs.ts';
 import { FirstSteps } from './shell/FirstSteps.tsx';
 import { useFirstSteps, type FirstStep } from './shell/first-steps.ts';
-import { useVoice } from './voice/use-voice.ts';
+import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
 import { isIndicatorName } from './chart/indicator-catalog.ts';
 import { VoiceBar } from './voice/VoiceBar.tsx';
@@ -170,9 +170,11 @@ export function App() {
     previewing: ticketOpen && !prefs.drawing.planShown,
   });
 
-  // Talking with Hermes about the chart (Cmd+E opens and closes it, on any page): its stock, unit, indicators and the
-  // bars in view go with each sentence. What he does on the desk meanwhile comes back as commands, carried out below.
+  // Talking with Hermes about the chart (Cmd+E opens it, sends each turn, cuts him off; Escape closes it; on any page):
+  // its stock, unit, indicators and the bars in view go with each turn. What he does on the desk meanwhile comes back as
+  // commands, carried out below. Off in Settings, Cmd+E is the browser's again.
   const deskCommand = useRef<(command: DeskCommand) => void>(() => undefined);
+  const [{ voice: voiceAllowed, voiceEnd }] = useHermesPrefs();
   const voice = useVoice(
     () => ({
       symbol: instrument?.symbol ?? '',
@@ -181,7 +183,9 @@ export function App() {
       indicators: indicatorPrefs.indicators.map((s) => `${s.name}(${s.params.join(', ')})`),
     }),
     (command) => deskCommand.current(command),
+    voiceEnd,
   );
+  useVoiceKeys(voice, voiceAllowed);
   // Asked by voice, each at its moment: an order alone's shares, a working order's cancel, the ticket lit as it opens.
   const [voiceQty, setVoiceQty] = useState<{ symbol: string; qty: number; at: number } | null>(null);
   const [cancelAsked, setCancelAsked] = useState<{ orderId: string; at: number } | null>(null);
@@ -191,18 +195,6 @@ export function App() {
     const off = setTimeout(() => setVoiceGlow(0), VOICE_GLOW_MS);
     return () => clearTimeout(off);
   }, [voiceGlow]);
-  // Off in Settings, Cmd+E is the browser's again.
-  const [{ voice: voiceAllowed }] = useHermesPrefs();
-  const onVoiceKey = useEffectEvent((event: KeyboardEvent) => {
-    if (!voiceAllowed || !(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'e') return;
-    event.preventDefault();
-    voice.toggle();
-  });
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => onVoiceKey(event);
-    window.addEventListener('keydown', listener);
-    return () => window.removeEventListener('keydown', listener);
-  }, []);
   // A link to a block of Réglages from elsewhere on the page: the view, then the block once drawn, kept in view while
   // the blocks above it fill in as their settings arrive.
   // ponytail: kept for a fixed 2 s; watch the loads themselves if a block ever takes longer.
@@ -226,7 +218,7 @@ export function App() {
   }, []);
   const voiceOn = voice.state !== 'off';
   useEffect(() => {
-    if (!voiceAllowed && voiceOn) voice.toggle();
+    if (!voiceAllowed && voiceOn) voice.close();
   }, [voiceOn, voice, voiceAllowed]);
 
   // A new desk's first steps, ticked as the trader does them: another stock opened, the ticket opened, an order sent (or
