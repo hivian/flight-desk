@@ -86,10 +86,10 @@ describe('placeOrder', () => {
     expect(gateway.calls.map((call) => call.ref)).toEqual([order.clientOrderId, order.clientOrderId]);
   });
 
-  it('retries an order whose response was lost without re-checking the limits it already counts against', async () => {
+  it('retries an order whose response was lost without re-checking the limits it already counts against, the day lock neither', async () => {
     const gateway = brokerFailing(['after']);
     const store = createDecisionStore(openDatabase(':memory:'));
-    const oneTradeADay = withLimit('TRADES_PER_DAY', 1);
+    const oneTradeADay = { ...withLimit('TRADES_PER_DAY', 1), dayLock: true };
     const order = OrderRequest.parse(airbusOrder());
 
     expect(await placeOrder(deps(gateway, store, oneTradeADay), order)).toMatchObject({ kind: 'broker_error' });

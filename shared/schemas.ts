@@ -62,6 +62,9 @@ export const LimitKind = z.enum(LIMIT_KINDS);
 export type LimitKind = z.infer<typeof LimitKind>;
 // The records keep limits since removed (the open risk, the leverage): read back, they are left out.
 export const isLimitKind = (kind: string): kind is LimitKind => (LIMIT_KINDS as readonly string[]).includes(kind);
+// The day's lock, logged with the limits: on (1), new orders stop once the day's loss or its trades reach their limit.
+export const DAY_LOCK = 'DAY_LOCK';
+export type LimitChangeKind = LimitKind | typeof DAY_LOCK;
 export const TradingMode = z.enum(['paper', 'live']);
 export type TradingMode = z.infer<typeof TradingMode>;
 // Whole shares, at least one.
@@ -264,7 +267,7 @@ export type PriceAlert = {
   triggeredPrice: number | null;
 };
 
-// The month of observation: the limits are measured and kept with each order, none blocks one.
+// The month of observation: the limits are measured and kept with each order, none blocks one, the day's lock neither.
 export type ObservationWindow = { since: number; until: number };
 export const OBSERVATION_DAYS = { default: 30, min: 7, max: 90 } as const;
 export const ObservationStart = z.object({ days: z.number().int().min(OBSERVATION_DAYS.min).max(OBSERVATION_DAYS.max) });
@@ -351,7 +354,8 @@ export const AccountWire = z.object({
 });
 
 export type Limits = Record<LimitKind, number>;
-export type LimitConfig = { limits: Limits; nearRatio: number };
+// dayLock: absent, off (the lab's runs, saved before it).
+export type LimitConfig = { limits: Limits; nearRatio: number; dayLock?: boolean };
 export type CheckState = 'ok' | 'near' | 'breached';
 // `limit` is a maximum, or a minimum for the kinds in FLOOR_LIMITS.
 export type Check = { kind: LimitKind; measured: number; limit: number; state: CheckState };
@@ -553,15 +557,19 @@ export const OrderMerge = z.object({ into: z.string().min(1) });
 // A desk order changed at the broker: its price, or its quantity.
 export const OrderChange = z.object({ price: Price }).or(z.object({ qty: Qty }));
 
-export const LimitChange = z
-  .object({
-    kind: LimitKind,
-    value: z.number({ error: () => t('Valeur invalide.') }).positive({ error: () => t('Une limite doit être positive.') }),
-    reason: text(msg('Écris pourquoi tu changes cette limite.'), msg('Le motif')),
-  })
-  .refine((change) => change.kind !== 'TRADES_PER_DAY' || Number.isInteger(change.value), {
-    error: () => t('Le nombre de trades doit être entier.'),
-  });
+const LimitReason = text(msg('Écris pourquoi tu changes cette limite.'), msg('Le motif'));
+export const LimitChange = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: LimitKind,
+      value: z.number({ error: () => t('Valeur invalide.') }).positive({ error: () => t('Une limite doit être positive.') }),
+      reason: LimitReason,
+    })
+    .refine((change) => change.kind !== 'TRADES_PER_DAY' || Number.isInteger(change.value), {
+      error: () => t('Le nombre de trades doit être entier.'),
+    }),
+  z.object({ kind: z.literal(DAY_LOCK), value: z.union([z.literal(0), z.literal(1)]), reason: LimitReason }),
+]);
 export type LimitChange = z.infer<typeof LimitChange>;
 export type LimitChangeRecord = LimitChange & { at: number };
 

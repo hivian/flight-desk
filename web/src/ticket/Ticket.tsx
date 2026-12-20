@@ -163,6 +163,7 @@ export function Ticket(props: Props) {
         <SimpleOrder
           instrument={instrument}
           account={account}
+          limitConfig={limitConfig}
           lastPrice={lastPrice}
           tickOf={tickOf}
           side={props.side}

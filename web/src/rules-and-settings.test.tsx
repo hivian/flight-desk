@@ -86,6 +86,24 @@ describe('rules and settings', () => {
     expect(asked.filter((a) => a === `GET ${API.observation}`).length).toBe(2);
   });
 
+  it('turns the day lock on with a reason, as a limit is changed', async () => {
+    const sent: unknown[] = [];
+    engine(
+      (url) => (url === API.limitChanges ? json([]) : url === API.observation ? json({ active: null, last: null, report: null }) : undefined),
+      (url, init) => (url === API.limits && init?.method === 'PUT' ? (sent.push(JSON.parse(init.body as string)), json({ ...LIMITS, dayLock: true })) : undefined),
+    );
+    const onChanged = vi.fn();
+    render(<LimitsView config={LIMITS} onChanged={onChanged} currency="EUR" />);
+    const lock = screen.getAllByRole('listitem').find((li) => li.textContent!.includes('Verrou du jour'))!;
+    expect(lock.textContent).toMatch(/désactivé/);
+    fireEvent.click(screen.getByRole('button', { name: 'Activer' }));
+    expect(screen.queryByLabelText('Nouvelle valeur')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Pourquoi tu la changes'), { target: { value: 'Deux pertes, j’arrête' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ ...LIMITS, dayLock: true }));
+    expect(sent).toEqual([{ kind: 'DAY_LOCK', value: 1, reason: 'Deux pertes, j’arrête' }]);
+  });
+
   it('starts an observation for the duration chosen, and stops it', async () => {
     let running = false;
     const asked = engine(

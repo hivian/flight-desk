@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, LEVEL_COPY, marketRefusalMessage, MODE_COPY, offTickMessage, planIssueMessage } from '../../../shared/copy.ts';
+import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, dayLockMessage, LEVEL_COPY, marketRefusalMessage, MODE_COPY, offTickMessage, planIssueMessage } from '../../../shared/copy.ts';
 import { formatMoney, formatQuote } from '../../../shared/format.ts';
 import { sideOf } from '../../../shared/orders.ts';
 import { AnyOrderRequest, LimitChange, lotMessage, ObservationStart, OrderChange, OrderMerge, type ApiErrorBody, type OrderPlaced, type Side, type PlanLevel } from '../../../shared/schemas.ts';
@@ -23,6 +23,7 @@ export const STATUS: Record<PlaceOrderResult['kind'], number> = {
   market: 409,
   no_price: 409,
   cap: 409,
+  locked: 409,
   placed: 200,
   refused: 409,
   broker_error: 502,
@@ -62,6 +63,8 @@ export function orderResponse(result: PlaceOrderResult, side: Side): OrderPlaced
       return {
         error: t('Cet ordre engagerait {notional}, au-delà du plafond de {cap} par ordre. Éloigne le stop ou baisse le risque.', { notional: formatMoney(result.notional, result.currency), cap: formatMoney(result.cap, result.currency) }),
       };
+    case 'locked':
+      return { error: dayLockMessage(result.reached)! };
     case 'refused':
       return {
         error: `${t("IBKR a refusé l'ordre ({reason}) : il n'est pas parti.", { reason: result.reason })}${result.journalError ? ` ${t("Échec d'écriture au journal : {error}", { error: result.journalError })}` : ''}`,

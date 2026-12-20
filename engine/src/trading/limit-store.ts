@@ -1,4 +1,4 @@
-import { isLimitKind, type LimitChange, type LimitChangeRecord, type LimitConfig } from '../../../shared/schemas.ts';
+import { DAY_LOCK, isLimitKind, type LimitChange, type LimitChangeRecord, type LimitConfig } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
 
 export { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
@@ -13,12 +13,18 @@ export function createLimitStore(db: Db, defaults: LimitConfig) {
 
   return {
     current(): LimitConfig {
-      const changed = latest.all().filter((row) => isLimitKind(row.kind));
-      return { ...defaults, limits: { ...defaults.limits, ...Object.fromEntries(changed.map((row) => [row.kind, row.value])) } };
+      const rows = latest.all();
+      const changed = rows.filter((row) => isLimitKind(row.kind));
+      const lock = rows.find((row) => row.kind === DAY_LOCK);
+      return {
+        ...defaults,
+        limits: { ...defaults.limits, ...Object.fromEntries(changed.map((row) => [row.kind, row.value])) },
+        ...(lock ? { dayLock: lock.value === 1 } : {}),
+      };
     },
     change(change: LimitChange, at: number): void {
       insert.run({ ...change, at });
     },
-    history: (): LimitChangeRecord[] => history.all().filter((row) => isLimitKind(row.kind)),
+    history: (): LimitChangeRecord[] => history.all().filter((row) => isLimitKind(row.kind) || row.kind === DAY_LOCK),
   };
 }

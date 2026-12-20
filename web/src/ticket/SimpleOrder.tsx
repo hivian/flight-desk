@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { actionOf } from '../../../shared/orders.ts';
-import { accountChoice, cryptoTicker, isCryptoSymbol, lotOf, type OrderType, Side, type Account, type Instrument, hasExtendedHours } from '../../../shared/schemas.ts';
+import { accountChoice, cryptoTicker, isCryptoSymbol, lotOf, type OrderType, Side, type Account, type Instrument, type LimitConfig, hasExtendedHours } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, parseDecimal } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { Dialog, Section, Segmented } from '../ui.tsx';
@@ -28,6 +28,8 @@ export type AttachedLegs = { stop: number | null; target: number | null };
 type Props = {
   instrument: Instrument;
   account: Account;
+  // The limits in force: the day's lock holds an order that opens a position.
+  limitConfig: LimitConfig;
   lastPrice: number | null;
   tickOf: TickRule;
   // Bought or sold, as the chart's buttons or this ticket last set it.
@@ -48,10 +50,11 @@ type Props = {
 };
 
 // An order alone, without the trade tool: a stop or a target added to a position afterwards, an exit in part, or an
-// entry with its stop and target ticked. No limits; against a position held, its whole quantity by default. Its prices
-// show as dashed lines on the chart, dragged there as well as typed here; at the market the order itself has none.
+// entry with its stop and target ticked. No limits but the day's lock on an entry; against a position held, its whole
+// quantity by default. Its prices show as dashed lines on the chart, dragged there as well as typed here; at the market
+// the order itself has none.
 export function SimpleOrder(props: Props) {
-  const { instrument, account, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null } = props;
+  const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null } = props;
   const [typedQty, setTypedQty] = useState<number | null>(presetQty?.qty ?? null);
   useEffect(() => {
     if (presetQty) setTypedQty(presetQty.qty);
@@ -81,7 +84,7 @@ export function SimpleOrder(props: Props) {
   // A stop limit's limit: typed, else half a percent past the stop on the side the order fills.
   const stopLimit = orderType === 'STPLMT';
   const limitPrice = stopLimit ? (typedLimit ?? (price === null ? null : snapToTick(price * (1 + ((action === 'SELL' ? -1 : 1) * STOP_LIMIT_GAP_PCT) / 100), tickOf))) : null;
-  const { closes, stop, target, blocker } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice });
+  const { closes, stop, target, blocker } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice, limitConfig });
   // The price it fills at, the last one at the market: what its stop and target stand from.
   const fillsAt = market ? lastPrice : price;
   const sign = side === 'LONG' ? 1 : -1;

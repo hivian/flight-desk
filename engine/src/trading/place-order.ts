@@ -1,7 +1,7 @@
 import { messageOf } from '../../../shared/errors.ts';
 import { parisDay } from '../../../shared/time.ts';
 import { againstPosition, livePrice } from '../../../shared/orders.ts';
-import { evaluateOrder, fxRate, isOnTick, marketRefusal, planIssue, tickRule, type MarketRefusal, type PlanIssue } from '../../../shared/risk.ts';
+import { dayLock, evaluateOrder, fxRate, isOnTick, marketRefusal, planIssue, tickRule, type MarketRefusal, type PlanIssue } from '../../../shared/risk.ts';
 import {
   chartOnly,
   lotOf,
@@ -47,6 +47,8 @@ export type PlaceOrderResult =
   | { kind: 'market'; refusal: MarketRefusal }
   | { kind: 'no_price'; orderType: Exclude<OrderType, 'LMT'> }
   | { kind: 'cap'; notional: number; cap: number; currency: Currency }
+  // The day's lock: the day's loss or its trades past their limit, and the trader asked that it stop new orders.
+  | { kind: 'locked'; reached: Check[] }
   | ({ kind: 'placed' } & OrderPlaced)
   | { kind: 'refused'; reason: string; journalError: string | null }
   | { kind: 'broker_error'; reason: string; journalError: string | null }
@@ -61,7 +63,8 @@ export type PlaceOrderResult =
 export type TradingDeps = {
   gateway: BrokerGateway;
   store: DecisionStore;
-  // The window of observation in force: the limits are measured and kept with the order, none blocks it.
+  // The window of observation in force: the limits are measured and kept with the order, none blocks it, the day's lock
+  // neither.
   observing?: () => ObservationWindow | null;
   limitConfig: LimitConfig;
   now: () => number;
@@ -158,6 +161,10 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
     // IBKR lists the day's orders and fills only: a day later, a resend could no longer tell it left.
     if (parisDay(stored.submittedAt) !== parisDay(now())) return { kind: 'stale' };
   }
+  // A new trade, once the day is lost and the lock on; a resend was judged at its first attempt, and counts among the
+  // day's trades itself.
+  const reached = stored ? [] : dayLock(account, limitConfig);
+  if (reached.length > 0) return { kind: 'locked', reached };
 
   // A resend is measured again against the market and the cap, as the price may have run since the first attempt; the
   // limits counting trades stay as they were checked then.
@@ -174,7 +181,7 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
   if (cap != null && !(evaluated.exposure.notional <= cap)) {
     return { kind: 'cap', notional: evaluated.exposure.notional, cap, currency: account.baseCurrency };
   }
-  // The limits warn, none blocks: measured once, they are kept with the order.
+  // The limits warn, none blocks (the day's lock aside, above): measured once, they are kept with the order.
   const checks: Check[] = stored ? stored.checks : evaluated.checks;
   if (!stored) store.insert({ clientOrderId: order.clientOrderId, request, checks, mode: account.mode, submittedAt: now() });
 

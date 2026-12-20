@@ -1,9 +1,10 @@
-import { marketRefusalMessage } from './copy.ts';
+import { dayLockMessage, marketRefusalMessage } from './copy.ts';
 import { describe, expect, it } from 'vitest';
 import { planIssueMessage } from './copy.ts';
 import {
   breachedKinds,
   checks,
+  dayLock,
   distanceInView,
   distancePct,
   evaluateOrder,
@@ -248,6 +249,26 @@ describe('checks', () => {
     expect(at(0.21)).toBe('near');
     expect(at(0.19)).toBe('breached');
     expect(at(Number.NaN)).toBe('breached');
+  });
+
+  it('locks the day, the lock on, once its loss or its trades reach their limit; never in the month of observation', () => {
+    const locked = { ...config, dayLock: true };
+    const kinds = (patch: Partial<Account>, limits: LimitConfig = locked) => dayLock({ ...account, ...patch }, limits).map((c) => c.kind);
+    // The lock off: the day lost, nothing held.
+    expect(kinds({ tradesToday: 4, dayPnl: -1000 }, config)).toEqual([]);
+    expect(kinds({})).toEqual([]);
+    // The order's own risk aside: a day 1 % down is not lost, 1.6 % is; the fourth trade done, a fifth is one too many.
+    expect(kinds({ dayPnl: -500 })).toEqual([]);
+    expect(kinds({ dayPnl: -800 })).toEqual(['DAY_LOSS_PCT']);
+    expect(kinds({ tradesToday: 4 })).toEqual(['TRADES_PER_DAY']);
+    // A day's loss unknown counts as reached, as every limit fails closed.
+    expect(kinds({ dayPnl: Number.NaN })).toEqual(['DAY_LOSS_PCT']);
+    expect(kinds({ tradesToday: 4, observation: { since: 0, until: Number.MAX_SAFE_INTEGER } })).toEqual([]);
+    expect(dayLockMessage(dayLock({ ...account, tradesToday: 4 }, locked))).toBe(
+      'Verrou du jour (limite de 4 trades par jour atteinte) : aucun nouvel ordre d’entrée avant minuit, heure de Paris. Sorties, stops et annulations restent permis.',
+    );
+    expect(dayLockMessage(dayLock({ ...account, dayPnl: -800 }, locked))).toMatch(/^Verrou du jour \(perte du jour de 1,6\s%, ta limite est 1,5\s%\)/);
+    expect(dayLockMessage([])).toBeNull();
   });
 
   it('fails closed when a measure or a limit is missing', () => {

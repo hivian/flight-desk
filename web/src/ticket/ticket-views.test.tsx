@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.ts';
-import { tickRule } from '../../../shared/risk.ts';
+import { DEFAULT_LIMIT_CONFIG, tickRule } from '../../../shared/risk.ts';
 import { PendingOrders } from './PendingOrders.tsx';
 import { SimpleOrder } from './SimpleOrder.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
@@ -26,7 +26,7 @@ describe('ticket views', () => {
 
   const simple = (props: Partial<Parameters<typeof SimpleOrder>[0]>) => {
     const base = {
-      instrument: AIR, account: account(30), lastPrice: 152, tickOf, side: 'SHORT' as const, onSideChange: vi.fn(), orderType: 'STP' as const, onOrderTypeChange: vi.fn(),
+      instrument: AIR, account: account(30), limitConfig: DEFAULT_LIMIT_CONFIG, lastPrice: 152, tickOf, side: 'SHORT' as const, onSideChange: vi.fn(), orderType: 'STP' as const, onOrderTypeChange: vi.fn(),
       price: 149, onPriceChange: vi.fn(), legs: { stop: null, target: null }, onLegChange: vi.fn(), submission: submission(), onConfirmed: vi.fn(),
     };
     const all = { ...base, ...props };
@@ -92,6 +92,23 @@ describe('ticket views', () => {
     simple({ account: { ...account(30), connected: false } as Account });
     expect(screen.getByRole('status').textContent).toMatch(/déconnecté/);
     expect(screen.getByRole('button', { name: /^Vendre/ })).toHaveProperty('disabled', true);
+  });
+
+  it('shows the day lock before the send: an entry held with its reason, an exit still leaves', () => {
+    const lost = (held: number) => ({ ...account(held), dayPnl: 0, tradesToday: 4, observation: null }) as Account;
+    const locked = { ...DEFAULT_LIMIT_CONFIG, dayLock: true };
+    simple({ account: lost(0), limitConfig: locked, side: 'LONG', orderType: 'LMT', price: 150 });
+    fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '20' } });
+    expect(screen.getByRole('status').textContent).toMatch(/^Verrou du jour \(limite de 4 trades par jour atteinte\)/);
+    expect(screen.getByRole('button', { name: /^Acheter 20 AIR/ })).toHaveProperty('disabled', true);
+    cleanup();
+    // The lock off, the same day sends; the lock on, the stop of the position held sends.
+    simple({ account: lost(0), side: 'LONG', orderType: 'LMT', price: 150 });
+    fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '20' } });
+    expect(screen.getByRole('button', { name: /^Acheter 20 AIR/ })).toHaveProperty('disabled', false);
+    cleanup();
+    simple({ account: lost(30), limitConfig: locked });
+    expect(screen.getByRole('button', { name: /^Vendre 30 AIR/ })).toHaveProperty('disabled', false);
   });
 
   it("lists the stock's orders: a desk order's price typed and applied or put back, an order placed elsewhere read only", async () => {
