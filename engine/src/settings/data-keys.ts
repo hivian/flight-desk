@@ -5,8 +5,9 @@ import type { DataKeysChange, DataSourcesStatus, NewsFeedState } from '../../../
 
 // The keys of the optional data sources, given in the page (the onboarding, Réglages › Données): Alpaca's for the news
 // tab, Eulerpool's for the fundamentals (their indicators and the fundamental analysis). Kept in a file of their own
-// readable by its owner alone, never sent back to the browser. A key in .env wins over the page's: the page says it is
-// set there.
+// readable by its owner alone, never sent back to the browser. A key still in .env, where they were set before the page
+// took them, is moved into the file at the start when the file has none for its source: the page then holds it.
+// ponytail: a key taken off in the page comes back at the next start while it is still in .env; the log says to remove it.
 const AlpacaKeys = z.object({ key: z.string(), secret: z.string() });
 const Stored = z.object({ alpaca: AlpacaKeys.nullable().default(null), eulerpool: z.string().nullable().default(null) });
 type Stored = z.infer<typeof Stored>;
@@ -32,21 +33,28 @@ export function createDataKeys(file: string, env: { alpaca: AlpacaKeys | null; e
     stored = NONE;
   }
   const save = () => saveOwnerOnly(file, JSON.stringify(stored));
+  const imported = (stored.alpaca === null && env.alpaca !== null) || (stored.eulerpool === null && env.eulerpool !== null);
+  if (imported) {
+    stored = { alpaca: stored.alpaca ?? env.alpaca, eulerpool: stored.eulerpool ?? env.eulerpool };
+    save();
+  }
   return {
-    alpaca: () => env.alpaca ?? stored.alpaca,
-    eulerpool: () => env.eulerpool ?? stored.eulerpool,
-    // What changed, for the sources to be made again from it. A source set in .env is not changed from the page.
+    // Some key taken from .env at this start, for the engine to say they can be removed from it.
+    imported,
+    alpaca: () => stored.alpaca,
+    eulerpool: () => stored.eulerpool,
+    // What changed, for the sources to be made again from it.
     change(change: DataKeysChange): { news: boolean; fundamentals: boolean } {
-      const news = change.alpaca !== undefined && env.alpaca === null;
-      const fundamentals = change.eulerpool !== undefined && env.eulerpool === null;
+      const news = change.alpaca !== undefined;
+      const fundamentals = change.eulerpool !== undefined;
       stored = { alpaca: news ? (change.alpaca ?? null) : stored.alpaca, eulerpool: fundamentals ? (change.eulerpool ?? null) : stored.eulerpool };
       save();
       return { news, fundamentals };
     },
     status(news: NewsFeedState): DataSourcesStatus {
       return {
-        news: { configured: (env.alpaca ?? stored.alpaca) !== null, fromEnv: env.alpaca !== null, state: news.state, problem: news.problem },
-        fundamentals: { configured: (env.eulerpool ?? stored.eulerpool) !== null, fromEnv: env.eulerpool !== null },
+        news: { configured: stored.alpaca !== null, state: news.state, problem: news.problem },
+        fundamentals: { configured: stored.eulerpool !== null },
       };
     },
   };

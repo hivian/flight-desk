@@ -143,6 +143,5 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 | `DESK_LIVE_DB_PATH` / `DESK_LISTS_PATH` / `DESK_AUTH_PATH` | `data/desk-live.db` / `data/desk-lists.db` / `data/desk-auth.json` | live account journal, watchlists shared by the accounts, desk password |
 | `DESK_WEB_ROOT` | `dist/web` | interface served in production |
 | `DESK_ALLOWED_HOSTS` | the machine addresses | extra host names accepted |
-| `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` | unset | news stream. The Alpaca free plan allows one stream at a time per account. Can also be entered in Settings › Data (kept in `data/data-keys.json`); the `.env` value wins |
-| `EULERPOOL_API_KEY` | unset | chart fundamentals (P/E, FCF yield %, EV/EBITDA), company profile and events (earnings, dividends, splits). Free [Eulerpool](https://eulerpool.com/developers/register) key, at most nine requests per stock per week, monthly cap of 20,000 set by the desk. Without it, Hermes' fundamental analysis is refused. Can also be entered in Settings › Data; the `.env` value wins |
+| `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` / `EULERPOOL_API_KEY` | unset | former location of the data keys, now entered in Settings › Data (kept in `data/data-keys.json`). Imported there at the start when it has none for that source, then safe to remove. Eulerpool: at most nine requests per stock per week, monthly cap of 20,000 set by the desk |
 | `HERMES_WEBHOOK_URL` / `HERMES_WEBHOOK_SECRET` | unset | former location of the alerts route. Imported into Settings once, then safe to remove |

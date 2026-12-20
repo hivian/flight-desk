@@ -99,7 +99,8 @@ gatherLists(listsDb, [config.dbPath, config.liveDbPath]);
 // The stocks of the open account, its positions and lists, whose headlines all pass; none between two accounts.
 const NO_STOCKS: ReadonlySet<string> = new Set();
 let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
-// The optional sources' keys, from .env or given in the page: read at each use, so that a key given takes effect at once.
+// The optional sources' keys, given in the page (or taken once from .env): read at each use, so that a key given takes
+// effect at once.
 const dataKeys = createDataKeys(join(dirname(config.authPath), 'data-keys.json'), { alpaca: config.alpaca, eulerpool: config.eulerpoolKey });
 // The SMTP account the alerts are mailed with, given in the page.
 const mail = createMailSettings(join(dirname(config.authPath), 'mail.json'));
@@ -349,6 +350,9 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
 
   if (config.alertRouteToImport && hermes.importAlertRoute(config.alertRouteToImport)) {
     app.log.info('Route des alertes reprise du .env dans les réglages : HERMES_WEBHOOK_URL et HERMES_WEBHOOK_SECRET peuvent en être retirés.');
+  }
+  if (dataKeys.imported) {
+    app.log.info('Clés de données reprises du .env dans les réglages : ALPACA_API_KEY_ID, ALPACA_API_SECRET_KEY et EULERPOOL_API_KEY peuvent en être retirés.');
   }
 
   // The alert route as set in the Réglages view, read at each send; nothing runs while it is off.

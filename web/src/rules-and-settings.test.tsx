@@ -7,7 +7,7 @@ import { AccountSwitcher, reconnect } from './shell/AccountSwitcher.tsx';
 import { LimitsView } from './limits/LimitsView.tsx';
 import { ProcessRules } from './limits/ProcessRules.tsx';
 import { FlexSettingsForm } from './settings/FlexSettingsForm.tsx';
-import { HermesSettingsForm } from './settings/HermesSettingsForm.tsx';
+import { HermesSettingsForm, useHermesSettings } from './settings/HermesSettingsForm.tsx';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 type Route = (url: string, init?: RequestInit) => Response | undefined;
@@ -147,12 +147,13 @@ describe('rules and settings', () => {
       }
       return json(settings);
     });
-    render(<HermesSettingsForm />);
+    const Alerts = () => <HermesSettingsForm part="alerts" hermes={useHermesSettings()} />;
+    render(<Alerts />);
     fireEvent.click(await screen.findByLabelText(/Envoyer les alertes/));
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await screen.findByText('Donne l’adresse et le secret de la route.');
-    fireEvent.change(screen.getAllByLabelText('Adresse de la route')[0]!, { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
-    fireEvent.change(screen.getAllByLabelText('Secret de la route')[0]!, { target: { value: 'un-secret-de-route-16' } });
+    fireEvent.change(screen.getByLabelText('Adresse de la route'), { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
+    fireEvent.change(screen.getByLabelText('Secret de la route'), { target: { value: 'un-secret-de-route-16' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await screen.findByText('Enregistré.');
   });

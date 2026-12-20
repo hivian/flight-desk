@@ -52,7 +52,6 @@ export function DataSourcesForm() {
         free={t(NEWS.free)}
         where={NEWS.where}
         configured={status.news.configured}
-        fromEnv={status.news.fromEnv}
         state={status.news.configured ? newsState(status.news) : null}
         fields={[
           { name: 'key', label: t('Identifiant de clé (Key ID)') },
@@ -68,7 +67,6 @@ export function DataSourcesForm() {
         free={t(FUNDAMENTALS.free)}
         where={FUNDAMENTALS.where}
         configured={status.fundamentals.configured}
-        fromEnv={status.fundamentals.fromEnv}
         state={null}
         fields={[{ name: 'key', label: t('Clé d’API') }]}
         onSave={(values) => send({ eulerpool: values.key! })}
@@ -89,7 +87,6 @@ type SourceProps = {
   where?: string;
   whereLabel?: string;
   configured: boolean;
-  fromEnv: boolean;
   // A word on its state beyond set or not (the news stream offline); null when nothing to add.
   state: string | null;
   // Shown as typed, not hidden (a login); kept as typed, not trimmed (a password).
@@ -102,7 +99,7 @@ type SourceProps = {
 };
 
 // One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
-export function Source({ title, adds, free, where, whereLabel, configured, fromEnv, state, fields, changeLabel, onSave, onRemove, onFail }: SourceProps) {
+export function Source({ title, adds, free, where, whereLabel, configured, state, fields, changeLabel, onSave, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -118,10 +115,9 @@ export function Source({ title, adds, free, where, whereLabel, configured, fromE
       .catch((failure: unknown) => (failure instanceof Error ? setProblem(failure.message) : onFail(failure)))
       .finally(() => setBusy(false));
   };
-  const asking = !fromEnv && (!configured || editing);
+  const asking = !configured || editing;
   let badge: ReactNode;
-  if (fromEnv) badge = <Badge tone="good">{t('Réglée dans .env')}</Badge>;
-  else if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? t('Active')}</Badge>;
+  if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? t('Active')}</Badge>;
   else badge = <Badge tone="muted">{t('Désactivée')}</Badge>;
 
   return (
@@ -171,33 +167,31 @@ export function Source({ title, adds, free, where, whereLabel, configured, fromE
           {problem}
         </p>
       )}
-      {!fromEnv && (
-        <div className="flex flex-wrap gap-2">
-          {asking ? (
-            <>
-              <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
-                {busy ? t('Enregistrement…') : t('Enregistrer')}
+      <div className="flex flex-wrap gap-2">
+        {asking ? (
+          <>
+            <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
+              {busy ? t('Enregistrement…') : t('Enregistrer')}
+            </button>
+            {configured && (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>
+                {t('Annuler')}
               </button>
-              {configured && (
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>
-                  {t('Annuler')}
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
-                {changeLabel ?? t('Changer la clé')}
+            )}
+          </>
+        ) : (
+          <>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
+              {changeLabel ?? t('Changer la clé')}
+            </button>
+            {onRemove && (
+              <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => run(onRemove)}>
+                {t('Retirer')}
               </button>
-              {onRemove && (
-                <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => run(onRemove)}>
-                  {t('Retirer')}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      )}
+            )}
+          </>
+        )}
+      </div>
     </form>
   );
 }

@@ -37,6 +37,19 @@ const routeChange = ({ enabled, url, secret }: RouteForm): RouteChange => ({
   url: url.trim() === '' ? null : url.trim(),
   ...(secret.trim() !== '' && { secret: secret.trim() }),
 });
+const changeOf = (form: Form): HermesSettingsChange => ({
+  mcpEnabled: form.mcpEnabled,
+  mcpHost: form.mcpHost.trim(),
+  mcpPort: Number(form.mcpPort),
+  alerts: routeChange(form.alerts),
+  reviews: routeChange(form.reviews),
+  analyses: routeChange(form.analyses),
+  trader: routeChange(form.trader),
+});
+
+// One read of the settings for the page's two forms, so that each saves the other's part as last stored.
+export const useHermesSettings = () => useEngineData<HermesSettings>(API.hermesSettings);
+type HermesData = ReturnType<typeof useHermesSettings>;
 
 type RouteSectionProps = {
   title: string;
@@ -97,8 +110,10 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
   );
 }
 
-export function HermesSettingsForm() {
-  const { data: settings, error: loadError, set: setSettings } = useEngineData<HermesSettings>(API.hermesSettings);
+// Two parts of one setting, each with its own button: the alerts' route (in Notifications), and the link Hermes reads
+// the desk by with its routes that call the model.
+export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; hermes: HermesData }) {
+  const { data: settings, error: loadError, set: setSettings } = hermes;
   // What the trader typed and has not saved yet; null shows the settings as stored. A token change answers with the
   // settings too, and leaves it alone.
   const [draft, setDraft] = useState<Form | null>(null);
@@ -133,15 +148,9 @@ export function HermesSettingsForm() {
       .finally(() => setBusy(false));
   };
   const save = () => {
-    const change: HermesSettingsChange = {
-      mcpEnabled: form.mcpEnabled,
-      mcpHost: form.mcpHost.trim(),
-      mcpPort: Number(form.mcpPort),
-      alerts: routeChange(form.alerts),
-      reviews: routeChange(form.reviews),
-      analyses: routeChange(form.analyses),
-      trader: routeChange(form.trader),
-    };
+    const typed = changeOf(form);
+    const kept = changeOf(formOf(settings));
+    const change = part === 'alerts' ? { ...kept, alerts: typed.alerts } : { ...typed, alerts: kept.alerts };
     const stored = (next: HermesSettings) => {
       setSettings(next);
       setDraft(null);
@@ -167,6 +176,46 @@ export function HermesSettingsForm() {
   };
   const url = `http://${settings.mcp.host}:${settings.mcp.port}${MCP_PATH}`;
   const snippet = `mcp_servers:\n  flight-desk:\n    url: ${url}\n    headers:\n      Authorization: "Bearer \${${TOKEN_VARIABLE}}"`;
+  const outcome = (
+    <>
+      {saved && <span className="text-2xs text-ink-2">{t('Enregistré.')}</span>}
+      {error && <span className="text-2xs text-critical-ink">{error}</span>}
+    </>
+  );
+
+  if (part === 'alerts') {
+    return (
+      <form
+        aria-label={t('Alertes sur Discord')}
+        className="grid"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save();
+        }}
+      >
+        <RouteSection
+          title={t('Alertes sur Discord')}
+          intro={t('Positions sans stop, réserve de marge, perte du jour, trade sans décision et fin de séance : le moteur les envoie à une route webhook de Hermes en livraison directe, qui les poste telles quelles sur Discord, sans modèle.')}
+          check={{ label: t('Envoyer les alertes'), hint: t('Route sans modèle : le texte arrive à la seconde et ne coûte rien.') }}
+          placeholder={`${HERMES_WEBHOOKS}/flight-desk`}
+          stored={settings.alerts}
+          form={form.alerts}
+          onEdit={(change) => edit({ alerts: { ...form.alerts, ...change } })}
+        >
+          <div className="flex flex-wrap items-baseline gap-3">
+            <button type="submit" disabled={busy} className="btn btn-primary">
+              {t('Enregistrer')}
+            </button>
+            <button type="button" disabled={busy || !settings.alerts.enabled} onClick={testAlert} className="btn btn-secondary text-2xs">
+              {t("Envoyer une alerte d'essai")}
+            </button>
+            {tested && <span className="text-2xs text-ink-2">{tested}</span>}
+            {outcome}
+          </div>
+        </RouteSection>
+      </form>
+    );
+  }
 
   return (
     <form
@@ -248,23 +297,6 @@ export function HermesSettingsForm() {
       </section>
 
       <RouteSection
-        title={t('Alertes')}
-        intro={t('Positions sans stop, réserve de marge, perte du jour, trade sans décision et fin de séance : le moteur les envoie à une route webhook de Hermes en livraison directe, qui les poste telles quelles sur Discord, sans modèle.')}
-        check={{ label: t('Envoyer les alertes'), hint: t('Route sans modèle : le texte arrive à la seconde et ne coûte rien.') }}
-        placeholder={`${HERMES_WEBHOOKS}/flight-desk`}
-        stored={settings.alerts}
-        form={form.alerts}
-        onEdit={(change) => edit({ alerts: { ...form.alerts, ...change } })}
-      >
-        <div className="flex flex-wrap items-baseline gap-3">
-          <button type="button" disabled={busy || !settings.alerts.enabled} onClick={testAlert} className="btn btn-secondary text-2xs">
-            {t("Envoyer une alerte d'essai")}
-          </button>
-          {tested && <span className="text-2xs text-ink-2">{tested}</span>}
-        </div>
-      </RouteSection>
-
-      <RouteSection
         title={t('Analyses de graphique')}
         intro={t("La bulle IA, en bas à droite du graphique, envoie chaque question, avec le graphique affiché, à une route webhook de Hermes. Hermes lit les bougies, les indicateurs et les tracés par MCP, puis écrit son analyse et ses tracés dans le poste.")}
         check={{ label: t('Envoyer les questions de la bulle IA à Hermes'), hint: t('Route avec modèle et la compétence flight-desk-analyst.') }}
@@ -298,8 +330,7 @@ export function HermesSettingsForm() {
         <button type="submit" disabled={busy} className="btn btn-primary">
           {t('Enregistrer')}
         </button>
-        {saved && <span className="text-2xs text-ink-2">{t('Enregistré.')}</span>}
-        {error && <span className="text-2xs text-critical-ink">{error}</span>}
+        {outcome}
       </div>
 
       <Dialog

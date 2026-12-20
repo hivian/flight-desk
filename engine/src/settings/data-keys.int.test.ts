@@ -41,11 +41,11 @@ describe('the optional data sources given in the page', () => {
   it('start off, take their keys at once, and never send them back', async () => {
     const { app, file, made } = desk();
     expect((await app.inject(API.dataSettings)).json()).toEqual({
-      news: { configured: false, fromEnv: false, state: 'off', problem: null },
-      fundamentals: { configured: false, fromEnv: false },
+      news: { configured: false, state: 'off', problem: null },
+      fundamentals: { configured: false },
     });
     const answer = await app.inject({ method: 'PUT', url: API.dataSettings, payload: { alpaca: ALPACA, eulerpool: EULERPOOL } });
-    expect(answer.json()).toEqual({ news: { configured: true, fromEnv: false, state: 'live', problem: null }, fundamentals: { configured: true, fromEnv: false } });
+    expect(answer.json()).toEqual({ news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: true } });
     expect(answer.body).not.toContain(ALPACA.secret);
     expect(answer.body).not.toContain(EULERPOOL);
     // The news feed made again from the new keys, without a restart.
@@ -56,16 +56,25 @@ describe('the optional data sources given in the page', () => {
     await app.close();
   });
 
-  it('takes a source off, refuses a key that is not one, and leaves a key of .env to .env', async () => {
-    const { app, closed, keys } = desk({ env: { alpaca: { key: 'PKFROMENV0001', secret: 'fromenvsecret01' }, eulerpool: null } });
+  it('takes a key of .env into the page once, and takes a source off, refusing a key that is not one', async () => {
+    const env = { alpaca: { key: 'PKFROMENV0001', secret: 'fromenvsecret01' }, eulerpool: null };
+    const { app, file, closed, keys } = desk({ env });
+    expect(keys.imported).toBe(true);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ alpaca: env.alpaca, eulerpool: null });
     expect((await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: 'clé avec espaces' } })).statusCode).toBe(400);
     await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: EULERPOOL } });
     expect(keys.eulerpool()).toBe(EULERPOOL);
+    // Changed in the page like any key, .env's included.
+    await app.inject({ method: 'PUT', url: API.dataSettings, payload: { alpaca: ALPACA } });
+    expect(keys.alpaca()).toEqual(ALPACA);
+    expect(closed).toEqual(['PKFROMENV0001']);
+    // The next start finds a key for each source: .env is not read again.
+    const again = createDataKeys(file, env);
+    expect(again.imported).toBe(false);
+    expect(again.alpaca()).toEqual(ALPACA);
     const off = await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: null, alpaca: null } });
-    expect(off.json()).toEqual({ news: { configured: true, fromEnv: true, state: 'live', problem: null }, fundamentals: { configured: false, fromEnv: false } });
-    // .env's Alpaca keys stay: the feed is not made again.
-    expect(closed).toEqual([]);
-    expect(keys.alpaca()?.key).toBe('PKFROMENV0001');
+    expect(off.json()).toEqual({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } });
+    expect(keys.alpaca()).toBeNull();
     await app.close();
   });
 

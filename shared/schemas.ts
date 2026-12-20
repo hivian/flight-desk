@@ -986,8 +986,8 @@ export type NewsFeedState = { state: 'off' | 'offline' | 'live'; problem: string
 // The optional data sources, as the page shows them: set or not, from .env (not changed from the page) or the page,
 // and the news stream's state. The keys themselves never travel back to the browser.
 export type DataSourcesStatus = {
-  news: { configured: boolean; fromEnv: boolean; state: NewsFeedState['state']; problem: string | null };
-  fundamentals: { configured: boolean; fromEnv: boolean };
+  news: { configured: boolean; state: NewsFeedState['state']; problem: string | null };
+  fundamentals: { configured: boolean };
 };
 const DataKey = z
   .string()

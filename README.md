@@ -187,13 +187,13 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
 
 Only IBKR is needed; each other source adds a feature, with a free key, and the desk runs without it. Enter the keys
 during the setup or in **Settings › Data**: they apply at once and stay on your machine (`data/data-keys.json`,
-readable by you only, never shown again). A key set in `.env` takes precedence.
+readable by you only, never shown again). Keys still in `.env` from an older desk are taken into it at the next start.
 
-| Source | What it adds | Key in `.env` | Free plan |
+| Source | What it adds | Key | Free plan |
 |---|---|---|---|
 | [Interactive Brokers](https://www.interactivebrokers.com) | prices, bars, orders, account | your IBKR login | quotes 15 minutes late without a market data subscription |
-| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines) | `ALPACA_API_KEY_ID`, `ALPACA_API_SECRET_KEY` | news included, 200 requests a minute, one news stream per account |
-| [Eulerpool](https://eulerpool.com/developers) | Hermes' fundamental analysis, fundamentals, earnings, dividends and splits on the chart, earnings alerts | `EULERPOOL_API_KEY` | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
+| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines) | Settings › Data | news included, 200 requests a minute, one news stream per account |
+| [Eulerpool](https://eulerpool.com/developers) | Hermes' fundamental analysis, fundamentals, earnings, dividends and splits on the chart, earnings alerts | Settings › Data | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
 | [Anthropic](https://console.anthropic.com) | Hermes, through your own key | in `hermes/.env` | paid per use |
 
 The free plans were checked in December 2026; providers change them, see their pricing pages.

@@ -1418,12 +1418,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('keeps the Hermes alert route from the settings, and asks for the Flex token the first time', async () => {
     await open();
     await page.getByRole('button', { name: 'Réglages' }).click();
-    await page.getByLabel('Envoyer les alertes').check();
-    // The alerts' route comes first, before the observation's.
-    await page.getByLabel('Adresse de la route').first().fill('http://127.0.0.1:8644/webhooks/flight-desk');
-    await page.getByLabel('Secret de la route').first().fill('un-secret-de-route-16');
-    await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-    await page.getByText('Enregistré.', { exact: true }).waitFor();
+    // In Notifications, its own form: the other routes stay folded in Hermes.
+    const discord = page.getByRole('form', { name: 'Alertes sur Discord' });
+    await discord.getByLabel('Envoyer les alertes').check();
+    await discord.getByLabel('Adresse de la route').fill('http://127.0.0.1:8644/webhooks/flight-desk');
+    await discord.getByLabel('Secret de la route').fill('un-secret-de-route-16');
+    await discord.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+    await discord.getByText('Enregistré.', { exact: true }).waitFor();
     const saved = JSON.parse((db.prepare("SELECT value_json AS v FROM desk_setting WHERE key = 'hermes'").get() as { v: string }).v);
     expect(saved.alerts).toMatchObject({ enabled: true, url: 'http://127.0.0.1:8644/webhooks/flight-desk' });
 

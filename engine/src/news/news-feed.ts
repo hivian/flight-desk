@@ -54,7 +54,7 @@ const CATEGORY_OF_SECTION: [string, NewsCategory][] = [
 ];
 // Alpaca's error codes the trader can act on; any other is shown in Alpaca's words.
 const PROBLEMS: Record<number, string> = translated({
-  402: msg('Clés Alpaca refusées : vérifie ALPACA_API_KEY_ID et ALPACA_API_SECRET_KEY.'),
+  402: msg('Clés Alpaca refusées : vérifie-les dans Réglages › Données.'),
   406: msg('Une autre connexion (trading-terminal ?) tient le seul flux de news de ces clés Alpaca.'),
 });
 

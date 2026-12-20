@@ -15,7 +15,7 @@ import { useEngineData } from '../use-engine.ts';
 import { DataSourcesForm } from './DataSourcesForm.tsx';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
 import { DATA_SETTINGS_BLOCK } from '../shell/open-settings.ts';
-import { HermesSettingsForm } from './HermesSettingsForm.tsx';
+import { HermesSettingsForm, useHermesSettings } from './HermesSettingsForm.tsx';
 import { MailForm } from './MailForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from './StackForms.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
@@ -27,18 +27,20 @@ const LANGUAGE_NAMES: Record<Language, string> = { fr: 'Français', en: 'English
 const LANGUAGE_OPTIONS = LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }));
 
 // The page's blocks, in order, each reached from the row of anchors; within them, each setting in a frame of its own.
+// In the order of a desk set up: itself, its broker, its AI, what it tells, the optional sources.
 const BLOCKS = translated([
   { id: 'settings-desk', label: msg('Le poste') },
-  { id: 'settings-notifications', label: msg('Notifications') },
-  { id: 'settings-hermes', label: msg('Hermes') },
-  { id: DATA_SETTINGS_BLOCK, label: msg('Données') },
   { id: 'settings-ibkr', label: msg('Compte IBKR') },
+  { id: 'settings-hermes', label: msg('Hermes') },
+  { id: 'settings-notifications', label: msg('Notifications') },
+  { id: DATA_SETTINGS_BLOCK, label: msg('Données') },
 ]);
 
 export function SettingsView() {
   const theme = useThemeChoice();
   const language = useLanguage();
   const stack = useStack();
+  const hermes = useHermesSettings();
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
@@ -47,7 +49,7 @@ export function SettingsView() {
         <AnchorNav anchors={BLOCKS} scroller={scroller} />
         <div className="grid divide-y divide-rule-strong">
           <Block id="settings-desk" title={t('Le poste')} lead={t('Son apparence, sa langue, le mantra lu chaque matin, et la session de ce navigateur.')}>
-            <div className="grid gap-6 desk:grid-cols-2">
+            <div className="grid gap-4 desk:grid-cols-2">
               <section className="grid content-start gap-3 rounded-control border border-rule p-4">
                 <div>
                   <h3 className="font-bold text-ink">{t('Affichage')}</h3>
@@ -68,30 +70,43 @@ export function SettingsView() {
               </section>
             </div>
             <MantraSection />
-            <SessionSection />
-            <FirstStepsSection />
-          </Block>
-          <Block id="settings-notifications" title={t('Notifications')} lead={t('Les alertes à l’écran et leur son, et ce qui part aussi sur Discord et par mail.')}>
-            <AlertsSection />
-            <MailForm />
-            <NotificationsSection />
-            <DiscretionSection />
-          </Block>
-          <Block
-            id="settings-hermes"
-            title={t('Hermes')}
-            lead={stack.status ? t('L’assistant IA : sa lecture du poste, les alertes qu’il relaie, les analyses du graphique et le bilan d’observation. Le poste relie lui-même l’instance de Docker Compose : ta clé Anthropic suffit.') : t('L’assistant IA : sa lecture du poste, les alertes qu’il relaie, les analyses du graphique et le bilan d’observation. Pour l’instance du projet, ./setup.sh remplit tout.')}
-          >
-            <HermesKeysCards stack={stack} />
-            <VoiceSection />
-            <HermesSettingsForm />
-          </Block>
-          <Block id={DATA_SETTINGS_BLOCK} title={t('Données')} lead={t('Les sources facultatives : chaque clé, gratuite, ajoute une fonction au poste. Gardées sur cette machine, jamais réaffichées.')}>
-            <DataSourcesForm />
+            <div className="grid gap-4 desk:grid-cols-2">
+              <FirstStepsSection />
+              <SessionSection />
+            </div>
           </Block>
           <Block id="settings-ibkr" title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
             <IbkrLoginCard stack={stack} />
             <FlexSettingsForm />
+          </Block>
+          <Block
+            id="settings-hermes"
+            title={t('Hermes')}
+            lead={stack.status ? t('L’assistant IA : sa lecture du poste, les analyses du graphique et le bilan d’observation. Le poste relie lui-même l’instance de Docker Compose : ta clé Anthropic suffit.') : t('L’assistant IA : sa lecture du poste, les analyses du graphique et le bilan d’observation. Pour l’instance du projet, ./setup.sh remplit tout.')}
+          >
+            <HermesKeysCards stack={stack} />
+            <div className="grid gap-4 desk:grid-cols-2">
+              <VoiceSection />
+              <DiscretionSection />
+            </div>
+            {/* Filled by setup.sh, or by the desk itself under Docker Compose: folded away until wanted. */}
+            <details className="rounded-control border border-rule p-4">
+              <summary className="cursor-pointer font-bold text-ink">{t('Liaison avec le poste : MCP et routes')}</summary>
+              <div className="mt-4">
+                <HermesSettingsForm part="link" hermes={hermes} />
+              </div>
+            </details>
+          </Block>
+          <Block id="settings-notifications" title={t('Notifications')} lead={t('Les alertes à l’écran et leur son, et ce qui part aussi sur Discord et par mail.')}>
+            <div className="grid gap-4 desk:grid-cols-2">
+              <AlertsSection />
+              <MailForm />
+              <HermesSettingsForm part="alerts" hermes={hermes} />
+              <NotificationsSection />
+            </div>
+          </Block>
+          <Block id={DATA_SETTINGS_BLOCK} title={t('Données')} lead={t('Les sources facultatives : chaque clé, gratuite, ajoute une fonction au poste. Gardées sur cette machine, jamais réaffichées.')}>
+            <DataSourcesForm />
           </Block>
         </div>
       </div>
@@ -127,7 +142,7 @@ function NotificationsSection() {
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
-        <h3 className="font-bold text-ink">{t('Résultats d’analyse sur Discord')}</h3>
+        <h3 className="font-bold text-ink">{t('Résultats d’analyse')}</h3>
         <p className="mt-1 text-2xs text-muted">
           {t('Le bandeau à l’écran vient toujours. Coché, le verdict, l’essentiel et les niveaux de chaque analyse partent aussi sur Discord par la route des alertes de Hermes, dès qu’elle est enregistrée.')}
         </p>
@@ -220,7 +235,7 @@ function SessionSection() {
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
         <h3 className="font-bold text-ink">{t('Session')}</h3>
-                    <p className="mt-1 text-2xs text-muted">{t('Ouverte avec le mot de passe du poste. Fermée, le poste le demande à nouveau dans ce navigateur.')}</p>
+        <p className="mt-1 text-2xs text-muted">{t('Ouverte avec le mot de passe du poste. Fermée, le poste le demande à nouveau dans ce navigateur.')}</p>
       </div>
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => closeSession().catch((failure: unknown) => setError(errorText(failure)))} className="btn btn-secondary">

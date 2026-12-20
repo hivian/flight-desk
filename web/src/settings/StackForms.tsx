@@ -38,7 +38,6 @@ export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
       adds={t('L’identifiant et le mot de passe de ton compte papier, pas ceux du compte réel : IB Gateway s’y connecte seul, en une minute ou deux, puis chaque jour. Le compte réel s’ouvre depuis le menu du compte, dans la fenêtre d’IB Gateway.')}
       free={status.ibkr.login ? t('Identifiant : {login}', { login: status.ibkr.login }) : undefined}
       configured={status.ibkr.configured}
-      fromEnv={false}
       state={null}
       fields={[
         { name: 'login', label: t('Identifiant'), shown: true },
@@ -66,7 +65,6 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
           adds={t('Le modèle de Hermes, Claude, payé à l’usage sur ton compte Anthropic. Hermes la prend en quelques minutes : sa configuration tourne à nouveau, puis il redémarre.')}
           where="https://console.anthropic.com/settings/keys"
           configured={hermes.configured}
-          fromEnv={false}
           state={state}
           fields={[{ name: 'key', label: t('Clé d’API') }]}
           onSave={(values) => send(API.stackHermes, { anthropicKey: values.key! })}
@@ -74,11 +72,10 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
         />
         <Source
           title={t('Discord (facultatif)')}
-          adds={t('Hermes sur ton téléphone : ses analyses et ses propositions dans un salon, et tu lui écris là-bas. Les alertes y vont aussi, une fois allumées dans Réglages › Hermes.')}
+          adds={t('Hermes sur ton téléphone : ses analyses et ses propositions dans un salon, et tu lui écris là-bas. Les alertes y vont aussi, une fois allumées dans Réglages › Notifications.')}
           where={`${HERMES_GUIDE}#discord`}
           whereLabel={t('Créer le bot')}
           configured={hermes.discord}
-          fromEnv={false}
           state={null}
           fields={[
             { name: 'token', label: t('Jeton du bot') },
