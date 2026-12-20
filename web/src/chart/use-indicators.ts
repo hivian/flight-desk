@@ -204,7 +204,7 @@ const extendOf = (setting: IndicatorSetting, t: Tokens, symbol: string, period: 
   levels: setting.levels?.map((level) => ({ ...level, color: resolveColor(t, level.color) })),
 });
 
-const createOf = (setting: IndicatorSetting, moves: PaneControls, t: Tokens, symbol: string, period: Period): IndicatorCreate & { id: string } => ({
+export const createOf = (setting: IndicatorSetting, moves: PaneControls, t: Tokens, symbol: string, period: Period): IndicatorCreate & { id: string } => ({
   name: setting.name,
   extendData: extendOf(setting, t, symbol, period),
   id: setting.name,

@@ -11,7 +11,7 @@
    - Identity: the mark (an attitude indicator whose horizon is a price line), the name stencilled like a fuselage
      marking, annunciators (dark glass lit green, amber, red or cyan, the same in both themes) for the states that matter.
    - Data: the attitude indicator's ground (copper) and sky (blue), a sea green, the ECAM's white, the loss red for heavy
-     falling volume (series-6, the same hex as critical in each theme) and, off the defaults, its yellow; the hues checked for colour-blind separation on
+     falling volume (series-6) and, off the defaults, its yellow; the hues checked for colour-blind separation on
      each theme's chart (scripts of the dataviz method).
    Type: Atkinson Hyperlegible for the words, as on the site, and B612 (the Airbus cockpit face) for every figure, at
    12, 14, 15, 20 and 28 px; the colours are the site's (cyan, amber, Hermes' gold); radius 3 px for controls,
@@ -64,16 +64,18 @@
   --color-candle-down: #6b727d;
   --color-candle-up-line: #dfe2e7;
   --color-candle-down-line: #8a909c;
-  /* TradingView's grey for an oscillator's levels, the same in both themes. */
-  --color-level: #787b86;
+  /* Every colour a chart figure can take (the series, the volume's greys, the levels' grey) stays at 4.5:1 from night:
+     the value tags on the axes are written in night on it. The levels' grey is TradingView's, a step lighter by night
+     and darker by day. */
+  --color-level: #80838e;
   --color-series-1: #c06d33;
   --color-series-2: #e6c84a;
   --color-series-3: #4687d8;
   --color-series-4: #24997f;
   --color-series-5: #c5ccd6;
-  --color-series-6: #d94a42;
-  --color-volume-up: #676c75;
-  --color-volume-down: #4a4f58;
+  --color-series-6: #e2524d;
+  --color-volume-up: #959ba4;
+  --color-volume-down: #7f858e;
 
   /* 12 px at least for any data or label: the desk is read for hours. */
   --text-2xs: 12px;
@@ -142,14 +144,15 @@
   --color-candle-up-line: #000000;
   --color-candle-down: #000000;
   --color-candle-down-line: #000000;
+  --color-level: #5f626d;
   --color-volume-up: #4a4f58;
-  --color-volume-down: #8b97a4;
-  --color-series-1: #a5521a;
-  --color-series-2: #8a6d00;
-  --color-series-3: #2f6fc0;
-  --color-series-4: #00866b;
+  --color-volume-down: #5c646f;
+  --color-series-1: #a04a0d;
+  --color-series-2: #7c5f08;
+  --color-series-3: #2b61b6;
+  --color-series-4: #027051;
   --color-series-5: #3d4452;
-  --color-series-6: #c42b2b;
+  --color-series-6: #c02220;
 
   --shadow-pop: 0 8px 24px rgb(11 14 20 / 0.18);
   --shadow-dialog: 0 20px 48px rgb(11 14 20 / 0.24);

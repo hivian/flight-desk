@@ -53,8 +53,8 @@ export function registerVolumeBars(t: Tokens): void {
           if (collapsed) return { color: 'transparent' };
           const bar = data.current;
           const color = bar ? volumeBarColor(bar, colors, t) : t['candle-down'];
-          // Low volume is drawn hollow, so it never rests on its grey alone.
-          return bar?.kind === 'low' ? { style: 'stroke', color: 'transparent', borderColor: color, borderSize: 1 } : { color };
+          // Low volume is drawn hollow, so it never rests on its grey alone; its colour still fills the value's tag on the axis.
+          return bar?.kind === 'low' ? { style: 'stroke', color, borderColor: color, borderSize: 1 } : { color };
         },
       },
     ],

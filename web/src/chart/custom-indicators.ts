@@ -1,4 +1,4 @@
-import { registerIndicator, type Indicator, type IndicatorDrawParams, type KLineData } from 'klinecharts';
+import { registerIndicator, type Indicator, type IndicatorDrawParams, type IndicatorFigureStylesCallback, type KLineData } from 'klinecharts';
 import { dateFormat } from '../format.ts';
 import { type Bar, type Period } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
@@ -305,8 +305,17 @@ function previousQuarterValue(result: FundamentalPoint[], i: number): number | n
   return result[j]?.v ?? null;
 }
 
-// The MACD bar shrinking back toward zero, against the solid one growing away from it.
-const MACD_FADED = 0.4;
+// A histogram bar in its sign's colour (use-indicators.ts): solid while it grows away from zero, hollow as it shrinks
+// back. Hollow rather than faded: the value's tag on the axis takes the bar's colour, and a faded one sank into the axis.
+function signBar<K extends string>(key: K): IndicatorFigureStylesCallback<Partial<Record<K, number>>> {
+  return ({ data, indicator, defaultStyles }) => {
+    const now = data.current?.[key] ?? 0;
+    const before = data.prev?.[key] ?? 0;
+    const bars = { ...defaultStyles!.bars[0]!, ...indicator.styles?.bars?.[0] };
+    const color = now > 0 ? bars.upColor : now < 0 ? bars.downColor : bars.noChangeColor;
+    return { style: Math.abs(now) >= Math.abs(before) ? 'fill' : 'stroke', color, borderColor: color };
+  };
+}
 
 // The HLC area's band, under the line of the closes: each bar's range from its high to its low, the wicks a line loses.
 export const HLC_BAND = 'HLC_BAND';
@@ -496,9 +505,8 @@ export function registerCustomIndicators(t: Tokens): void {
     draw: (params) => drawLevels(params, { levels: [], color: t['ink-2'] }),
   });
 
-  // Replaces klinecharts' MACD with TradingView's: its histogram is MACD less signal, not twice that, and its four
-  // tones: the sign's colour (use-indicators.ts), solid while the bar grows away from zero, faded as it shrinks back.
-  // Always filled: klinecharts' hollow bars while rising read as nothing on the panel.
+  // Replaces klinecharts' MACD with TradingView's: its histogram is MACD less signal, not twice that, solid while it
+  // grows away from zero and hollow as it shrinks back (signBar), in the sign's inks rather than klinecharts' greys.
   registerIndicator<{ dif?: number; dea?: number; macd?: number }, number>({
     name: 'MACD',
     shortName: 'MACD',
@@ -511,15 +519,7 @@ export function registerCustomIndicators(t: Tokens): void {
         title: `${i18n('Histogramme')} : `,
         type: 'bar',
         baseValue: 0,
-        styles: ({ data, indicator, defaultStyles }) => {
-          const now = data.current?.macd ?? 0;
-          const before = data.prev?.macd ?? 0;
-          const bars = { ...defaultStyles!.bars[0]!, ...indicator.styles?.bars?.[0] };
-          const base = now > 0 ? bars.upColor : now < 0 ? bars.downColor : bars.noChangeColor;
-          const growing = Math.abs(now) >= Math.abs(before);
-          const color = growing || !base.startsWith('#') ? base : withAlpha(base, MACD_FADED);
-          return { style: 'fill', color, borderColor: base };
-        },
+        styles: signBar('macd'),
       },
     ],
     calc: (dataList, indicator) => {
@@ -528,7 +528,7 @@ export function registerCustomIndicators(t: Tokens): void {
     },
   });
 
-  // The Elliott Wave Oscillator: a histogram in the sign's colours, solid while the bar grows away from zero, faded as
+  // The Elliott Wave Oscillator: a histogram in the sign's colours, solid while the bar grows away from zero, hollow as
   // it shrinks back, as the MACD's.
   registerIndicator<{ ewo?: number; upper?: number; lower?: number }, number>({
     name: 'EWO',
@@ -541,15 +541,7 @@ export function registerCustomIndicators(t: Tokens): void {
         title: 'EWO : ',
         type: 'bar',
         baseValue: 0,
-        styles: ({ data, indicator, defaultStyles }) => {
-          const now = data.current?.ewo ?? 0;
-          const before = data.prev?.ewo ?? 0;
-          const bars = { ...defaultStyles!.bars[0]!, ...indicator.styles?.bars?.[0] };
-          const base = now > 0 ? bars.upColor : now < 0 ? bars.downColor : bars.noChangeColor;
-          const growing = Math.abs(now) >= Math.abs(before);
-          const color = growing || !base.startsWith('#') ? base : withAlpha(base, MACD_FADED);
-          return { style: 'fill', color, borderColor: base };
-        },
+        styles: signBar('ewo'),
       },
       {
         key: 'upper',
