@@ -20,12 +20,12 @@ const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, str
 });
 const BARS = 28;
 
-// The spoken conversation, a lamp at the top right of the page, clear of the ticket and of the price axis: the sound heard or said as bars of gold, what Hermes is
-// doing, the key's next step on a button (talk, send, cut him off) and a button that closes it, as Escape does. Under
-// it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order prepared
-// waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
-// On a narrow screen (a phone) it sits at the foot instead, over Hermes' bubble, under the thumb and still in view once
-// the page has scrolled to the column; its words and cards above it.
+// The spoken conversation, a lamp at the foot of the screen beside Hermes' bubble, over the side column and clear of
+// the chart (its tags, its price axis, its volume pane): what Hermes is doing, the key's next step on a button (talk,
+// send, cut him off), a button that closes it, as Escape does, and under them the sound heard or said as bars of gold.
+// Above it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order
+// prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
+// On a phone it sits at the same place, under the thumb, still in view once the page has scrolled to the column.
 export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
@@ -59,14 +59,16 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
   }, [state, analyser]);
 
   if (state === 'off' && !error) return null;
+  // Open, in the place of the button that opened it, left of the bubble, over the side column; closed on a failure,
+  // over that button and the bubble.
+  const place =
+    state === 'off'
+      ? 'right-4 bottom-20 w-[calc(var(--aside)-32px)] max-desk:bottom-36 max-desk:w-[calc(100vw-32px)]'
+      : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:bottom-20 max-desk:w-[calc(100vw-96px)]';
   return (
-    <div className="pointer-events-none absolute top-2 right-16 z-30 flex w-[min(520px,calc(100%-88px))] flex-col items-end gap-1.5 max-desk:fixed max-desk:top-auto max-desk:right-4 max-desk:bottom-36 max-desk:w-[calc(100vw-32px)] max-desk:flex-col-reverse">
-      <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex max-w-full items-center gap-3 rounded-full border px-4 py-1.5 text-xs">
-        <span aria-hidden="true" className={state === 'thinking' ? 'motion-safe:animate-pulse' : ''}>
-          <Caduceus size={16} />
-        </span>
-        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="min-w-0 shrink" />}
-        <span className={`whitespace-nowrap ${error ? 'min-w-0 max-desk:whitespace-normal' : 'shrink-0'}`}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
+    <div className={`pointer-events-none fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
+      <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex min-h-12 w-full flex-wrap content-center items-center gap-x-2 gap-y-1 rounded-[24px] border px-4 py-1.5 text-xs">
+        <span className={error ? 'min-w-0 flex-1 basis-0' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
         {state !== 'opening' && state !== 'off' && (
           <button type="button" onClick={voice.talk} className="flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
             {TALK_LABEL[state]}
@@ -76,6 +78,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
         <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
           ×
         </button>
+        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="h-2.5 w-full basis-full" />}
       </div>
       {heard && (
         <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">

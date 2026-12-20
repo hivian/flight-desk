@@ -54,8 +54,8 @@ Four webhook routes (alerts, observation review, chart analyses, the lab) and on
 Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation with Hermes about the chart, and is the
 one key of it: press it, talk as long as you need, pauses included, press it again to send, and Hermes answers; pressed
 while he thinks or speaks, it cuts him off and listens. Escape closes the conversation. The voice bar has the same two
-as buttons, and « Parler à Hermes », beside Hermes' bubble on the chart, opens it without a keyboard; on a phone the bar
-sits at the foot of the screen, under the thumb. A microphone the browser does not give is said plainly: refused, none
+as buttons, and « Parler à Hermes », beside Hermes' bubble on the chart, opens it without a keyboard; the bar then takes
+its place at the foot of the screen, over the side column, clear of the chart (under the thumb on a phone). A microphone the browser does not give is said plainly: refused, none
 found, or a page reached in plain HTTP over the network (browsers open the microphone only over HTTPS or on localhost). Settings › Hermes turns the voice off, or makes the end of a pause of about a second send your sentence
 instead of the key (« Fin de phrase : au silence »), your voice over Hermes then cutting him off.
 `./setup.sh` sets it up when you say yes to the voice: it starts two speech servers with Hermes (the `voice` profile of
