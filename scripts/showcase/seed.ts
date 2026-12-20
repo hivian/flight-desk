@@ -235,10 +235,11 @@ function labTrades(bars: Map<string, Bar[]>, picks: { symbol: string; k: number;
     out.orders.push(entryLeg, stopLeg, targetLeg);
     out.fills.push(fill(entryLeg, 'BUY', entry, series[k]!.time));
     let done = false;
-    for (let j = k + 1; j <= k + LAB_HOLD && !done; j++) {
+    // As the ledger fills them: on the entry's bar the stop at its price and the target not before the next.
+    for (let j = k; j <= k + LAB_HOLD && !done; j++) {
       const bar = series[j]!;
-      if (bar.low <= stop) out.fills.push(fill(stopLeg, 'SELL', round(Math.min(bar.open, stop - tick)), bar.time));
-      else if (bar.high >= target) out.fills.push(fill(targetLeg, 'SELL', round(Math.max(bar.open, target)), bar.time));
+      if (bar.low <= stop) out.fills.push(fill(stopLeg, 'SELL', round(j === k ? stop - tick : Math.min(bar.open, stop - tick)), bar.time));
+      else if (j > k && bar.high >= target) out.fills.push(fill(targetLeg, 'SELL', round(Math.max(bar.open, target)), bar.time));
       else continue;
       done = true;
     }
@@ -401,7 +402,7 @@ export function seedLab(labPath: string, now = Date.now()): void {
   // Version 2's holdout: the half-year research never saw, played once with the strategy frozen.
   const holdoutId = randomUUID();
   const holdoutStart = clockIndex + 1;
-  const holdoutPicks = Array.from({ length: LAB_HOLDOUT_TRADES }, (_, i) => ({ symbol: LAB_SYMBOLS[(i + 2) % LAB_SYMBOLS.length]!, k: holdoutStart + 2 + 20 * i, version: 1, setup: LAB_SETUPS[i % 2]!, kept: true, logged: true }));
+  const holdoutPicks = Array.from({ length: LAB_HOLDOUT_TRADES }, (_, i) => ({ symbol: LAB_SYMBOLS[(i + 2) % LAB_SYMBOLS.length]!, k: holdoutStart + 2 + 15 * i, version: 1, setup: LAB_SETUPS[i % 2]!, kept: true, logged: true }));
   const holdout = labTrades(bars, holdoutPicks);
   const holdoutEquity = labEquity(bars, allBars.slice(holdoutStart).map((bar) => bar.time), holdout.fills);
   lab.runs.create({

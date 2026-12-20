@@ -51,12 +51,16 @@ export function RulesCard({ strategy }: { strategy: LabStrategy }) {
   );
 }
 
-type StageState = 'done' | 'current' | 'pending';
-const STAGE_RING: Record<StageState, string> = { done: 'border-good bg-good text-on-fill', current: 'border-set text-set', pending: 'border-rule-strong text-muted' };
+// played: run to its end, whatever its result, which the stage tells: a tick would read as passed.
+type StageState = 'done' | 'played' | 'current' | 'pending';
+const STAGE_RING: Record<StageState, string> = { done: 'border-good bg-good text-on-fill', played: 'border-ink-2 text-ink-2', current: 'border-set text-set', pending: 'border-rule-strong text-muted' };
+const STAGE_TOP: Record<StageState, string> = { done: 'border-good', played: 'border-ink-2', current: 'border-set', pending: 'border-rule' };
+// Of the drawdown's limit, the share past which the meter warns.
+const NEAR_LIMIT = 0.8;
 
 function Stage({ n, title, when, state, children }: { n: number; title: string; when: string; state: StageState; children: ReactNode }) {
   return (
-    <li className={`grid content-start gap-2 border-t-2 pt-3 ${state === 'current' ? 'border-set' : state === 'done' ? 'border-good' : 'border-rule'}`}>
+    <li className={`grid min-w-0 content-start gap-2 border-t-2 pt-3 ${STAGE_TOP[state]}`}>
       <div className="flex items-center gap-2">
         <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-full border-2 text-2xs font-bold ${STAGE_RING[state]}`}>
           {state === 'done' ? '✓' : n}
@@ -71,13 +75,14 @@ function Stage({ n, title, when, state, children }: { n: number; title: string; 
   );
 }
 
-// A figure against its threshold: how far it went, in the colour of whether it passes.
+// A figure against its threshold: how far it went, in the colour of whether it passes; a limit not to pass, by how near
+// the figure came to it.
 function Meter({ label, value, max, text, passes, worse = 'over' }: { label: string; value: number | null; max: number; text: string; passes: boolean | null; worse?: 'over' | 'under' }) {
   const share = value === null ? 0 : Math.min(1, value / max);
-  const fill = passes === null ? 'bg-rule-strong' : worse === 'under' ? (passes ? 'bg-good' : 'bg-set') : passes ? 'bg-good' : 'bg-critical';
+  const fill = passes === null ? 'bg-rule-strong' : worse === 'under' ? (passes ? 'bg-good' : 'bg-set') : !passes ? 'bg-critical' : share >= NEAR_LIMIT ? 'bg-warning' : 'bg-good';
   return (
     <div className="grid gap-1">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="text-muted">{label}</span>
         <span className="text-ink tabular-nums">{text}</span>
       </div>
@@ -100,6 +105,7 @@ export function ProofBlock({ base, revision, run }: { base: string; revision: st
   const tradesOk = played === null ? null : played.closed >= LAB_DEFAULTS.proposalMinTrades;
   const drawdownOk = played === null ? null : played.maxDrawdownPct <= LAB_DEFAULTS.proposalMaxDrawdownPct;
   const proved = tradesOk === true && drawdownOk === true;
+  const failed = holdout?.status === 'done' && !proved;
   const waiting = holdout ? (proposals ?? []).filter((proposal) => proposal.runId === holdout.runId && proposal.status === 'proposed').length : 0;
   return (
     <Block id="lab-proof" title={t('Vers la preuve')} lead={t('Le chemin de la version en vigueur jusqu’au compte démo, avec les seuils du moteur : rien ne passe une étape sans eux.')}>
@@ -116,7 +122,7 @@ export function ProofBlock({ base, revision, run }: { base: string; revision: st
             </>
           )}
         </Stage>
-        <Stage n={2} title={t('Validation hors échantillon')} when={t('Dès le {day}, une fois par version, figée', { day: holdoutDay })} state={!holdout ? (run.holdout ? 'current' : 'pending') : holdout.status === 'done' ? 'done' : 'current'}>
+        <Stage n={2} title={t('Validation hors échantillon')} when={t('Dès le {day}, une fois par version, figée', { day: holdoutDay })} state={!holdout ? (run.holdout ? 'current' : 'pending') : holdout.status === 'done' ? 'played' : 'current'}>
           {!holdout ? (
             <p>{t('Pas jouée. Elle se joue dans un run qui commence le {day} ou après et reprend cette version, sans la changer : une période que la recherche n’a jamais vue.', { day: holdoutDay })}</p>
           ) : (
@@ -126,10 +132,13 @@ export function ProofBlock({ base, revision, run }: { base: string; revision: st
                 {t('Run {status}', { status: RUN_STATUS[holdout.status] })} · <span className={holdout.returnPct >= 0 ? 'text-good-ink' : 'text-critical-ink'}>{formatPct(holdout.returnPct, 1, true)}</span>
                 {holdout.benchmarkPct !== null && ` ${t('contre {pct} pour la référence achetée et gardée', { pct: formatPct(holdout.benchmarkPct, 1, true) })}`}
               </p>
+              {holdout.status === 'done' && (
+                <p>{proved ? t('Seuils du compte démo atteints : cette version passe aux propositions.') : t('Seuils du compte démo non atteints : cette version ne proposera rien. La suite repasse par la recherche, avec une nouvelle version et sa propre validation.')}</p>
+              )}
             </>
           )}
         </Stage>
-        <Stage n={3} title={t('Propositions au compte démo')} when={t('{min} trades clos au moins, drawdown {pct} au plus', { min: LAB_DEFAULTS.proposalMinTrades, pct: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} state={proved ? 'done' : holdout ? 'current' : 'pending'}>
+        <Stage n={3} title={t('Propositions au compte démo')} when={t('{min} trades clos au moins, drawdown {pct} au plus', { min: LAB_DEFAULTS.proposalMinTrades, pct: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} state={proved ? 'done' : holdout && !failed ? 'current' : 'pending'}>
           <Meter label={t('Trades clos en validation')} value={played?.closed ?? null} max={LAB_DEFAULTS.proposalMinTrades} text={played ? `${played.closed} / ${LAB_DEFAULTS.proposalMinTrades}` : `${dash} / ${LAB_DEFAULTS.proposalMinTrades}`} passes={tradesOk} worse="under" />
           <Meter label={t('Drawdown en validation')} value={played?.maxDrawdownPct ?? null} max={LAB_DEFAULTS.proposalMaxDrawdownPct} text={played ? t('{pct} sur {max} au plus', { pct: formatPct(played.maxDrawdownPct, 1), max: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) }) : t('{pct} sur {max} au plus', { pct: dash, max: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} passes={drawdownOk} />
           {proved ? (
@@ -144,7 +153,7 @@ export function ProofBlock({ base, revision, run }: { base: string; revision: st
               )}
             </p>
           ) : (
-            <p>{holdout ? t('Pas encore : le moteur refuse toute proposition tant que la validation n’a pas passé les deux seuils.') : t('Se compte sur la validation seulement : pas avant qu’elle soit jouée.')}</p>
+            <p>{failed ? t('Fermé à cette version : le moteur refuse toute proposition d’une validation sous les deux seuils.') : holdout ? t('Pas encore : le moteur refuse toute proposition tant que la validation n’a pas passé les deux seuils.') : t('Se compte sur la validation seulement : pas avant qu’elle soit jouée.')}</p>
           )}
         </Stage>
       </ol>

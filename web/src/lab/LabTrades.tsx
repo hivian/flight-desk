@@ -24,7 +24,7 @@ export const shownSymbol = (symbol: string) => {
 };
 
 const REBUILT_HOW: Record<Exclude<LabLevelSource, 'placed'>, string> = translated({
-  risk: msg('Reconstitué : avant le 12 déc. 2026, l’ordre ne gardait pas son stop. Retrouvé du risque que le garde a mesuré à l’ordre, en % de la NAV de cette séance, pour sa taille, depuis son prix d’entrée (la dernière clôture pour un ordre au marché).'),
+  risk: msg('Reconstitué : un ordre passé avant le 12 déc. 2026, en temps réel et quelle que soit l’horloge du run, ne gardait pas son stop. Retrouvé du risque que le garde a mesuré à l’ordre, en % de la NAV de cette séance, pour sa taille, depuis son prix d’entrée (la dernière clôture pour un ordre au marché).'),
   order: msg('Reconstitué : ni ce niveau ni le risque mesuré ne sont gardés avec l’ordre. C’est le dernier prix de l’ordre lui-même : s’il a été déplacé, ce n’est pas celui du départ.'),
 });
 const EXIT_COPY: Record<LabExitReason, { label: string; title: string }> = translated({
@@ -481,7 +481,7 @@ function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
       <p className="text-2xs text-muted">
         {trade.changesFrom === null
           ? t('Chaque déplacement et chaque annulation de Hermes est gardé avec sa séance.')
-          : t('Les changements d’ordres ne sont gardés que depuis le {day} pour ce trade : un déplacement d’avant n’a laissé que le dernier prix de l’ordre. Quand il diffère du plan, il figure sans date ; un ordre déplacé puis revenu à son prix ne se voit pas.', { day: day(run, trade.changesFrom) })}{' '}
+          : t('Les changements d’ordres de ce trade ne sont gardés que depuis le {day} à l’horloge du run, quand leur journal a commencé : un déplacement d’avant n’a laissé que le dernier prix de l’ordre. Quand il diffère du plan, il figure sans date ; un ordre déplacé puis revenu à son prix ne se voit pas.', { day: day(run, trade.changesFrom) })}{' '}
         {t(DATES_HOW)}
       </p>
     </div>

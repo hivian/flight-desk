@@ -101,7 +101,7 @@ describe('the lab trades', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: 'Le trade en entier' }));
     const text = dialog.textContent!;
     expect(text).toMatch(/date inconnueStop déplacé : 48,00 → 50,00Date non enregistrée/);
-    expect(text).toMatch(/Les changements d’ordres ne sont gardés que depuis le 18 mars 2024 pour ce trade/);
+    expect(text).toMatch(/Les changements d’ordres de ce trade ne sont gardés que depuis le 18 mars 2024 à l’horloge du run/);
     expect(text).toContain('Hermes demande la clôture au marché, à l’ouverture suivante');
     expect(text).toContain('Clôture exécutée à l’ouverture : vente 20 à 53,00');
     expect(text).toContain('Écrit par Hermes au tour 7, celui où il a envoyé la clôture :');

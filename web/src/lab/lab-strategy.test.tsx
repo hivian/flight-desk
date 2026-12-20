@@ -85,4 +85,17 @@ describe('the proof status', () => {
     expect(proposals.textContent).toContain('11,3 % sur 10 % au plus');
     expect(proposals.textContent).toContain('le moteur refuse toute proposition');
   });
+
+  it('shows a holdout played below the thresholds as played, not passed, its drawdown near the limit in warning', async () => {
+    const holdout = { runId: 'run-h', name: 'Validation', status: 'done' as const, self: false, returnPct: -7.7, benchmarkPct: null, record: { ...RECORD, closed: 8, maxDrawdownPct: 9.3 } };
+    engine({ record: RECORD, holdout });
+    render(<ProofBlock base={`${API.lab}/runs/run-1`} revision={null} run={RUN} />);
+    const stage = (await screen.findByText('Validation hors échantillon')).closest('li')!;
+    expect(stage.textContent).not.toContain('✓');
+    expect(stage.textContent).toMatch(/-7,7 %Seuils du compte démo non atteints : cette version ne proposera rien\. La suite repasse par la recherche/);
+    const proposals = screen.getByText('Propositions au compte démo').closest('li')!;
+    expect(proposals.textContent).toContain('Fermé à cette version');
+    const drawdown = within(proposals).getByRole('meter', { name: 'Drawdown en validation' });
+    expect(drawdown.firstElementChild!.className).toContain('bg-warning');
+  });
 });
