@@ -1,6 +1,7 @@
-import { formatCount, formatFixed, formatMoney as moneyOf, formatPct } from '../../shared/format.ts';
+import { formatCount, formatFixed, formatMoney as moneyOf, formatPct, formatPrice } from '../../shared/format.ts';
 export { locale } from '../../shared/i18n.ts';
-import type { LimitChangeKind } from '../../shared/schemas.ts';
+import type { LimitChangeKind, Trail } from '../../shared/schemas.ts';
+import type { TickRule } from '../../shared/risk.ts';
 import { msg, t, translated, locale } from '../../shared/i18n.ts';
 import { isIncognito, MONEY_MASK } from './incognito.ts';
 
@@ -18,6 +19,9 @@ export const LIMIT_FORMAT: Record<LimitChangeKind, (value: number) => string> = 
   MARGIN_CUSHION_PCT: (v) => formatPct(v, 0),
   DAY_LOCK: (v) => (v === 1 ? t('activé') : t('désactivé')),
 };
+
+// A trailing stop's distance to the price it follows.
+export const trailText = (trail: Trail, tickOf: TickRule) => (trail.unit === 'amount' ? formatPrice(trail.value, tickOf) : formatPct(trail.value, 2));
 
 const UNKNOWN = msg('inconnu');
 

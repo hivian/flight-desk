@@ -52,7 +52,9 @@ export async function placeSimpleOrder(deps: TradingDeps, order: SimpleOrderRequ
   const cap = deps.maxOrderValue;
   if (!closes && cap != null && !(notional <= cap)) return { kind: 'cap', notional, cap, currency: account.baseCurrency };
 
-  const { symbol, action, orderType, price, qty, cashQty, stop, target, clientOrderId, limitPrice } = order;
+  const { symbol, action, orderType, price, qty, cashQty, stop, target, clientOrderId, limitPrice, trail } = order;
+  // The time in force asked holds for an entry; an exit stays until cancelled: a position's protection never lapses.
+  const tif = closes ? undefined : order.tif;
   // Outside regular hours on a US stock only: elsewhere IBKR has no such hours.
   const outsideRth = order.outsideRth && hasExtendedHours(instrument);
   // IBKR counts the desk's working exits with a new one as shares to sell, and on a stock it cannot lend refuses the
@@ -92,20 +94,21 @@ export async function placeSimpleOrder(deps: TradingDeps, order: SimpleOrderRequ
       return { brokerOrderId: lone.id };
     });
     if ('kind' in cancelled) return cancelled;
-    const pair = { symbol, action, qty: Math.min(qty, lone.qty), ref: clientOrderId, outsideRth, stopLimit: orderType === 'STPLMT' ? limitPrice : null, stop: orderType === 'LMT' ? lone.price! : price, target: orderType === 'LMT' ? price : lone.price! };
+    const pair = { symbol, action, qty: Math.min(qty, lone.qty), ref: clientOrderId, outsideRth, stopLimit: orderType === 'STPLMT' ? limitPrice : null, stop: orderType === 'LMT' ? lone.price! : price, target: orderType === 'LMT' ? price : lone.price!, trail: orderType === 'LMT' ? lone.trail : trail };
     const paired = await sendToBroker(() => gateway.placeExitPair(pair));
     if ('kind' in paired) {
-      const restored = await sendToBroker(() => gateway.placeSingle({ symbol, action, orderType: lone.role === 'stop' ? 'STP' : 'LMT', price: lone.price, qty: lone.qty, ref: `${clientOrderId}:restore`, outsideRth }));
+      const restored = await sendToBroker(() => gateway.placeSingle({ symbol, action, orderType: lone.role === 'stop' ? 'STP' : 'LMT', price: lone.price, qty: lone.qty, ref: `${clientOrderId}:restore`, outsideRth, trail: lone.trail }));
       return { kind: 'pair_failed', reason: paired.reason, what: lone.role, price: lone.price!, restored: !('kind' in restored) };
     }
-    const rest = qty > lone.qty ? { role: exitRole(orderType), price, qty: qty - lone.qty } : { role: lone.role, price: lone.price!, qty: lone.qty - qty };
+    // A trailing stop keeps trailing, in the pair and in the rest alone.
+    const rest = qty > lone.qty ? { role: exitRole(orderType), price, qty: qty - lone.qty, trail } : { role: lone.role, price: lone.price!, qty: lone.qty - qty, trail: lone.trail };
     if (rest.qty > 0) {
-      const restPlaced = await sendToBroker(() => gateway.placeSingle({ symbol, action, orderType: rest.role === 'stop' ? 'STP' : 'LMT', price: rest.price, qty: rest.qty, ref: `${clientOrderId}:rest`, outsideRth }));
+      const restPlaced = await sendToBroker(() => gateway.placeSingle({ symbol, action, orderType: rest.role === 'stop' ? 'STP' : 'LMT', price: rest.price, qty: rest.qty, ref: `${clientOrderId}:rest`, outsideRth, trail: rest.trail }));
       if ('kind' in restPlaced) return { kind: 'rest_failed', reason: restPlaced.reason, what: rest.role, price: rest.price, qty: rest.qty };
     }
     return { kind: 'placed', brokerOrderId: paired.brokerOrderId, checks: [], replayed: false };
   }
-  const placed = await sendToBroker(() => gateway.placeSingle({ symbol, action, orderType, price, qty, cashQty, stop, target, ref: clientOrderId, outsideRth, limitPrice }));
+  const placed = await sendToBroker(() => gateway.placeSingle({ symbol, action, orderType, price, qty, cashQty, stop, target, ref: clientOrderId, outsideRth, limitPrice, tif, trail }));
   if ('kind' in placed) return placed;
   // A market exit of part of the position: its exits cut to what is left at once, not a minute later by the fitter.
   // The pairs keep their size first (a pair sells once), the exits alone take what room is left; none past it.

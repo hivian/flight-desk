@@ -1,11 +1,13 @@
 import type { MarketContext } from '../../../shared/market-context.ts';
 import type { Plan } from '../../../shared/risk.ts';
-import { isCurrency, type Bar, type BrokerAccount, type ChartSession, type Currency, type Instrument, type OrderType, type Period, type Quote, type SymbolMatch } from '../../../shared/schemas.ts';
+import { isCurrency, type Bar, type BrokerAccount, type ChartSession, type Currency, type Instrument, type OrderType, type Period, type Quote, type SymbolMatch, type Tif, type Trail } from '../../../shared/schemas.ts';
 import type { WatchItem, Company, ScanCode, ScanMarket, ScanRow } from '../../../shared/schemas.ts';
 import type { TradingHours } from './trading-hours.ts';
 
 // outsideRth: eligible outside regular hours at IBKR, on every leg but one at the market.
-export type BracketOrder = Plan & { symbol: string; orderType: OrderType; qty: number; ref: string; outsideRth?: boolean };
+// tif: the entry's, the day when absent; the stop and the target stay until cancelled. trail: the stop as a trailing
+// stop, from its price on.
+export type BracketOrder = Plan & { symbol: string; orderType: OrderType; qty: number; ref: string; outsideRth?: boolean; tif?: Tif; trail?: Trail };
 
 // An order alone (`SimpleOrderRequest`), kept until cancelled.
 // stop, target: legs attached to it, sent with it and working once it fills, the one cancelling the other.
@@ -23,6 +25,11 @@ export type SingleOrder = {
   limitPrice?: number | null;
   stop?: number | null;
   target?: number | null;
+  // Its own: absent, a stop or a limit stays until cancelled, one at the market goes for the day. Its legs stay until
+  // cancelled.
+  tif?: Tif;
+  // A stop (orderType STP) as a trailing stop, from its price on.
+  trail?: Trail;
 };
 
 // The broker said no, for good: the order is not at the broker, unlike a lost answer whose outcome stays unknown.
@@ -31,8 +38,8 @@ export class OrderRefused extends Error {}
 // A stop and a target on shares held, the one cancelling the other (OCA), with no entry: added to a position that has
 // one exit alone, which they replace. Idempotent on `ref` as a bracket is.
 // A stop and a target of one size on shares held, in one OCA group: the one filled takes the other with it.
-// stopLimit: the stop leg as a stop limit, at that limit.
-export type ExitPair = { symbol: string; action: 'BUY' | 'SELL'; qty: number; stop: number; target: number; ref: string; outsideRth?: boolean; stopLimit?: number | null };
+// stopLimit: the stop leg as a stop limit, at that limit; trail: as a trailing stop, from its price on.
+export type ExitPair = { symbol: string; action: 'BUY' | 'SELL'; qty: number; stop: number; target: number; ref: string; outsideRth?: boolean; stopLimit?: number | null; trail?: Trail };
 
 export type PlacedOrder = { brokerOrderId: string };
 

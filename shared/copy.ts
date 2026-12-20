@@ -2,7 +2,7 @@ import { formatCount, formatPct, formatQuote } from './format.ts';
 import { msg, t, translated } from './i18n.ts';
 import { deskTimeZone } from './time.ts';
 import type { MarketRefusal, PlanIssue } from './risk.ts';
-import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice } from './schemas.ts';
+import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice, type Tif } from './schemas.ts';
 
 // The desk's words, in French here and read in its language (translated tables, t() sentences): the trading vocabulary
 // kept the same everywhere, on the page, in the engine's refusals and in the alerts to Hermes.
@@ -148,6 +148,14 @@ export const ORDER_TYPE_COPY = translated<Record<OrderType, { label: string; tit
   STPLMT: { label: msg('Stop limite'), title: msg('Se déclenche au stop et place une limite : le seul stop qui s’exécute hors séance'), word: msg('stop limite') },
   MKT: { label: msg('Marché'), title: msg('Exécution immédiate au prix du marché'), word: msg('au marché') },
 });
+
+// How long an order works, as the ticket offers it; tag: in the working orders' list.
+export const TIF_COPY = translated<Record<Tif, { label: string; tag: string; title: string }>>({
+  DAY: { label: msg('Jour'), tag: msg('Jour'), title: msg('Valable pour la séance du jour, annulé à la clôture') },
+  GTC: { label: msg('À révocation'), tag: msg('GTC'), title: msg("Gardé jusqu'à son exécution ou son annulation (IBKR l'annule au plus tard à la fin du trimestre suivant)") },
+});
+// A trailing stop, on its chart line and in the lists.
+export const TRAILING_STOP = msg('Stop suiveur');
 
 // A trade outside the regular session, tagged on the chart's price axis.
 export const SESSION_COPY = translated<Record<QuoteSession, { tag: string; label: string }>>({

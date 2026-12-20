@@ -174,7 +174,8 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
   if (order.orderType !== 'LMT' && last === null) return { kind: 'no_price', orderType: order.orderType };
   const refusal = marketRefusal(order, last);
   if (refusal) return { kind: 'market', refusal };
-  // A market order fills at the market, not at the plan's entry: its risk is measured from the last price.
+  // A market order fills at the market, not at the plan's entry: its risk is measured from the last price. A trailing
+  // stop's from its first level, the stop price.
   const measured = order.orderType === 'MKT' && last !== null ? { ...order, entry: last } : order;
   const evaluated = evaluateOrder(measured, order.qty, account, fxRate(account.fxToBase, instrument.currency), limitConfig, order.symbol);
   const cap = deps.maxOrderValue;
@@ -185,11 +186,11 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
   const checks: Check[] = stored ? stored.checks : evaluated.checks;
   if (!stored) store.insert({ clientOrderId: order.clientOrderId, request, checks, mode: account.mode, submittedAt: now() });
 
-  const { clientOrderId, side, symbol, orderType, qty, entry, stop, target } = order;
+  const { clientOrderId, side, symbol, orderType, qty, entry, stop, target, tif, trail } = order;
   // Outside regular hours on a US stock only: elsewhere IBKR has no such hours.
   const outsideRth = order.outsideRth && hasExtendedHours(instrument);
   const placed = await sendToBroker(
-    () => gateway.placeBracket({ side, symbol, orderType, qty, entry, stop, target, ref: clientOrderId, outsideRth }),
+    () => gateway.placeBracket({ side, symbol, orderType, qty, entry, stop, target, ref: clientOrderId, outsideRth, tif, trail }),
     (reason) => attempt(() => store.recordFailed(clientOrderId, reason, now())),
   );
   if ('kind' in placed) return placed;

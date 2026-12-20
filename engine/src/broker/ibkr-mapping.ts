@@ -1,6 +1,6 @@
 import { closesPosition } from '../../../shared/orders.ts';
 import { fxRate } from '../../../shared/risk.ts';
-import { isCurrency, listingSymbol, type Bar, type FxRates, type Period, type PlanLevel, type WorkingOrder } from '../../../shared/schemas.ts';
+import { isCurrency, listingSymbol, type Bar, type FxRates, type Period, type PlanLevel, type WorkingOrder, Tif } from '../../../shared/schemas.ts';
 import type { AccountPositionsUpdate, OpenOrder, Position } from '@stoqey/ib';
 import { pad, DAY_MS, deskDay, deskMonday, WEEK_DAYS, zonedTime } from '../../../shared/time.ts';
 import { brokerExecution, type BrokerExecution } from './gateway.ts';
@@ -150,17 +150,23 @@ export type RawOrder = {
   lmtPrice?: number;
   auxPrice?: number;
   trailStopPrice?: number;
+  trailingPercent?: number;
   outsideRth?: boolean;
+  tif?: string;
   remaining: number;
 };
 
 const TRAILING_TYPES = new Set(['TRAIL', 'TRAIL LIMIT']);
 const STOP_TYPES = new Set(['STP', 'STP LMT', ...TRAILING_TYPES]);
-const isStop = (order: RawOrder) => STOP_TYPES.has(order.orderType);
+export const isStopType = (orderType: string) => STOP_TYPES.has(orderType);
+const isStop = (order: RawOrder) => isStopType(order.orderType);
 
-// A trailing order keeps its trailing amount in auxPrice; the price it would trigger at is trailStopPrice.
+// A trailing order keeps its trailing amount in auxPrice (or its percent in trailingPercent); the price it would trigger
+// at is trailStopPrice.
 const triggerPrice = (order: RawOrder) =>
   !isStop(order) ? order.lmtPrice : TRAILING_TYPES.has(order.orderType) ? order.trailStopPrice : order.auxPrice;
+const trailOf = ({ orderType, trailingPercent, auxPrice }: RawOrder): WorkingOrder['trail'] =>
+  !TRAILING_TYPES.has(orderType) ? undefined : trailingPercent !== undefined && trailingPercent > 0 ? { unit: 'percent', value: trailingPercent } : auxPrice !== undefined && auxPrice > 0 ? { unit: 'amount', value: auxPrice } : undefined;
 
 // A child names its bracket by its parent's order id. Placed from another client (TWS, mobile, an earlier session), it
 // comes back with parentId 0, and the children of its bracket share an OCA group named after the parent's permId.
@@ -213,7 +219,9 @@ export function rawOrdersOf(open: readonly OpenOrder[], symbolOf: (conId: number
         lmtPrice: o.order.lmtPrice,
         auxPrice: o.order.auxPrice,
         trailStopPrice: o.order.trailStopPrice,
+        trailingPercent: o.order.trailingPercent,
         outsideRth: o.order.outsideRth,
+        tif: o.order.tif,
         remaining: o.orderStatus?.remaining ?? o.order.totalQuantity ?? 0,
       },
     ];
@@ -225,6 +233,8 @@ export function workingOrders(orders: readonly RawOrder[], positions: readonly H
     if (order.remaining <= 0) return [];
     const trigger = triggerPrice(order);
     const price = trigger !== undefined && trigger > 0 ? trigger : null;
+    const trail = trailOf(order);
+    const tif = Tif.safeParse(order.tif);
     return [
       {
         id: String(order.permId || order.orderId),
@@ -232,7 +242,10 @@ export function workingOrders(orders: readonly RawOrder[], positions: readonly H
         action: order.action,
         role: orderRole(order, orders, positions),
         price,
-        ...(order.orderType === 'LMT' || order.orderType === 'STP' || order.orderType === 'MKT' ? { orderType: order.orderType } : order.orderType === 'STP LMT' ? { orderType: 'STPLMT' as const } : {}),
+        // A trailing stop is a stop in the desk's terms, its distance beside.
+        ...(order.orderType === 'LMT' || order.orderType === 'STP' || order.orderType === 'MKT' ? { orderType: order.orderType } : order.orderType === 'STP LMT' ? { orderType: 'STPLMT' as const } : order.orderType === 'TRAIL' ? { orderType: 'STP' as const } : {}),
+        ...(trail ? { trail } : {}),
+        ...(tif.success ? { tif: tif.data } : {}),
         ...(isCurrency(order.currency) ? { currency: order.currency } : {}),
         ...(order.outsideRth ? { outsideRth: true } : {}),
         ...(order.orderType === 'STP LMT' && order.lmtPrice !== undefined ? { limitPrice: order.lmtPrice } : {}),

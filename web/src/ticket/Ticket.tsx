@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { chartOnlyMessage, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { tickRule, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
-import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours } from '../../../shared/schemas.ts';
+import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours, type Tif, type Trail, type TrailUnit } from '../../../shared/schemas.ts';
 import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
 import { formatCount, formatMoney, formatPrice } from '../format.ts';
 import { Section } from '../ui.tsx';
@@ -9,13 +9,13 @@ import { OrderRecap } from './OrderRecap.tsx';
 import { PendingOrders } from './PendingOrders.tsx';
 import { orderReadiness } from './readiness.ts';
 import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
-import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SendBar, SetupChoice, SizeSection } from './TicketSections.tsx';
+import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SendBar, SetupChoice, SizeSection, trailFrom } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { t } from '../../../shared/i18n.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
 
-// The order as its summary shows it.
-type Review = { plan: Plan; orderType: OrderType; exposure: Exposure; breached: LimitKind[]; outsideRth: boolean };
+// The order as its summary shows it. tif: none for an entry at the market, which goes for the day.
+type Review = { plan: Plan; orderType: OrderType; exposure: Exposure; breached: LimitKind[]; outsideRth: boolean; tif: Tif | null; trail: Trail | null };
 // A decision's texts, as the engine takes them.
 const DECISION_MIN = 3;
 const DECISION_MAX = 2000;
@@ -75,6 +75,9 @@ export function Ticket(props: Props) {
   // The setup picked for this trade: let go once the order leaves, or on another stock.
   const [setup, setSetup] = useState<string | null>(null);
   useEffect(() => setSetup(null), [instrument.symbol]);
+  // The entry for the day by default, as IBKR's own; the stop trailing or not. Kept from one order to the next too.
+  const [tif, setTif] = useState<Tif>('DAY');
+  const [trailUnit, setTrailUnit] = useState<TrailUnit | null>(null);
   const tickOf = useMemo(() => tickRule(instrument), [instrument]);
   const crypto = isCryptoSymbol(instrument.symbol);
 
@@ -106,9 +109,17 @@ export function Ticket(props: Props) {
 
   const openReview = () => {
     if (!plan || !exposure || blocker) return;
-    setReview({ plan, orderType, exposure, breached: readiness.breached, outsideRth: outsideRth && orderType === 'LMT' && hasExtendedHours(instrument) });
+    setReview({
+      plan,
+      orderType,
+      exposure,
+      breached: readiness.breached,
+      outsideRth: outsideRth && orderType === 'LMT' && hasExtendedHours(instrument),
+      tif: orderType === 'MKT' ? null : tif,
+      trail: trailUnit && trailFrom(plan.entry, plan.stop, trailUnit, tickOf),
+    });
   };
-  async function send({ plan: sent, orderType: type, exposure: sized, breached, outsideRth: extended }: Review) {
+  async function send({ plan: sent, orderType: type, exposure: sized, breached, outsideRth: extended, tif: until, trail }: Review) {
     setReview(null);
     props.onConfirmed();
     const placed = await submission.send({
@@ -127,6 +138,8 @@ export function Ticket(props: Props) {
       // Sent past them, written with the order.
       acknowledgedBreaches: breached,
       outsideRth: extended,
+      ...(until ? { tif: until } : {}),
+      ...(trail ? { trail } : {}),
     });
     if (placed) setSetup(null);
   }
@@ -200,6 +213,10 @@ export function Ticket(props: Props) {
                 outsideRth={outsideRth}
                 // Only a US stock has extended hours: elsewhere the box is not shown.
                 onOutsideRthChange={hasExtendedHours(instrument) ? setOutsideRth : undefined}
+                tif={tif}
+                onTifChange={setTif}
+                trailUnit={trailUnit}
+                onTrailUnitChange={setTrailUnit}
               />
             ) : (
               chartOnly(instrument.symbol) && (
@@ -239,6 +256,9 @@ export function Ticket(props: Props) {
                   local={local}
                   breached={review.breached}
                   outsideRth={review.outsideRth}
+                  tif={review.tif}
+                  trail={review.trail}
+                  tickOf={tickOf}
                   priceText={priceText}
                   onConfirm={() => void send(review)}
                   onBack={() => setReview(null)}

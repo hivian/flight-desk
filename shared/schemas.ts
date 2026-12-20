@@ -5,6 +5,10 @@ import { MAX_TAGS, TagId } from './journal-tags.ts';
 const SIDES = ['LONG', 'SHORT'] as const;
 // STPLMT: a stop that places a limit once triggered, the one stop IBKR fills outside regular hours.
 const ORDER_TYPES = ['LMT', 'STP', 'MKT', 'STPLMT'] as const;
+// How long an order works at IBKR: the day's session, or until it fills or is cancelled.
+const TIFS = ['DAY', 'GTC'] as const;
+// A trailing stop's distance to the price it follows: in price, or in % of it.
+const TRAIL_UNITS = ['amount', 'percent'] as const;
 export const PERIODS = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h', '1D', '1W', '2W', '1M', '3M', '6M', '1Y'] as const;
 export const PLAN_LEVELS = ['target', 'entry', 'stop'] as const;
 export const DRAWING_TOOLS = [
@@ -57,6 +61,10 @@ export const Side = z.enum(SIDES);
 export type Side = z.infer<typeof Side>;
 export const OrderType = z.enum(ORDER_TYPES);
 export type OrderType = z.infer<typeof OrderType>;
+export const Tif = z.enum(TIFS);
+export type Tif = z.infer<typeof Tif>;
+export const TrailUnit = z.enum(TRAIL_UNITS);
+export type TrailUnit = z.infer<typeof TrailUnit>;
 export const Period = z.enum(PERIODS);
 export type Period = z.infer<typeof Period>;
 export const LimitKind = z.enum(LIMIT_KINDS);
@@ -217,6 +225,10 @@ export type WorkingOrder = {
   outsideRth?: boolean;
   // A stop limit's limit, the price its stop places once triggered; price is then the stop.
   limitPrice?: number | null;
+  // How long it works, as IBKR lists it, when the day or until cancelled.
+  tif?: Tif;
+  // A trailing stop's distance; price is then its level now, as IBKR has moved it.
+  trail?: Trail;
   // The bracket it belongs to, shared by its entry, stop and target, and kept once the entry has filled; null alone.
   bracket: string | null;
 };
@@ -359,6 +371,8 @@ export const AccountWire = z.object({
       // Read here or dropped: a field missing from this schema never reaches the page.
       outsideRth: z.boolean().optional(),
       limitPrice: z.number().nullable().optional(),
+      tif: Tif.optional(),
+      trail: z.object({ unit: TrailUnit, value: z.number() }).optional(),
     }),
   ),
   notices: z.array(z.object({ at: z.number(), message: z.string() })).optional(),
@@ -376,6 +390,12 @@ export type Check = { kind: LimitKind; measured: number; limit: number; state: C
 
 export const Ticker = z.string().trim().min(1).max(12);
 const Price = z.number({ error: () => t('Prix invalide.') }).positive({ error: () => t('Un prix doit être positif.') });
+// A trailing stop: it starts at its stop price, then follows the price at this distance as it goes the position's way,
+// and never goes back. IBKR's TRAIL, the distance in its auxPrice or its trailingPercent.
+export const Trail = z
+  .object({ unit: TrailUnit, value: z.number().positive({ error: () => t('La distance d’un stop suiveur est positive.') }) })
+  .refine((trail) => trail.unit === 'amount' || trail.value < 100, { error: () => t('Un stop suiveur en % reste sous 100 %.') });
+export type Trail = z.infer<typeof Trail>;
 // tooShort and label in French (msg), said in the desk's language when the text is refused.
 const text = (tooShort: string, label: string) =>
   z
@@ -693,7 +713,13 @@ export const OrderRequest = z.object({
   acknowledgedBreaches: z.array(LimitKind).default([]),
   // Eligible outside regular hours at IBKR (pre-market, after-hours): the limit and the stops; never an order at the market.
   outsideRth: z.boolean().default(false),
-});
+  // How long the entry works: the day when absent, or until it fills or is cancelled. Its stop and target always stay
+  // until cancelled: a position's protection never lapses at the close. Absent, not defaulted: an order sent before it
+  // existed resends as the same order.
+  tif: Tif.optional(),
+  // The stop as a trailing stop, from the stop price on: the risk is measured there, where it starts.
+  trail: Trail.optional(),
+}).refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => t(MARKET_DAY_RULE) });
 export type OrderRequest = z.input<typeof OrderRequest>;
 export type ParsedOrderRequest = z.output<typeof OrderRequest>;
 
@@ -720,8 +746,15 @@ export const SimpleOrderRequest = z.object({
   outsideRth: z.boolean().default(false),
   // A stop limit's limit: the price the order placed at the stop's trigger may fill at or better. Null on the other types.
   limitPrice: Price.nullable().default(null),
+  // How long an entry works, a stop or a limit: until cancelled when absent, or the day. An exit, and the legs, stay
+  // until cancelled whatever it says: a position's protection never lapses at the close.
+  tif: Tif.optional(),
+  // A stop as a trailing stop, from its price on.
+  trail: Trail.optional(),
 })
   .refine((order) => (order.orderType === 'MKT') === (order.price === null), { error: () => t(MARKET_PRICE_RULE) })
+  .refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => t(MARKET_DAY_RULE) })
+  .refine((order) => order.trail === undefined || order.orderType === 'STP', { error: () => t('Seul un stop se fait suiveur.') })
   .refine((order) => (order.orderType === 'STPLMT') === (order.limitPrice !== null), { error: () => t('Un stop limite a une limite, les autres ordres n’en ont pas.') })
   .refine((order) => order.orderType !== 'STPLMT' || order.price === null || order.limitPrice === null || (order.action === 'SELL' ? order.limitPrice <= order.price : order.limitPrice >= order.price), {
     error: () => t('La limite d’un stop limite se place du côté de l’exécution : sous le stop pour une vente, au-dessus pour un achat.'),
@@ -906,6 +939,7 @@ export type HermesSettingsChange = z.infer<typeof HermesSettingsChange>;
 // drawings on the chart.
 // The one rule of an order's price, told the same way everywhere.
 export const MARKET_PRICE_RULE = msg('Un ordre au marché n’a pas de prix, un stop ou une limite en a un.');
+const MARKET_DAY_RULE = msg('Un ordre au marché vaut pour la journée.');
 export const ANALYSIS_BIASES = ['haussier', 'baissier', 'neutre'] as const;
 export type AnalysisBias = (typeof ANALYSIS_BIASES)[number];
 export const QUESTION_MAX = 2000;

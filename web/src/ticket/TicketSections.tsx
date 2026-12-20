@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
-import { distancePct, RISK_PRESETS, type Exposure, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
-import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode } from '../../../shared/schemas.ts';
-import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal } from '../format.ts';
+import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
+import { distancePct, RISK_PRESETS, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
+import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
+import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal, trailText } from '../format.ts';
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { Section, Segmented, WarningIcon } from '../ui.tsx';
 import { useRules } from '../use-rules.ts';
@@ -32,6 +32,12 @@ export function PlanSection(props: {
   // Eligible outside regular hours: the limit entry and the legs; a market entry never, so the box goes with it.
   outsideRth?: boolean;
   onOutsideRthChange?: (outsideRth: boolean) => void;
+  // The entry's time in force; a market entry goes for the day, so the choice goes with it.
+  tif: Tif;
+  onTifChange: (tif: Tif) => void;
+  // The stop trailing, by an amount or a percent; null, a plain stop.
+  trailUnit: TrailUnit | null;
+  onTrailUnitChange: (unit: TrailUnit | null) => void;
 }) {
   const { plan, orderType, tickOf } = props;
   return (
@@ -39,7 +45,9 @@ export function PlanSection(props: {
       <div className="grid gap-2">
         <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
         <Segmented label={t("Type d'ordre")} options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
+        {orderType !== 'MKT' && <TifChoice value={props.tif} onChange={props.onTifChange} />}
         {props.onOutsideRthChange && <OutsideRthBox checked={props.outsideRth ?? false} market={orderType !== 'LMT'} onChange={props.onOutsideRthChange} />}
+        <TrailBox unit={props.trailUnit} trail={props.trailUnit && trailFrom(plan.entry, plan.stop, props.trailUnit, tickOf)} tickOf={tickOf} onChange={props.onTrailUnitChange} />
       </div>
       <div className="mt-3 grid gap-1.5">
         {LEVELS_TOP_DOWN[plan.side].map((level) => (
@@ -54,6 +62,37 @@ export function PlanSection(props: {
         ))}
       </div>
     </Section>
+  );
+}
+
+// How long an entry works: for the day, or until it fills or is cancelled.
+export function TifChoice({ value, onChange }: { value: Tif; onChange: (tif: Tif) => void }) {
+  return <Segmented label={t('Validité')} options={Tif.options.map((tif) => ({ value: tif, label: TIF_COPY[tif].label, title: TIF_COPY[tif].title }))} value={value} onChange={onChange} size="sm" />;
+}
+
+// A stop's distance from the price it starts from, as it will trail: in price on the tick, or in % to the hundredth.
+export function trailFrom(price: number, stop: number, unit: TrailUnit, tickOf: TickRule): Trail {
+  const distance = Math.abs(price - stop);
+  return unit === 'amount' ? { unit, value: roundToTick(distance, tickOf(stop)) } : { unit, value: Math.round((distance / price) * 10_000) / 100 };
+}
+
+const trailUnitOptions = () => [
+  { value: TrailUnit.enum.amount, label: t('Écart en prix') },
+  { value: TrailUnit.enum.percent, label: t('Écart en %') },
+];
+
+// The stop as a trailing stop: from its price, it follows the market at its distance now, by an amount or a percent,
+// and never goes back. `trail`: that distance, said beside; null while it cannot be measured.
+export function TrailBox({ unit, trail, tickOf, onChange }: { unit: TrailUnit | null; trail: Trail | null; tickOf: TickRule; onChange: (unit: TrailUnit | null) => void }) {
+  return (
+    <div className="grid gap-1.5">
+      <label className="flex items-center gap-2 text-2xs text-ink-2" title={t('Le stop part de son prix, où le risque est mesuré, puis suit le cours à cette distance quand il va dans ton sens, sans jamais reculer.')}>
+        <input type="checkbox" checked={unit !== null} onChange={(event) => onChange(event.target.checked ? 'amount' : null)} className="accent-[var(--color-set)]" />
+        {t(TRAILING_STOP)}
+        {trail && <span className="tabular-nums text-muted">{t('à {distance} du cours', { distance: trailText(trail, tickOf) })}</span>}
+      </label>
+      {unit !== null && <Segmented label={t('Distance du stop suiveur')} options={trailUnitOptions()} value={unit} onChange={onChange} size="sm" />}
+    </div>
   );
 }
 

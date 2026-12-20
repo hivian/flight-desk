@@ -76,6 +76,24 @@ describe('placeOrder', () => {
     expect(gateway.calls.map((call) => [call.symbol, call.outsideRth])).toEqual([['AIR', false], ['AAPL', true]]);
   });
 
+  it('sends the entry’s time in force and a trailing stop as asked, its risk measured from the stop where it starts', async () => {
+    const gateway = brokerFailing([]);
+    const store = createDecisionStore(openDatabase(':memory:'));
+    const risk = (placed: Awaited<ReturnType<typeof placeOrder>>) => (placed.kind === 'placed' ? placed.checks.find((c) => c.kind === 'TRADE_RISK_PCT')!.measured : Number.NaN);
+    const plain = OrderRequest.parse(airbusOrder());
+    const placedPlain = await placeOrder(deps(gateway, store), plain);
+    const trail = { unit: 'amount', value: 3 } as const;
+    const placedTrailing = await placeOrder(deps(gateway, store), OrderRequest.parse(airbusOrder({ tif: 'GTC', trail })));
+    // Neither asked, nothing changes: the broker's defaults, and the decision written as before.
+    expect(gateway.calls.map((call) => [call.tif, call.trail])).toEqual([[undefined, undefined], ['GTC', trail]]);
+    expect(store.find(plain.clientOrderId)!.request).not.toMatch(/"tif"|"trail"/);
+    // 40 shares from 152 down to 149, trailing or not.
+    expect(risk(placedTrailing)).toBe(risk(placedPlain));
+    expect(risk(placedPlain)).toBeCloseTo(((40 * 3) / 48_250) * 100);
+    // An entry at the market goes for the day.
+    expect(OrderRequest.safeParse(airbusOrder({ orderType: 'MKT', tif: 'GTC' })).success).toBe(false);
+  });
+
   it('keeps the decision when the broker fails, then places it on retry under the same reference', async () => {
     const gateway = brokerFailing(['before']);
     const store = createDecisionStore(openDatabase(':memory:'));

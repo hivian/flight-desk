@@ -84,6 +84,22 @@ describe('placeSimpleOrder', () => {
     expect(broker.account().positions.find((p) => p.symbol === 'TTE')).toBeUndefined();
   });
 
+  it('keeps a trailing stop trailing when a target pairs with it, and holds the time in force asked to an entry', async () => {
+    const { broker, deps } = setUp();
+    const trail = { unit: 'percent', value: 3 } as const;
+    const mine = () => broker.account().orders.filter((o) => o.symbol === 'SAN' && o.ownedByDesk);
+    expect(() => stopOfShort({ orderType: 'LMT', price: 80, trail })).toThrow(/suiveur/);
+    // The short's stop, trailing from 96: an exit stays until cancelled, whatever time in force it asks.
+    expect(await placeSimpleOrder(deps, stopOfShort({ trail, tif: 'DAY' }))).toMatchObject({ kind: 'placed' });
+    expect(mine().map((o) => [o.role, o.price, o.trail, o.tif])).toEqual([['stop', 96, trail, 'GTC']]);
+    // A target on a third of it: the pair's stop and the stop on the rest alone still trail.
+    expect(await placeSimpleOrder(deps, stopOfShort({ orderType: 'LMT', price: 80, qty: 10 }))).toMatchObject({ kind: 'placed' });
+    expect(mine().map((o) => [o.role, o.qty, o.trail ?? null])).toEqual([['target', 10, null], ['stop', 10, trail], ['stop', 20, trail]]);
+    // An order that opens, past the short, for the day as asked.
+    expect(await placeSimpleOrder(deps, stopOfShort({ orderType: 'LMT', price: 85, qty: 40, tif: 'DAY' }))).toMatchObject({ kind: 'placed' });
+    expect(mine().find((o) => o.price === 85)).toMatchObject({ qty: 40, tif: 'DAY' });
+  });
+
   it('refuses an exit the market would fill at once: a stop past the price, a limit through it', async () => {
     const { broker, deps } = setUp();
     // Buying back the short: its stop sits above the price, its target below.
