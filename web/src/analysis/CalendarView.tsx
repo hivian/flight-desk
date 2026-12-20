@@ -3,7 +3,7 @@ import type { Currency } from '../../../shared/schemas.ts';
 import { formatR, dateFormat, SIDE_TAG, signClass, DATE_TIME } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { useTrades } from '../trades/use-trades.ts';
-import { monthCalendar, monthOf, parisDay, shiftMonth, TRADING_DAYS, type CalendarDay, type Month, type Total } from './calendar.ts';
+import { monthCalendar, monthOf, deskDay, shiftMonth, TRADING_DAYS, type CalendarDay, type Month, type Total } from './calendar.ts';
 import { LoadState } from '../ui.tsx';
 import { Block } from './performance-pieces.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
@@ -59,14 +59,14 @@ function DayCell({ day, today, future, selected, currency, onSelect }: DayProps)
   );
 }
 
-// The P&L of each trading day, a block of the performance page: closed trades by the Paris day they closed, the
+// The P&L of each trading day, a block of the performance page: closed trades by the desk's day they closed, the
 // week's total at the end of each row, the month's by its name.
 export function CalendarBlock({ baseCurrency }: { baseCurrency: Currency }) {
   const { trades, error } = useTrades();
   const [month, setMonth] = useState<Month>(() => monthOf(Date.now()));
   const [selected, setSelected] = useState<string | null>(null);
   const calendar = trades ? monthCalendar(trades, month) : null;
-  const today = parisDay(Date.now());
+  const today = deskDay(Date.now());
   const chosen = calendar?.weeks.flatMap((w) => w.days).find((d) => d.date === selected && d.total);
   const go = (by: number) => {
     setMonth(shiftMonth(month, by));

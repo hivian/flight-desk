@@ -47,7 +47,7 @@ export const EN: Record<string, string | Plural> = {
   'limite de {trades} par jour atteinte': 'limit of {trades} a day reached',
   'perte du jour de {loss}, ta limite est {limit}': 'day loss of {loss}, your limit is {limit}',
   'perte du jour inconnue, IBKR ne l’a pas encore donnée': 'day loss unknown, IBKR has not given it yet',
-  'Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de Paris. Sorties, stops et annulations restent permis.': 'Day lock ({why}): no new entry order before midnight, Paris time. Exits, stops and cancels still go.',
+  'Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de {city}. Sorties, stops et annulations restent permis.': 'Day lock ({why}): no new entry order before midnight, {city} time. Exits, stops and cancels still go.',
 
   // Plan and market refusals (shared/copy.ts)
   'Il manque un prix.': 'A price is missing.',

@@ -1,6 +1,6 @@
 import { formatPct } from './format.ts';
 import { msg, t } from './i18n.ts';
-import { DAY_MS, HOUR_MS, MINUTE_MS, zonedParts } from './time.ts';
+import { DAY_MS, deskDay, HOUR_MS, MINUTE_MS, zonedParts } from './time.ts';
 
 // The trader's habits, read from the closed trades: how long they hold, when they enter, how many trades a day, how
 // fast they come back after a loss, and how much the tails weigh. The desk shows them in Performance, Hermes reads
@@ -10,7 +10,7 @@ export type Cut = { label: string; trades: number; wins: number; pnl: number };
 export type Behaviour = {
   // By time held, the buckets in order, empty ones included.
   holds: Cut[];
-  // By the Paris hour the trade opened, the hours traded only.
+  // By the desk's hour the trade opened, the hours traded only.
   hours: Cut[];
   // Trades a day: the median, the busiest day, the busy days (BUSY_DAY and more) against the quiet ones (QUIET_DAY and fewer).
   days: { median: number; max: number; busy: Cut; quiet: Cut };
@@ -34,11 +34,7 @@ const HOLD_BUCKETS: { label: string; under: number }[] = [
 
 const cut = (label: string, trades: readonly ClosedTrade[]): Cut => ({ label, trades: trades.length, wins: trades.filter((t) => t.pnl > 0).length, pnl: trades.reduce((s, t) => s + t.pnl, 0) });
 export const winRate = ({ trades, wins }: Cut): number | null => (trades > 0 ? wins / trades : null);
-const parisHour = (at: number) => zonedParts(at).hour;
-const parisDay = (at: number) => {
-  const { year, month, day } = zonedParts(at);
-  return `${year}-${month}-${day}`;
-};
+const deskHour = (at: number) => zonedParts(at).hour;
 
 // The upper middle value of an even count, not the mean of the two: a count of days or trades stays a whole number.
 const upperMedian = (values: number[]) => {
@@ -60,9 +56,9 @@ export function behaviourOf(trades: readonly ClosedTrade[]): Behaviour {
     floor = under;
     return bucket;
   });
-  const byHour = Map.groupBy(trades, (trade) => parisHour(trade.openedAt));
+  const byHour = Map.groupBy(trades, (trade) => deskHour(trade.openedAt));
   const hours = [...byHour].sort((a, b) => a[0] - b[0]).map(([hour, of]) => cut(`${hour}`, of));
-  const byDay = Map.groupBy(trades, (trade) => parisDay(trade.openedAt));
+  const byDay = Map.groupBy(trades, (trade) => deskDay(trade.openedAt));
   const dayCounts = [...byDay.values()].map((of) => of.length);
   const days = {
     median: upperMedian(dayCounts),
@@ -99,9 +95,9 @@ export function tradeCautions(trades: readonly ClosedTrade[], symbol: string, no
     );
   }
   const all = cut('', trades);
-  const hour = cut('', trades.filter((trade) => parisHour(trade.openedAt) === parisHour(now)));
+  const hour = cut('', trades.filter((trade) => deskHour(trade.openedAt) === deskHour(now)));
   if (hour.trades >= CAUTION_MIN_TRADES && (winRate(hour) ?? 1) <= (winRate(all) ?? 0) - CAUTION_GAP) {
-    cautions.push(t('Entrée à {hour} h : {rate} de réussite sur {count} de tes trades, contre {overall} en tout.', { hour: parisHour(now), rate: formatPct((winRate(hour) ?? 0) * 100, 0), count: hour.trades, overall: formatPct((winRate(all) ?? 0) * 100, 0) }));
+    cautions.push(t('Entrée à {hour} h : {rate} de réussite sur {count} de tes trades, contre {overall} en tout.', { hour: deskHour(now), rate: formatPct((winRate(hour) ?? 0) * 100, 0), count: hour.trades, overall: formatPct((winRate(all) ?? 0) * 100, 0) }));
   }
   return cautions;
 }

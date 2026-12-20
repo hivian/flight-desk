@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { t } from '../../../shared/i18n.ts';
-import { parisDay } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 import { dateFormat } from '../format.ts';
 import { MANTRA_READ_KEY, useMantra } from './mantra.ts';
 import { Dialog, Segmented } from '../ui.tsx';
@@ -17,7 +17,7 @@ type Answer = 'yes' | 'no';
 // storage blocked, it is read at each opening). Emptied in the Réglages view, nothing is shown.
 export function MantraGate() {
   const [mantra] = useMantra();
-  const today = parisDay(Date.now());
+  const today = deskDay(Date.now());
   const [read, setRead] = useState(() => {
     try {
       return localStorage.getItem(MANTRA_READ_KEY) === today;

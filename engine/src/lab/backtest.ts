@@ -3,7 +3,7 @@ import { LAB_DEFAULTS, type BacktestResult, type LabOrder } from '../../../share
 import { curveSharpe, maxDrawdownOf, statsOf, versusBenchmark, type Closed } from '../../../shared/performance.ts';
 import { roundToTick } from '../../../shared/risk.ts';
 import { Side, Ticker, type Bar, type Currency, type LimitConfig } from '../../../shared/schemas.ts';
-import { addDays, parisDay } from '../../../shared/time.ts';
+import { addDays, deskDay } from '../../../shared/time.ts';
 import { commissionOf, fillsOnBar } from './ledger.ts';
 import { checkKinds, evaluator, kindOf, parseExpr, type Expr } from './rule-expr.ts';
 
@@ -209,7 +209,7 @@ export function runBacktest(input: BacktestInput, data: BacktestData): BacktestO
       }
     }
     const nav = navAt(time);
-    const day = parisDay(time);
+    const day = deskDay(time);
     const candidates: { stock: BacktestStock; i: number; rank: number }[] = [];
     for (const { stock, index, read } of books.values()) {
       const i = index.get(time);
@@ -271,7 +271,7 @@ export function runBacktest(input: BacktestInput, data: BacktestData): BacktestO
     const first = sessionYears.indexOf(year);
     const lastIndex = sessionYears.lastIndexOf(year);
     const before = first === 0 ? data.capital : navs[first - 1]!;
-    const yearTrades = trades.filter((trade) => parisDay(trade.closedAt).startsWith(year));
+    const yearTrades = trades.filter((trade) => deskDay(trade.closedAt).startsWith(year));
     const rs = yearTrades.flatMap((trade) => (trade.r === null ? [] : [trade.r]));
     return { year, trades: yearTrades.length, totalR: rs.length ? round(rs.reduce((a, b) => a + b, 0)) : null, returnPct: round((navs[lastIndex]! / before - 1) * 100, 1) };
   });
@@ -300,6 +300,6 @@ export function runBacktest(input: BacktestInput, data: BacktestData): BacktestO
   return {
     kind: 'ok',
     result,
-    trades: trades.map((trade) => ({ symbol: trade.symbol, side: input.side, opened: parisDay(trade.openedAt), closed: parisDay(trade.closedAt), entry: trade.entryPrice!, exit: trade.exitPrice!, r: trade.r === null ? null : round(trade.r), how: trade.how })),
+    trades: trades.map((trade) => ({ symbol: trade.symbol, side: input.side, opened: deskDay(trade.openedAt), closed: deskDay(trade.closedAt), entry: trade.entryPrice!, exit: trade.exitPrice!, r: trade.r === null ? null : round(trade.r), how: trade.how })),
   };
 }

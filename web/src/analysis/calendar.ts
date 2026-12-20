@@ -1,5 +1,5 @@
 import type { TradeSummary } from '../../../shared/schemas.ts';
-import { addDays, DAY_MS, parisDay, zonedParts } from '../../../shared/time.ts';
+import { addDays, DAY_MS, deskDay, zonedParts } from '../../../shared/time.ts';
 
 // The R of trades summed, null when none of them has one: no stop planned is not zero.
 export function totalR(trades: readonly Pick<TradeSummary, 'r'>[]): number | null {
@@ -9,10 +9,10 @@ export function totalR(trades: readonly Pick<TradeSummary, 'r'>[]): number | nul
 
 // Stocks trade Monday to Friday.
 export const TRADING_DAYS = 5;
-// A trade counts on the Paris day it closed. A fill after the American close, late in the evening in New York, lands
+// A trade counts on the desk's day it closed. A fill after the American close, late in the evening in New York, lands
 // on a Saturday in Paris: it counts with the Friday it belongs to.
 function tradingDayOf(closedAt: number): string {
-  const day = parisDay(closedAt);
+  const day = deskDay(closedAt);
   const weekday = zonedParts(closedAt).weekday;
   return weekday >= TRADING_DAYS ? addDays(day, TRADING_DAYS - 1 - weekday) : day;
 }
@@ -24,9 +24,9 @@ export type CalendarDay = { date: string; day: number; inMonth: boolean; total: 
 type CalendarWeek = { days: CalendarDay[]; total: Total | null };
 type MonthCalendar = { weeks: CalendarWeek[]; total: Total | null };
 
-export { parisDay };
+export { deskDay };
 export const monthOf = (timestamp: number): Month => {
-  const [year, month] = parisDay(timestamp).split('-').map(Number);
+  const [year, month] = deskDay(timestamp).split('-').map(Number);
   return { year: year!, month: month! - 1 };
 };
 export const shiftMonth = ({ year, month }: Month, by: number): Month => {

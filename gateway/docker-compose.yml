@@ -23,6 +23,7 @@ x-gateway-env: &gateway-env
   # IBKR forces a daily restart; scheduled before the European open but after IBKR's own daily reset of its European
   # servers (06:25-07:45 CET): a restart during it cannot authenticate and leaves the gateway stuck ("Restart in progress")
   AUTO_RESTART_TIME: ${AUTO_RESTART_TIME:-08:00 AM}
+  # The gateways' clock, AUTO_RESTART_TIME's too: the desk's zone, the engine reading IBC's log stamps in it (gateway/.env)
   TIME_ZONE: ${TZ:-Europe/Paris}
   TZ: ${TZ:-Europe/Paris}
   JAVA_HEAP_SIZE: ${JAVA_HEAP_SIZE:-768}

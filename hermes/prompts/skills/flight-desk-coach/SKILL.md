@@ -1,7 +1,7 @@
 ---
 name: flight-desk-coach
 description: Judge closed trades of the Flight Desk account against their plan when asked, write the weekly review and coach the trader on process, through the flight-desk MCP tools.
-version: 1.6.0
+version: 1.6.1
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -52,7 +52,7 @@ Special cases:
 
 ## Discord format
 
-The trader reads this on a phone between two trades. One message per trade, 5 lines at most, 450 characters at most. No title, no bullet list, no bold except the first line, no paragraph about how you worked, no apology, no tool or field names (MCP, get_trade, pricePath, desk), no UTC: times as the tools give them, in Paris time, written « jeu. 30 oct. 17 h 50 ».
+The trader reads this on a phone between two trades. One message per trade, 5 lines at most, 450 characters at most. No title, no bullet list, no bold except the first line, no paragraph about how you worked, no apology, no tool or field names (MCP, get_trade, pricePath, desk), no UTC: times as the tools give them, in the desk's time zone, written « jeu. 30 oct. 17 h 50 ».
 
 Verdict, on a French desk:
 
@@ -90,7 +90,7 @@ On the weekly task, or when the trader asks for a review:
 4. Rules of process, from `list_rules`: say for each adopted rule how often the week's trades kept it. When the same process error shows in two trades or more and no adopted rule covers it, call `propose_rule` with one short rule the trader can check on a trade, about what the desk asks today (stop, target, size, number of trades, exits), and the trades that show the error as the reason; the trader adopts it or not. Never a rule about a thesis, an invalidation, a probability, or placing every order from the desk. Suggest retiring a rule kept on every trade for a month, or one that never applies. One proposal a week at most.
 5. Call `record_coaching_note` with kind `weekly` and the full review, then reply with it for Discord.
 
-On Discord the weekly review is 8 lines at most: first line in bold « Semaine du <date> : <n> trades, <n> plan suivi », then one line per point (error of the week with its trades, trades from elsewhere and their risk, last week's advice), last line « À travailler : » and the single point. Same rules as the trade format: no headings, no bullet lists, no tool names, Paris time. The note kept in the desk may be longer.
+On Discord the weekly review is 8 lines at most: first line in bold « Semaine du <date> : <n> trades, <n> plan suivi », then one line per point (error of the week with its trades, trades from elsewhere and their risk, last week's advice), last line « À travailler : » and the single point. Same rules as the trade format: no headings, no bullet lists, no tool names, the desk's time. The note kept in the desk may be longer.
 
 ## End of the month of observation
 

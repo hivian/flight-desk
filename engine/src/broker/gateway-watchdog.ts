@@ -1,4 +1,4 @@
-import { MINUTE_MS, PARIS_TIME_ZONE, zonedParts, zonedTime } from '../../../shared/time.ts';
+import { deskTimeZone, MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
 
 // The live gateway on its way out needs a live connection to IBKR to close its API: without one it hangs on
 // « Shutdown API… » for good, and nothing restarts it (no healthcheck on purpose: a restart logs the live gateway out).
@@ -11,11 +11,11 @@ const STUCK_AFTER_MS = 5 * MINUTE_MS;
 // Picked by the trader while it hangs so, the gateway is restarted at once, for the window the page opens to be its
 // login window: a restart or a close still going after this long will not come back.
 export const HUNG_WHEN_PICKED_MS = 30_000;
-// IBKR's daily reset of its European servers, in Paris minutes: a gateway restarted then cannot log in and hangs again.
-// The watchdog waits for its end.
-const IBKR_RESET = { from: 6 * 60 + 25, to: 7 * 60 + 45 };
+// IBKR's daily reset of its European servers, in minutes of their clock (CET, whatever the desk's zone): a gateway
+// restarted then cannot log in and hangs again. The watchdog waits for its end.
+const IBKR_RESET = { from: 6 * 60 + 25, to: 7 * 60 + 45, zone: 'Europe/Paris' };
 const duringIbkrReset = (at: number) => {
-  const { hour, minute } = zonedParts(at, PARIS_TIME_ZONE);
+  const { hour, minute } = zonedParts(at, IBKR_RESET.zone);
   return hour * 60 + minute >= IBKR_RESET.from && hour * 60 + minute < IBKR_RESET.to;
 };
 // The hour of log the watchdog reads: a stuck restart is seen within it, a restart of the day before is not.
@@ -25,10 +25,10 @@ const RESTART_OPENED = /IBC: detected dialog entitled: (?:Restart in progress|Sh
 // A gateway window after the restart: the login window, the second factor, or the gateway itself.
 const WINDOW_BACK = /IBC: detected (?:frame|dialog) entitled: (?:IBKR Gateway|IB Gateway|Login|Second Factor Authentication)/;
 
-// IBC stamps its lines in the container's clock, Europe/Paris as the compose sets it.
+// IBC stamps its lines in the container's clock: the desk's zone, the composes giving the gateways the same TZ.
 const stampOf = (line: string): number | null => {
   const m = STAMP.exec(line);
-  return m ? zonedTime(PARIS_TIME_ZONE, Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) : null;
+  return m ? zonedTime(deskTimeZone, Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])) : null;
 };
 
 // When the restart the log shows stuck opened: `after` ago or more (five minutes by default), with no gateway window

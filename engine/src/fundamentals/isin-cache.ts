@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DAY_MS, HOUR_MS, parisDay } from '../../../shared/time.ts';
+import { DAY_MS, HOUR_MS, deskDay } from '../../../shared/time.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 
 // What Eulerpool says of a stock, kept on disk by ISIN: fundamentals and company events change once a quarter, so a
@@ -41,7 +41,7 @@ const readJson = <J>(file: string): J | null => {
 function createBudget(dir: string, now: () => number = Date.now) {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, 'budget.json');
-  const month = () => parisDay(now()).slice(0, 7);
+  const month = () => deskDay(now()).slice(0, 7);
   const current = (): Budget => {
     const kept = readJson<Budget>(file);
     return kept && kept.month === month() ? kept : { month: month(), requests: 0 };

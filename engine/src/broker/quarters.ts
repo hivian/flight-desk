@@ -1,10 +1,10 @@
 import type { Bar, ChartSession, Period } from '../../../shared/schemas.ts';
-import { DAY_MS, parisDay, parisMonday } from '../../../shared/time.ts';
+import { DAY_MS, deskDay, deskMonday } from '../../../shared/time.ts';
 import type { BrokerGateway } from './gateway.ts';
 
 // IBKR has no bar of three, six or twelve months nor of two weeks: a quarter (3M), a half-year (6M) and a year (1Y) are
 // made of their months, a fortnight (2W) of its weeks, each stamped with the first of them.
-const monthOf = (time: number) => parisDay(time).slice(0, 7);
+const monthOf = (time: number) => deskDay(time).slice(0, 7);
 // The group of `months` months a time falls in, counted from January: quarters, halves or years of the calendar.
 const monthsGroupOf = (months: number) => (time: number) => {
   const [year, month] = monthOf(time).split('-').map(Number) as [number, number];
@@ -13,7 +13,7 @@ const monthsGroupOf = (months: number) => (time: number) => {
 const quarterOf = monthsGroupOf(3);
 // Weeks paired from a fixed Monday (5 January 1970), whatever the year: no short bar at a year's turn.
 const FIRST_MONDAY_DAY = 4;
-const fortnightOf = (time: number) => Math.floor((Date.parse(parisMonday(time)) / DAY_MS - FIRST_MONDAY_DAY) / 14);
+const fortnightOf = (time: number) => Math.floor((Date.parse(deskMonday(time)) / DAY_MS - FIRST_MONDAY_DAY) / 14);
 
 export type FoldedPeriod = '3M' | '6M' | '1Y' | '2W';
 export const isFolded = (period: Period): period is FoldedPeriod => period in FOLDS;
@@ -22,7 +22,7 @@ export const FOLDS: Record<FoldedPeriod, { base: Exclude<Period, FoldedPeriod>; 
   '3M': { base: '1M', unitOf: monthOf, groupOf: quarterOf },
   '6M': { base: '1M', unitOf: monthOf, groupOf: monthsGroupOf(6) },
   '1Y': { base: '1M', unitOf: monthOf, groupOf: monthsGroupOf(12) },
-  '2W': { base: '1W', unitOf: parisMonday, groupOf: fortnightOf },
+  '2W': { base: '1W', unitOf: deskMonday, groupOf: fortnightOf },
 };
 
 // Bars of the base period in time order, folded group by group.

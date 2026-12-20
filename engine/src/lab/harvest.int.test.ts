@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAB_DEFAULTS } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { Bar, Instrument, WatchItem } from '../../../shared/schemas.ts';
-import { DAY_MS, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createHarvester } from './harvest.ts';
 import { createLabStore, type LabStore } from './lab-store.ts';
 
-const FROM = parisTime(LAB_DEFAULTS.historyFrom);
+const FROM = deskTime(LAB_DEFAULTS.historyFrom);
 // 600 daily bars, the first 100 before the history starts.
 const ALL: Bar[] = Array.from({ length: 600 }, (_, i) => ({ time: FROM + (i - 100) * DAY_MS, open: 100, high: 101, low: 99, close: 100 + i, volume: i }));
 const PAGE = 200;

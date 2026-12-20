@@ -1,6 +1,7 @@
 import type { Bar, OpenPosition, Period } from '../../../shared/schemas.ts';
 import { language, t } from '../../../shared/i18n.ts';
-import { PARIS_TIME } from '../mcp/common.ts';
+import { deskTimeZone } from '../../../shared/time.ts';
+import { DESK_CLOCK } from '../mcp/common.ts';
 import { wyoming, type WyomingAddress } from './wyoming.ts';
 
 // The desk's spoken conversation with Hermes: the trader's words to text (Canary), the text and the chart on screen to
@@ -106,14 +107,14 @@ export function chartContext(view: ChartView, bars: readonly Bar[], position: Op
   const last = rows.at(-1);
   // Written for Hermes alone, in English as his prompts are; the language he answers in is the desk's, always named.
   return [
-    `Spoken conversation at the desk, in front of the chart: ${view.symbol} on ${view.period}${rows.length > 0 ? `, from ${PARIS_TIME.format(rows[0]!.time)} to ${PARIS_TIME.format(last!.time)} (Paris time)` : ''}.`,
+    `Spoken conversation at the desk, in front of the chart: ${view.symbol} on ${view.period}${rows.length > 0 ? `, from ${DESK_CLOCK.format(rows[0]!.time)} to ${DESK_CLOCK.format(last!.time)} (${deskTimeZone} time)` : ''}.`,
     language() === 'en' ? 'The trader speaks English: answer in spoken English.' : 'The trader speaks French: answer in spoken French, with tu.',
     view.indicators.length > 0 ? `Indicators shown: ${view.indicators.join(', ')}.` : 'No indicator shown.',
     position && position.qty !== 0
       ? `Position held: ${position.qty} ${view.symbol} at an average price of ${figure(position.avgCost)}, now ${figure(position.marketPrice)} ${position.currency}.`
       : `No position on ${view.symbol}.`,
     `Bars shown, oldest first [time, open, high, low, close, volume]:`,
-    ...rows.map((bar) => `${PARIS_TIME.format(bar.time)} ${figure(bar.open)} ${figure(bar.high)} ${figure(bar.low)} ${figure(bar.close)} ${Math.round(bar.volume)}`),
+    ...rows.map((bar) => `${DESK_CLOCK.format(bar.time)} ${figure(bar.open)} ${figure(bar.high)} ${figure(bar.low)} ${figure(bar.close)} ${Math.round(bar.volume)}`),
   ].join('\n');
 }
 

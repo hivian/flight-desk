@@ -19,13 +19,13 @@ export default defineConfig({
     proxy: { '/api': { target: `http://${engine.host}:${engine.port}`, ws: true } },
   },
   build: { outDir: '../dist/web', emptyOutDir: true },
-  // In UTC: a date reckoned in the machine's zone instead of Paris' (shared/time.ts) fails here rather than in June.
+  // The desk in Paris: its zone is TZ's (shared/time.ts), the e2e browser's too (browser-fixtures.ts).
   // Four tiers, told apart by the file's name: unit (pure logic, *.test.ts), integration (a real database, disk, socket,
   // server or the simulated broker, *.int.test.ts), e2e (Chromium against the engine and the simulated broker,
   // *.e2e.test.ts) and paper (real orders on the IBKR demo account, *.paper.test.ts). The last two run only when asked.
   test: {
     root: '.',
-    env: { TZ: 'UTC' },
+    env: { TZ: 'Europe/Paris' },
     projects: [
       // The page's hooks and views (*.test.tsx) render in jsdom, the engine stubbed: unit tests too.
       { extends: true, test: { name: 'unit', include: ['{shared,engine,web}/**/*.test.{ts,tsx}'], exclude: ['**/node_modules/**', '**/*.{int,e2e,paper}.test.ts'], setupFiles: ['web/src/test-setup.ts'] } },

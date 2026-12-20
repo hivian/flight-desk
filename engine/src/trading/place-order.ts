@@ -1,5 +1,5 @@
 import { messageOf } from '../../../shared/errors.ts';
-import { parisDay } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 import { againstPosition, livePrice } from '../../../shared/orders.ts';
 import { dayLock, evaluateOrder, fxRate, isOnTick, marketRefusal, planIssue, tickRule, type MarketRefusal, type PlanIssue } from '../../../shared/risk.ts';
 import {
@@ -159,7 +159,7 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
       return { kind: 'placed', brokerOrderId: filled, checks: stored.checks, replayed: true, ...(journalError ? { journalWarning: journalError } : {}) };
     }
     // IBKR lists the day's orders and fills only: a day later, a resend could no longer tell it left.
-    if (parisDay(stored.submittedAt) !== parisDay(now())) return { kind: 'stale' };
+    if (deskDay(stored.submittedAt) !== deskDay(now())) return { kind: 'stale' };
   }
   // A new trade, once the day is lost and the lock on; a resend was judged at its first attempt, and counts among the
   // day's trades itself.

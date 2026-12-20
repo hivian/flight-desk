@@ -3,7 +3,7 @@ import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
 import { LAB_DEFAULTS, type LabCurrency, type LabEvent, type LabOrder, type LabRun, type LabRunInput, type LabState, type Wake } from '../../../shared/lab.ts';
 import type { Currency, TradeSummary } from '../../../shared/schemas.ts';
-import { DAY_MS, MINUTE_MS, parisDay, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
 import { matchTrades } from '../trades/match-trades.ts';
 import { tradeSummaries } from '../trades/trade-summaries.ts';
 import { DEFAULT_LIMIT_CONFIG, DEFAULT_TICK } from '../../../shared/risk.ts';
@@ -29,7 +29,7 @@ type RunInput = Required<Pick<LabRunInput, 'name' | 'capital' | 'maxTurns' | 'st
 type ReviewDue = { reason: 'trades' | 'drawdown'; since: number } | null;
 
 // Where the holdout starts in a run's time: the blind runs' dates are moved on.
-export const holdoutTime = (blind: boolean): number => parisTime(LAB_DEFAULTS.holdoutFrom) + (blind ? BLIND_SHIFT_MS : 0);
+export const holdoutTime = (blind: boolean): number => deskTime(LAB_DEFAULTS.holdoutFrom) + (blind ? BLIND_SHIFT_MS : 0);
 
 // The rates to the run's base currency, from the account's rates to the euro.
 export function ratesFor(base: LabCurrency, toEur: Record<Currency, number>): Record<Currency, number> {
@@ -141,7 +141,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     const blind = input.blind ?? false;
     if (blind) buildBlind(store);
     const shift = blind ? BLIND_SHIFT_MS : 0;
-    const startTime = parisTime(input.startDay) + shift;
+    const startTime = deskTime(input.startDay) + shift;
     const clock = store.bars.timeAtOrBefore(eraOf(blind), startTime);
     if (clock === null) throw new Error(t('Aucune bougie avant le {day} : récolte l’historique d’abord.', { day: input.startDay }));
     const taken = input.fromRun ? store.strategy.all(input.fromRun.runId).find((s) => s.version === input.fromRun!.version) : null;
@@ -155,7 +155,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     if (holdout && source && store.runs.all().some((run) => run.source?.runId === source.runId && run.source.version === source.version && run.startTime >= holdoutTime(run.blind))) {
       throw new Error(t('Cette version de stratégie a déjà joué la période de validation : une seule fois par version.'));
     }
-    const askedEnd = input.endDay ? parisTime(input.endDay) + shift : null;
+    const askedEnd = input.endDay ? deskTime(input.endDay) + shift : null;
     const run: StoredRun = {
       id: randomUUID(),
       name: input.name,
@@ -261,7 +261,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
         previousClose.set(symbol, bar.close);
       }
       // A dividend's ex-date on a stock held: the long is paid, the short pays.
-      for (const dividend of store.events.onDay('dividend', parisDay(clock))) {
+      for (const dividend of store.events.onDay('dividend', deskDay(clock))) {
         const position = positions.get(dividend.symbol);
         if (!position || dividend.amount === null) continue;
         const paid = position.qty * dividend.amount * run.fxToBase[position.currency];
@@ -278,10 +278,10 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     }
   }
 
-  const describe = (events: readonly LabEvent[]) => (events.length === 0 ? t('Rien à signaler.') : events.map((e) => `${parisDay(e.at)} ${e.text}`).join(' '));
+  const describe = (events: readonly LabEvent[]) => (events.length === 0 ? t('Rien à signaler.') : events.map((e) => `${deskDay(e.at)} ${e.text}`).join(' '));
 
   function turnMessage(run: LabRun, n: number, events: readonly LabEvent[]): string {
-    const head = t('Labo Flight Desk, run « {name} » (run_id {id}), tour {n} sur {max}, horloge au {day}, NAV {nav} {currency}.', { name: run.name, id: run.id, n, max: run.maxTurns, day: parisDay(run.clock), nav: Math.round(run.nav), currency: run.baseCurrency });
+    const head = t('Labo Flight Desk, run « {name} » (run_id {id}), tour {n} sur {max}, horloge au {day}, NAV {nav} {currency}.', { name: run.name, id: run.id, n, max: run.maxTurns, day: deskDay(run.clock), nav: Math.round(run.nav), currency: run.baseCurrency });
     const first = run.strategyVersion > 0 ? t('Premier tour : aucune position, stratégie v1 reprise d’un autre run (lab_get_strategy).') : t('Premier tour : aucune position, aucune stratégie encore écrite.');
     const body = n === 1 ? first : t('Depuis ton dernier tour : {events}', { events: describe(events) });
     const due = reviewDue(run.id);
@@ -400,7 +400,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     },
     // The day's figures the guard reads: entries placed on the clock's day, and the realized of the trades closed on it.
     dayFigures(runId: string, clock: number): { tradesToday: number; dayPnl: number } {
-      const dayStart = parisTime(parisDay(clock));
+      const dayStart = deskTime(deskDay(clock));
       const closedToday = trades(runId).filter((trade) => trade.closedAt !== null && trade.closedAt >= dayStart && trade.closedAt < dayStart + DAY_MS);
       return { tradesToday: store.orders.entriesBetween(runId, dayStart, dayStart + DAY_MS), dayPnl: closedToday.reduce((sum, trade) => sum + (trade.pnl ?? 0), 0) };
     },

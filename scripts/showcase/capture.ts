@@ -11,7 +11,7 @@ import type { IndicatorSetting } from '../../web/src/chart/indicator-catalog.ts'
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { MANTRA_READ_KEY, exampleMantra } from '../../web/src/shell/mantra.ts';
-import { parisDay } from '../../shared/time.ts';
+import { deskDay } from '../../shared/time.ts';
 import { formatPct } from '../../shared/format.ts';
 import { isLanguage, setLanguage, t } from '../../shared/i18n.ts';
 import { LAB_RUN_NAME, monthsBackToSeededWeek } from './seed.ts';
@@ -81,7 +81,7 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
       localStorage.setItem(languageKey, lang);
       if (mantraRead) localStorage.setItem(mantraKey, mantraRead);
     },
-    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'light', MANTRA_READ_KEY, options.mantra ? '' : parisDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
+    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'light', MANTRA_READ_KEY, options.mantra ? '' : deskDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
   );
   await page.goto(url, { waitUntil: 'networkidle' });
   const gate = page.getByRole('button', { name: t('Ouvrir le poste') });

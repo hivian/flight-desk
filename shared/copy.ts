@@ -1,5 +1,6 @@
 import { formatCount, formatPct, formatQuote } from './format.ts';
 import { msg, t, translated } from './i18n.ts';
+import { deskTimeZone } from './time.ts';
 import type { MarketRefusal, PlanIssue } from './risk.ts';
 import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice } from './schemas.ts';
 
@@ -66,7 +67,9 @@ export function dayLockMessage(reached: readonly Check[]): string | null {
       : Number.isFinite(first.measured)
         ? t('perte du jour de {loss}, ta limite est {limit}', { loss: formatPct(first.measured, 2), limit: formatPct(first.limit, 2) })
         : t('perte du jour inconnue, IBKR ne l’a pas encore donnée');
-  return t('Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de Paris. Sorties, stops et annulations restent permis.', { why });
+  // The desk's midnight, named by its zone's city: « Europe/Paris » is Paris.
+  const city = deskTimeZone.split('/').at(-1)!.replaceAll('_', ' ');
+  return t('Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de {city}. Sorties, stops et annulations restent permis.', { why, city });
 }
 
 export function planIssueMessage(issue: PlanIssue, side: Side): string {

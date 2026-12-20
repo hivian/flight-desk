@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parisDay } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 import { MANTRA_READ_KEY, MANTRA_STORAGE_KEY } from './mantra.ts';
 import { MantraGate } from './MantraGate.tsx';
 
@@ -38,7 +38,7 @@ describe('MantraGate', () => {
     expect(button().disabled).toBe(false);
     fireEvent.click(button());
     expect(screen.queryByText(/rien au marché/)).toBeNull();
-    expect(localStorage.getItem(MANTRA_READ_KEY)).toBe(parisDay(Date.now()));
+    expect(localStorage.getItem(MANTRA_READ_KEY)).toBe(deskDay(Date.now()));
     cleanup();
     render(<MantraGate />);
     expect(screen.queryByText(/rien au marché/)).toBeNull();

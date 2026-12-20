@@ -1,19 +1,19 @@
-import { mondayOfDay, parisDay, zonedParts } from './time.ts';
+import { mondayOfDay, deskDay, zonedParts } from './time.ts';
 // The indicators the desk draws itself, those klinecharts lacks and those it does differently (TradingView's RSI and
 // Bollinger), as plain functions over the bars so they can be checked without a canvas.
 type Candle = { timestamp: number; high: number; low: number; close: number; volume?: number };
 
-// Days are Paris days: the European and the American regular sessions (the bars the desk asks for) both fall within one.
-const parisDate = parisDay;
+// Days are the desk's (shared/time.ts): from Europe or America a regular session falls within one.
+// ponytail: from Asia a US session crosses midnight and splits in two; key days by the exchange's zone if that matters.
 
 
-// Volume-weighted average price, starting over each Paris day: the reference price of the session.
+// Volume-weighted average price, starting over each desk's day: the reference price of the session.
 export function sessionVwap(candles: readonly Candle[]): { vwap: number }[] {
   let day = '';
   let priceVolume = 0;
   let volume = 0;
   return candles.map((candle) => {
-    const today = parisDate(candle.timestamp);
+    const today = deskDay(candle.timestamp);
     if (today !== day) {
       day = today;
       priceVolume = 0;
@@ -71,11 +71,11 @@ export function relativeStrength(candles: readonly Candle[], length: number, smo
 
 
 // Average daily range in %: the mean, over the last days, of each day's high against its low. On an intraday chart the
-// bars are gathered into Paris days first, the current day counting with its range so far.
+// bars are gathered into the desk's days first, the current day counting with its range so far.
 export function averageDailyRange(candles: readonly Candle[], length: number): { adr?: number }[] {
   const days: { key: string; high: number; low: number }[] = [];
   return candles.map((candle) => {
-    const key = parisDate(candle.timestamp);
+    const key = deskDay(candle.timestamp);
     const today = days.at(-1);
     if (today?.key === key) {
       today.high = Math.max(today.high, candle.high);
@@ -92,9 +92,9 @@ export function averageDailyRange(candles: readonly Candle[], length: number): {
 export const OPEN_PERIODS = ['day', 'week', 'month', 'year'] as const;
 export type OpenPeriod = (typeof OPEN_PERIODS)[number];
 
-// The Paris day, Monday-started week, month and year a bar belongs to.
+// The desk's day, Monday-started week, month and year a bar belongs to.
 function periodKeys(timestamp: number): Record<OpenPeriod, string> {
-  const day = parisDate(timestamp);
+  const day = deskDay(timestamp);
   return { day, week: mondayOfDay(day), month: day.slice(0, 7), year: day.slice(0, 4) };
 }
 
@@ -141,10 +141,10 @@ export function openLineStart(result: readonly PeriodOpens[], key: OpenPeriod | 
 // TradingView's ADR on an intraday chart: computed on the daily bars, each intraday bar taking the value of its day.
 export function adrFromDaily(candles: readonly Candle[], daily: readonly Candle[], length: number): { adr?: number }[] {
   const series = averageDailyRange(daily, length);
-  const days = daily.map((d, i) => ({ key: parisDate(d.timestamp), adr: series[i]?.adr }));
+  const days = daily.map((d, i) => ({ key: deskDay(d.timestamp), adr: series[i]?.adr }));
   let day = -1;
   return candles.map((candle) => {
-    const key = parisDate(candle.timestamp);
+    const key = deskDay(candle.timestamp);
     while (day + 1 < days.length && days[day + 1]!.key <= key) day++;
     const adr = days[day]?.adr;
     return adr === undefined ? {} : { adr };
@@ -394,7 +394,7 @@ export function anchoredVwap(candles: readonly Candle[], anchor: number): ({ vwa
 // A bar's volume against the usual one. Bars of a day or longer: the average of the `length` bars before. Within the
 // day: the average at the same time of day over the `length` sessions before, the open's rush against the open's, from
 // one session on (an intraday chart holds few).
-// ponytail: Paris time of day; the weeks the US and Europe change clocks apart, a US stock's bars meet the hour before's.
+// ponytail: the desk's time of day; the weeks the US and Europe change clocks apart, a US stock's bars meet the hour before's.
 export function relativeVolume(candles: readonly Candle[], length: number, intraday: boolean): { rvol?: number }[] {
   const before = new Map<string, number[]>();
   return candles.map((candle) => {

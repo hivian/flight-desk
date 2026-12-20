@@ -1,6 +1,20 @@
-// Days, weeks and the session summary are Paris ones, whatever the zone of the machine or the browser: every date the
-// desk reckons with goes through here, by instant, never through the process's local time.
-export const PARIS_TIME_ZONE = 'Europe/Paris';
+// Days, weeks and the session summary are the desk's, in its zone whatever the browser's: every date the desk reckons
+// with goes through here, by instant. The zone is TZ when it names one, else the machine's; the page takes the
+// engine's at login (setDeskTimeZone).
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+const isTimeZone = (zone: string) => {
+  try {
+    return new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone !== undefined;
+  } catch {
+    return false;
+  }
+};
+// An invalid TZ dropped: Node would run on UTC and name no zone, the machine's zone is the one meant.
+if (env?.TZ !== undefined && !isTimeZone(env.TZ)) delete env.TZ;
+export let deskTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+export const setDeskTimeZone = (zone: string) => {
+  if (isTimeZone(zone)) deskTimeZone = zone;
+};
 export const SECOND_MS = 1000;
 export const MINUTE_MS = 60 * SECOND_MS;
 export const HOUR_MS = 60 * MINUTE_MS;
@@ -32,7 +46,7 @@ const partsFormat = (timeZone: string) => {
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 // The wall clock of `timeZone` at an instant; weekday 0 is Monday.
-export function zonedParts(at: number, timeZone = PARIS_TIME_ZONE) {
+export function zonedParts(at: number, timeZone = deskTimeZone) {
   const parts = partsFormat(timeZone).formatToParts(at);
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)!.value;
   return {
@@ -61,8 +75,8 @@ export function zonedTime(timeZone: string, year: number, month: number, day: nu
 export const pad = (n: number) => String(n).padStart(2, '0');
 const dayText = (year: number, month: number, day: number) => `${year}-${pad(month)}-${pad(day)}`;
 
-// A day as YYYY-MM-DD, in Paris.
-export function parisDay(at: number): string {
+// A day as YYYY-MM-DD, the desk's.
+export function deskDay(at: number): string {
   const { year, month, day } = zonedParts(at);
   return dayText(year, month, day);
 }
@@ -70,8 +84,8 @@ export function parisDay(at: number): string {
 
 const dayParts = (day: string) => DAY.exec(day)!.slice(1).map(Number) as [number, number, number];
 
-// The instant a Paris day starts, or reaches `hour`:`minute`.
-export const parisTime = (day: string, hour = 0, minute = 0) => zonedTime(PARIS_TIME_ZONE, ...dayParts(day), hour, minute);
+// The instant a desk's day starts, or reaches `hour`:`minute`.
+export const deskTime = (day: string, hour = 0, minute = 0) => zonedTime(deskTimeZone, ...dayParts(day), hour, minute);
 
 export function addDays(day: string, days: number): string {
   const [year, month, date] = dayParts(day);
@@ -85,4 +99,4 @@ export function mondayOfDay(day: string): string {
   return addDays(day, -((new Date(Date.UTC(year, month - 1, date)).getUTCDay() + 6) % WEEK_DAYS));
 }
 
-export const parisMonday = (at: number) => mondayOfDay(parisDay(at));
+export const deskMonday = (at: number) => mondayOfDay(deskDay(at));

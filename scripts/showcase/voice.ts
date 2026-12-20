@@ -12,7 +12,7 @@ import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';
 import { registerAnalysisTools } from '../../engine/src/mcp/analysis-tools.ts';
-import { PARIS_TIME } from '../../engine/src/mcp/common.ts';
+import { DESK_CLOCK } from '../../engine/src/mcp/common.ts';
 import { fakeServer } from '../../engine/src/mcp/fake-mcp-server.ts';
 import { registerVoiceTools } from '../../engine/src/mcp/voice-tools.ts';
 import { buildServer } from '../../engine/src/server.ts';
@@ -72,7 +72,7 @@ function analysisOf(bars: readonly Bar[], level: number) {
   const stop = cents(low - 0.4);
   const target = cents(lower.high);
   const [l, lo, hi, tp] = [level, low, top.high, target].map((value) => shown(cents(value)));
-  const at = (bar: Bar, price: number) => ({ time: PARIS_TIME.format(bar.time), price });
+  const at = (bar: Bar, price: number) => ({ time: DESK_CLOCK.format(bar.time), price });
   // A level across the chart, named on its left.
   const named = (price: number, text: string, textPosition = 'above') => ({ tool: 'horizontalStraightLine' as const, points: [at(bars.at(-1)!, price)], style: { text, textAlign: 'left', textPosition } });
   const analysis = say(

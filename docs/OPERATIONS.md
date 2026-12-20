@@ -74,7 +74,7 @@ The service and the development engine use the same port, so run only one of the
 1. The desk account (step 3 above). Without it the desk will not open the login window.
 2. Optionally set a cap per order in `.env` with `DESK_MAX_ORDER_VALUE=<largest order, in the account currency>`.
 3. In the account menu (top right), pick Live. If the gateway is not connected, the IB Gateway window opens. Log in there and confirm on IBKR Mobile. A red line then marks the top of the screen.
-4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
+4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45 CET), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
 
 ## IB Gateway
 
@@ -85,7 +85,7 @@ The engine talks to IB Gateway through the TWS API. Two gateways run in Docker, 
 
 Switching the desk from the live account to paper also logs the live gateway out. IBKR serves market data to one session per login, and paper would get nothing otherwise. The live gateway is logged out by restarting its container, never by IBC's STOP: cut from IBKR's servers, as every morning during their maintenance, a gateway told to stop hangs on "Shutdown progress".
 
-Both gateways restart daily, paper at 08:00 and live at 09:00, after the IBKR European server reset (06:25 to 07:45). The restart needs a live connection to IBKR. If it starts while the live gateway is still re-authenticating, it hangs on "Shutdown API". A gateway closed while it has lost IBKR's servers, as when you pick the live account again after a cut, hangs the same way. The engine reads the container log every minute, restarts the container after five minutes stuck, and sends "Live gateway restarted" through the alerts route. You then log in again from the account menu. If you pick the live account while the gateway is already at its login window, the desk opens the window without restarting the gateway. The window reconnects on its own if the gateway restarts while it is open.
+Both gateways restart daily, paper at 08:00 and live at 09:00 on their clock (`TZ`), after the IBKR European server reset (06:25 to 07:45 CET). The restart needs a live connection to IBKR. If it starts while the live gateway is still re-authenticating, it hangs on "Shutdown API". A gateway closed while it has lost IBKR's servers, as when you pick the live account again after a cut, hangs the same way. The engine reads the container log every minute, restarts the container after five minutes stuck, and sends "Live gateway restarted" through the alerts route. You then log in again from the account menu. If you pick the live account while the gateway is already at its login window, the desk opens the window without restarting the gateway. The window reconnects on its own if the gateway restarts while it is open.
 
 Known limits:
 
@@ -149,6 +149,7 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 | `IBKR_LIVE_CONTAINER` | `ib-gateway-live` | live gateway container, restarted by the engine when it stays stuck on its way out (daily restart, or closed while cut from IBKR) |
 | `IBKR_VNC_PORT` / `IBKR_VNC_PASSWORD_FILE` | `5900` / unset | live IB Gateway window relayed in the desk, and its password file |
 | `DESK_MAX_ORDER_VALUE` | unset | cap per order, in the account currency |
+| `TZ` | the machine's zone (`Europe/Paris` in Docker Compose) | the desk's time zone, an IANA name such as `America/New_York`; an invalid one is ignored. Its days (calendar, the day's limits, alerts, the lab) and the hours in its stats and in what Hermes reads. The page shows moments on the browser's clock and counts days in this zone. Give the gateways the same (`TZ` of `gateway/.env`, which `setup.sh` writes; the root compose shares it): the engine reads their log in it |
 | `DESK_DB_PATH` | `data/desk-demo.db` | SQLite journal of the paper account (an old `data/desk.db` is renamed at startup) |
 | `DESK_SIM_DB_PATH` | `data/desk-sim.db` | SQLite journal of the Simulation account (simulated broker) |
 | `DESK_LAB_DB_PATH` | `data/desk-lab.db` | the lab: the harvested daily bars and the runs where Hermes trades alone |

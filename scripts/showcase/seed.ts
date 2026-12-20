@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { formatQuote } from '../../shared/format.ts';
 import { OrderRequest } from '../../shared/schemas.ts';
-import { addDays, DAY_MS, HOUR_MS, parisDay, parisMonday, parisTime } from '../../shared/time.ts';
+import { addDays, DAY_MS, HOUR_MS, deskDay, deskMonday, deskTime } from '../../shared/time.ts';
 import { history as demoHistory, UNIVERSE } from '../../engine/src/broker/demo-bars.ts';
 import { createAnalysisStore } from '../../engine/src/analysis/analysis-store.ts';
 import { createLabStore } from '../../engine/src/lab/lab-store.ts';
@@ -68,17 +68,17 @@ function history(monday: number) {
   });
 }
 
-// How many months back the calendar goes to show the reviewed week's month, in Paris as the calendar counts.
+// How many months back the calendar goes to show the reviewed week's month, in the desk's zone as the calendar counts.
 export function monthsBackToSeededWeek(now = Date.now()): number {
   const months = (day: string) => Number(day.slice(0, 4)) * 12 + Number(day.slice(5, 7));
-  return months(parisDay(now)) - months(addDays(parisDay(lastMonday(now)), 3));
+  return months(deskDay(now)) - months(addDays(deskDay(lastMonday(now)), 3));
 }
 
 const WEEKLY_NOTE =
   "Semaine de 7 trades, 3 suivis du plan.\n\nTon point faible reste la sortie : SAN quitté avant l'invalidation, AMZN gardé après elle. Les deux erreurs vont dans des sens opposés, ce qui montre que la règle n'est pas encore un réflexe.\n\nPour la semaine prochaine : note l'invalidation en prix dans le ticket et ne sors qu'à elle ou à l'objectif.";
 
-// Monday at midnight in Paris of the week before the one of `now`: the week the engine's review names.
-const lastMonday = (now: number): number => parisTime(addDays(parisMonday(now), -7));
+// Monday at midnight, in the desk's zone, of the week before the one of `now`: the week the engine's review names.
+const lastMonday = (now: number): number => deskTime(addDays(deskMonday(now), -7));
 
 export function seedDemo(dbPath: string, now = Date.now()): void {
   const db = openDatabase(dbPath);

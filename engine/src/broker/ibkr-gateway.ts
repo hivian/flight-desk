@@ -47,7 +47,7 @@ import { CANCELLED_STATUSES, INACTIVE_STATUS,
 import { msg, t } from '../../../shared/i18n.ts';
 import { benchmarkBarsOf, marketContextOf } from './ibkr-context.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
-import { parisDay } from '../../../shared/time.ts';
+import { deskDay } from '../../../shared/time.ts';
 
 const CONNECT_TIMEOUT_MS = 15_000;
 const QUOTE_PROBE_MS = 5_000;
@@ -670,7 +670,7 @@ export class IbkrGateway implements BrokerGateway {
     const kept = this.#contexts.get(symbol);
     if (kept && now - kept.at < CONTEXT_TTL_MS) return kept.value;
     const value = this.#whileConnected(
-      () => marketContextOf({ ib: this.#ib, contract: tracked.contract, symbol, dailyBars: () => this.bars(symbol, '1D'), company, today: parisDay(now), now }),
+      () => marketContextOf({ ib: this.#ib, contract: tracked.contract, symbol, dailyBars: () => this.bars(symbol, '1D'), company, today: deskDay(now), now }),
       CONTEXT_TIMEOUT_MS,
     );
     this.#contexts.set(symbol, { at: now, value });

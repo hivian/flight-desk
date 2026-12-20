@@ -38,7 +38,7 @@ import { registerLabRoutes } from './lab/lab-routes.ts';
 import { registerTradingRoutes } from './trading/trading-routes.ts';
 import { registerWatchlistRoutes } from './watchlist/watchlist-routes.ts';
 import { msg, t } from '../../shared/i18n.ts';
-import { DAY_MS } from '../../shared/time.ts';
+import { DAY_MS, deskTimeZone } from '../../shared/time.ts';
 // A stock's logo rarely changes: a week in the browser's cache.
 const LOGO_CACHE_S = (7 * DAY_MS) / 1000;
 
@@ -149,7 +149,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     return {
       required: auth !== undefined,
       authenticated,
-      ...(authenticated ? { name: auth?.name() ?? null, broker, mode: accountChoice(desk.gateway.account()), ...accountSwitch?.state() } : {}),
+      ...(authenticated ? { name: auth?.name() ?? null, broker, mode: accountChoice(desk.gateway.account()), timeZone: deskTimeZone, ...accountSwitch?.state() } : {}),
     };
   });
   // The optional data sources: their state, and their keys given or taken off; the news feed made again at once, the

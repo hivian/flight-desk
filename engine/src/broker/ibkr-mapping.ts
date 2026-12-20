@@ -1,7 +1,7 @@
 import { closesPosition } from '../../../shared/orders.ts';
 import { isCurrency, type Bar, type Currency, type Period, type PlanLevel, type WorkingOrder } from '../../../shared/schemas.ts';
 import type { AccountPositionsUpdate, OpenOrder, Position } from '@stoqey/ib';
-import { pad, DAY_MS, parisDay, parisMonday, WEEK_DAYS, zonedTime } from '../../../shared/time.ts';
+import { pad, DAY_MS, deskDay, deskMonday, WEEK_DAYS, zonedTime } from '../../../shared/time.ts';
 import { brokerExecution, type BrokerExecution } from './gateway.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
@@ -102,10 +102,10 @@ export function toBar(raw: RawBar): Bar | null {
 
 // IBKR stamps a weekly or monthly bar with its last day, and a page ending inside a week or a month comes back as that
 // week or month cut short: a page older than `to` keeps only the weeks or months before the one `to` falls in.
-const monthOf = (time: number) => parisDay(time).slice(0, 7);
+const monthOf = (time: number) => deskDay(time).slice(0, 7);
 export function isBefore(bar: Bar, to: number, period: Period): boolean {
   if (period === '1M') return monthOf(bar.time) < monthOf(to);
-  if (period === '1W') return parisMonday(bar.time) < parisMonday(to);
+  if (period === '1W') return deskMonday(bar.time) < deskMonday(to);
   return bar.time < to;
 }
 

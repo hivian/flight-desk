@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAB_DEFAULTS, type LabOrder } from '../../../shared/lab.ts';
 import type { Bar } from '../../../shared/schemas.ts';
-import { DAY_MS, parisTime } from '../../../shared/time.ts';
+import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createLabStore, type LabStore } from './lab-store.ts';
 import { BLIND_UNIVERSE } from '../../../shared/lab-universe.ts';
 import { BLIND_SHIFT_MS } from './blind.ts';
 import { createPlayer, holdoutTime, ratesFor, type Player } from './player.ts';
 
-const DAY0 = parisTime('2020-01-02');
+const DAY0 = deskTime('2020-01-02');
 const day = (n: number) => DAY0 + n * DAY_MS;
 const FX = { EUR: 1, USD: 0.9, HKD: 0.11 };
 const NOW = Date.UTC(2026, 10, 27, 10, 0);
@@ -268,7 +268,7 @@ describe('the second pass', () => {
     await settle();
     player.createRun({ name: 'Court', capital: 5000, maxTurns: 10, startDay: '2020-01-02', endDay: '2020-01-04', baseCurrency: 'USD' }, FX);
     const short = player.runs().find((r) => r.name === 'Court')!;
-    expect(short).toMatchObject({ baseCurrency: 'USD', endTime: parisTime('2020-01-04') });
+    expect(short).toMatchObject({ baseCurrency: 'USD', endTime: deskTime('2020-01-04') });
     expect(short.fxToBase.USD).toBe(1);
     expect(short.fxToBase.EUR).toBeCloseTo(1 / 0.9);
     player.step(short.id);
@@ -320,9 +320,9 @@ describe('ratesFor', () => {
   });
 
   it('stops a research run at the holdout’s eve, whatever its last day', () => {
-    expect(newRun().endTime).toBe(parisTime(LAB_DEFAULTS.holdoutFrom) - 1);
+    expect(newRun().endTime).toBe(deskTime(LAB_DEFAULTS.holdoutFrom) - 1);
     const asked = player.createRun({ name: 'Court', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', endDay: '2020-06-30', baseCurrency: 'EUR' }, FX);
-    expect(asked.endTime).toBe(parisTime('2020-06-30'));
+    expect(asked.endTime).toBe(deskTime('2020-06-30'));
     expect(asked).toMatchObject({ holdout: false, blind: false, benchmark: 'SPY', benchmarkNav: null });
   });
 

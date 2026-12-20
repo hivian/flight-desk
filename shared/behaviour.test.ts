@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { behaviourOf, tradeCautions, winRate, type ClosedTrade } from './behaviour.ts';
-import { addDays, parisTime } from './time.ts';
+import { addDays, deskTime } from './time.ts';
 
 const MIN = 60_000;
 const trade = (symbol: string, openedAt: number, minutes: number, pnl: number): ClosedTrade => ({ symbol, openedAt, closedAt: openedAt + minutes * MIN, pnl });
-const noon = parisTime('2026-11-18', 12);
+const noon = deskTime('2026-11-18', 12);
 
 describe('behaviour', () => {
   it('cuts the trades by time held, hour, day, re-entry and tails', () => {
@@ -12,7 +12,7 @@ describe('behaviour', () => {
       trade('AIR', noon, 5, -10), // closed 12:05
       trade('AIR', noon + 10 * MIN, 30, 20), // opened 12:10, 5 min after the loss: a re-entry
       trade('TTE', noon + 60 * MIN, 3 * 24 * 60, 100), // 13:00, held 3 days
-      trade('TTE', parisTime('2026-11-19', 15), 200, -50), // another day
+      trade('TTE', deskTime('2026-11-19', 15), 200, -50), // another day
     ];
     const b = behaviourOf(trades);
     expect(b.holds.map((c) => [c.label, c.trades, c.pnl])).toEqual([['< 15 min', 1, -10], ['15 min – 2 h', 1, 20], ['2 h – 1 j', 1, -50], ['1 – 5 j', 1, 100], ['> 5 j', 0, 0]]);
@@ -29,9 +29,9 @@ describe('behaviour', () => {
     expect(tradeCautions([trade('AIR', noon, 5, -10)], 'AIR', now)).toEqual(['AIR : perte soldée il y a 3 min. Attends que la lecture soit neuve.']);
     expect(tradeCautions([trade('AIR', noon, 5, -10)], 'TTE', now)).toEqual([]);
     // Thirty losing trades at noon over as many days, thirty winners at 15 h: noon trails.
-    const record = Array.from({ length: 30 }, (_, i) => [trade('X', parisTime(addDays('2026-10-01', i), 12), 10, -1), trade('X', parisTime(addDays('2026-10-01', i), 15), 10, 1)]).flat();
+    const record = Array.from({ length: 30 }, (_, i) => [trade('X', deskTime(addDays('2026-10-01', i), 12), 10, -1), trade('X', deskTime(addDays('2026-10-01', i), 15), 10, 1)]).flat();
     expect(tradeCautions(record, 'Y', noon)).toEqual(['Entrée à 12 h : 0 % de réussite sur 30 de tes trades, contre 50 % en tout.']);
-    expect(tradeCautions(record, 'Y', parisTime('2026-11-18', 15))).toEqual([]);
+    expect(tradeCautions(record, 'Y', deskTime('2026-11-18', 15))).toEqual([]);
   });
 });
 
@@ -54,7 +54,7 @@ describe('behaviour, at its edges', () => {
 
   it('takes the upper median of an even number of days, and tells a busy day from a quiet one', () => {
     // Four days of 1, 2, 3 and 10 trades.
-    const trades = [1, 2, 3, 10].flatMap((count, d) => Array.from({ length: count }, (_, i) => trade('X', parisTime(addDays('2026-11-02', d), 10) + i * MIN, 1, i % 2 ? 1 : -1)));
+    const trades = [1, 2, 3, 10].flatMap((count, d) => Array.from({ length: count }, (_, i) => trade('X', deskTime(addDays('2026-11-02', d), 10) + i * MIN, 1, i % 2 ? 1 : -1)));
     const b = behaviourOf(trades);
     expect(b.days.median).toBe(3);
     expect(b.days.max).toBe(10);
@@ -87,17 +87,17 @@ describe('behaviour, at its edges', () => {
   it('says how the re-entries fared once thirty of them are on record, and counts a minute at least', () => {
     // Thirty days: a loss at 10:00 closed 10:05, a re-entry at 10:08, winning every other day.
     const record = Array.from({ length: 30 }, (_, i) => {
-      const at = parisTime(addDays('2026-09-01', i), 10);
+      const at = deskTime(addDays('2026-09-01', i), 10);
       return [trade('AIR', at, 5, -10), trade('AIR', at + 8 * MIN, 10, i % 2 === 0 ? 5 : -5)];
     }).flat();
-    const lastLoss = parisTime(addDays('2026-09-01', 29), 10) + 18 * MIN;
+    const lastLoss = deskTime(addDays('2026-09-01', 29), 10) + 18 * MIN;
     expect(tradeCautions(record, 'AIR', lastLoss + 2 * MIN)).toEqual(['AIR : perte soldée il y a 2 min. Tes rentrées sous 15 min gagnent 50 % du temps, sur 30 trades.']);
     expect(tradeCautions(record, 'AIR', lastLoss + 10_000)).toEqual(['AIR : perte soldée il y a 1 min. Tes rentrées sous 15 min gagnent 50 % du temps, sur 30 trades.']);
     expect(tradeCautions(record, 'AIR', lastLoss + 15 * MIN)).toEqual([]);
   });
 
   it('warns on an hour only from thirty trades at it, and only when its rate trails the whole by a tenth', () => {
-    const at = (day: number, hour: number) => parisTime(addDays('2026-10-01', day), hour);
+    const at = (day: number, hour: number) => deskTime(addDays('2026-10-01', day), hour);
     // Twenty-nine at noon, all lost: too few to say.
     const few = Array.from({ length: 29 }, (_, i) => [trade('X', at(i, 12), 10, -1), trade('X', at(i, 15), 10, 1)]).flat();
     expect(tradeCautions(few, 'Y', noon)).toEqual([]);
