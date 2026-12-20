@@ -144,7 +144,7 @@ export function changeError(result: OrderChangeResult): ApiErrorBody | undefined
   }
 }
 
-type TradingRouteDeps = Pick<Desk, 'gateway' | 'store' | 'executions' | 'now' | 'observation' | 'observationState' | 'limits' | 'account'> & {
+type TradingRouteDeps = Pick<Desk, 'gateway' | 'store' | 'executions' | 'now' | 'observation' | 'observationState' | 'limits' | 'account' | 'dayPnl'> & {
   quotes: QuoteFeed;
   // The most one order may commit (DESK_MAX_ORDER_VALUE); null, no cap.
   maxOrderValue: number | null;
@@ -157,8 +157,8 @@ type TradingRouteDeps = Pick<Desk, 'gateway' | 'store' | 'executions' | 'now' | 
 // The account and its limits, the orders sent, changed or cancelled, and the month of observation;
 // returns the account's feed for the page's live stream.
 export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDeps): LiveFeed {
-  const { gateway, store, executions, now, observation, observationState, limits, account, quotes, maxOrderValue, accountWatchers, accountChanged } = deps;
-  const trading = { gateway, store, now, observing: observation.active };
+  const { gateway, store, executions, now, observation, observationState, limits, account, dayPnl, quotes, maxOrderValue, accountWatchers, accountChanged } = deps;
+  const trading = { gateway, store, now, observing: observation.active, dayPnl };
 
   app.get(API.limits, async () => limits.current());
   app.put(API.limits, async (request, reply) => {

@@ -241,6 +241,8 @@ export type BrokerAccount = {
   baseCurrency: ListingCurrency;
   nav: number;
   grossPositionValue: number;
+  // IBKR's daily P&L as the broker sends it, on IBKR's clock; the account the desk shows counts its day from midnight in
+  // the desk's zone instead (engine/src/trading/day-pnl.ts).
   dayPnl: number;
   openRiskPct: number;
   marginCushion: number;

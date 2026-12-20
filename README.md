@@ -162,9 +162,11 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 - **Orders from the plan**: entry, stop and target dragged on the chart, the quantity from the risk you choose;
   brackets, market, stop, limit, stop-limit, trailing stops, day or good-till-cancelled, extended hours, partial exits.
 - **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning
-  recorded with the order, never a silent block; no order is sent twice. Optional day lock: once the day's loss or its
-  number of trades is reached, new entries stop until midnight in the desk's time zone, the ticket says why; exits, stops and cancels
-  still go.
+  recorded with the order, never a silent block; no order is sent twice. The day runs from midnight in the desk's time
+  zone, not on IBKR's clock (which keeps a US stock's day until near 6 a.m. in Paris): its P&L, in the top bar and in the
+  day loss, is measured on the account's value, IBKR's live P&L moving it between two account summaries, so a deposit
+  or a withdrawal during the day counts in it. Optional day lock: once the day's loss or its number of trades is
+  reached, new entries stop until midnight, the ticket says why; exits, stops and cancels still go.
 
 **Record**
 - **Journal**: insert-only; each order frozen with the limits of that moment, fills from any client grouped into trades

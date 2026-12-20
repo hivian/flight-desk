@@ -201,7 +201,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'get_account',
     {
       description:
-        'The account now: NAV, P&L of the day, open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Réglages) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
+        'The account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Réglages) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
       inputSchema: { account: z.enum(['current', 'live']).default('current') },
       annotations: READ_ONLY,
     },

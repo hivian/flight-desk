@@ -7,6 +7,7 @@ import {
   lotOf,
   PLAN_LEVELS,
   type Account,
+  type BrokerAccount,
   type Check,
   type Instrument,
   type ListingCurrency,
@@ -66,6 +67,8 @@ export type TradingDeps = {
   // The window of observation in force: the limits are measured and kept with the order, none blocks it, the day's lock
   // neither.
   observing?: () => ObservationWindow | null;
+  // The day's P&L from the desk's midnight, which the day's loss is measured on; unset, IBKR's daily.
+  dayPnl?: (account: BrokerAccount, day: string) => number;
   limitConfig: LimitConfig;
   now: () => number;
   // The stock's last price as the broker sent it within the last minute; null before the first one or once stale.
