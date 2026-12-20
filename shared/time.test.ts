@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, isDay, parisDay, parisMonday, parisTime, zonedParts } from './time.ts';
+import { addDays, parisDay, parisMonday, parisTime, zonedParts } from './time.ts';
 
 describe('Paris time', () => {
   it('finds the instant of a Paris wall clock, across the changes of hour', () => {
@@ -20,9 +20,8 @@ describe('Paris time', () => {
     expect(parisMonday(Date.UTC(2026, 10, 8, 12))).toBe('2026-11-02');
   });
 
-  it('counts days on the calendar and refuses the days that are none', () => {
+  it('counts days on the calendar', () => {
     expect(addDays('2026-02-27', 2)).toBe('2026-03-01');
     expect(addDays('2026-01-01', -1)).toBe('2025-12-31');
-    expect([isDay('2026-02-28'), isDay('2026-02-29'), isDay('2026-13-01'), isDay('2026-1-01'), isDay(3)]).toEqual([true, false, false, false, false]);
   });
 });

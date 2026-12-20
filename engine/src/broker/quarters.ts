@@ -10,10 +10,10 @@ const monthsGroupOf = (months: number) => (time: number) => {
   const [year, month] = monthOf(time).split('-').map(Number) as [number, number];
   return year * (12 / months) + Math.floor((month - 1) / months);
 };
-export const quarterOf = monthsGroupOf(3);
+const quarterOf = monthsGroupOf(3);
 // Weeks paired from a fixed Monday (5 January 1970), whatever the year: no short bar at a year's turn.
 const FIRST_MONDAY_DAY = 4;
-export const fortnightOf = (time: number) => Math.floor((Date.parse(parisMonday(time)) / DAY_MS - FIRST_MONDAY_DAY) / 14);
+const fortnightOf = (time: number) => Math.floor((Date.parse(parisMonday(time)) / DAY_MS - FIRST_MONDAY_DAY) / 14);
 
 export type FoldedPeriod = '3M' | '6M' | '1Y' | '2W';
 export const isFolded = (period: Period): period is FoldedPeriod => period in FOLDS;

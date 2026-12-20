@@ -22,7 +22,7 @@ export function demuxLog(raw: Buffer): string {
   return at === raw.length ? Buffer.concat(parts).toString('utf8') : raw.toString('utf8');
 }
 
-export type ContainerState = { status: string; exitCode: number };
+type ContainerState = { status: string; exitCode: number };
 const EXITED = /^Exited \((-?\d+)\)/;
 
 export function createDockerApi(base: string, now: () => number = Date.now, request: typeof fetch = fetch) {

@@ -28,7 +28,7 @@ import { classifyVolume } from './volume-classes.ts';
 // follow the candles, null before the indicator has enough of them. The defaults are the catalog's
 // (web/src/chart/indicator-catalog.ts).
 export type Candle = { timestamp: number; open: number; high: number; low: number; close: number; volume: number };
-export type IndicatorValues = { lines: Record<string, (number | string | null)[]>; summary?: Record<string, number> };
+type IndicatorValues = { lines: Record<string, (number | string | null)[]>; summary?: Record<string, number> };
 
 const sma = (values: readonly (number | null)[], length: number): (number | null)[] =>
   values.map((_, i) => {
@@ -126,7 +126,7 @@ function onBalance(candles: readonly Candle[]) {
 // The benchmark of a comparative strength none was picked for: the S&P 500's ETF.
 export const DEFAULT_BENCHMARK = 'SPY';
 // What an indicator reads besides the stock's candles: the benchmark's, for the comparative strength.
-export type IndicatorContext = { benchmark?: readonly Candle[] };
+type IndicatorContext = { benchmark?: readonly Candle[] };
 type Compute = (candles: readonly Candle[], params: readonly number[], context: IndicatorContext) => IndicatorValues;
 // Bars within the day: two of them closer than a day.
 const isIntraday = (candles: readonly Candle[]) => candles.some((c, i) => i > 0 && c.timestamp - candles[i - 1]!.timestamp < DAY_MS);

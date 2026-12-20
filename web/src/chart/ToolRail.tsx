@@ -218,7 +218,7 @@ type Props = {
   style: StyleControls;
   onReset: () => void;
 };
-export type StyleControls = { candleStyle: CandleStyle; onCandleStyle: (style: CandleStyle) => void; priceScale: PriceScale; onPriceScale: (scale: PriceScale) => void };
+type StyleControls = { candleStyle: CandleStyle; onCandleStyle: (style: CandleStyle) => void; priceScale: PriceScale; onPriceScale: (scale: PriceScale) => void };
 
 // A tool's name as the bar shows it, for the object tree; the tool itself for one the bar does not list.
 export const toolLabel = (name: string): string => TOOL_GROUPS.flatMap((group) => group.tools).find((tool) => tool.name === name)?.label ?? name;

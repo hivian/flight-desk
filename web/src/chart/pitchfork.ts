@@ -5,9 +5,9 @@ import type { Coordinate } from 'klinecharts';
 // through 2 and 3, parallel to it. Andrews starts the median at the pivot; Schiff halfway between the pivot and the
 // second point, in time and in price; modified Schiff at the pivot's time, halfway in price.
 export const PITCHFORK_TOOLS = ['pitchfork', 'schiffPitchfork', 'modifiedSchiffPitchfork'] as const;
-export type PitchforkTool = (typeof PITCHFORK_TOOLS)[number];
+type PitchforkTool = (typeof PITCHFORK_TOOLS)[number];
 
-export type PitchforkLines = { median: [Coordinate, Coordinate]; tines: [Coordinate, Coordinate][] };
+type PitchforkLines = { median: [Coordinate, Coordinate]; tines: [Coordinate, Coordinate][] };
 
 const midpoint = (a: Coordinate, b: Coordinate): Coordinate => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 

@@ -33,7 +33,7 @@ export const BacktestInput = z.object({
 });
 export type BacktestInput = z.output<typeof BacktestInput>;
 
-export type BacktestStock = { symbol: string; currency: Currency; minTick: number; sector: string | null; bars: Bar[]; reports: string[] };
+type BacktestStock = { symbol: string; currency: Currency; minTick: number; sector: string | null; bars: Bar[]; reports: string[] };
 export type BacktestData = {
   stocks: BacktestStock[];
   benchmark: Bar[];
@@ -43,8 +43,8 @@ export type BacktestData = {
   fxToBase: Record<Currency, number>;
   limits: LimitConfig;
 };
-export type BacktestTrade = { symbol: string; side: 'LONG' | 'SHORT'; opened: string; closed: string; entry: number; exit: number; r: number | null; how: 'stop' | 'target' | 'exit' | 'time' | 'end' };
-export type BacktestOutcome = { kind: 'refused'; reason: string } | { kind: 'ok'; result: BacktestResult; trades: BacktestTrade[] };
+type BacktestTrade = { symbol: string; side: 'LONG' | 'SHORT'; opened: string; closed: string; entry: number; exit: number; r: number | null; how: 'stop' | 'target' | 'exit' | 'time' | 'end' };
+type BacktestOutcome = { kind: 'refused'; reason: string } | { kind: 'ok'; result: BacktestResult; trades: BacktestTrade[] };
 
 type Rules = { entry: Expr; stop: Expr; exit: Expr | null; trail: Expr | null; rank: Expr | null };
 

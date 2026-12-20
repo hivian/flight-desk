@@ -3,7 +3,7 @@ import type { AnalysisBias, AnalysisOutcome, Bar, ChartAnalysis } from './schema
 // Hermes' record: each analysis with a bias (bullish or bearish) is scored against the daily closes five and twenty
 // sessions after its day. Right when the close moved the bias' way; the move is signed the bias' way too, in percent.
 export const SCORE_SESSIONS = [5, 20] as const;
-export type ScoreSessions = (typeof SCORE_SESSIONS)[number];
+type ScoreSessions = (typeof SCORE_SESSIONS)[number];
 export const SCORED_BIASES: readonly AnalysisBias[] = ['haussier', 'baissier'];
 
 // The closes after an analysis, from the daily bars (oldest first): the close of its day (the last bar at or before its
@@ -26,7 +26,7 @@ export function moveOf(analysis: Pick<ChartAnalysis, 'bias' | 'outcome'>, sessio
   return bias === 'haussier' ? move : -move;
 }
 
-export type RecordHorizon = { sessions: ScoreSessions; calls: number; right: number; averageMovePct: number | null };
+type RecordHorizon = { sessions: ScoreSessions; calls: number; right: number; averageMovePct: number | null };
 export type AnalysisRecord = { horizons: RecordHorizon[] };
 
 // The record over the analyses scored: how many calls at each horizon, how many right, the average move the bias' way.

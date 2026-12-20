@@ -67,14 +67,6 @@ export function parisDay(at: number): string {
   return dayText(year, month, day);
 }
 
-// A real calendar day (2026-13-45 and 2026-02-31 are none).
-export function isDay(text: unknown): text is string {
-  const match = typeof text === 'string' ? DAY.exec(text) : null;
-  if (!match) return false;
-  const [year, month, day] = match.slice(1).map(Number) as [number, number, number];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
 
 const dayParts = (day: string) => DAY.exec(day)!.slice(1).map(Number) as [number, number, number];
 

@@ -233,7 +233,7 @@ export type BrokerAccount = {
 export type BrokerNotice = { at: number; message: string };
 // A currency's cash, in that currency, and its value in the base currency (NaN without IBKR's rate): a negative one is
 // a margin loan in that currency, charged that currency's rate whatever the total of the currencies says.
-export type CurrencyCash = { currency: string; amount: number; base: number };
+type CurrencyCash = { currency: string; amount: number; base: number };
 // A fill the engine just read, told to the pages: what it did when known (the entry, the stop or the target of an order).
 export type FillEvent = { at: number; symbol: string; currency: Currency; action: 'BUY' | 'SELL'; qty: number; price: number; role: PlanLevel | null };
 // An order on a stock, drawn on its chart where it bought or sold: at its first fill, its quantity filled at its
@@ -789,7 +789,7 @@ export type SessionState = {
   switching?: AccountChoice | null;
   failure?: string | null;
 };
-export const DESK_BROKERS = ['fake', 'ibkr'] as const;
+const DESK_BROKERS = ['fake', 'ibkr'] as const;
 export type DeskBroker = (typeof DESK_BROKERS)[number];
 export const LoginRequest = z.object({ password: z.string().min(1).max(200) });
 // The desk's account created from the browser: a first name, and a password long enough not to be guessed.

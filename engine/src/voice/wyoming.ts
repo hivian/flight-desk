@@ -2,7 +2,7 @@ import { connect, type Socket } from 'node:net';
 
 // Wyoming, the protocol of the house's speech servers (Canary for the ears, Pocket TTS for the voice): an event is a
 // JSON line, its data in JSON after it when `data_length` says so, then its binary payload (`payload_length`).
-export type WyomingEvent = { type: string; data: Record<string, unknown>; payload: Buffer | null };
+type WyomingEvent = { type: string; data: Record<string, unknown>; payload: Buffer | null };
 
 export function encodeEvent(type: string, data?: Record<string, unknown>, payload?: Buffer): Buffer {
   const body = data ? Buffer.from(JSON.stringify(data)) : null;

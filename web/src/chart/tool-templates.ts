@@ -13,8 +13,8 @@ export const ToolTemplate = z.discriminatedUnion('tool', [
   z.object({ tool: z.literal('elliott'), name: Name, style: ElliottLook }),
 ]);
 export type ToolTemplate = z.infer<typeof ToolTemplate>;
-export type TemplateTool = ToolTemplate['tool'];
-export type TemplateOf<T extends TemplateTool> = Extract<ToolTemplate, { tool: T }>;
+type TemplateTool = ToolTemplate['tool'];
+type TemplateOf<T extends TemplateTool> = Extract<ToolTemplate, { tool: T }>;
 
 // A damaged template is left out, never the others.
 export const ToolTemplates = z

@@ -9,7 +9,7 @@ export type LabUniverseItem = WatchItem & { name: string; sector: string };
 const nasdaq = (symbol: string, name: string, sector: string): LabUniverseItem => ({ symbol, name, currency: 'USD', primaryExchange: 'NASDAQ', sector });
 const nyse = (symbol: string, name: string, sector: string): LabUniverseItem => ({ symbol, name, currency: 'USD', primaryExchange: 'NYSE', sector });
 
-export const LAB_BENCHMARK = 'SPY';
+const LAB_BENCHMARK = 'SPY';
 
 export const LAB_UNIVERSE: readonly LabUniverseItem[] = [
   nasdaq('AAPL', 'Apple', 'Technologie'),
@@ -54,7 +54,7 @@ export const LAB_UNIVERSE: readonly LabUniverseItem[] = [
   { symbol: LAB_BENCHMARK, name: 'SPDR S&P 500', currency: 'USD', primaryExchange: 'ARCA', sector: 'Indice' },
 ];
 
-export const labUniverseItem = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol);
+const labUniverseItem = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol);
 
 // A blind run trades the same history under masks, so that what the model remembers of those years cannot help it: each
 // stock under an alias (T01 to T38, the indices MARCHE and NASDAQ), its prices rescaled to start at 100, its dates moved
@@ -62,7 +62,7 @@ export const labUniverseItem = (symbol: string) => LAB_UNIVERSE.find((item) => i
 // every day keeps its weekday and its sessions. The shape of a famous crash stays recognisable; its date and its names
 // do not.
 export const BLIND_SHIFT_DAYS = 20_454;
-export const BLIND_BENCHMARK = 'MARCHE';
+const BLIND_BENCHMARK = 'MARCHE';
 const BLIND_INDICES: Record<string, string> = { [LAB_BENCHMARK]: BLIND_BENCHMARK, QQQ: 'NASDAQ' };
 // The aliases are dealt once, the same for every blind run: a fixed shuffle (mulberry32), so a strategy written on one
 // blind run reads the same stocks on another.
@@ -82,7 +82,7 @@ function shuffled<T>(items: readonly T[], seed: number): T[] {
   }
   return out;
 }
-export type BlindItem = LabUniverseItem & { source: string };
+type BlindItem = LabUniverseItem & { source: string };
 export const BLIND_UNIVERSE: readonly BlindItem[] = (() => {
   const stocks = shuffled(LAB_UNIVERSE.filter((item) => !BLIND_INDICES[item.symbol]), BLIND_SEED);
   const alias = (item: LabUniverseItem, symbol: string): BlindItem => ({ symbol, name: symbol, currency: item.currency, primaryExchange: 'LABO', sector: item.sector, source: item.symbol });

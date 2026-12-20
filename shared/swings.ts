@@ -2,7 +2,7 @@
 // a low once it has risen from it by as much; each at its bar's very high or low. The analyst counts its waves on
 // these, the market's turns, rather than turns read by eye off a list of bars.
 
-export type SwingBar = { time: number; high: number; low: number };
+type SwingBar = { time: number; high: number; low: number };
 export type Swing = { time: number; price: number; kind: 'high' | 'low'; confirmed: boolean };
 type Turn = { timestamp: number; value: number };
 

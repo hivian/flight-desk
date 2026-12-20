@@ -48,7 +48,7 @@ type TitresKind = 'buy' | 'sell' | 'tax' | 'dividend' | 'fee' | 'other';
 type TitresRow = { key: string; date: string; symbol: string; label: string; place: string; kind: TitresKind; qty: number; price: number; gross: number; fees: number; net: number };
 type CashKind = 'deposit' | 'withdrawal' | 'other';
 type CashRow = { key: string; date: string; valueDate: string | null; label: string; kind: CashKind; amount: number };
-export type ParsedFile = { kind: 'titres' | 'cash' | 'standard' | 'unknown'; titres: TitresRow[]; cash: CashRow[] };
+type ParsedFile = { kind: 'titres' | 'cash' | 'standard' | 'unknown'; titres: TitresRow[]; cash: CashRow[] };
 type StoredFile = { id: string; name: string; content: string; importedAt: number };
 type Lot = { qty: number; costPerShare: number; date: string };
 

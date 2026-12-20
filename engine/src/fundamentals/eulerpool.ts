@@ -37,13 +37,7 @@ const monthBefore = (month: string) => {
 };
 // A statement's dated rows by month, the months in order and each month's rows by date.
 const byMonth = (statement: unknown): [string, Row[]][] => {
-  const months = new Map<string, Row[]>();
-  for (const row of rows(statement)) {
-    const period = periodOf(row);
-    if (!period) continue;
-    const month = period.slice(0, 7);
-    months.set(month, [...(months.get(month) ?? []), row]);
-  }
+  const months = Map.groupBy(rows(statement).filter((row) => periodOf(row)), (row) => periodOf(row)!.slice(0, 7));
   return [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, found]) => [month, found.sort((a, b) => periodOf(a)!.localeCompare(periodOf(b)!))]);
 };
 

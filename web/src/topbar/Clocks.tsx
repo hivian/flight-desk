@@ -10,7 +10,7 @@ const clockIn = (timeZone: string) => dateFormat({ timeZone, hour: '2-digit', mi
 const cityOf = (timeZone: string) => timeZone.split('/').at(-1)!.replaceAll('_', ' ');
 const at = (hour: number, minute = 0) => hour * 60 + minute;
 
-export type MarketState = 'regular' | 'extended' | 'closed';
+type MarketState = 'regular' | 'extended' | 'closed';
 // A session ending before it starts (`to` < `from`) runs over midnight: its evening opens the next weekday's trading.
 type Session = { name: string; from: number; to: number; state: Exclude<MarketState, 'closed'> };
 export type Market = { label: string; name: string; exchange: string; zone: string; sessions: Session[] };

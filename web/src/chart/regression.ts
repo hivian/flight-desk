@@ -3,7 +3,7 @@
 export const REGRESSION_TOOL = 'regressionChannel';
 export const REGRESSION_DEVIATIONS = 2;
 
-export type RegressionFit = {
+type RegressionFit = {
   // The fit as y = intercept + slope × i, i the bar's rank from the first one.
   slope: number;
   intercept: number;

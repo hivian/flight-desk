@@ -60,11 +60,9 @@ export function behaviourOf(trades: readonly ClosedTrade[]): Behaviour {
     floor = under;
     return bucket;
   });
-  const byHour = new Map<number, ClosedTrade[]>();
-  for (const trade of trades) byHour.set(parisHour(trade.openedAt), [...(byHour.get(parisHour(trade.openedAt)) ?? []), trade]);
+  const byHour = Map.groupBy(trades, (trade) => parisHour(trade.openedAt));
   const hours = [...byHour].sort((a, b) => a[0] - b[0]).map(([hour, of]) => cut(`${hour}`, of));
-  const byDay = new Map<string, ClosedTrade[]>();
-  for (const trade of trades) byDay.set(parisDay(trade.openedAt), [...(byDay.get(parisDay(trade.openedAt)) ?? []), trade]);
+  const byDay = Map.groupBy(trades, (trade) => parisDay(trade.openedAt));
   const dayCounts = [...byDay.values()].map((of) => of.length);
   const days = {
     median: upperMedian(dayCounts),

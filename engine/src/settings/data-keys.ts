@@ -11,7 +11,7 @@ import type { DataKeysChange, DataSourcesStatus, NewsFeedState } from '../../../
 const AlpacaKeys = z.object({ key: z.string(), secret: z.string() });
 const Stored = z.object({ alpaca: AlpacaKeys.nullable().default(null), eulerpool: z.string().nullable().default(null) });
 type Stored = z.infer<typeof Stored>;
-export type AlpacaKeys = z.infer<typeof AlpacaKeys>;
+type AlpacaKeys = z.infer<typeof AlpacaKeys>;
 const OWNER_ONLY = 0o600;
 const NONE: Stored = { alpaca: null, eulerpool: null };
 
