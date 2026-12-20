@@ -395,7 +395,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   const stopAlerts = gateway.onQuote((quote) => {
     for (const alert of desk.priceAlerts.reachedBy(quote, Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
   });
-  void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D')));
+  void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D'), async () => (await gateway.benchmarkBars?.()) ?? []));
   // A request Hermes never answers is given up after a while and told to the pages, which would wait for ever.
   void every('desk', ANALYSIS_SWEEP_MS, 'Analyses sans réponse non closes', () => {
     const at = Date.now();

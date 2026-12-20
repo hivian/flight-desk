@@ -891,7 +891,19 @@ export type AnalysisIndicator = AnalysisRequest['indicators'][number];
 const INVALIDATION_MAX = 500;
 export const AnalysisPlan = z.object({ entry: Price, stop: Price, target: Price, invalidation: z.string().trim().max(INVALIDATION_MAX).default('') });
 export type AnalysisPlan = z.infer<typeof AnalysisPlan>;
-export type AnalysisOutcome = { closeAt: number | null; close5: number | null; close20: number | null };
+// Which of a plan's target or stop the price touched first within twenty sessions.
+export type PlanHit = 'target' | 'stop' | 'neither';
+// The S&P 500's closes on the same days as the stock's, and the plan's first level touched: null on an analysis scored
+// before them, until it is read again.
+export type AnalysisOutcome = {
+  closeAt: number | null;
+  close5: number | null;
+  close20: number | null;
+  benchmarkAt: number | null;
+  benchmark5: number | null;
+  benchmark20: number | null;
+  planHit: PlanHit | null;
+};
 export type ChartAnalysis = AnalysisRequest & {
   id: string;
   // Failed: given up by the engine after a while without an answer, the reason in `answer`.
@@ -904,7 +916,8 @@ export type ChartAnalysis = AnalysisRequest & {
   drawingIds: string[];
   // The trade it proposes, when its reading gives one.
   plan: AnalysisPlan | null;
-  // What the price did after it (shared/analysis-record.ts): the close of its day, five and twenty sessions later.
+  // What the price did after it (shared/analysis-record.ts): the close of its day, five and twenty sessions later, the
+  // market's over the same sessions, its plan's first level touched.
   outcome: AnalysisOutcome;
   requestedAt: number;
   answeredAt: number | null;

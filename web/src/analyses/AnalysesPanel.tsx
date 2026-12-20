@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis, type CoachingNote } from '../../../shared/schemas.ts';
+import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis, type CoachingNote, type PlanHit } from '../../../shared/schemas.ts';
 import { BIAS_CLASS, Markdown } from '../Markdown.tsx';
 import { Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
@@ -7,7 +7,7 @@ import { formatQuote } from '../../../shared/format.ts';
 import { PERIOD_TITLE } from '../topbar/periods.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { API } from '../../../shared/api.ts';
-import { moveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
+import { moveOf, netMoveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
 import { locale } from '../../../shared/i18n.ts';
 import { getJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
@@ -32,6 +32,28 @@ function useAnalysisRecord(exchanges: number): AnalysisRecord | null {
 }
 
 export const BIAS_LABEL: Record<AnalysisBias, string> = translated({ haussier: msg('haussier'), baissier: msg('baissier'), neutre: msg('neutre') });
+const PLAN_HIT_LABEL: Record<PlanHit, string> = translated({ target: msg('objectif d’abord'), stop: msg('stop d’abord'), neither: msg('ni l’un ni l’autre') });
+const PLAN_HIT_CLASS: Record<PlanHit, string> = { target: 'text-good-ink', stop: 'text-critical-ink', neither: '' };
+
+// Hermes' record in a line: each figure with its count, a count alone under the threshold.
+function recordLine({ minCalls, horizons, plans }: AnalysisRecord): string | null {
+  const parts = horizons
+    .filter((h) => h.calls > 0)
+    .map((h) =>
+      h.right === null
+        ? t('{count} appel à {sessions} séances', { count: h.calls, sessions: h.sessions })
+        : t('{right}/{calls} justes à {sessions} séances ({net} net en moyenne)', { right: h.right, calls: h.calls, sessions: h.sessions, net: movePercent(h.averageNetPct!) }),
+    );
+  if (plans.calls > 0)
+    parts.push(
+      plans.hits === null
+        ? t('{count} plan noté', { count: plans.calls })
+        : t('plans sur {calls} : objectif d’abord {target}, stop d’abord {stop}, ni l’un ni l’autre {neither}', { calls: plans.calls, ...plans.hits }),
+    );
+  if (parts.length === 0) return null;
+  const few = horizons.some((h) => h.calls > 0 && h.right === null) || (plans.calls > 0 && plans.hits === null);
+  return `${t('Bilan de Hermes contre le S&P 500 : {record}', { record: parts.join(' · ') })}${few ? ` (${t('aucun taux sous {min} appels', { min: minCalls })})` : ''}`;
+}
 
 // Hermes' mark, the caduceus: the herald's winged staff, two serpents about it. His bubble's sign, the head of his
 // window and of each of his answers, the empty conversation's sign, and what breathes while he is on the chart.
@@ -253,7 +275,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
   const field = useRef<HTMLTextAreaElement>(null);
   const exchanges = list?.filter((a) => a.status === 'done').length ?? 0;
   const record = useAnalysisRecord(exchanges);
-  const scoredHorizons = record?.horizons.filter((h) => h.calls > 0) ?? [];
+  const recordText = record && recordLine(record);
   // The engine lists the newest first; a conversation reads from the oldest.
   const ordered = useMemo(() => (list ? [...list].reverse() : null), [list]);
   const last = ordered?.at(-1);
@@ -331,15 +353,29 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               <span>{DATE_TIME.format(analysis.requestedAt)}</span>
               <span>{PERIOD_TITLE[analysis.period]}</span>
               {analysis.bias && <span className={`font-bold capitalize ${BIAS_CLASS[analysis.bias]}`}>{BIAS_LABEL[analysis.bias]}</span>}
-              {/* What the price did after it, signed its bias' way: green, the bias was right. */}
+              {/* What the price did after it, net of the market's move once read, signed its bias' way: green, the bias was right. */}
               {SCORE_SESSIONS.map((sessions) => {
-                const move = moveOf(analysis, sessions);
+                const net = netMoveOf(analysis, sessions);
+                const move = net ?? moveOf(analysis, sessions);
                 return move === null ? null : (
-                  <span key={sessions} className={`tabular-nums ${move > 0 ? 'text-good-ink' : 'text-critical-ink'}`} title={t('Cours {sessions} séances après, par rapport à la clôture du jour de l’analyse', { sessions })}>
+                  <span
+                    key={sessions}
+                    className={`tabular-nums ${move > 0 ? 'text-good-ink' : 'text-critical-ink'}`}
+                    title={
+                      net === null
+                        ? t('Cours {sessions} séances après, par rapport à la clôture du jour de l’analyse', { sessions })
+                        : t('Écart avec le S&P 500 sur les {sessions} séances après le jour de l’analyse, dans le sens du biais', { sessions })
+                    }
+                  >
                     {movePercent(move)} · {t('{sessions} séances', { sessions })}
                   </span>
                 );
               })}
+              {analysis.outcome.planHit && (
+                <span className={PLAN_HIT_CLASS[analysis.outcome.planHit]} title={t('Le niveau du plan touché en premier dans les 20 séances : un jour qui touche les deux compte pour le stop')}>
+                  {PLAN_HIT_LABEL[analysis.outcome.planHit]}
+                </span>
+              )}
               <button
                 type="button"
                 aria-label={t('Supprimer l’analyse et ses tracés')}
@@ -439,11 +475,9 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           placeholder={kind === 'chat' ? t('Écris à Hermes…') : t('{kind} : une précision ?', { kind: KIND_NAME[kind] })}
           className="field resize-y px-2 py-1.5"
         />
-        {scoredHorizons.length > 0 && (
-          <p className="text-2xs text-muted">
-            {t('Biais de Hermes justes : {record}', {
-              record: scoredHorizons.map((h) => t('{right}/{calls} à {sessions} séances', { right: h.right, calls: h.calls, sessions: h.sessions })).join(', '),
-            })}
+        {recordText && (
+          <p className="text-2xs text-muted" title={t('Analyses sur un jour et plus, biais jugé sur l’écart avec le S&P 500, plan sur le niveau touché en premier en 20 séances')}>
+            {recordText}
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -41,24 +41,27 @@ const barsOf = (raw: Raw[]): Bar[] => raw.flatMap((entry) => {
   return bar ? [bar] : [];
 });
 
-async function dailyCloses(ib: IBApiNext, contract: Contract, duration: string, what: WhatToShow = WhatToShow.TRADES): Promise<number[]> {
+async function readDailyBars(ib: IBApiNext, contract: Contract, duration: string, what: WhatToShow = WhatToShow.TRADES): Promise<Bar[]> {
   const raw = (await ib.getHistoricalData(contract, undefined, duration, BarSizeSetting.DAYS_ONE, what, REGULAR_HOURS, DATES_AS_EPOCH)) as Raw[];
-  return barsOf(raw).map((bar) => bar.close);
+  return barsOf(raw);
 }
+const closesOf = (bars: Bar[]) => bars.map((bar) => bar.close);
 
-// An index's or a sector ETF's closes, shared by every stock read against it.
-const indexCache = new Map<string, { at: number; value: Promise<number[]> }>();
-function keptCloses(ib: IBApiNext, name: string, contract: Contract, duration: string, now: number): Promise<number[]> {
+// An index's or a sector ETF's daily bars, shared by every stock read against it.
+const indexCache = new Map<string, { at: number; value: Promise<Bar[]> }>();
+function keptBars(ib: IBApiNext, name: string, contract: Contract, duration: string, now: number): Promise<Bar[]> {
   const key = `${name}|${duration}`;
   const kept = indexCache.get(key);
   if (kept && now - kept.at < INDEX_TTL_MS) return kept.value;
-  const value = dailyCloses(ib, contract, duration);
+  const value = readDailyBars(ib, contract, duration);
   indexCache.set(key, { at: now, value });
   value.catch(() => indexCache.delete(key));
   return value;
 }
-const indexCloses = (ib: IBApiNext, name: keyof typeof INDEX, duration: string, now: number) => keptCloses(ib, name, INDEX[name], duration, now);
-const etfCloses = (ib: IBApiNext, etf: string, now: number) => keptCloses(ib, etf, { symbol: etf, secType: SecType.STK, exchange: 'SMART', currency: 'USD' }, YEAR, now);
+const indexCloses = (ib: IBApiNext, name: keyof typeof INDEX, duration: string, now: number) => keptBars(ib, name, INDEX[name], duration, now).then(closesOf);
+const etfCloses = (ib: IBApiNext, etf: string, now: number) => keptBars(ib, etf, { symbol: etf, secType: SecType.STK, exchange: 'SMART', currency: 'USD' }, YEAR, now).then(closesOf);
+// The S&P 500's year of daily bars, the one the relative strength reads: Hermes' calls are scored against it.
+export const benchmarkBarsOf = (ib: IBApiNext, now: number) => keptBars(ib, 'SPX', INDEX.SPX, YEAR, now);
 
 // The shortable ticks (generic tick 236) from a live subscription, closed once the shares to borrow came, or the
 // level alone when they take too long; the ticks come seconds after the quote.
@@ -139,7 +142,7 @@ export async function marketContextOf({ ib, contract, symbol, dailyBars, company
   const [stockBars, shortable, iv, spx, ndx, vix, sector] = await Promise.all([
     dailyBars().catch((): Bar[] => []),
     shortableOf(ib, contract),
-    dailyCloses(ib, contract, YEAR, WhatToShow.OPTION_IMPLIED_VOLATILITY).catch((): number[] => []),
+    readDailyBars(ib, contract, YEAR, WhatToShow.OPTION_IMPLIED_VOLATILITY).then(closesOf).catch((): number[] => []),
     indexCloses(ib, 'SPX', YEAR, now).catch((): number[] => []),
     indexCloses(ib, 'NDX', YEAR, now).catch((): number[] => []),
     indexCloses(ib, 'VIX', WEEK, now).catch((): number[] => []),

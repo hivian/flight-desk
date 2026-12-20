@@ -59,6 +59,8 @@ const FR_PLURALS: Record<string, Plural> = {
   '{count} tracé affiché': { one: '{count} tracé affiché', other: '{count} tracés affichés' },
   '{count} tracé masqué': { one: '{count} tracé masqué', other: '{count} tracés masqués' },
   'avec {count} échange précédent': { one: 'avec {count} échange précédent', other: 'avec les {count} échanges précédents' },
+  '{count} appel à {sessions} séances': { one: '{count} appel à {sessions} séances', other: '{count} appels à {sessions} séances' },
+  '{count} plan noté': { one: '{count} plan noté', other: '{count} plans notés' },
 };
 
 const rules = new Map<string, Intl.PluralRules>();
