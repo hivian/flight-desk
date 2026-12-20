@@ -92,6 +92,8 @@ target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHAN
 # to the container's interfaces, so the Home Assistant container reaches it over the flight-desk network, and the engine
 # on the host's loopback (127.0.0.1:8642, published there alone; a profile's key is required).
 hermes config set platforms.api_server.extra.host 0.0.0.0 >/dev/null
+# The main profile's model (scheduled jobs, coaching, the lab), config.yaml's Opus unless HERMES_MODEL says otherwise.
+[ -n "${HERMES_MODEL:-}" ] && hermes config set model.default "$HERMES_MODEL" >/dev/null
 # The gateway reads its platforms at start: restarted when Discord is turned on or off.
 if [ "$(hermes config get platforms.discord.enabled 2>/dev/null | tr 'A-Z' 'a-z')" != "$discord" ]; then
   hermes config set platforms.discord.enabled "$discord" >/dev/null
@@ -113,6 +115,11 @@ profile_env() {
 
 ensure_profile() {
   local name="$1" model="$2" reasoning="$3" api_key_env="$4" homeassistant="$5"
+  # Your own model or effort for a profile, the route file untouched: HERMES_MODEL_<PROFILE> and
+  # HERMES_REASONING_<PROFILE> in .env (HERMES_MODEL_ANALYST=claude-sonnet-5-5 makes the analyses cheaper).
+  local own_model="HERMES_MODEL_${name^^}" own_reasoning="HERMES_REASONING_${name^^}"
+  model="${!own_model:-$model}"
+  reasoning="${!own_reasoning:-$reasoning}"
   if ! grep -qE "(^|[^a-z])$name([^a-z]|\$)" <<<"$profiles"; then
     hermes profile create "$name" --clone --description "Flight Desk route profile on $model" >/dev/null
     echo "  profile $name: created on $model."
@@ -237,6 +244,13 @@ job_id() { awk -v name="$1" '/^  [0-9a-f]+ \[/ { id = $1 } index($0, "Name:") &&
 # written in through the container and owned by Hermes' account.
 for file in prompts/jobs/*.md; do
   name=$(header "$file" name)
+  # A job turned off in .env (HERMES_JOBS_OFF, names separated by spaces): paused if Hermes has it, never created.
+  if [[ " ${HERMES_JOBS_OFF:-} " == *" $name "* ]]; then
+    id=$(job_id "$name")
+    [ -n "$id" ] && hermes cron pause "$id" >/dev/null 2>&1
+    echo "  $name: off (HERMES_JOBS_OFF)."
+    continue
+  fi
   schedule=$(header "$file" schedule)
   skill=$(header "$file" skill)
   deliver=$(target "$(header "$file" deliver)")
@@ -254,6 +268,8 @@ for file in prompts/jobs/*.md; do
     fi
   elif [ -n "$id" ]; then
     hermes cron edit "$id" --schedule "$schedule" --prompt "$prompt" --deliver "$deliver" ${skill:+--skill "$skill"} >/dev/null
+    # Turned on again after HERMES_JOBS_OFF: resumed (a job already running answers an error, ignored).
+    hermes cron resume "$id" >/dev/null 2>&1 || true
     echo "  $name: updated from $file ($schedule)."
   else
     hermes cron create "$schedule" --name "$name" --deliver "$deliver" ${skill:+--skill "$skill"} "$prompt" | grep -E "Next run" | sed "s#^ *#  $name: created from $file, #"

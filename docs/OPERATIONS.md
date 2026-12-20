@@ -32,6 +32,18 @@ Without IB Gateway or an IBKR account, set `DESK_BROKER=fake` (or leave it empty
 
 The engine listens on the machine only, at http://127.0.0.1:8650, and serves the built page. To reach it from another computer, put it behind something you trust, such as a VPN, a tunnel or an identity-aware proxy. The desk refuses any request whose host is not the machine.
 
+### From your phone
+
+The page fits a phone: chart, positions, ticket, alerts and Hermes' window. To reach it away from the machine without opening it to the internet, [Tailscale](https://tailscale.com) is the shortest way (free for personal use; WireGuard, nothing exposed):
+
+1. Create the desk account first (above): the first to open a desk without one creates it.
+2. Install Tailscale on the machine and on the phone, logged in to the same tailnet.
+3. On the machine, publish the desk to your tailnet only, over HTTPS: `tailscale serve --bg 8650`. It prints the address, `https://<machine>.<tailnet>.ts.net`.
+4. Add that host name to `DESK_ALLOWED_HOSTS` in `.env` (the desk refuses any other host), then restart the desk.
+5. Open the address on the phone and log in with the desk password. Only your devices on the tailnet reach it, encrypted end to end.
+
+Never `tailscale funnel`: it opens the desk to the whole internet.
+
 For interface work, the development server reloads the page on every change without `npm run build`. Run `npm run web` (port 5180, API calls are passed to the engine) and open http://localhost:5180.
 
 Log in with the desk password, then pick an account in the top-right menu. Paper, Live (see below) or Simulation.

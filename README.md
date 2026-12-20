@@ -1,8 +1,8 @@
 <p align="center"><img src="web/public/logo.svg" width="88" alt="Flight Desk logo"></p>
 <h1 align="center">Flight Desk</h1>
 <p align="center"><strong>The open-source trading desk for Interactive Brokers.</strong><br>
-A free alternative to TradingView, wired to your own IBKR account.<br>
-Chart, plan, order and journal on one screen, the risk measured before every order,<br>and an AI analyst you can <b>talk to</b>.</p>
+Plan on the chart, size from your risk, keep every decision: the discipline TWS and TradingView leave to you.<br>
+Chart, plan, order and journal on one screen, wired to your own IBKR account,<br>and an AI analyst you can <b>talk to</b>.</p>
 
 <p align="center">
   <a href="https://github.com/hivian/flight-desk/actions/workflows/ci.yml"><img src="https://github.com/hivian/flight-desk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -146,9 +146,11 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 ## Features
 
 **Trading**
-- **Chart**: 1 minute to 3 months, extended hours drawn live, about twenty indicators (anchored VWAP, volume profile,
+- **Chart**: 1 minute to 1 year, extended hours drawn live, about twenty indicators (anchored VWAP, volume profile,
   relative strength, Elliott Wave Oscillator…), drawing tools with an object tree.
-- **Any instrument IBKR quotes**: stocks by ticker, name or ISIN, Bitcoin; metals, futures and indices on the chart.
+- **Stocks and Bitcoin**: stocks and ETFs priced in euros, dollars or Hong Kong dollars (US exchanges, Euronext, Xetra,
+  Hong Kong), by ticker, name or ISIN, and Bitcoin. Metals, futures, indices and stocks priced in other currencies
+  (London, Zurich…) on the chart only; no options, futures or forex orders.
 - **Orders from the plan**: entry, stop and target dragged on the chart, the quantity from the risk you choose;
   brackets, market, stop, limit, extended hours, partial exits.
 - **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning
@@ -159,6 +161,8 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   with net P&L and R.
 - **Performance**, as IBKR reports it: TWR and IRR by fiscal year, win rate, profit factor, expectancy, drawdown, a P&L
   calendar.
+- **Imported statements**: a Fortuneo PEA or a DeGiro account, read from their CSV exports and kept apart from the IBKR
+  account (Performance › Imported statements): trades, cash, costs, positions at cost.
 - **Rules**: risk limits with a change log, process rules, and an observation month that blocks nothing and ends in a
   report.
 
@@ -169,7 +173,8 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   the notes of your conversations at the desk, the observation month report. A note about a stock also shows in his
   window on its chart.
 - **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its
-  strategy, then replays a year out of sample.
+  strategy, then replays a year out of sample. The forty are today's large caps, a survivors' sample: a strategy
+  proved there earns a paper trial, not trust.
 - **Never sends an order**: by voice Hermes prepares one in the ticket; it leaves only when you confirm it.
 
 **Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts, account alerts (margin, day loss, earnings) on screen with a sound, and by Discord or email if you want them, an
@@ -186,7 +191,13 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
 - **Human speed, not tick speed.** IBKR sends sampled quotes, a few a second, not every trade, and paces history
   requests. Built for planned trades, not scalping.
 - **One session per login.** TWS or the mobile app on the same login takes the data away; a login dedicated to the API
-  avoids it. The live gateway asks you to log in again after its daily restart.
+  avoids it, but IBKR bills market data per login: that one needs its own subscriptions. The live gateway restarts
+  each day without asking you anything; you log in again when IBKR ends the session itself: its weekly expiry, and
+  some early-morning resets of its European servers.
+- **Stocks and Bitcoin, in euros, dollars and Hong Kong dollars.** An account whose base currency is another one is not
+  supported yet; stocks priced in other currencies are charted, not traded.
+- **Hermes costs what Claude costs.** Every analysis, conversation and scheduled job is billed by Anthropic to your key:
+  [what each one costs, and how to spend less](./docs/HERMES.md#what-it-costs).
 
 ## Data sources
 
