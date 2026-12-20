@@ -1,7 +1,7 @@
 import type { BrokerGateway } from './gateway.ts';
 
 // What a page shows: the chart's stock, the list open.
-export type PageShown = { chart?: string; list?: string };
+type PageShown = { chart?: string; list?: string };
 
 // The stocks the desk keeps a live quote for: IBKR serves an account about 100 market data lines at once, fewer than
 // the lists hold. The stocks held, those with an order or a price alert waiting, and what each open page shows; the

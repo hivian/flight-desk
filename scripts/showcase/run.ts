@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createWriteStream, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -11,8 +11,9 @@ import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
 
 // npm run showcase [dossier] : a throwaway demo engine (simulated broker, seeded trades) and web server, the pictures and
 // the voice film shot on them (voice.ts: the desk driven by voice, a silent MP4 through the machine's ffmpeg or the
-// project's), the showcase page as index.html beside them and the architecture's picture cut from it. Needs the page built (npm run build) for the voice. Nothing touches data/ nor
-// the engines already running.
+// project's), and, with a showcase page of your own (scripts/showcase/page.local.html, never committed), that page as
+// index.html beside them and the architecture's picture cut from it. Needs the page built (npm run build) for the
+// voice. Nothing touches data/ nor the engines already running.
 
 // The page as it is published (a fragment the host wraps), wrapped here to open on its own.
 const pageOf = (fragment: string) =>
@@ -98,15 +99,18 @@ try {
     const talk = await voiceFilm(browser, OUT);
     // The voice film, its end card kept: the showcase page plays it, the README's loop is cut from it.
     const video = basename(toMp4(talk.file, talk.start));
-    const index = join(OUT, 'index.html');
-    // The page leaves to the run its film's name, the engine's Flex pace and the app's logo.
-    const page = readFileSync(join(import.meta.dirname, 'page.html'), 'utf8')
-      .replaceAll('{{film}}', video)
-      .replaceAll('{{flexHours}}', String(FLEX_SYNC_HOURS))
-      .replaceAll('{{logo}}', readFileSync(join(ROOT, 'web/public/logo.svg'), 'utf8'));
-    writeFileSync(index, pageOf(page));
-    await architecturePicture(browser, index, join(OUT, '00-architecture.png'));
-    console.log(`Prêt dans ${OUT} : index.html, ${video} et les captures.`);
+    // A page of your own, if there is one: it leaves to the run its film's name, the engine's Flex pace and the app's logo.
+    const own = join(import.meta.dirname, 'page.local.html');
+    if (existsSync(own)) {
+      const index = join(OUT, 'index.html');
+      const page = readFileSync(own, 'utf8')
+        .replaceAll('{{film}}', video)
+        .replaceAll('{{flexHours}}', String(FLEX_SYNC_HOURS))
+        .replaceAll('{{logo}}', readFileSync(join(ROOT, 'web/public/logo.svg'), 'utf8'));
+      writeFileSync(index, pageOf(page));
+      await architecturePicture(browser, index, join(OUT, '00-architecture.png'));
+    }
+    console.log(`Prêt dans ${OUT} : ${video} et les captures${existsSync(own) ? ', index.html' : ''}.`);
   } finally {
     await browser.close();
   }

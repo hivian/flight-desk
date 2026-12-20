@@ -2,7 +2,7 @@
 # The desk's Hermes, up and in line with prompts/: the configuration seeded into ./data on the first start, the
 # skills of prompts/skills copied in, the container started, then each webhook route of prompts/routes and each
 # scheduled job of prompts/jobs created or updated from its file. Run it after any change there. A route
-# prints its URL and its secret the once it is created: the desk's Réglages › Hermes view takes them (setup.sh at the
+# prints its URL and its secret the once it is created: the desk's Settings › Hermes view takes them (setup.sh at the
 # project's root does it for you).
 # Run by Docker Compose instead (docker-compose.yml at the project's root, service hermes-setup, HERMES_SECRETS set):
 # the same steps inside Hermes' image, against its data, with no docker command; the keys come from the secrets folder
@@ -214,7 +214,7 @@ for file in prompts/routes/*.md; do
     [ -n "$profile" ] && hermes -p "$profile" webhook list 2>/dev/null | grep -q "◆ $name\$" && hermes -p "$profile" webhook add "$name" "${args[@]}" >/dev/null
     echo "  $name: updated from $file (its secret unchanged)."
   else
-    echo "  $name: created from $file. Its URL and secret, for Réglages › Hermes:"
+    echo "  $name: created from $file. Its URL and secret, for Settings › Hermes:"
     created=$(hermes webhook add "$name" "${args[@]}")
     grep -E "Created|URL:|Secret:" <<<"$created" | sed "s#http://localhost:8644#http://127.0.0.1:${port}#; s/^/    /"
     if [ -n "$profile" ]; then
@@ -261,5 +261,5 @@ done
 if ! $in_container; then
   subnet="${HERMES_SUBNET:-172.30.0.0/24}"
   echo
-  echo "The desk's Réglages › Hermes: MCP host $(sed 's#\(.*\)/.*#\1#;s#\.0$#.1#' <<<"$subnet"), port 8652, the token of .env (FLIGHT_DESK_MCP_TOKEN); the routes above."
+  echo "The desk's Settings › Hermes: MCP host $(sed 's#\(.*\)/.*#\1#;s#\.0$#.1#' <<<"$subnet"), port 8652, the token of .env (FLIGHT_DESK_MCP_TOKEN); the routes above."
 fi

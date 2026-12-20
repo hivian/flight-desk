@@ -17,7 +17,7 @@ export type VoiceState = 'off' | 'opening' | 'listening' | 'thinking' | 'speakin
 // A card under the bar: something done on the desk (done), or an order prepared that waits for the trader (prepared).
 // `open`: the page what was done leads to (a note kept: the journal), opened from the card.
 export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; open?: 'journal' };
-export type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
+type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
 
 const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
 const NO_MIC = msg('Pas de micro utilisable : {error}');

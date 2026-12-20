@@ -14,11 +14,11 @@ const CRITICAL = ['margin-low', 'day-loss:'];
 
 // An alert's first line, bold for Discord, is its title.
 const plain = (line: string) => line.replaceAll('**', '');
-export function alertCard({ key, message, at }: DeskAlert): Card {
+function alertCard({ key, message, at }: DeskAlert): Card {
   const [first = '', ...rest] = message.split('\n');
   return { id: `${key}@${at}`, title: plain(first), body: rest.map(plain).join('\n'), tone: CRITICAL.some((prefix) => key.startsWith(prefix)) ? 'critical' : 'warning' };
 }
-export const priceAlertCard = (alert: PriceAlert): Card => ({
+const priceAlertCard = (alert: PriceAlert): Card => ({
   id: `price:${alert.id}@${alert.triggeredAt ?? 0}`,
   title: t('Alerte de prix : {symbol}', { symbol: alert.symbol }),
   body: priceAlertNotice(alert).text,

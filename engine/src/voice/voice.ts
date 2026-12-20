@@ -1,5 +1,5 @@
 import type { Bar, OpenPosition, Period } from '../../../shared/schemas.ts';
-import { language } from '../../../shared/i18n.ts';
+import { language, t } from '../../../shared/i18n.ts';
 import { PARIS_TIME } from '../mcp/common.ts';
 import { wyoming, type WyomingAddress } from './wyoming.ts';
 
@@ -11,7 +11,7 @@ const MIC_FORMAT = { rate: MIC_RATE, width: 2, channels: 1 };
 const CHUNK_BYTES = MIC_RATE * 2;
 
 export type HermesVoice = { url: string; key: string };
-export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
+type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
 export async function transcribe(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Promise<string> {
   const ears = wyoming(stt, signal);
@@ -40,7 +40,7 @@ export async function* ask({ url, key }: HermesVoice, messages: readonly ChatMes
     body: JSON.stringify({ model: 'hermes', stream: true, messages }),
     signal,
   });
-  if (!response.ok || !response.body) throw new Error(`Hermes a répondu ${response.status}.`);
+  if (!response.ok || !response.body) throw new Error(t('Hermes a répondu {status}.', { status: response.status }));
   const decoder = new TextDecoder();
   let pending = '';
   for await (const chunk of response.body) {
@@ -97,7 +97,7 @@ export async function speak(tts: WyomingAddress, voice: string, text: AsyncItera
 // indicators, the position held on it, and the bars in view (the latest of them, at most VIEW_BARS).
 const VIEW_BARS = 120;
 const DEFAULT_BARS = 60;
-export type ChartView = { symbol: string; period: Period; from: number | null; to: number | null; indicators: string[] };
+type ChartView = { symbol: string; period: Period; from: number | null; to: number | null; indicators: string[] };
 const figure = (value: number) => Number(value.toPrecision(6));
 
 export function chartContext(view: ChartView, bars: readonly Bar[], position: OpenPosition | null): string {

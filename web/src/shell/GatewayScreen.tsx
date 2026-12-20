@@ -49,7 +49,7 @@ function windowsBox(canvas: HTMLCanvasElement) {
 
 const KEY = { tab: 0xff09, enter: 0xff0d, a: 0x61 };
 // A key sent to the gateway: pressed and released, or only pressed (true) or released (false).
-export type KeyPress = [keysym: number, code: string | null, down?: boolean];
+type KeyPress = [keysym: number, code: string | null, down?: boolean];
 // A text typed at the gateway's cursor, key by key; the text is checked TYPABLE before. The VNC server adds Shift for a
 // symbol but not for a capital letter, which would arrive in the case of the gateway's Caps Lock: Shift is pressed here.
 // One key per code point: what the keyboard of the window takes.

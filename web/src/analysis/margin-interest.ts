@@ -7,7 +7,7 @@ const NEW_YORK_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Y
 const DAYS_BEFORE_PACE = 7;
 export const PACE_FROM_DAY = DAYS_BEFORE_PACE + 1;
 
-export type MarginInterest = { accrued: number; perMonth: number | null };
+type MarginInterest = { accrued: number; perMonth: number | null };
 
 // The margin loan's interest from IBKR's AccruedCash (accrued and not yet posted, net of any credit interest, negative
 // when owed): what is accrued, and from the 8th the whole month at the pace of the days gone. Null when nothing is

@@ -2,7 +2,7 @@ import type { TradeFill } from '../../../shared/schemas.ts';
 
 export const FILL_GROUP = 'trade-fills';
 
-export type FillMark = { id: string; timestamp: number; buy: boolean; orders: Pick<TradeFill, 'qty' | 'price'>[] };
+type FillMark = { id: string; timestamp: number; buy: boolean; orders: Pick<TradeFill, 'qty' | 'price'>[] };
 
 // The orders on the bars loaded, one mark per bar and side holding each order at its own execution price, oldest
 // first. An order sits on the bar it fell in, the last one starting at or before it; none before the first bar.

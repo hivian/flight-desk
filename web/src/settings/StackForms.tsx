@@ -25,7 +25,7 @@ export function useStack() {
     putJson<StackStatus>(url, change).then(setStatus, (failure: unknown) => Promise.reject(new Error(errorText(failure))));
   return { status, send };
 }
-export type Stack = ReturnType<typeof useStack>;
+type Stack = ReturnType<typeof useStack>;
 
 const ignore = () => undefined;
 

@@ -130,7 +130,7 @@ function analysisOf(bars: readonly Bar[], level: number) {
 export type Take = { samples: Float32Array; rate: number };
 // What a film may give the scene: real takes of each turn (the trader's sentence, Hermes' answer) in place of the
 // stand-in sounds, the level Hermes names, and no subtitles of its own (a film that subtitles the scene itself).
-export type VoiceOptions = { takes?: { said: Take; answer: Take }[]; level?: number; captions?: boolean };
+type VoiceOptions = { takes?: { said: Take; answer: Take }[]; level?: number; captions?: boolean };
 
 // The voice film, into `out`: its WebM, where the desk is drawn in it, where its end card starts, and for each turn
 // when the trader starts speaking and when Hermes' answer is sent, and when his analysis lands (seconds into the WebM).

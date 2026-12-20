@@ -7,7 +7,7 @@ import { locale, msg, t } from './i18n.ts';
 // analyst's to read.
 
 // A turn of the count: its price, and its place in bars from the first bar (a fraction ahead of the last bar).
-export type CountTurn = { value: number; at: number };
+type CountTurn = { value: number; at: number };
 type Measured = { turns: readonly CountTurn[]; price: number[]; time: number[]; up: boolean };
 type By = 'price' | 'time';
 

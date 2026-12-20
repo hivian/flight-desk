@@ -1,6 +1,7 @@
 import type { FortuneoFile, FortuneoPosition, FortuneoReport, FortuneoStats, FortuneoTrade, FortuneoYear, StatementBroker } from '../../../shared/schemas.ts';
 import { formatMoney } from '../../../shared/format.ts';
 import { DAY_MS } from '../../../shared/time.ts';
+import { sum } from '../../../shared/numbers.ts';
 import { t } from '../../../shared/i18n.ts';
 
 // Fortuneo exports a PEA as two CSV files, semicolon-separated, numbers with a comma or a point, dates as dd/MM/yyyy:
@@ -47,7 +48,7 @@ type TitresKind = 'buy' | 'sell' | 'tax' | 'dividend' | 'fee' | 'other';
 type TitresRow = { key: string; date: string; symbol: string; label: string; place: string; kind: TitresKind; qty: number; price: number; gross: number; fees: number; net: number };
 type CashKind = 'deposit' | 'withdrawal' | 'other';
 type CashRow = { key: string; date: string; valueDate: string | null; label: string; kind: CashKind; amount: number };
-export type ParsedFile = { kind: 'titres' | 'cash' | 'standard' | 'unknown'; titres: TitresRow[]; cash: CashRow[] };
+type ParsedFile = { kind: 'titres' | 'cash' | 'standard' | 'unknown'; titres: TitresRow[]; cash: CashRow[] };
 type StoredFile = { id: string; name: string; content: string; importedAt: number };
 type Lot = { qty: number; costPerShare: number; date: string };
 
@@ -95,7 +96,6 @@ const isoDay = (text: string | undefined): string | null => {
 const daysApart = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / DAY_MS;
 const frenchDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 const yearOf = (day: string) => Number(day.slice(0, 4));
-const sum = (values: readonly number[]) => values.reduce((total, v) => total + v, 0);
 
 // The columns by their names, wherever they are.
 function columns(header: string, separator = SEPARATOR): Record<string, number> {

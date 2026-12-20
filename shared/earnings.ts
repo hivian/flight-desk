@@ -10,7 +10,7 @@ export const DRIFT_DAYS = 90;
 export const surprisePct = ({ epsActual, epsEstimate }: CompanyEarnings): number | null =>
   epsActual === null || epsEstimate === null || epsEstimate === 0 ? null : ((epsActual - epsEstimate) / Math.abs(epsEstimate)) * 100;
 
-export type EarningsSurprise = { date: string; actual: number; estimate: number; pct: number; daysSince: number };
+type EarningsSurprise = { date: string; actual: number; estimate: number; pct: number; daysSince: number };
 
 // The last report published, while its drift may still run: its EPS against the estimate and the days since.
 export function earningsSurprise(company: Company | null, today: string): EarningsSurprise | null {

@@ -1,3 +1,4 @@
+import { SECOND_MS } from '../../../shared/time.ts';
 import { z } from 'zod';
 import type { FearGreedPoint } from '../../../shared/fear-greed.ts';
 import { msg, t } from '../../../shared/i18n.ts';
@@ -6,7 +7,6 @@ const SOURCE = 'https://api.alternative.me/fng/?limit=0&format=json';
 const TIMEOUT_MS = 10_000;
 // The index changes once a day, at midnight UTC: asked again after an hour, it is never a day late.
 const FRESH_MS = 60 * 60_000;
-const SECOND_MS = 1000;
 const FAILED = msg('alternative.me répond {status}.');
 const Answer = z.object({ data: z.array(z.object({ value: z.coerce.number().min(0).max(100), timestamp: z.coerce.number().int().positive() })) });
 

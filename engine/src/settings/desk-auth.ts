@@ -23,7 +23,6 @@ const OWNER_ONLY = 0o600;
 
 const Stored = z.object({ salt: z.string(), hash: z.string(), name: z.string().optional() });
 // The account's password: long enough not to be guessed from the network, short enough to type.
-export const PASSWORD_LENGTH = { min: 8, max: 200 };
 const Sessions = z.record(z.string(), z.number());
 const sessionsFileOf = (file: string) => join(dirname(file), 'desk-sessions.json');
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');

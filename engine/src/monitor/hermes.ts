@@ -1,8 +1,9 @@
+import { t } from '../../../shared/i18n.ts';
+import { SECOND_MS } from '../../../shared/time.ts';
 import { createHmac } from 'node:crypto';
 import type { Alert } from './alerts.ts';
 
 const SEND_TIMEOUT_MS = 10_000;
-const SECOND_MS = 1000;
 
 export type Notify = (alert: Alert) => Promise<void>;
 
@@ -24,6 +25,6 @@ export function hermesNotifier({ url, secret }: { url: string; secret: string },
       body,
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error(`Hermes a répondu ${response.status}`);
+    if (!response.ok) throw new Error(t('Hermes a répondu {status}.', { status: response.status }));
   };
 }

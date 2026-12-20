@@ -20,7 +20,7 @@ import { Logo, Wordmark } from './Brand.tsx';
 // password: the one account of this desk), then the broker, the limits and the optional sources, each of these three
 // to be left for later. The first two come before the account exists, on the night panel of the login screen; the
 // others once signed in, over the desk, kept as a preference so that a reload comes back to the same step.
-export const ONBOARDING_STEPS = ['welcome', 'account', 'broker', 'limits', 'data', 'ready'] as const;
+const ONBOARDING_STEPS = ['welcome', 'account', 'broker', 'limits', 'data', 'ready'] as const;
 type Step = (typeof ONBOARDING_STEPS)[number];
 const STEP_LABEL = translated<Record<Step, string>>({
   welcome: msg('Bienvenue'),
@@ -44,7 +44,7 @@ const load = (): Onboarding => {
     return DONE;
   }
 };
-export const useOnboarding = () => useRemotePrefs<Onboarding>('onboarding', STORAGE_KEY, load, parse);
+const useOnboarding = () => useRemotePrefs<Onboarding>('onboarding', STORAGE_KEY, load, parse);
 
 const LANGUAGE_NAMES: Record<Language, string> = { fr: 'Français', en: 'English' };
 

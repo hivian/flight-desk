@@ -1199,6 +1199,10 @@ export const EN: Record<string, string | Plural> = {
 
   // Engine: HTTP, session, settings, MCP listener
   'Requête invalide.': 'Invalid request.',
+  'Ordre introuvable parmi ceux du poste : {id}': 'Order not found among the desk’s: {id}',
+  'Eulerpool a répondu {status}.': 'Eulerpool answered {status}.',
+  'Hermes a répondu {status}.': 'Hermes answered {status}.',
+  'Alpaca a répondu {status}.': 'Alpaca answered {status}.',
   'Pose d’abord le mot de passe du poste (npm run set-password) : la fenêtre IB Gateway ne s’ouvre pas sans.': 'Set the desk’s password first (npm run set-password): the IB Gateway window does not open without it.',
   'Erreur interne du moteur.': 'Internal engine error.',
   'Origine de la requête refusée.': 'Request origin refused.',

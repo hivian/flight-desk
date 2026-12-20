@@ -31,8 +31,7 @@ function heldBefore(fills: readonly BrokerExecution[]): Held {
 }
 
 export function dayRealized(executions: readonly BrokerExecution[], dayStart: number): number {
-  const bySymbol = new Map<string, BrokerExecution[]>();
-  for (const fill of executions) bySymbol.set(fill.symbol, [...(bySymbol.get(fill.symbol) ?? []), fill]);
+  const bySymbol = Map.groupBy(executions, (fill) => fill.symbol);
   let pnl = 0;
   for (const fills of bySymbol.values()) {
     const sorted = fills.toSorted((a, b) => a.executedAt - b.executedAt);

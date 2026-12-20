@@ -21,7 +21,8 @@ ask_secret() {
   printf '%s' "$answer"
 }
 # A variable of an env file set, its line added when the file has none.
-set_var() { grep -q "^$2=" "$1" || echo "$2=" >>"$1"; sed -i "s#^$2=.*#$2=$3#" "$1"; }
+# A variable of an env file, its value written as given: & and # mean nothing to sed's replacement once escaped.
+set_var() { local value; value=$(printf '%s' "$3" | sed 's/[\\&#]/\\&/g'); grep -q "^$2=" "$1" || echo "$2=" >>"$1"; sed -i "s#^$2=.*#$2=$value#" "$1"; }
 yes_no() { [[ $(ask "$1 [y/N]" n) =~ ^[yYoO] ]]; }
 random_key() { node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64url"))'; }
 
@@ -113,7 +114,7 @@ if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI a
     [ -n "$secret" ] && args+=("$secret")
   done
   sed -n 's/^FLIGHT_DESK_MCP_TOKEN=//p' hermes/.env | tr -d '\n' | npm run -s set-hermes -- "${args[@]}"
-  echo "The desk reads Hermes' settings at its next start (Réglages › Hermes shows them)."
+  echo "The desk reads Hermes' settings at its next start (Settings › Hermes shows them)."
 fi
 
 say "Page"

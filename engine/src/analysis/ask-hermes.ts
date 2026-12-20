@@ -5,7 +5,7 @@ import type { RouteTarget } from '../settings/hermes-settings.ts';
 import type { AnalysisStore } from './analysis-store.ts';
 
 export const ANALYSIS_ROUTE_MISSING = msg('Hermes n’a pas de route d’analyse : règle-la dans Réglages, Hermes.');
-export const FUNDAMENTALS_MISSING = msg('L’analyse fondamentale demande la clé Eulerpool : ajoute-la dans Réglages › Données.');
+const FUNDAMENTALS_MISSING = msg('L’analyse fondamentale demande la clé Eulerpool : ajoute-la dans Réglages › Données.');
 
 // What Hermes receives: the request's id and what to do with it; it reads the rest through its tools. A message of
 // the conversation asks for a plain answer, not the framed analysis the buttons launch.
@@ -16,7 +16,7 @@ export const analysisMessage = ({ id, symbol, period, kind, question }: ChartAna
       t('Lis la demande avec get_analysis_request, puis enregistre ton analyse avec record_chart_analysis, dans la langue de la demande.');
 
 // fundamentalsReady: whether Eulerpool's key is given; a desk without the reader (the tests) takes it as given.
-export type AskDeps = { analyses: AnalysisStore; hermes: { analysisTarget: () => RouteTarget | null }; now: () => number; fundamentalsReady?: () => boolean };
+type AskDeps = { analyses: AnalysisStore; hermes: { analysisTarget: () => RouteTarget | null }; now: () => number; fundamentalsReady?: () => boolean };
 export type Asked = { analysis: ChartAnalysis } | { error: string; status: 409 | 502 };
 
 // An analysis asked of Hermes, from the desk's buttons or from his own voice: kept as pending, then sent to his
