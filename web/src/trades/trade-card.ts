@@ -55,7 +55,7 @@ const LAMP = {
   red: { ink: '#ff8a80', glow: 'rgba(255, 138, 128, 0.55)', fill: ['#2e1816', '#231210'], border: '#55302c' },
 } as const;
 const MARK = { ring: '#15191c', ringEdge: '#4a535a', sky: '#3f7fa5', ground: '#8b5632', line: '#f3f4ef', aircraft: '#f4c534' };
-const SANS = '"B612", ui-sans-serif, system-ui, sans-serif';
+const SANS = '"Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif';
 const STENCIL = '"Saira Stencil One", "Arial Narrow", sans-serif';
 // 1200 by 675, the size a message or a post shows whole, drawn twice as fine.
 const WIDTH = 1200;

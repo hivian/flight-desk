@@ -130,9 +130,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
           for (let i = 0; i < box.height; i++) {
             const y = upwards ? bottom - i : i;
             if (y < 0) break;
-            const [r, g, b, a] = ctx.getImageData(Math.round((column - box.left) * scale), Math.round(y * scale), 1, 1).data;
-            // 100: the volume profile's value area, washed at 45 %, still counts.
-            if (a! > 100 && Math.abs(r! - want[0]!) + Math.abs(g! - want[1]!) + Math.abs(b! - want[2]!) < 60) return box.top + y;
+            // Two columns 3 px apart: a dashed line (3 px of colour, 3 of grey) has its colour in one of them, wherever
+            // its dashes start, which moves with the chart's left edge.
+            for (const dx of [0, 3]) {
+              const [r, g, b, a] = ctx.getImageData(Math.round((column + dx - box.left) * scale), Math.round(y * scale), 1, 1).data;
+              // 100: the volume profile's value area, washed at 45 %, still counts.
+              if (a! > 100 && Math.abs(r! - want[0]!) + Math.abs(g! - want[1]!) + Math.abs(b! - want[2]!) < 60) return box.top + y;
+            }
           }
         }
         return null;

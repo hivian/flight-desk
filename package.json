@@ -55,7 +55,8 @@
   "dependencies": {
     "@fastify/static": "^10.1.8",
     "@fastify/websocket": "11.3.4",
-    "@fontsource/b612": "^5.3.0",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/b612": "^5.3.1",
     "@fontsource/saira-stencil-one": "^5.3.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@novnc/novnc": "1.7.0",

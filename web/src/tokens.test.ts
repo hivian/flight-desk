@@ -11,7 +11,7 @@ describe('tokens', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('reads every colour as #rrggbb, a short one widened, with the font and its size', () => {
-    stubCss({ '--color-set': '#2de', '--font-sans': 'B612, sans-serif', '--text-2xs': '11px' });
+    stubCss({ '--color-set': '#2de', '--font-figure': 'B612, sans-serif', '--text-2xs': '11px' });
     const tokens = readTokens();
     expect(tokens.set).toBe('#22ddee');
     expect(tokens.night).toBe('#112233');
@@ -20,10 +20,10 @@ describe('tokens', () => {
   });
 
   it('refuses a missing variable and a colour in another format', () => {
-    stubCss({ '--font-sans': 'B612', '--text-2xs': '11px', '--color-good': 'rgb(0, 128, 0)' });
+    stubCss({ '--font-figure': 'B612', '--text-2xs': '11px', '--color-good': 'rgb(0, 128, 0)' });
     expect(() => readTokens()).toThrow('Token --color-good attendu au format #rrggbb, reçu rgb(0, 128, 0)');
     stubCss({ '--text-2xs': '11px' });
-    expect(() => readTokens()).toThrow('Token CSS manquant : --font-sans');
+    expect(() => readTokens()).toThrow('Token CSS manquant : --font-figure');
   });
 
   it('writes a colour with its transparency, and a token as its CSS variable', () => {

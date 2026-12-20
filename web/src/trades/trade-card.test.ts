@@ -262,7 +262,7 @@ describe('drawCard', () => {
     try {
       expect(await drawCard(figures())).not.toBeNull();
       expect(load).toHaveBeenCalledTimes(3);
-      expect(load.mock.calls.map((c) => c[0])).toEqual(['700 150px "B612", ui-sans-serif, system-ui, sans-serif', '400 24px "B612", ui-sans-serif, system-ui, sans-serif', '400 34px "Saira Stencil One", "Arial Narrow", sans-serif']);
+      expect(load.mock.calls.map((c) => c[0])).toEqual(['700 150px "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif', '400 24px "Atkinson Hyperlegible", ui-sans-serif, system-ui, sans-serif', '400 34px "Saira Stencil One", "Arial Narrow", sans-serif']);
       load.mockRejectedValue(new Error('no face'));
       expect(await drawCard(figures())).not.toBeNull();
     } finally {

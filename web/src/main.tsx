@@ -1,3 +1,5 @@
+import '@fontsource/atkinson-hyperlegible/400.css';
+import '@fontsource/atkinson-hyperlegible/700.css';
 import '@fontsource/b612/400.css';
 import '@fontsource/b612/700.css';
 import '@fontsource/saira-stencil-one/400.css';

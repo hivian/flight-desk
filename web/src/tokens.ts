@@ -52,7 +52,8 @@ export function readTokens(): Tokens {
     return value;
   };
   const colors = Object.fromEntries(COLOR_TOKENS.map((name) => [name, color(name)])) as Record<ColorToken, string>;
-  return { ...colors, font: read('--font-sans'), fontSize: Number.parseFloat(read('--text-2xs')) };
+  // The chart writes figures (its scales, its readouts): in the figures' face.
+  return { ...colors, font: read('--font-figure'), fontSize: Number.parseFloat(read('--text-2xs')) };
 }
 
 export const cssVar = (name: ColorToken) => `var(--color-${name})`;
