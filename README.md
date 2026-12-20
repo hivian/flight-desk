@@ -68,6 +68,10 @@ English or French; speech recognition and the voice run on your own machine ([se
     <td><img src="docs/media/observation-month.webp" alt="The observation month: limits measured without blocking orders"><br><b>Observation month</b></td>
     <td><img src="docs/media/performance.webp" alt="The performance view: net result, win rate, profit factor and drawdown"><br><b>Performance</b></td>
   </tr>
+  <tr>
+    <td><img src="docs/media/setups.webp" alt="Performance by setup, and what each mistake tagged on the trades cost in R"><br><b>By setup</b></td>
+    <td><img src="docs/media/scanner.webp" alt="IBKR's scanner in the watchlist's place: the day's top gainers in the US"><br><b>Scanner</b></td>
+  </tr>
 </table>
 
 ## Try it in two minutes

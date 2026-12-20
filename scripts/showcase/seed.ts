@@ -4,6 +4,7 @@ import { OrderRequest } from '../../shared/schemas.ts';
 import { addDays, DAY_MS, HOUR_MS, deskDay, deskMonday, deskTime } from '../../shared/time.ts';
 import { history as demoHistory, UNIVERSE } from '../../engine/src/broker/demo-bars.ts';
 import { createAnalysisStore } from '../../engine/src/analysis/analysis-store.ts';
+import { outcomeOf } from '../../shared/analysis-record.ts';
 import { createLabStore } from '../../engine/src/lab/lab-store.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../shared/risk.ts';
 import type { LabOrder } from '../../shared/lab.ts';
@@ -12,6 +13,7 @@ import { createCoachingStore } from '../../engine/src/coaching/coaching-store.ts
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { canonicalOrder, createDecisionStore } from '../../engine/src/trading/decision-store.ts';
 import { createExecutionStore } from '../../engine/src/trades/execution-store.ts';
+import { createTradeTagStore } from '../../engine/src/trades/trade-tags.ts';
 
 const DAY = DAY_MS;
 const HOUR = HOUR_MS;
@@ -25,23 +27,26 @@ const currencyOf = (symbol: string) => UNIVERSE.find((f) => f.symbol === symbol)
 // The demo's closed trades, all in the week before the one the demo is shot in, so that its review has a full week
 // with Hermes' note; the positions and their orders come from the simulated broker itself.
 const TRADES = [
-  { symbol: 'MC', entry: 640, stop: 628, target: 664, exit: 662, day: 0, verdict: 'plan_followed', reasons: "Entrée sur le retour au support de 640 comme prévu, sortie à l'objectif. L'invalidation (clôture sous 628) n'a jamais été approchée." },
-  { symbol: 'SAN', entry: 4.1, stop: 3.98, target: 4.34, exit: 4.02, day: 0, verdict: 'early_exit', reasons: "Sortie à 4,02 alors que l'invalidation (clôture sous 3,98) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
-  { symbol: 'BNP', entry: 62, stop: 60.8, target: 64.4, exit: 60.75, day: 1, verdict: 'wrong_thesis', reasons: 'La cassure attendue n’a pas eu lieu, le stop a joué au niveau prévu. Perte de 1 R conforme au plan.' },
-  { symbol: 'NVDA', entry: 117.09, stop: 114, target: 121, exit: 114.2, day: 1, verdict: null, reasons: null },
-  { symbol: 'TSLA', entry: 250, stop: 242, target: 266, exit: 266, day: 2, verdict: null, reasons: null },
-  { symbol: 'META', entry: 590, stop: 578, target: 614, exit: 579, day: 3, verdict: null, reasons: null },
+  { symbol: 'MC', entry: 640, stop: 628, target: 664, exit: 662, day: 0, setup: 'support', verdict: 'plan_followed', reasons: "Entrée sur le retour au support de 640 comme prévu, sortie à l'objectif. L'invalidation (clôture sous 628) n'a jamais été approchée." },
+  { symbol: 'SAN', entry: 94.1, stop: 92.6, target: 97.1, exit: 93.2, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: "Sortie à 93,20 alors que l'invalidation (clôture sous 92,60) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
+  { symbol: 'BNP', entry: 62, stop: 60.8, target: 64.4, exit: 60.75, day: 1, setup: 'breakout', verdict: 'wrong_thesis', reasons: 'La cassure attendue n’a pas eu lieu, le stop a joué au niveau prévu. Perte de 1 R conforme au plan.' },
+  { symbol: 'NVDA', entry: 117.09, stop: 114, target: 121, exit: 114.2, day: 1, setup: 'reversal', mistakes: ['fomo'], verdict: null, reasons: null },
+  { symbol: 'TSLA', entry: 250, stop: 242, target: 266, exit: 266, day: 2, setup: 'breakout', verdict: null, reasons: null },
+  { symbol: 'META', entry: 590, stop: 578, target: 614, exit: 579, day: 3, setup: 'reversal', mistakes: ['early-entry'], verdict: null, reasons: null },
   // Its invalidation above its stop: a close under 207 said the idea was wrong before the stop was reached.
-  { symbol: 'AMZN', entry: 210, stop: 205, invalidation: 207, target: 220, exit: 218, day: 4, verdict: 'lucky_win', reasons: "L'invalidation (clôture sous 207) a été franchie mardi sans sortie ; le titre est ensuite reparti. Gain obtenu malgré le plan." },
+  { symbol: 'AMZN', entry: 210, stop: 205, invalidation: 207, target: 220, exit: 218, day: 4, setup: 'support', mistakes: ['off-plan'], verdict: 'lucky_win', reasons: "L'invalidation (clôture sous 207) a été franchie mardi sans sortie ; le titre est ensuite reparti. Gain obtenu malgré le plan." },
 ] as const;
 
 // The weeks before, a few trades each with no verdict: enough history for the calendar and the curve.
 const HISTORY_WEEKS = 4;
 const HISTORY_DAYS = [0, 2, 3];
-const HISTORY_STOCKS: Record<string, number> = { TTE: 58.4, AIR: 148.2, ASML: 612, MSFT: 405, AAPL: 176.5, BNP: 60.4, MC: 618, TSLA: 231, SAN: 3.92, NVDA: 108.6, META: 566, AMZN: 196.4 };
+const HISTORY_STOCKS: Record<string, number> = { TTE: 58.4, AIR: 148.2, ASML: 612, MSFT: 405, AAPL: 176.5, BNP: 60.4, MC: 618, TSLA: 231, SAN: 90.2, NVDA: 108.6, META: 566, AMZN: 196.4 };
 // Results in R, in turn: wins larger than losses, as a desk that keeps its stops would show.
 const HISTORY_R = [1.5, -1, 0.6, -1, 2.1, -0.5, 1.2, -1, 0.8, 2.4, -1, 0.3];
 const HISTORY_P = [0.55, 0.6, 0.65, 0.7];
+// Their setups in turn (ids of shared/journal-tags.ts' default list), and the mistakes tagged on a few losers.
+const HISTORY_SETUPS = ['pullback', 'breakout', 'support', 'reversal'];
+const HISTORY_MISTAKES: Record<number, string[]> = { 1: ['early-entry'], 3: ['oversize'], 7: ['fomo'] };
 const STOP_SHARE = 0.015;
 const TARGET_SHARE = 0.03;
 const round = (value: number) => Math.round(value * 100) / 100;
@@ -62,6 +67,8 @@ function history(monday: number) {
       target: round(entry * (1 + TARGET_SHARE)),
       exit: round(entry + r * (entry - stop)),
       at: monday - week * 7 * DAY + HISTORY_DAYS[i % HISTORY_DAYS.length]! * DAY,
+      setup: HISTORY_SETUPS[i % HISTORY_SETUPS.length]!,
+      mistakes: HISTORY_MISTAKES[i] ?? [],
       verdict: null,
       reasons: null,
     };
@@ -85,6 +92,7 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
   const store = createDecisionStore(db);
   const executions = createExecutionStore(db);
   const coaching = createCoachingStore(db);
+  const tags = createTradeTagStore(db);
   const monday = lastMonday(now);
   const trades = [...history(monday), ...TRADES.map((t) => ({ ...t, at: monday + t.day * DAY }))];
   for (const t of trades) {
@@ -116,6 +124,8 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
       ({ execId: `${t.symbol}-${side}-${at}`, permId: at % 1e6, orderRef: id, symbol: t.symbol, currency, side, qty, price, executedAt: at, fxToBase: fx, commission: COMMISSION }) as const;
     const buy = fill('BUY', opened, t.entry);
     executions.record([buy, fill('SELL', closed, t.exit)]);
+    // Tagged as the trader tags a closed trade in Trades.
+    tags.set(buy.execId, { setup: t.setup, mistakes: 'mistakes' in t ? [...t.mistakes] : [] }, closed + HOUR);
     // A trade is named by its first fill.
     if (t.verdict) coaching.recordReview(buy.execId, t.verdict, t.reasons!, closed + HOUR);
   }
@@ -295,10 +305,49 @@ const ANALYSIS_EN = [
   'Impulse from 86.20 confirmed on both scales: 1 at 104.30, 2 at 94.80 (61.8% of 1), 3 at 121.50 (1.65 × 1), 4 as a zigzag a 113.40 b 118.10 c 110.20 (38.2% of 3, inside the 4 of 3). EWO: peak +9.4 on 3, low −2.1 on 4 against −5.8 in June: divergence. Relative volume 0.7× over three sessions. Medium confidence: the 4 may stretch into a flat.',
 ].join('\n');
 
+// Enough daily calls for Hermes' record to give rates (shared/analysis-record.ts: five at least), a few of them wrong.
+const PAST_CALLS = [
+  { symbol: 'AAPL', daysBack: 48, bias: 'haussier' },
+  { symbol: 'MSFT', daysBack: 40, bias: 'baissier' },
+  { symbol: 'TSLA', daysBack: 64, bias: 'haussier' },
+  { symbol: 'AMZN', daysBack: 32, bias: 'baissier' },
+  { symbol: 'META', daysBack: 56, bias: 'haussier' },
+  { symbol: 'NVDA', daysBack: 56, bias: 'haussier' },
+  { symbol: 'AIR', daysBack: 48, bias: 'haussier' },
+  { symbol: 'AAPL', daysBack: 25, bias: 'haussier' },
+  { symbol: 'META', daysBack: 25, bias: 'haussier' },
+  { symbol: 'MSFT', daysBack: 64, bias: 'haussier' },
+] as const;
+const CALL_STOP = 0.05;
+const CALL_TARGET = 0.08;
+const callAnswer = (lang: 'fr' | 'en', symbol: string, long: boolean) =>
+  lang === 'en'
+    ? long
+      ? `${symbol}: the pullback held the fifty-day average, bullish bias over three weeks.`
+      : `${symbol}: lower highs under the fifty-day average, bearish bias over three weeks.`
+    : long
+      ? `${symbol} : le repli tient sur la moyenne à cinquante jours, biais haussier à trois semaines.`
+      : `${symbol} : plus hauts décroissants sous la moyenne à cinquante jours, biais baissier à trois semaines.`;
+const callInvalidation = (lang: 'fr' | 'en', long: boolean, stop: number) =>
+  lang === 'en' ? `A close ${long ? 'below' : 'above'} ${formatQuote(stop)}.` : `Clôture ${long ? 'sous' : 'au-dessus de'} ${formatQuote(stop)}.`;
+
 export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | 'en' = 'fr'): void {
   const db = openDatabase(listsPath);
   const analyses = createAnalysisStore(db);
   const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'elliott', question: '', indicators: [{ name: 'MA', params: [20, 50] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], visible: null }, now - 2 * HOUR);
   analyses.record(asked.id, { answer: lang === 'en' ? ANALYSIS_EN : ANALYSIS, bias: 'haussier', chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], drawingIds: [], plan: { entry: 112, stop: 104.9, target: 128, invalidation: lang === 'en' ? 'A close below 104.90.' : 'Clôture sous 104,90.' } }, now - 2 * HOUR + 6 * 60_000);
+  // His past calls, scored as the engine scores them, on the simulated broker's daily bars and its S&P 500.
+  const spx = demoHistory(UNIVERSE.find((f) => f.symbol === 'SPX.IND')!, '1D', now);
+  for (const call of PAST_CALLS) {
+    const bars = demoHistory(UNIVERSE.find((f) => f.symbol === call.symbol)!, '1D', now);
+    const day = bars[bars.length - 1 - call.daysBack]!;
+    const at = day.time + 15 * HOUR;
+    const long = call.bias === 'haussier';
+    const stop = round(day.close * (long ? 1 - CALL_STOP : 1 + CALL_STOP));
+    const plan = { entry: round(day.close), stop, target: round(day.close * (long ? 1 + CALL_TARGET : 1 - CALL_TARGET)), invalidation: callInvalidation(lang, long, stop) };
+    const done = analyses.create({ symbol: call.symbol, period: '1D', kind: 'standard', question: '', indicators: [{ name: 'MA', params: [20, 50] }], visible: null }, at);
+    analyses.record(done.id, { answer: callAnswer(lang, call.symbol, long), bias: call.bias, chosenIndicators: [], drawingIds: [], plan }, at + 5 * 60_000);
+    analyses.score(done.id, outcomeOf(bars, spx, at, plan));
+  }
   db.close();
 }

@@ -102,7 +102,7 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
           <div className={`${columns.className} text-2xs text-muted`} style={columns.style}>
             {WEEKDAYS.map((label) => (
               <span key={label} className="px-2">
-                {label}
+                {t(label)}
               </span>
             ))}
             <span className="px-2">{t('Semaine')}</span>

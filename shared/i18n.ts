@@ -61,6 +61,7 @@ const FR_PLURALS: Record<string, Plural> = {
   'avec {count} échange précédent': { one: 'avec {count} échange précédent', other: 'avec les {count} échanges précédents' },
   '{count} appel à {sessions} séances': { one: '{count} appel à {sessions} séances', other: '{count} appels à {sessions} séances' },
   '{count} plan noté': { one: '{count} plan noté', other: '{count} plans notés' },
+  '{count} trades par jour en médiane, {max} au plus.': { one: '{count} trade par jour en médiane, {max} au plus.', other: '{count} trades par jour en médiane, {max} au plus.' },
 };
 
 const rules = new Map<string, Intl.PluralRules>();

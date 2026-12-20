@@ -33,8 +33,12 @@ done <<'LIST'
 17-analyse-ia ai-analysis
 18-labo lab
 19-voix voice
+20-scanner scanner
+21-setups setups
+22-stop-suiveur trailing-stop
+23-verrou-du-jour day-lock
 LIST
-for name in plan-and-ticket order-summary voice performance lab observation-month; do cp "$site/$name.webp" "$readme/"; done
+for name in plan-and-ticket order-summary voice performance lab observation-month setups scanner; do cp "$site/$name.webp" "$readme/"; done
 
 cp "$root/web/public/logo.svg" "$site/"
 
