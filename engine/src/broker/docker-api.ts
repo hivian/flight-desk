@@ -2,7 +2,7 @@
 // (docker-compose.yml: docker-proxy): the engine run in a container reads the live gateway's log and restarts it, as it
 // does with the docker command line on the machine, and restarts the gateways and Hermes when the page gives them new
 // credentials.
-const SECOND_MS = 1000;
+import { SECOND_MS } from '../../../shared/time.ts';
 const SPAN = /^(\d+)([smh])$/;
 const SPAN_SECONDS = { s: 1, m: 60, h: 3600 } as const;
 // A container's log, without a terminal, comes in frames: one byte for the stream (0 to 2), three zero bytes, the size
@@ -23,6 +23,7 @@ export function demuxLog(raw: Buffer): string {
 }
 
 export type ContainerState = { status: string; exitCode: number };
+const EXITED = /^Exited \((-?\d+)\)/;
 
 export function createDockerApi(base: string, now: () => number = Date.now, request: typeof fetch = fetch) {
   const url = (path: string) => new URL(path, base.endsWith('/') ? base : `${base}/`);
@@ -44,9 +45,13 @@ export function createDockerApi(base: string, now: () => number = Date.now, requ
     async restart(container: string, seconds?: number): Promise<void> {
       await call('POST', `containers/${name(container)}/restart${seconds === undefined ? '' : `?t=${seconds}`}`);
     },
+    // From the list of containers, filtered on this one: a container's own /json would carry its whole environment,
+    // and the proxy refuses it (deploy/docker-api-proxy.cfg). The exit code is in its status (« Exited (1) 3 seconds ago »).
     async state(container: string): Promise<ContainerState> {
-      const { State } = (await (await call('GET', `containers/${name(container)}/json`)).json()) as { State: { Status: string; ExitCode: number } };
-      return { status: State.Status, exitCode: State.ExitCode };
+      const filters = encodeURIComponent(JSON.stringify({ name: [`^/${container}$`] }));
+      const [found] = (await (await call('GET', `containers/json?all=1&filters=${filters}`)).json()) as { State: string; Status: string }[];
+      if (!found) throw new Error(`Docker: no container ${container}`);
+      return { status: found.State, exitCode: Number(EXITED.exec(found.Status)?.[1] ?? 0) };
     },
     // The docker command line's `logs [--since SPAN] NAME` and `restart [-t SECONDS] NAME`, the two the engine runs.
     async cli(...args: string[]): Promise<string> {

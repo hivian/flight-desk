@@ -93,7 +93,11 @@ const NO_SESSION = msg('Aucune session IBKR à fermer.');
 // Images: the desk's, the chart's own (data:) and its capture shown before it is saved (blob:).
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
 const API_PREFIX = '/api/';
-const sessionCookie = (token: string, maxAgeMs: number) => `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeMs / 1000}`;
+// Secure when the desk is reached over HTTPS (a tunnel or a proxy in front says so): the cookie then never travels in
+// clear. Over plain http on the machine itself it could not be set at all with it.
+const overHttps = (request: FastifyRequest) => request.protocol === 'https' || request.headers['x-forwarded-proto'] === 'https';
+const sessionCookie = (request: FastifyRequest, token: string, maxAgeMs: number) =>
+  `${SESSION_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeMs / 1000}${overHttps(request) ? '; Secure' : ''}`;
 
 const hostnameOf = (url: string) => {
   try {
@@ -123,7 +127,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     const token = sessionOf(request);
     if (!token || !auth.valid(token)) return reply.code(401).send({ error: t(LOGIN_REQUIRED) } satisfies ApiErrorBody);
     // In use: renewed, with the cookie, before it ends.
-    if (auth.renew(token)) reply.header('set-cookie', sessionCookie(token, SESSION_MS));
+    if (auth.renew(token)) reply.header('set-cookie', sessionCookie(request, token, SESSION_MS));
   });
   // The live account's login window opens only on a desk with a password: without one, anyone reaching the desk would
   // reach the IBKR login of the real money.
@@ -209,7 +213,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     const created = auth.create(body.data.name, body.data.password);
     if (created.kind === 'exists') return reply.code(409).send({ error: t(ACCOUNT_EXISTS) });
     request.log.info({ name: body.data.name }, 'Compte du poste créé depuis le navigateur');
-    reply.header('set-cookie', sessionCookie(created.token, SESSION_MS));
+    reply.header('set-cookie', sessionCookie(request, created.token, SESSION_MS));
     return reply.code(204).send();
   });
   app.post(API.session, async (request, reply) => {
@@ -219,12 +223,12 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     const result = auth.login(body.data.password, request.ip);
     if (result.kind === 'locked') return reply.code(429).send({ error: t("Trop d'essais : réessaie dans {seconds} s.", { seconds: Math.ceil(result.retryInMs / 1000) }) });
     if (result.kind === 'wrong') return reply.code(401).send({ error: t('Mot de passe incorrect.') });
-    reply.header('set-cookie', sessionCookie(result.token, SESSION_MS));
+    reply.header('set-cookie', sessionCookie(request, result.token, SESSION_MS));
     return reply.code(204).send();
   });
   app.delete(API.session, async (request, reply) => {
     auth?.logout(sessionOf(request));
-    reply.header('set-cookie', sessionCookie('', 0));
+    reply.header('set-cookie', sessionCookie(request, '', 0));
     return reply.code(204).send();
   });
 

@@ -51,8 +51,14 @@ describe('createDockerApi', () => {
     await expect(api(() => answer('{"message":"Forbidden"}', 403)).restart('ib-gateway')).rejects.toThrow('403');
   });
 
-  it('reads a container’s state', async () => {
-    const docker = api(() => answer(JSON.stringify({ State: { Status: 'exited', ExitCode: 0 } })));
-    expect(await docker.state('flight-desk-hermes-setup-1')).toEqual({ status: 'exited', exitCode: 0 });
+  it('reads a container’s state from the list filtered on its name, never from its own /json', async () => {
+    const asked: string[] = [];
+    const docker = api((url) => {
+      asked.push(decodeURIComponent(String(url)));
+      return answer(JSON.stringify([{ State: 'exited', Status: 'Exited (2) 3 seconds ago' }]));
+    });
+    expect(await docker.state('flight-desk-hermes-setup-1')).toEqual({ status: 'exited', exitCode: 2 });
+    expect(asked[0]).toMatch(/\/containers\/json\?all=1&filters=\{"name":\["\^\/flight-desk-hermes-setup-1\$"\]\}$/);
+    await expect(api(() => answer('[]')).state('gone-1')).rejects.toThrow('no container');
   });
 });

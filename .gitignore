@@ -20,6 +20,8 @@ gateway/secrets/
 
 # Tooling caches and reports
 /showcase/
+# A showcase page of your own (npm run showcase uses it when it is there).
+scripts/showcase/page.local.html
 .vite/
 coverage/
 test-results/

@@ -1,5 +1,5 @@
 import type { Bar, OpenPosition, Period } from '../../../shared/schemas.ts';
-import { language } from '../../../shared/i18n.ts';
+import { language, t } from '../../../shared/i18n.ts';
 import { PARIS_TIME } from '../mcp/common.ts';
 import { wyoming, type WyomingAddress } from './wyoming.ts';
 
@@ -40,7 +40,7 @@ export async function* ask({ url, key }: HermesVoice, messages: readonly ChatMes
     body: JSON.stringify({ model: 'hermes', stream: true, messages }),
     signal,
   });
-  if (!response.ok || !response.body) throw new Error(`Hermes a répondu ${response.status}.`);
+  if (!response.ok || !response.body) throw new Error(t('Hermes a répondu {status}.', { status: response.status }));
   const decoder = new TextDecoder();
   let pending = '';
   for await (const chunk of response.body) {

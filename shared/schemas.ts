@@ -953,6 +953,12 @@ export type ApiErrorBody = {
 };
 
 export const firstIssueMessage = (error: z.ZodError, fallback: string) => error.issues[0]?.message ?? fallback;
+// The same with the field it is about (« points.0.price: Invalid input »), for Hermes: a refusal he can correct.
+export const firstIssueWithPath = (error: z.ZodError, fallback: string) => {
+  const issue = error.issues[0];
+  if (!issue) return fallback;
+  return issue.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue.message;
+};
 
 // What a window of observation shows of the trader's habits, from what the desk keeps: the limits each order broke,
 // the risk taken per trade, the stops moved or taken off, the trades' results and the decisions written or not.

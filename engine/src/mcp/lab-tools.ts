@@ -7,7 +7,7 @@ import { LAB_CURRENCIES, LAB_DEFAULTS, LAB_NOTE_KINDS, LabNoteInput, LabRunInput
 import { benchmarkOf, sectorOf, universeOf } from '../../../shared/lab-universe.ts';
 import { legIssue } from '../../../shared/orders.ts';
 import { closedTrades, statsOf, type Closed, maxDrawdownOf, versusBenchmark } from '../../../shared/performance.ts';
-import { MARKET_PRICE_RULE, OrderType, Side, TEXT_LENGTH, Ticker, type Bar, type Currency, type TradeSummary } from '../../../shared/schemas.ts';
+import { firstIssueWithPath, MARKET_PRICE_RULE, OrderType, Side, TEXT_LENGTH, Ticker, type Bar, type Currency, type TradeSummary } from '../../../shared/schemas.ts';
 import { SWING_DEGREES, swingsOf, thresholdFor } from '../../../shared/swings.ts';
 import { addDays, parisDay, parisMonday, parisTime } from '../../../shared/time.ts';
 import { planIssueMessage } from '../../../shared/copy.ts';
@@ -139,7 +139,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const playing = store.runs.all().find((run) => run.status === 'playing');
       if (playing) return refusal(t('Le run « {name} » joue déjà : un seul run à la fois.', { name: playing.name }));
       const input = LabRunInput.safeParse({ name, startDay: start_day, endDay: end_day, capital, baseCurrency: base_currency, maxTurns: max_turns, blind, fromRun: from_run && { runId: from_run.run_id, version: from_run.version } });
-      if (!input.success) return refusal(input.error.issues[0]!.message);
+      if (!input.success) return refusal(firstIssueWithPath(input.error, t('Requête invalide.')));
       let created;
       try {
         created = player.createRun(input.data, fxToEur());
@@ -654,7 +654,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     },
     async ({ run_id, wake: asked, summary: text }) => {
       const wake = Wake.safeParse({ bars: asked.bars, onFill: asked.on_fill, levels: asked.levels });
-      if (!wake.success) return refusal(wake.error.issues[0]?.message ?? t('Un réveil demande des bougies, une exécution ou un niveau.'));
+      if (!wake.success) return refusal(firstIssueWithPath(wake.error, t('Un réveil demande des bougies, une exécution ou un niveau.')));
       const ended = player.endTurn(run_id, wake.data, text ?? null);
       if (ended.kind === 'refused') return refusal(ended.reason);
       return readable({ ended: true, clock: ended.clock, status: ended.status, events: ended.events, at: now() });

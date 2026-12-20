@@ -609,6 +609,10 @@ describe('IB Gateway window', () => {
     const cookie = String(login.headers['set-cookie']).split(';')[0]!;
     const served = await guarded.inject({ url: API.gatewayScreenPassword, headers: { cookie } });
     expect(served.json()).toEqual({ password: 'vnc-secret' });
+    // Over plain http on the machine the cookie cannot be Secure; through an HTTPS tunnel or proxy it is.
+    expect(String(login.headers['set-cookie'])).not.toContain('Secure');
+    const viaTunnel = await guarded.inject({ method: 'POST', url: API.session, payload: { password: 'mot de passe du poste' }, headers: { 'x-forwarded-proto': 'https' } });
+    expect(String(viaTunnel.headers['set-cookie'])).toMatch(/; HttpOnly; SameSite=Strict; .*; Secure$/);
     const closed = await guarded.inject({ method: 'DELETE', url: API.session, headers: { cookie } });
     expect(String(closed.headers['set-cookie'])).toContain('Max-Age=0');
     expect((await guarded.inject({ url: API.gatewayScreenPassword, headers: { cookie } })).statusCode).toBe(401);

@@ -1156,7 +1156,7 @@ export class IbkrGateway implements BrokerGateway {
   async #ownOpenOrder(id: string): Promise<OpenOrder> {
     await this.#refreshOrders();
     const found = this.#openOrders.find((o) => String(o.order.permId || o.orderId) === id && o.order.clientId === this.#clientId);
-    if (!found) throw new Error(`Ordre introuvable parmi ceux du poste : ${id}`);
+    if (!found) throw new Error(t('Ordre introuvable parmi ceux du poste : {id}', { id }));
     return found;
   }
 

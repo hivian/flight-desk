@@ -1,4 +1,5 @@
 import type { Bar } from '../../../shared/schemas.ts';
+import { median } from '../../../shared/numbers.ts';
 
 // IBKR's long crypto bars sometimes carry a price no trade was made at: on 3 December 2026 its hourly BTC bar of 22:01
 // (the one after its daily break) went down to 7,919.75 while every one-minute bar of that hour, its trades and its
@@ -12,13 +13,6 @@ import type { Bar } from '../../../shared/schemas.ts';
 const SPIKE = 3;
 const LONE_SPIKE = 10;
 const AROUND = 20;
-
-const median = (values: number[]) => {
-  if (values.length === 0) return 0;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-};
 
 // The bar with its lone wicks brought back, read against the bars around it (`next` absent for the bar in progress).
 function cleaned(bar: Bar, around: readonly Bar[], previous: Bar | undefined, next: Bar | undefined): Bar {

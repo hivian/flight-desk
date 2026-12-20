@@ -5,7 +5,7 @@ import { messageOf } from '../../../shared/errors.ts';
 import { isRelease } from '../../../shared/news-rules.ts';
 import type { NewsCategory, NewsFeedState, NewsItem } from '../../../shared/schemas.ts';
 import type { LiveFeed } from '../http.ts';
-import { msg, translated } from '../../../shared/i18n.ts';
+import { msg, t, translated } from '../../../shared/i18n.ts';
 
 const STREAM_URL = 'wss://stream.data.alpaca.markets/v1beta1/news';
 const NEWS_URL = 'https://data.alpaca.markets/v1beta1/news';
@@ -172,7 +172,7 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
         headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret },
         signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
       });
-      if (!response.ok) throw new Error(`Alpaca a répondu ${response.status}`);
+      if (!response.ok) throw new Error(t('Alpaca a répondu {status}.', { status: response.status }));
       const body = (await response.json()) as { news?: unknown; next_page_token?: string | null };
       return { news: Array.isArray(body.news) ? body.news : [], next: body.next_page_token ?? null };
     });

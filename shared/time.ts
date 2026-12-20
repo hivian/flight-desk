@@ -1,7 +1,8 @@
 // Days, weeks and the session summary are Paris ones, whatever the zone of the machine or the browser: every date the
 // desk reckons with goes through here, by instant, never through the process's local time.
 export const PARIS_TIME_ZONE = 'Europe/Paris';
-export const MINUTE_MS = 60_000;
+export const SECOND_MS = 1000;
+export const MINUTE_MS = 60 * SECOND_MS;
 export const HOUR_MS = 60 * MINUTE_MS;
 export const DAY_MS = 24 * HOUR_MS;
 // Whole days from `today` to `date`, both YYYY-MM-DD; negative once past.

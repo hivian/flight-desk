@@ -15,7 +15,7 @@ import {
   type Bar,
   type ChartAnalysis,
   type Company,
-  type Fundamentals, AnalysisPlan, type NewsItem, type AnalysisRequest, QUESTION_MAX } from '../../../shared/schemas.ts';
+  type Fundamentals, AnalysisPlan, type NewsItem, type AnalysisRequest, QUESTION_MAX, firstIssueWithPath } from '../../../shared/schemas.ts';
 import { planIssue } from '../../../shared/risk.ts';
 import { checkCount, type GuidelineCheck, type PatternCheck } from '../../../shared/elliott-rules.ts';
 import { fearGreedAt, type FearGreedPoint } from '../../../shared/fear-greed.ts';
@@ -199,7 +199,7 @@ export function parseDrawings(drawings: readonly DrawingInput[], symbol: string)
       ...(drawing.style ? { style: drawing.style } : {}),
       ...(drawing.pane ? { pane: drawing.pane } : {}),
     });
-    if (!parsed.success) return { error: t('Tracé {n} refusé : {reason}.', { n: i + 1, reason: parsed.error.issues[0]?.message ?? t('invalide') }) };
+    if (!parsed.success) return { error: t('Tracé {n} refusé : {reason}.', { n: i + 1, reason: firstIssueWithPath(parsed.error, t('invalide')) }) };
     built.push(parsed.data);
   }
   return { drawings: built };
