@@ -4,6 +4,7 @@ import { dispose, init, type Chart as KChart } from 'klinecharts';
 import { useTheme } from '../theme.ts';
 import { readTokens, type Tokens } from '../tokens.ts';
 import { registerAccountLineOverlay } from './account-line-overlay.ts';
+import { registerAxisTagsOverlay } from './axis-tags.ts';
 import { registerSessionLineOverlay } from './session-line-overlay.ts';
 import { registerEventMarkOverlay } from './event-mark-overlay.ts';
 import { registerFillMarkOverlay } from './fill-mark-overlay.ts';
@@ -64,6 +65,7 @@ export function useKlineChart(
         registerThinRects();
         registerPositionOverlay();
         registerAccountLineOverlay();
+        registerAxisTagsOverlay();
         registerSessionLineOverlay();
         registerEventMarkOverlay();
         registerFillMarkOverlay();
