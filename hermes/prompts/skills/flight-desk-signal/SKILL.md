@@ -1,7 +1,7 @@
 ---
 name: flight-desk-signal
 description: Each trading day, find the one irregularity worth the trader's attention among the stocks held on the real account and in the desk's watchlists, a measured break from a stock's own norm crossed with a second independent source, turned into a falsifiable hypothesis, and follow up on the previous ones.
-version: 1.0.0
+version: 1.1.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -23,7 +23,7 @@ A signal is delivered only if all four hold:
 1. **Measured against its own norm.** Not "volume is high" but "volume 3.1 times its 50-session average, the 98th percentile of the year". Use a year of daily bars at least: percentile, multiple of the average, or standard deviations. A move every stock made today is the market, not a signal.
 2. **Crossed with a second, independent source.** Price and volume are one source. The others: the options (implied volatility and its rank, the move the straddle prices through the next report against the stock's past report moves), the relative strength against its sector ETF and the index, the fundamentals (the second derivative: growth or margin turning, not their level), the reports (surprise against the estimate, and how the price took it), the news, the other stocks of the same theme in the lists, the market's regime. Two readings of the same bars are one source.
 3. **A falsifiable hypothesis with a horizon.** What you think is happening, what would prove it within days or weeks, and what would prove it wrong, both observable on the desk.
-4. **Relevant to the trader.** A position held first, then a stock of the lists; a theme that runs across several of them is worth more than one name.
+4. **Relevant to the trader.** A position held first, then a stock of the lists, then a candidate from the scanner; a theme that runs across several of them is worth more than one name.
 
 ## What counts
 
@@ -51,10 +51,10 @@ Not delivered, even as support:
 ## Each run
 
 1. **Follow up.** `list_coaching_notes` and find your last signals (their body starts with « Signal du jour », "Daily signal" on an English desk). For each one still inside its horizon, check on the desk whether what would confirm or invalidate it has happened. One line on the one that resolved, if any: confirmed, invalidated, or still open. This is your track record; report it honestly.
-2. **The universe.** `get_account` with `account: live` for the stocks held, then `list_watchlists`. Positions first. Twenty-five names at most; if the lists hold more, keep the positions and the names that moved most against their own norm.
+2. **The universe.** `get_account` with `account: live` for the stocks held, then `list_watchlists`. Positions first. Twenty-five names at most; if the lists hold more, keep the positions and the names that moved most against their own norm. Then, sparingly, beyond the lists: one or two `run_scanner` calls at most (a scan and a market that fit the day: the markets of the positions, `HOT_BY_VOLUME` or a 52-week high or low rather than the day's top gainers), and two or three of its stocks at most added to the names to screen. A scanned stock is never named on the scan alone: it goes through the same screen and the same bar as the others, its daily bars first (`get_bars` has the desk follow it).
 3. **Screen cheaply.** For each name, `get_market_context` (relative strength against the index and the sector ETF over 20, 60, 120 sessions, implied volatility and its rank, the move priced through the next report, the market's regime) and `get_bars` daily, 260 bars, from which you measure the day's range and volume against the year. `get_news` on the names, 72 hours. Keep the two or three names where something breaks from the norm.
 4. **Deepen.** On those: `get_indicators` (RVOL, RS, ATR, the averages), `get_fundamentals` and `get_company` (reports, surprises, dividends, the next report date), `get_bars` weekly for the longer trend. Look for the second, independent source. Drop the candidate that has only one.
-5. **Choose one.** The strongest break, measured, with the clearest test, on a position before a watched name. If none passes the bar, say so.
+5. **Choose one.** The strongest break, measured, with the clearest test, on a position before a watched name, a watched name before a scanned one. If none passes the bar, say so.
 6. **Record it.** `record_coaching_note` with kind `note`, `symbol` the stock when the signal names one, the body starting with « Signal du jour » ("Daily signal" on an English desk) and the date, the whole message below: it is the track record the next runs read.
 7. **Deliver** the message.
 
