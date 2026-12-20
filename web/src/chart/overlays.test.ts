@@ -20,10 +20,10 @@ vi.mock('klinecharts', async (importOriginal) => {
 });
 
 const { registerEventMarkOverlay, EVENT_MARK_OVERLAY } = await import('./event-mark-overlay.ts');
-const { registerSessionLineOverlay } = await import('./session-line-overlay.ts');
+const { registerSessionLineOverlay, sessionLineAxisTags } = await import('./session-line-overlay.ts');
 const { SESSION_LINE_OVERLAY } = await import('./session-line.ts');
-const { registerAccountLineOverlay, LINE_BUTTON } = await import('./account-line-overlay.ts');
-const { registerPositionOverlay, POSITION_OVERLAY, grabbedLevel, planFromPoints, pointsFromPlan } = await import('./position-overlay.ts');
+const { registerAccountLineOverlay, accountLineAxisTags, LINE_BUTTON } = await import('./account-line-overlay.ts');
+const { registerPositionOverlay, POSITION_OVERLAY, grabbedLevel, planAxisTags, planFromPoints, pointsFromPlan } = await import('./position-overlay.ts');
 const { ACCOUNT_LINE_OVERLAY } = await import('./account-lines.ts');
 const { tickRule } = await import('../../../shared/risk.ts');
 const { registerDrawingOverlays } = await import('./drawing-overlays.ts');
@@ -61,14 +61,8 @@ describe('session line', () => {
     expect(figuresOf(SESSION_LINE_OVERLAY, { coordinates: [{ x: 0, y: -5 }], overlay })).toEqual([]);
   });
 
-  it('stacks its axis tag off the last price tag when they would overlap', () => {
-    const chart = { getDataList: () => [{ close: 152 }] };
-    const yAxis = { convertToPixel: () => 125 };
-    const [tag] = figuresOf(SESSION_LINE_OVERLAY, { chart, yAxis, coordinates: [{ x: 0, y: 120 }], overlay }, 'createYAxisFigures');
-    expect(tag!.attrs.text).toBe('153,20');
-    expect(tag!.attrs.y).toBeLessThan(120);
-    const [apart] = figuresOf(SESSION_LINE_OVERLAY, { chart, yAxis: { convertToPixel: () => 300 }, coordinates: [{ x: 0, y: 120 }], overlay }, 'createYAxisFigures');
-    expect(apart!.attrs.y).toBe(120);
+  it('tags the axis with its price in the grey of its line, stacked with the others (axis-tags.ts)', () => {
+    expect(sessionLineAxisTags({ ...overlay, points: [{ value: 153.2 }] } as never)).toEqual([{ value: 153.2, text: '153,20', colors: { fill: tokens.muted, ink: tokens.night } }]);
   });
 });
 
@@ -100,7 +94,8 @@ describe('account lines', () => {
     expect(texts(above)).toEqual(['▲ Stop 149,00']);
     const below = figuresOf(ACCOUNT_LINE_OVERLAY, { coordinates: [{ x: 0, y: 500 }], overlay: line({}) });
     expect(texts(below)).toEqual(['▼ Stop 149,00']);
-    expect(texts(figuresOf(ACCOUNT_LINE_OVERLAY, { coordinates: [{ x: 0, y: 200 }], overlay: line({}) }, 'createYAxisFigures'))).toEqual(['149,00']);
+    // On the axis its price, at its line's level; none at the axis' edge, where the pane's tag already waits.
+    expect(accountLineAxisTags({ ...line({}), points: [{ value: 149 }] } as never)).toMatchObject([{ value: 149, text: '149,00', edge: false }]);
   });
 });
 
@@ -169,7 +164,9 @@ describe('position box', () => {
   });
 
   it('tags each level on the axis with its price', () => {
-    expect(texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay() }, 'createYAxisFigures'))).toEqual(['152,00', '149,00', '160,00']);
+    const points = [{ value: 152.004 }, { value: 149 }, { value: 160 }];
+    // At its line's level, its price to the tick as the ticket writes it.
+    expect(planAxisTags({ ...overlay(), points } as never).map(({ value, text }) => [value, text])).toEqual([[152.004, '152,00'], [149, '149,00'], [160, '160,00']]);
   });
 });
 

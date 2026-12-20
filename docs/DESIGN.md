@@ -36,8 +36,16 @@ graphique TradingView du trader). Les tracés de Fibonacci gardent les couleurs 
 La valeur du jour de chaque indicateur est étiquetée sur l'axe de son volet, à l'encre `night` sur la couleur de sa
 courbe ou de sa barre : toute couleur qu'une courbe ou une barre peut prendre (les séries, `series-6`, les gris du
 volume, `level`, les encres des histogrammes) contraste donc à 4,5:1 au moins avec `night`, dans les deux thèmes, et
-reste pleine (`web/src/chart/value-tags.test.ts`). Une encre propre à l'étiquette laisserait voir celle d'une courbe
-décochée ou d'un volet replié, dessinées transparentes ; en `night`, elles disparaissent.
+reste pleine (`web/src/chart/value-tags.test.ts`). Une courbe décochée ou un volet replié n'ont pas d'étiquette.
+
+Les étiquettes d'un même axe ne se cachent pas l'une l'autre (`web/src/chart/axis-tags.ts`) : celles des indicateurs
+et, sur l'axe des prix, le dernier cours, le plan (entrée, stop, objectif), la position, les ordres, les alertes et le
+cours hors séance. Chacune reste au plus près de sa valeur ; deux qui se chevauchent s'écartent l'une de l'autre, dans
+l'ordre des valeurs, du moins de pixels possible au total, sans sortir du volet (un volet trop court pour toutes les
+répartit également). Le nombre écrit est toujours la vraie valeur : seule l'étiquette se déplace, et un trait la relie
+à son niveau exact sur l'axe, comme sur TradingView. Une valeur hors du volet attend au bord qu'elle a passé, un
+triangle pointé vers elle (sauf les lignes du compte, dont l'étiquette du graphique le dit déjà). Une graduation
+qu'une étiquette couvre, même en partie, est masquée.
 
 ## Identité
 

@@ -40,7 +40,7 @@ vi.mock('klinecharts', async (importOriginal) => {
   };
 });
 const { registerVolumeBars, volumeBarsLegend, VOLUME_BARS_CANDLES } = await import('./volume-bars.ts');
-const { chartOptions, priceAxisWidth, registerFrenchLocale, tagHeight, tagWidth } = await import('./theme.ts');
+const { chartOptions, priceAxisWidth, registerFrenchLocale, TAG_TICK, tagHeight, tagWidth } = await import('./theme.ts');
 const { registerThinRects } = await import('./thin-rects.ts');
 const { registerCustomIndicators, HLC_BAND } = await import('./custom-indicators.ts');
 
@@ -132,11 +132,11 @@ describe('chart theme', () => {
     expect(options.thousandsSeparator.format('1234.5')).toMatch(/1\s234,5/);
   });
 
-  it('sizes the price axis for twice the highest price loaded, none before any bar', () => {
+  it('sizes the price axis for twice the highest price loaded and its tick, none before any bar', () => {
     expect(tagHeight(tokens)).toBeGreaterThan(11);
     // The text's width and a padding on each side.
     expect(tagWidth('152,00', tokens)).toBeGreaterThan(36);
-    expect(priceAxisWidth({ getDataList: () => [{ high: 150 }, { high: 160 }] } as never, (p) => p.toFixed(2), tokens)).toBe(Math.ceil(tagWidth('320.00', tokens)) + 8);
+    expect(priceAxisWidth({ getDataList: () => [{ high: 150 }, { high: 160 }] } as never, (p) => p.toFixed(2), tokens)).toBe(Math.ceil(tagWidth('320.00', tokens)) + TAG_TICK + 8);
     expect(priceAxisWidth({ getDataList: () => [] } as never, String, tokens)).toBeNull();
   });
 });

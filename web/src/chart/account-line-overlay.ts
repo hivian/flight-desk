@@ -1,8 +1,9 @@
-import { registerOverlay, type OverlayFigure } from 'klinecharts';
+import { registerOverlay, type Overlay, type OverlayFigure } from 'klinecharts';
 import { msg, translated } from '../../../shared/i18n.ts';
 import { LEVEL_STYLE, levelTagColors } from '../plan-levels.ts';
 import type { Tokens } from '../tokens.ts';
 import { ACCOUNT_LINE_OVERLAY, type AccountLine, type AccountLineData } from './account-lines.ts';
+import type { AxisTag } from './axis-tags.ts';
 import { LABEL_INSET, tagFigure, tagWidth, type TagColors } from './theme.ts';
 
 const CHIP_GAP = 2;
@@ -66,6 +67,14 @@ const labelWidth = (data: AccountLineData) =>
   (data.pnl ? CHIP_GAP + tagWidth(data.pnl.text, data.tokens) : 0) +
   buttonsOf(data).reduce((width, button) => width + CHIP_GAP + tagWidth(BUTTON_TEXT[button.key], data.tokens), 0);
 
+// Its price on the axis, stacked with the pane's other tags (axis-tags.ts); none off the prices shown, where its tag on
+// the pane already waits at the edge.
+export function accountLineAxisTags(overlay: Overlay): AxisTag[] {
+  const data = overlay.extendData as AccountLineData | undefined;
+  const value = overlay.points[0]?.value;
+  return data && value !== undefined ? [{ value, text: data.priceText, colors: lookOf(data.kind, data.tokens).tag, edge: false }] : [];
+}
+
 export function registerAccountLineOverlay(): void {
   registerOverlay<AccountLineData>({
     name: ACCOUNT_LINE_OVERLAY,
@@ -99,11 +108,6 @@ export function registerAccountLineOverlay(): void {
         },
         ...labelFigures(bounding.width - LABEL_INSET - labelWidth(data), y, data, look),
       ];
-    },
-    createYAxisFigures: ({ coordinates, overlay }) => {
-      const data = overlay.extendData;
-      const y = coordinates[0]?.y;
-      return data && y !== undefined ? [tagFigure(0, y, data.priceText, lookOf(data.kind, data.tokens).tag, data.tokens)] : [];
     },
   });
 }

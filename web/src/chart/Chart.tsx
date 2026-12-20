@@ -7,6 +7,7 @@ import { K_PERIOD } from './bar-feed.ts';
 import { ToolRail } from './ToolRail.tsx';
 import { useOrderActions } from './use-order-actions.ts';
 import { useAccountLines } from './use-account-lines.ts';
+import { AXIS_TAGS_OVERLAY, type AxisTagsData } from './axis-tags.ts';
 import { useSessionLine } from './use-session-line.ts';
 import { useCompanyEvents } from './use-company-events.ts';
 import { useTradeFills } from './use-trade-fills.ts';
@@ -42,6 +43,9 @@ import { MergeOrdersDialog, type Merge } from './MergeOrdersDialog.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
 import type { FibKind } from './fib.ts';
 import { t } from '../../../shared/i18n.ts';
+
+// The axis tags first on their axis: a drawing's own price, shown while it is held, prints over them.
+const AXIS_TAGS_LAYER = Number.MIN_SAFE_INTEGER;
 
 // Buy in the gains' green, sell in the losses' red.
 const SIDE_LOOK: Record<Side, string> = {
@@ -293,8 +297,20 @@ export function Chart(props: Props) {
   }, [chart, visiblePricesRef]);
 
   useIndicators(chart, tokens, indicators, instrument.symbol, period, props.onIndicatorAction);
+  const panes = indicatorPanes(indicators);
+  // Each pane's tags laid out on its axis by one overlay (axis-tags.ts), the last price's with them.
+  const tagPanes = [CANDLE_PANE, ...panes].join();
+  useEffect(() => {
+    if (!chart || !tokens) return;
+    chart.setStyles({ candle: { priceMark: { last: { text: { show: false } } } } });
+    for (const paneId of tagPanes.split(',')) {
+      const id = `${AXIS_TAGS_OVERLAY}:${paneId}`;
+      if (chart.getOverlays({ id }).length > 0) continue;
+      chart.createOverlay({ id, name: AXIS_TAGS_OVERLAY, paneId, points: [{ value: 0 }], extendData: { tokens } satisfies AxisTagsData, lock: true, zLevel: AXIS_TAGS_LAYER });
+    }
+  }, [chart, tokens, tagPanes]);
 
-  const drawings = useDrawings(chart, instrument.symbol, props.drawingPrefs, indicatorPanes(indicators), props.hiddenDrawingIds, {
+  const drawings = useDrawings(chart, instrument.symbol, props.drawingPrefs, panes, props.hiddenDrawingIds, {
     onSelectionChange: (id, isSelected) => setSelected((current) => (isSelected ? id : current === id ? null : current)),
     onEditText: (id, text) => setNote({ id, text }),
     onEditFib: setFibEditing,

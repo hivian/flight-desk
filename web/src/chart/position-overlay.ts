@@ -1,4 +1,4 @@
-import { registerOverlay, type OverlayFigure, type Point } from 'klinecharts';
+import { registerOverlay, type Overlay, type OverlayFigure, type Point } from 'klinecharts';
 import { LEVEL_COPY, planIssueMessage, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { distancePct, planIssue, sizePlan, snapToTick, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
 import type { ListingCurrency, PlanLevel, Side, OrderType } from '../../../shared/schemas.ts';
@@ -6,6 +6,7 @@ import { formatFixed, formatMoney, formatPct, formatPrice, formatR } from '../fo
 import { LEVEL_STYLE, levelTagColors } from '../plan-levels.ts';
 import { withAlpha, type Tokens } from '../tokens.ts';
 import { FIGURE_SEPARATOR } from './account-lines.ts';
+import type { AxisTag } from './axis-tags.ts';
 import type { PlanInfo } from './chart-prefs.ts';
 import { LABEL_INSET, LABEL_PADDING, tagFigure, tagHeight } from './theme.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -57,7 +58,16 @@ export const pointsFromPlan = (plan: Plan, timestamp: number) =>
 const chip = (x: number, y: number, content: string, baseline: CanvasTextBaseline, level: PlanLevel, tokens: Tokens): OverlayFigure =>
   tagFigure(x, y, content, levelTagColors(level, tokens), tokens, { align: 'right', baseline, padding: LABEL_PADDING, weight: level === 'entry' ? ENTRY_WEIGHT : 400 });
 
-const axisTag = (y: number, content: string, level: PlanLevel, tokens: Tokens): OverlayFigure => tagFigure(0, y, content, levelTagColors(level, tokens), tokens);
+// Each level's price on the axis, at its line's height, stacked with the pane's other tags (axis-tags.ts).
+export function planAxisTags(overlay: Overlay): AxisTag[] {
+  const data = overlay.extendData as PositionData | undefined;
+  if (!data) return [];
+  const plan = planFromPoints(data.side, overlay.points, data.tickOf);
+  return OVERLAY_LEVELS.flatMap((level, i) => {
+    const value = overlay.points[i]?.value;
+    return value === undefined ? [] : [{ value, text: formatPrice(plan[level], data.tickOf), colors: levelTagColors(level, data.tokens) }];
+  });
+}
 
 export function registerPositionOverlay(): void {
   registerOverlay<PositionData>({
@@ -152,15 +162,6 @@ export function registerPositionOverlay(): void {
         band('stop', stop.y, -rewardDirection),
         band('entry', entry.y, rewardDirection),
       ];
-    },
-    createYAxisFigures: ({ coordinates, overlay }) => {
-      const data = overlay.extendData;
-      if (!data) return [];
-      const plan = planFromPoints(data.side, overlay.points, data.tickOf);
-      return OVERLAY_LEVELS.flatMap((level, i) => {
-        const coordinate = coordinates[i];
-        return coordinate ? [axisTag(coordinate.y, formatPrice(plan[level], data.tickOf), level, data.tokens)] : [];
-      });
     },
   });
 }

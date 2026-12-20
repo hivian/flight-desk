@@ -95,18 +95,23 @@ export function tagFigure(x: number, y: number, text: string, { fill, ink, borde
   };
 }
 
+// The last price's tag: the night ink reads on the ink-2 grey in both themes.
+export const lastPriceColors = (t: Tokens): TagColors => ({ fill: t['ink-2'], ink: t.night });
+// The tick from the axis to a tag's true level, between the axis and the tag (axis-tags.ts).
+export const TAG_TICK = 5;
+
 export const tagWidth = (text: string, t: Tokens) =>
   utils.calcTextWidth(text, t.fontSize, TAG_WEIGHT, t.font) + TAG_PADDING.x * 2;
 export const tagHeight = (t: Tokens) => t.fontSize + TAG_PADDING.y * 2;
 
 // Left to measure itself, the price axis widens by a few pixels when a bold plan or order tag appears, and the whole
-// chart shifts. Its width is set instead, for a tag twice the highest price loaded.
+// chart shifts. Its width is set instead, for a tag twice the highest price loaded and its tick.
 const AXIS_MARGIN = 8;
 // The legend starts under the chart's buy and sell buttons.
 const LEGEND_TOP = 52;
 export function priceAxisWidth(chart: Chart, format: (price: number) => string, t: Tokens): number | null {
   const high = Math.max(...chart.getDataList().map((bar) => bar.high));
-  return Number.isFinite(high) ? Math.ceil(tagWidth(format(high * 2), t)) + AXIS_MARGIN : null;
+  return Number.isFinite(high) ? Math.ceil(tagWidth(format(high * 2), t)) + TAG_TICK + AXIS_MARGIN : null;
 }
 
 function chartStyles(t: Tokens): DeepPartial<Styles> {
@@ -114,6 +119,7 @@ function chartStyles(t: Tokens): DeepPartial<Styles> {
   const legend = { ...text, color: t['ink-2'] };
   const axis = { axisLine: { color: t.rule }, tickLine: { show: false }, tickText: text };
   const priceMark = { color: t.muted, textFamily: t.font, textSize: t.fontSize };
+  const lastPrice = lastPriceColors(t);
   const crosshairDirection = {
     line: { color: t.muted, style: 'dashed' as const, dashedValue: [3, 3], size: 1 },
     text: { family: t.font, size: t.fontSize, color: t.ink, backgroundColor: t.raised, borderColor: t.rule },
@@ -137,13 +143,13 @@ function chartStyles(t: Tokens): DeepPartial<Styles> {
       priceMark: {
         high: priceMark,
         low: priceMark,
+        // Its tag drawn by klinecharts on the lab's chart, with the others on the desk's (axis-tags.ts).
         last: {
-          upColor: t['ink-2'],
-          downColor: t['ink-2'],
-          noChangeColor: t['ink-2'],
+          upColor: lastPrice.fill,
+          downColor: lastPrice.fill,
+          noChangeColor: lastPrice.fill,
           line: { style: 'dashed', dashedValue: [2, 3], size: 1 },
-          // The last price's tag sits on the ink-2 grey: the night ink reads on it in both themes.
-          text: { family: t.font, size: t.fontSize, color: t.night, borderRadius: 2 },
+          text: { family: t.font, size: t.fontSize, color: lastPrice.ink, borderRadius: 2 },
         },
       },
       // No line of the candle under the cursor (time, open, high, low, close, volume): the axes and the last price say enough.
@@ -164,10 +170,8 @@ function chartStyles(t: Tokens): DeepPartial<Styles> {
       lines: SERIES_COLORS.map((color) => ({ color: t[color], size: DEFAULT_WIDTH })),
       // The volume's greys, opaque: a bar's value is tagged on the axis in its colour (VOL, AO, RVOL).
       bars: [{ upColor: t['volume-up'], downColor: t['volume-down'], noChangeColor: t['volume-up'] }],
-      // Each indicator's value of the day tagged on its pane's axis, in its figure's colour, as the last price is. Its
-      // night ink reads on every colour a figure can take (each at 4.5:1 from night, value-tags.test.ts), and vanishes
-      // with the tag of a line unticked or a pane folded, drawn transparent.
-      lastValueMark: { show: true, text: { show: true, family: t.font, size: t.fontSize, color: t.night, borderRadius: 2 } },
+      // Each indicator's value of the day is tagged on its pane's axis by the desk, with the pane's other tags (axis-tags.ts).
+      lastValueMark: { show: false },
       tooltip: { title: legend, legend, features: [] },
     },
     xAxis: axis,
