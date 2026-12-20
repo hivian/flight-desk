@@ -126,9 +126,15 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
           </>
         )}
       </td>
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        // Exit, P&L, fees, R, setup, mistakes: the P&L and the R stay on a phone, as in the trades' rows.
+      {[0, 1, 2, 3].map((i) => (
+        // Exit, P&L, fees, R: the P&L and the R stay on a phone, as in the trades' rows.
         <td key={i} className={`${cell} ${i === 1 || i === 3 ? '' : 'max-desk:hidden'}`}>
+          <span className={quiet}>—</span>
+        </td>
+      ))}
+      {/* Setup and mistakes, left-aligned under their headings. */}
+      {[0, 1].map((i) => (
+        <td key={`tag-${i}`} className="px-3 py-2 max-desk:hidden">
           <span className={quiet}>—</span>
         </td>
       ))}
@@ -210,8 +216,8 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
   }
   return (
     <div className="min-h-0 overflow-auto px-4 py-6 desk:px-8">
-      {/* The table takes the width it needs: twelve columns, read side by side. */}
-      <div className="mx-auto max-w-6xl">
+      {/* The table takes the width it needs: fourteen columns, read side by side. */}
+      <div className="mx-auto max-w-7xl">
         {header}
         <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs">
           <select aria-label={t('Valeur')} value={stock} onChange={(event) => setStock(event.target.value)} className="field py-1 text-2xs">
