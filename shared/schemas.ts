@@ -953,7 +953,9 @@ export const ANALYSIS_BIASES = ['haussier', 'baissier', 'neutre'] as const;
 export type AnalysisBias = (typeof ANALYSIS_BIASES)[number];
 export const QUESTION_MAX = 2000;
 export const ANALYSIS_LENGTH_MAX = 20_000;
-const ANALYSIS_INDICATORS_MAX = 30;
+// Every indicator of the chart's catalog at once, one each (its test holds the catalog under it): a screen with all of
+// them shown is read, never refused.
+export const ANALYSIS_INDICATORS_MAX = 48;
 // Standard: the chart as the trader sees it (its indicators, drawings, unit and range) is the whole brief. Elliott:
 // the Elliott Wave template's indicators, the counting protocol on two units and two scales, the two scenarios.
 // standard and elliott: the full, framed analyses the two buttons launch; chat: a message typed in the conversation,

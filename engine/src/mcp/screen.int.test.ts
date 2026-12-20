@@ -10,19 +10,24 @@ import { screenContext } from '../voice/voice.ts';
 import { DESK_CLOCK } from './common.ts';
 import type { Screen } from './analysis-tools.ts';
 
-// The simulated broker noting the hours each page is read in, and refusing its bars when told.
+// The simulated broker noting the stock and hours each page is read in, refusing its bars when told, and with a history
+// starting later for the stocks given.
 class WatchedGateway extends FakeGateway {
   sessions: (ChartSession | undefined)[] = [];
+  symbols: string[] = [];
   refuse = false;
+  startsAt = new Map<string, number>();
   constructor() {
     super({ now: () => SIMULATED_NOW, tickMs: 0 });
   }
   override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
     this.sessions.push(session);
+    this.symbols.push(symbol);
     if (this.refuse) throw new Error('IBKR ne répond pas');
-    return super.bars(symbol, period, to, session);
+    return (await super.bars(symbol, period, to, session)).filter((bar) => bar.time >= (this.startsAt.get(symbol) ?? 0));
   }
 }
+const read = (items: NewsItem[], since: number, left = { noise: 0, unreadable: 0 }) => Promise.resolve({ items, since, ...left });
 
 const headline = (id: number, at: number, text: string): NewsItem => ({ id, headline: text, summary: '', url: `https://www.benzinga.com/news/${id}`, symbols: ['AAPL'], createdAt: new Date(at).toISOString(), category: 'analyst' });
 const drawing = (id: string, value: number, patch: Partial<Drawing> = {}): Drawing => ({ id, symbol: 'AAPL', tool: 'horizontalRayLine', points: [{ timestamp: SIMULATED_NOW - 10 * DAY_MS, value }], text: null, ...patch });
@@ -46,7 +51,7 @@ async function deskOn(options: Parameters<typeof createDesk>[3] = {}) {
 
 describe('the screen Hermes reads', () => {
   it('holds the indicators with their settings and values on the bars, the drawings on screen, the position, orders, alerts and news', async () => {
-    const stockNews = vi.fn((_symbol: string, from: number) => Promise.resolve({ items: [headline(1, SIMULATED_NOW - DAY_MS, 'Apple price target raised to $250')], since: from }));
+    const stockNews = vi.fn((_symbol: string, from: number) => read([headline(1, SIMULATED_NOW - DAY_MS, 'Apple price target raised to $250')], from));
     const { desk, gateway, bars, view } = await deskOn({ stockNews });
     // The trader's level, one he hid in the object tree, one from a set; Hermes' levels of two answered analyses.
     desk.drawings.save(drawing('mine', 190, { text: 'Support' }), SIMULATED_NOW);
@@ -122,10 +127,18 @@ describe('the screen Hermes reads', () => {
     expect(noKey.news).toMatchObject({ available: false, source: 'Alpaca (Benzinga headlines)', reason: expect.stringContaining('Pas de clé Alpaca') });
     expect(screenContext(noKey)).toMatch(/News: not available \(Pas de clé Alpaca.*\)\. You do not see them/);
 
-    const stockNews = vi.fn(() => Promise.resolve({ items: [], since: 0 }));
+    // A European stock: refused by its contract's currency before any request (one left behind could fail unheard).
+    const stockNews = vi.fn((_symbol: string, from: number) => read([], from));
     const airbus = await deskOn({ stockNews });
     const european = await airbus.desk.screen({ ...airbus.view, symbol: 'AIR' });
     expect(european.news).toMatchObject({ available: false, reason: expect.stringContaining('actions américaines') });
+    expect(stockNews).not.toHaveBeenCalled();
+    // A US stock a scan found and not yet followed is read by its listing's currency; one the desk does not know, not.
+    await airbus.desk.scanner.run('MOST_ACTIVE', 'US');
+    expect(airbus.gateway.instruments().some((i) => i.symbol === 'TSLA')).toBe(false);
+    expect((await airbus.desk.screen({ ...airbus.view, symbol: 'TSLA' })).news).toMatchObject({ available: true });
+    expect(stockNews).toHaveBeenCalledWith('TSLA', expect.any(Number), expect.any(Number));
+    expect((await airbus.desk.screen({ ...airbus.view, symbol: 'ZZZZ' })).news).toMatchObject({ available: false, reason: expect.stringContaining('ne connaît pas le contrat de ZZZZ') });
 
     gateway.refuse = true;
     const refused = await desk.screen(view);
@@ -140,7 +153,7 @@ describe('the screen Hermes reads', () => {
   });
 
   it('reads the bars in the chart’s hours, the account in proportions in discreet mode, and the latest news of an old range', async () => {
-    const stockNews = vi.fn((_symbol: string, from: number) => Promise.resolve({ items: [headline(2, from + DAY_MS, 'Apple beats estimates')], since: from }));
+    const stockNews = vi.fn((_symbol: string, from: number) => read([headline(2, from + DAY_MS, 'Apple beats estimates')], from));
     const { desk, gateway, bars, view } = await deskOn({ stockNews });
     desk.prefs.set('hermes', { discreet: true }, SIMULATED_NOW);
     // A range ended two months ago, on the extended hours.
@@ -153,9 +166,40 @@ describe('the screen Hermes reads', () => {
     expect(screen.position.available && screen.position.held).not.toHaveProperty('qty');
     expect(stockNews).toHaveBeenCalledWith('AAPL', old.from - 7 * DAY_MS, old.to);
     expect(stockNews).toHaveBeenCalledWith('AAPL', old.to, SIMULATED_NOW);
-    expect(screen.news).toMatchObject({ available: true, to: DESK_CLOCK.format(old.to), latest: [{ headline: 'Apple beats estimates' }] });
+    expect(screen.news).toMatchObject({ available: true, to: DESK_CLOCK.format(old.to), latest: { available: true, items: [{ headline: 'Apple beats estimates' }] } });
     const context = screenContext(screen);
     expect(context).toContain('extended hours (pre-market, after-hours and night included)');
-    expect(context).toContain('Latest since:');
+    expect(context).toContain('Latest since then:');
+    // The latest read failing (a timeout) leaves the range's headlines, and says so.
+    stockNews.mockImplementation((_symbol: string, from: number) => (from === old.to ? Promise.reject(new Error('The operation was aborted due to timeout')) : read([headline(3, from + DAY_MS, 'Apple guides higher')], from)));
+    const cut = await desk.screen({ ...view, visible: old });
+    expect(cut.news).toMatchObject({ available: true, items: [{ headline: 'Apple guides higher' }], latest: { available: false, reason: 'The operation was aborted due to timeout' } });
+    expect(screenContext(cut)).toContain('Latest headlines: not available (The operation was aborted due to timeout).');
+  });
+
+  it('says how far back the headlines given go and what Alpaca gave that they leave out', async () => {
+    // Twenty-five headlines, one a day; two left out as noise, one unreadable.
+    const many = Array.from({ length: 25 }, (_, i) => headline(i, SIMULATED_NOW - (i + 1) * DAY_MS, `Headline ${i}`));
+    const { desk, view } = await deskOn({ stockNews: (_symbol, from) => read(many, from, { noise: 2, unreadable: 1 }) });
+    const { news } = await desk.screen(view);
+    // The twenty newest given: they cover from the twentieth, not from the window's start.
+    expect(news).toMatchObject({ available: true, from: DESK_CLOCK.format(SIMULATED_NOW - 20 * DAY_MS), leftOut: { noise: 2, unreadable: 1 } });
+    expect(news.available && news.items).toHaveLength(20);
+    const none = await deskOn({ stockNews: (_symbol, from) => read([], from, { noise: 0, unreadable: 3 }) });
+    expect(screenContext(await none.desk.screen(none.view))).toMatch(/No headline on AAPL from .* to .*\. \(0 left out as noise, 3 unreadable\.\)/);
+  });
+
+  it('reads a comparative strength’s benchmark once, and marks the strength missing before the benchmark’s first bar', async () => {
+    const { desk, gateway, bars, view } = await deskOn();
+    const twice = { ...view, indicators: [{ name: 'RS', params: [50], benchmark: 'NVDA' }, { name: 'RS', params: [20], benchmark: 'NVDA' }] };
+    const screen = await desk.screen(twice);
+    expect(gateway.symbols.filter((symbol) => symbol === 'NVDA')).toHaveLength(1);
+    expect(screen.indicators.available && screen.indicators.items.map((item) => 'lines' in item && !('incomplete' in item))).toEqual([true, true]);
+    // The benchmark's history starting within the bars given: the values before it are null, and said so.
+    const first = bars.at(-50)!.time;
+    gateway.startsAt.set('NVDA', first);
+    const late = await desk.screen({ ...view, indicators: [{ name: 'RS', params: [50], benchmark: 'NVDA' }] });
+    if (!late.indicators.available) throw new Error('indicators expected');
+    expect(late.indicators.items[0]).toMatchObject({ benchmark: 'NVDA', incomplete: { nullBefore: DESK_CLOCK.format(first), benchmarkRead: { from: DESK_CLOCK.format(first), history: 'complete' } } });
   });
 });

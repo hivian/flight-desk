@@ -227,10 +227,17 @@ describe('news feed, the rough edges', () => {
     vi.stubGlobal('fetch', page(null));
     const all = await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now);
     expect(Object.fromEntries(asked[0]!.searchParams)).toEqual({ symbols: 'AAPL', start: '2026-11-01T00:00:00.000Z', end: '2026-11-10T15:00:00.000Z', limit: '50', sort: 'desc' });
-    expect(all).toEqual({ items: [expect.objectContaining({ id: 6, category: 'analyst' }), expect.objectContaining({ id: 7 })], since: from });
+    expect(all).toEqual({ items: [expect.objectContaining({ id: 6, category: 'analyst' }), expect.objectContaining({ id: 7 })], since: from, noise: 1, unreadable: 0 });
     // More than a page in the window: what was read starts at its oldest headline.
     vi.stubGlobal('fetch', page('next'));
     expect((await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).since).toBe(Date.parse('2026-11-03T10:00:00Z'));
+    // The last item undated or unreadable: counted, never given a time, and the coverage stops at the oldest one dated.
+    const undated = { ...news(9, 'https://www.benzinga.com/news/9'), created_at: undefined };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ news: [news(6, 'https://www.benzinga.com/analyst-stock-ratings/6'), { id: 'x' }, undated], next_page_token: 'next' }))));
+    expect(await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).toEqual({ items: [expect.objectContaining({ id: 6 })], since: Date.parse('2026-11-10T14:59:00Z'), noise: 0, unreadable: 2 });
+    // A page with more to read and none dated covers nothing.
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ news: [], next_page_token: 'next' }))));
+    expect((await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).since).toBe(NOW);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })));
     await expect(stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).rejects.toThrow(/Alpaca a répondu 403/);
   });

@@ -104,8 +104,9 @@ export function headlineOf(raw: unknown, now: () => number, followed: ReadonlySe
 }
 
 // A stock's own headlines over a window, newest first, for what Hermes sees on its chart: one page of Alpaca's REST API
-// (50 at most), the noise left out; `since`, the moment they cover from: the window's start when the page held all of
-// it, else the oldest headline read. Bounded in time: a voice turn waits for it.
+// (50 at most), the noise left out and counted (`noise`), and those it cannot read or date (`unreadable`); `since`, the
+// moment they cover from: the window's start when the page held all of it, else the oldest one it dated, or the
+// window's end when it dated none. Bounded in time: a voice turn waits for it.
 const STOCK_NEWS_TIMEOUT_MS = 3_000;
 export async function stockNews({ key, secret }: { key: string; secret: string }, symbol: string, from: number, to: number, now: () => number) {
   const url = new URL(NEWS_URL);
@@ -114,8 +115,13 @@ export async function stockNews({ key, secret }: { key: string; secret: string }
   if (!response.ok) throw new Error(t('Alpaca a répondu {status}.', { status: response.status }));
   const body = (await response.json()) as { news?: unknown; next_page_token?: string | null };
   const raw = Array.isArray(body.news) ? body.news : [];
-  const oldest = AlpacaNews.safeParse(raw.at(-1)).data?.created_at;
-  return { items: raw.flatMap((news) => headlineOf(news, now, new Set([symbol])) ?? []), since: body.next_page_token && oldest ? Date.parse(oldest) : from };
+  const dated = raw.flatMap((news) => {
+    const at = Date.parse(AlpacaNews.safeParse(news).data?.created_at ?? '');
+    return Number.isFinite(at) ? [{ news, at }] : [];
+  });
+  const items = dated.flatMap(({ news }) => headlineOf(news, now, new Set([symbol])) ?? []);
+  const since = !body.next_page_token ? from : dated.length > 0 ? Math.min(...dated.map((d) => d.at)) : to;
+  return { items, since, noise: dated.length - items.length, unreadable: raw.length - dated.length };
 }
 
 type NewsFeedOptions = {

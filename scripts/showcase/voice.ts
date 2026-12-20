@@ -166,7 +166,7 @@ export async function voiceFilm(
     fundamentals: async () => null,
     company: async () => null,
     fearGreed: async () => [],
-    news: () => [],
+    news: () => ({ state: 'off', problem: null, items: [] }),
     stockNews: () => null,
     account: desk.account,
     discreet: () => false,

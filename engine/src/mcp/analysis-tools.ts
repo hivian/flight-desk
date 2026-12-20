@@ -19,7 +19,7 @@ import {
   type ChartView,
   type Company,
   type PriceAlert,
-  type Fundamentals, AnalysisPlan, type NewsItem, type AnalysisRequest, QUESTION_MAX, firstIssueWithPath } from '../../../shared/schemas.ts';
+  type Fundamentals, AnalysisPlan, type NewsFeedState, type NewsItem, type AnalysisRequest, QUESTION_MAX, firstIssueWithPath } from '../../../shared/schemas.ts';
 import { planIssue } from '../../../shared/risk.ts';
 import { checkCount, type GuidelineCheck, type PatternCheck } from '../../../shared/elliott-rules.ts';
 import { fearGreedAt, type FearGreedPoint } from '../../../shared/fear-greed.ts';
@@ -172,11 +172,12 @@ export type AnalysisDesk = {
   company: (symbol: string) => Promise<Company | null>;
   // The crypto Fear & Greed Index, every day, oldest first.
   fearGreed: () => Promise<FearGreedPoint[]>;
-  // The headlines the news tab holds, newest first.
-  news: () => NewsItem[];
-  // A stock's headlines between two moments, newest first, and the moment they cover from (the window's start, or the
-  // oldest read when there were more); null without Alpaca's keys.
-  stockNews: (symbol: string, from: number, to: number) => Promise<{ items: NewsItem[]; since: number }> | null;
+  // The news tab's feed: off without Alpaca's keys, offline, or live; the headlines it holds, newest first.
+  news: () => NewsFeedState;
+  // A stock's headlines between two moments, newest first, the moment they cover from (the window's start, or the
+  // oldest read when there were more), and how many items were left out as noise or unreadable; null without Alpaca's
+  // keys.
+  stockNews: (symbol: string, from: number, to: number) => Promise<{ items: NewsItem[]; since: number; noise: number; unreadable: number }> | null;
   // The account the desk is on, read in proportions when the trader chose the discreet mode; the price alerts waiting.
   account: () => Account;
   discreet: () => boolean;
@@ -266,9 +267,23 @@ export function parseDrawings(drawings: readonly DrawingInput[], symbol: string)
 }
 
 const pagesOf = (desk: AnalysisDesk, symbol: string, period: Period, session: ChartSession) => (to?: number) => desk.bars(symbol, period, to, session);
+const NO_BARS = msg('Aucune bougie pour {symbol} : le poste ne suit que les valeurs de ses watchlists.');
+const BARS_UNAVAILABLE = msg('Bougies de {symbol} indisponibles : {error}');
+
+// The benchmarks' bars one read of the desk takes, each read once by symbol and unit, back to the stock's first bar:
+// several comparative strengths, or a pack's units, share them.
+function benchmarkReads(desk: AnalysisDesk, session: ChartSession) {
+  const kept = new Map<string, Promise<BarsRead>>();
+  return (symbol: string, period: Period, since: number) => {
+    const key = `${symbol}|${period}`;
+    if (!kept.has(key)) kept.set(key, readBack(pagesOf(desk, symbol, period, session), (bars) => bars[0]!.time <= since));
+    return kept.get(key)!;
+  };
+}
+type Benchmarks = ReturnType<typeof benchmarkReads>;
 
 // One indicator on a stock's candles, its last `count` values as the chart draws them, or why it cannot be read.
-async function indicatorOf(desk: AnalysisDesk, period: Period, session: ChartSession, candles: ReturnType<typeof candlesOf>, count: number, { name, params, benchmark }: z.infer<typeof IndicatorChoice>) {
+async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: Period, candles: ReturnType<typeof candlesOf>, count: number, { name, params, benchmark }: z.infer<typeof IndicatorChoice>) {
   const shown = candles.slice(-count);
   if (name === FEAR_GREED) {
     const points = await desk.fearGreed().catch(() => []);
@@ -278,12 +293,17 @@ async function indicatorOf(desk: AnalysisDesk, period: Period, session: ChartSes
   // The profile of what is read, as the page's is of what is on screen; the comparative strength against its
   // benchmark's bars, in the same hours.
   const against = name === 'RS' ? benchmark ?? DEFAULT_BENCHMARK : null;
-  const reference = against ? candlesOf((await readBack(pagesOf(desk, against, period, session), (bars) => bars[0]!.time <= candles[0]!.timestamp)).bars) : undefined;
-  if (reference?.length === 0) return { name, error: t('Aucune bougie pour {symbol} : le poste ne suit que les valeurs de ses watchlists.', { symbol: against ?? '' }) };
+  const read = against ? await benchmarks(against, period, candles[0]!.timestamp).catch(messageOf) : null;
+  if (typeof read === 'string') return { name, benchmark: against, error: t(BARS_UNAVAILABLE, { symbol: against ?? '', error: read }) };
+  const reference = read ? candlesOf(read.bars) : undefined;
+  if (reference?.length === 0) return { name, error: t(NO_BARS, { symbol: against ?? '' }) };
   const values = indicatorValues(name, name === 'VRVP' ? shown : candles, params, { benchmark: reference });
   if (!values) return { name, error: t('Inconnu ici. Indicateurs : {known}.', { known: [...COMPUTED_INDICATORS, FEAR_GREED].join(', ') }) };
   const lines = Object.fromEntries(Object.entries(values.lines).map(([label, line]) => [label, line.slice(-count).map(tidy)]));
-  return { name, params: params ?? 'défaut', ...(against ? { benchmark: against } : {}), lines, ...(values.summary ? { summary: values.summary } : {}) };
+  // A benchmark read that starts after the first bar given: the strength is null before its first bar (and its
+  // average for its length after), and the read says why it starts there.
+  const gap = read && reference && shown[0] && reference[0]!.timestamp > shown[0].timestamp ? { incomplete: { nullBefore: DESK_CLOCK.format(reference[0]!.timestamp), benchmarkRead: readOf(read.bars, read) } } : {};
+  return { name, params: params ?? 'défaut', ...(against ? { benchmark: against } : {}), lines, ...gap, ...(values.summary ? { summary: values.summary } : {}) };
 }
 
 // The drawings on a stock's chart with their author: the trader's, or Hermes' in an analysis of the conversation, and
@@ -320,24 +340,31 @@ async function part<T extends object>(source: string, read: () => T | Promise<T>
   }
 }
 const NEWS_SOURCE = 'Alpaca (Benzinga headlines)';
+const DATA_SOURCE = 'Eulerpool, the desk\'s data provider';
+const NO_NEWS_FEED = msg('Le fil de news est éteint : pas de clé Alpaca sur le poste (Réglages › Données). Dis que tu ne vois pas les news, jamais qu’il n’y en a pas.');
 const NO_NEWS_KEY = msg('Pas de clé Alpaca sur le poste (Réglages › Données) : les news ne peuvent pas être lues. Dis que tu ne les vois pas, jamais qu’il n’y en a pas.');
 const headlinesOf = (items: readonly NewsItem[]) => items.map(({ headline, createdAt, category, url }) => ({ at: Date.parse(createdAt), headline, category, ...(url ? { url } : {}) }));
 
-// A stock's news on screen: over the range in view and the week before it (`from`, `to`: what the read covers, its
-// start the oldest headline read when the window held more), and the latest ones when that range is over a week old.
+// A stock's headlines between two moments, the newest `shown` of them: `from`, `to`, what they cover (from the oldest
+// one given when there were more), and `leftOut`, the items Alpaca gave that are not there (noise, or unreadable).
+async function headlinesBetween(desk: AnalysisDesk, symbol: string, from: number, to: number, shown: number) {
+  const read = await desk.stockNews(symbol, from, to);
+  if (!read) throw new Error(t(NO_NEWS_KEY));
+  const items = read.items.slice(0, shown);
+  const since = read.items.length > shown ? Date.parse(items.at(-1)!.createdAt) : read.since;
+  return { from: DESK_CLOCK.format(since), to: DESK_CLOCK.format(to), items: headlinesOf(items), ...(read.noise + read.unreadable > 0 ? { leftOut: { noise: read.noise, unreadable: read.unreadable } } : {}) };
+}
+
+// A stock's news on screen: over the range in view and the week before it, and when that range is over a week old,
+// the latest ones, read apart: a failure there leaves the range's.
 async function newsOn(desk: AnalysisDesk, symbol: string, visible: ChartView['visible']) {
   const now = desk.now();
   const from = (visible?.from ?? now) - NEWS_BEFORE_MS;
   const old = visible !== null && visible.to < now - NEWS_BEFORE_MS;
   const to = old ? visible.to : now;
-  const [range, latest] = await Promise.all([desk.stockNews(symbol, from, to), old ? desk.stockNews(symbol, to, now) : null]);
-  if (!range) throw new Error(t(NO_NEWS_KEY));
-  return {
-    from: DESK_CLOCK.format(range.since),
-    to: DESK_CLOCK.format(to),
-    items: headlinesOf(range.items.slice(0, NEWS_SHOWN)),
-    ...(latest ? { latest: headlinesOf(latest.items.slice(0, NEWS_LATEST)) } : {}),
-  };
+  const latest = old ? part(NEWS_SOURCE, () => headlinesBetween(desk, symbol, to, now, NEWS_LATEST)) : null;
+  const range = await headlinesBetween(desk, symbol, from, to, NEWS_SHOWN);
+  return { ...range, ...(latest ? { latest: await latest } : {}) };
 }
 
 // The stock in the account: the position and the working orders on it (in proportions in discreet mode), from the
@@ -363,9 +390,10 @@ export async function readScreen(desk: AnalysisDesk, view: Omit<ChartView, 'show
   const { symbol, period, session, visible } = view;
   const rowsOf = (bars: readonly Bar[]) => Math.min(maxRows, packCount(bars, visible));
   const read = readBack(pagesOf(desk, symbol, period, session), (bars) => bars.length >= rowsOf(bars) + WARM_UP).then((got) => {
-    if (got.bars.length === 0) throw new Error(t('Aucune bougie pour {symbol} : le poste ne suit que les valeurs de ses watchlists.', { symbol }));
+    if (got.bars.length === 0) throw new Error(t(NO_BARS, { symbol }));
     return got;
   });
+  const benchmarks = benchmarkReads(desk, session);
   const [bars, indicators, news, drawings, position, alerts] = await Promise.all([
     part(`the desk's broker, ${session} hours`, async () => {
       const got = await read;
@@ -375,7 +403,7 @@ export async function readScreen(desk: AnalysisDesk, view: Omit<ChartView, 'show
     part(`computed by the desk on those bars, as the chart draws them`, async () => {
       const got = await read;
       const candles = candlesOf(got.bars);
-      return { items: await Promise.all(view.indicators.map((choice) => indicatorOf(desk, period, session, candles, rowsOf(got.bars), choice))) };
+      return { items: await Promise.all(view.indicators.map((choice) => indicatorOf(desk, benchmarks, period, candles, rowsOf(got.bars), choice))) };
     }),
     part(NEWS_SOURCE, () => newsOn(desk, symbol, visible)),
     part('the desk', () => {
@@ -389,7 +417,7 @@ export async function readScreen(desk: AnalysisDesk, view: Omit<ChartView, 'show
   return { symbol, period, session, visible: visible && { from: DESK_CLOCK.format(visible.from), to: DESK_CLOCK.format(visible.to) }, bars, indicators, drawings, position, alerts, news };
 }
 export type Screen = Awaited<ReturnType<typeof readScreen>>;
-const SCREEN_DESCRIPTION = `what the trader sees on the chart: \`symbol\`, \`period\`, \`session\` (the hours shown: regular, or extended with the pre-market, the after-hours and the night), \`visible\` (the range in view, ${deskTimeZone}); \`bars\`, that range with context before it as rows of \`columns\` [time, open, high, low, close, volume], read in those hours, with its \`from\`, \`to\` and \`history\`; \`indicators\`, every indicator shown with the trader's settings and its values aligned with those rows; \`drawings\`, every drawing on screen (levels, lines, zones, counts) with its points, author and set, and how many are \`hidden\`; \`position\`, the position and working orders on the stock; \`alerts\`, its price alerts; \`news\`, its headlines over the range in view and the week before (\`from\`, \`to\`: what was read), and the \`latest\` when that range is old. Each part has \`available\` and \`source\`; one not available gives its \`reason\`: then you do not see it, say so (« je ne vois pas … »), never fill it in.`;
+const SCREEN_DESCRIPTION = `what the trader sees on the chart: \`symbol\`, \`period\`, \`session\` (the hours shown: regular, or extended with the pre-market, the after-hours and the night), \`visible\` (the range in view, ${deskTimeZone}); \`bars\`, that range with context before it as rows of \`columns\` [time, open, high, low, close, volume], read in those hours, with its \`from\`, \`to\` and \`history\`; \`indicators\`, every indicator shown with the trader's settings and its values aligned with those rows; \`drawings\`, every drawing on screen (levels, lines, zones, counts) with its points, author and set, and how many are \`hidden\`; \`position\`, the position and working orders on the stock; \`alerts\`, its price alerts; \`news\`, its headlines over the range in view and the week before (\`from\`, \`to\`: what they cover; \`leftOut\`: items Alpaca gave that are not there, noise or unreadable), and the \`latest\` when that range is old, a part of its own. An RS indicator whose benchmark's bars start late says so (\`incomplete.nullBefore\`). Each part has \`available\` and \`source\`; one not available gives its \`reason\`: then you do not see it, say so (« je ne vois pas … »), never fill it in.`;
 
 // Hermes' chart analyses: what it reads (the request, bars, any indicator of the chart on any unit of time, the
 // trader's drawings, the fundamentals) and the one thing it writes, its answer with its drawings. Nothing reaches orders.
@@ -397,7 +425,7 @@ const SCREEN_DESCRIPTION = `what the trader sees on the chart: \`symbol\`, \`per
 const ANALYSIS_KIND_LABEL = translated({ standard: msg('Analyse standard'), elliott: msg('Analyse Elliott'), fundamental: msg('Analyse fondamentale') });
 
 export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): void {
-  const noBars = (symbol: string) => refusal(t('Aucune bougie pour {symbol} : le poste ne suit que les valeurs de ses watchlists.', { symbol }));
+  const noBars = (symbol: string) => refusal(t(NO_BARS, { symbol }));
 
   // The bars a wave count is held to: back to its first turn, with the bars nearby it is set on; when the read cannot
   // reach that turn, why, as a refusal's text: a count checked on bars that start after it would be checked wrong.
@@ -426,11 +454,11 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
 
   // A fundamental analysis' figures: the last eight quarters as the chart's indicators read them, and the ratios at
   // today's close (the chart's own close when it quotes the stock in the statements' currency, else the main listing's
-  // last); null where the data provider has none.
-  async function fundamentalsOf(symbol: string, chartClose: number) {
-    const found = await desk.fundamentals(symbol).catch(() => null);
+  // last; none while the chart's bars are not read); why not, where the data provider has none or fails.
+  async function fundamentalsOf(symbol: string, chartClose: number | null) {
+    const found = await desk.fundamentals(symbol);
     const last = found?.quarters.at(-1);
-    if (!found || !last) return null;
+    if (!found || !last) throw new Error(t('Pas de fondamentaux pour {symbol}.', { symbol }));
     const close = found.chartPriced ? chartClose : (found.closes.at(-1)?.close ?? null);
     const cap = close !== null && last.shares ? close * last.shares : null;
     const over = (numerator: number | null, denominator: number | null) => (numerator !== null && denominator !== null && denominator > 0 ? tidy(numerator / denominator) : null);
@@ -460,7 +488,8 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const view = desk.talking?.();
       const shown = view?.symbol === symbol && view.period === period ? view : null;
       const session = shown?.session ?? desk.chartSession();
-      const bars = await desk.bars(symbol, period, undefined, session).catch(() => []);
+      const bars = await desk.bars(symbol, period, undefined, session).catch(messageOf);
+      if (typeof bars === 'string') return refusal(t(BARS_UNAVAILABLE, { symbol, error: bars }));
       if (bars.length === 0) return noBars(symbol);
       const asked = await desk.ask({ symbol, period, kind, question: question ?? '', indicators: shown?.indicators ?? [], visible: shown?.visible ?? null, session });
       if ('error' in asked) return refusal(asked.error);
@@ -490,7 +519,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_analysis_pack',
     {
       description:
-        `Everything a standard or Elliott analysis reads first, in one call (a chat message takes get_analysis_request and what its question needs): \`request\`, as get_analysis_request gives it; \`chart\`, the unit asked: its bars as rows of \`columns\` [time (${deskTimeZone}), open, high, low, close, volume], oldest first, from the range in view's start with context before it (paged back as far as the chart, ${MAX_COUNT} bars at most: a \`from\` after the request's \`since\` means the range in view is longer, read the rest with get_bars \`from\`) to the last bar; read in the request's hours (\`session\`); its swings at three degrees (large, medium, small) on the latest bars read, up to ${MAX_COUNT}, from \`swingsFrom\`; the analysis' indicators with their settings, their values aligned with those bars (the template's on an Elliott analysis, the trader's own on a standard one); \`drawings\`, the chart's levels and counts with their author and set (\`hidden\`: not on the trader's screen); \`position\` and \`alerts\`, the position, working orders and price alerts on the stock; \`news\`, its headlines over the range in view and the week before (\`from\`, \`to\`: what was read; \`latest\` when that range is old; a part not \`available\` gives its \`reason\`: you do not see it, say so); and on an Elliott analysis \`above\`, the unit above (its swings on its latest ${MAX_COUNT} bars, for the waves of the larger degree), and \`subwaves\`, the unit under (its latest bars, swings and the template's indicators); on a fundamental analysis \`fundamentals\`: the last eight quarters as get_fundamentals gives them, and \`today\`, the P/E, P/S, FCF yield and EV/EBITDA at today's close; \`earnings\`, when the desk knows the company: \`lastSurprise\`, the last report's EPS against its estimate (\`pct\`, in percent) while under ${DRIFT_DAYS} days old (a stock tends to drift the surprise's way some sixty sessions after it: a weak but steady wind, weigh it, never lean on it alone), and \`nextReport\`. Call it in the same turn as get_wave_reference, get_account, get_analysis_record and get_market_context: the message names the stock. get_bars, get_swings and get_indicators remain for what the pack lacks. ${READ_DESCRIPTION}`,
+        `Everything a standard or Elliott analysis reads first, in one call (a chat message takes get_analysis_request and what its question needs): \`request\`, as get_analysis_request gives it; \`chart\`, the unit asked: its bars as rows of \`columns\` [time (${deskTimeZone}), open, high, low, close, volume], oldest first, from the range in view's start with context before it (paged back as far as the chart, ${MAX_COUNT} bars at most: a \`from\` after the request's \`since\` means the range in view is longer, read the rest with get_bars \`from\`) to the last bar; read in the request's hours (\`session\`); its swings at three degrees (large, medium, small) on the latest bars read, up to ${MAX_COUNT}, from \`swingsFrom\`; the analysis' indicators with their settings, their values aligned with those bars (the template's on an Elliott analysis, the trader's own on a standard one); \`drawings\`, the chart's levels and counts with their author and set (\`hidden\`: not on the trader's screen); \`position\` and \`alerts\`, the position, working orders and price alerts on the stock; \`news\`, its headlines over the range in view and the week before (\`from\`, \`to\`: what was read; \`latest\` when that range is old; a part not \`available\` gives its \`reason\`: you do not see it, say so); and on an Elliott analysis \`above\`, the unit above (its swings on its latest ${MAX_COUNT} bars, for the waves of the larger degree), and \`subwaves\`, the unit under (its latest bars, swings and the template's indicators); on a fundamental analysis \`fundamentals\`: the last eight quarters as get_fundamentals gives them, and \`today\`, the P/E, P/S, FCF yield and EV/EBITDA at today's close; \`earnings\`, when the desk knows the company: \`lastSurprise\`, the last report's EPS against its estimate (\`pct\`, in percent) while under ${DRIFT_DAYS} days old (a stock tends to drift the surprise's way some sixty sessions after it: a weak but steady wind, weigh it, never lean on it alone), and \`nextReport\`. Every part but \`request\` and \`drawings\` has \`available\` and \`source\`: one the broker or the data provider could not give says why (\`reason\`): you do not see it, say so, never fill it in. Call it in the same turn as get_wave_reference, get_account, get_analysis_record and get_market_context: the message names the stock. get_bars, get_swings and get_indicators remain for what the pack lacks. ${READ_DESCRIPTION}`,
       inputSchema: { id: z.string() },
       annotations: READ_ONLY,
     },
@@ -516,36 +545,56 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
           bars: barRows(shown),
           swingsFrom: DESK_CLOCK.format(swung[0]!.time),
           degrees: degreesOf(swung),
-          ...(withIndicators && choices.length > 0 ? { indicators: await Promise.all(choices.map((choice) => indicatorOf(desk, on, session, candlesOf(read.bars), count, choice))) } : {}),
+          ...(withIndicators && choices.length > 0 ? { indicators: await Promise.all(choices.map((choice) => indicatorOf(desk, benchmarks, on, candlesOf(read.bars), count, choice))) } : {}),
         };
       };
+      const benchmarks = benchmarkReads(desk, session);
       const upper = elliott ? UPPER_PERIOD[period] : null;
       const lower = elliott ? SUBWAVE_PERIOD[period] : null;
-      // The other units are a help: a broker that cannot give them leaves them out rather than the pack.
-      const [read, above, below, company, news] = await Promise.all([
-        readBack(pagesOf(desk, symbol, period, session), (bars) => bars.length >= packCount(bars, analysis.visible) + WARM_UP),
-        upper ? readBack(pagesOf(desk, symbol, upper, session), (bars) => bars.length >= MAX_COUNT).catch(() => null) : null,
-        lower ? readBack(pagesOf(desk, symbol, lower, session), (bars) => bars.length >= PACK_SUBWAVE_BARS + WARM_UP).catch(() => null) : null,
-        desk.company(symbol).catch(() => null),
+      const barsSource = `the desk's broker, ${session} hours`;
+      // A unit's bars read, or why not: a stock not followed has none at all.
+      const unitRead = async (on: Period, enough: (bars: Bar[]) => boolean) => {
+        const read = await readBack(pagesOf(desk, symbol, on, session), enough);
+        if (read.bars.length === 0) throw new Error(t(NO_BARS, { symbol }));
+        return read;
+      };
+      // Each part read apart: one the broker or the data provider fails gives its reason, and leaves the others.
+      const chartRead = readBack(pagesOf(desk, symbol, period, session), (bars) => bars.length >= packCount(bars, analysis.visible) + WARM_UP);
+      const [chart, above, subwaves, company, news] = await Promise.all([
+        part(barsSource, async () => {
+          const read = await chartRead;
+          return read.bars.length > 0 ? unit(period, read, packCount(read.bars, analysis.visible), true) : {};
+        }),
+        upper
+          ? part(barsSource, async () => {
+              const read = await unitRead(upper, (bars) => bars.length >= MAX_COUNT);
+              const shown = read.bars.slice(-MAX_COUNT);
+              return { period: upper, session, ...readOf(shown, read), degrees: degreesOf(shown) };
+            })
+          : null,
+        lower ? part(barsSource, async () => unit(lower, await unitRead(lower, (bars) => bars.length >= PACK_SUBWAVE_BARS + WARM_UP), PACK_SUBWAVE_BARS, true)) : null,
+        desk.company(symbol).catch((failure: unknown) => new Error(messageOf(failure))),
         part(NEWS_SOURCE, () => newsOn(desk, symbol, analysis.visible)),
       ]);
+      const chartBars = await chartRead.catch(() => null);
+      if (chartBars?.bars.length === 0) return noBars(symbol);
       const today = deskDay(desk.now());
-      const nextReport = company?.earnings.find((r) => r.date >= today && r.epsActual === null)?.date ?? null;
-      const surprise = earningsSurprise(company, today);
-      const { bars } = read;
-      const aboveBars = above?.bars.slice(-MAX_COUNT) ?? [];
-      if (bars.length === 0) return noBars(symbol);
+      const earnings = () => {
+        if (company instanceof Error) return { available: false as const, source: DATA_SOURCE, reason: company.message };
+        const surprise = earningsSurprise(company, today);
+        return { available: true as const, source: DATA_SOURCE, lastSurprise: surprise && { ...surprise, pct: tidy(surprise.pct) }, nextReport: company?.earnings.find((r) => r.date >= today && r.epsActual === null)?.date ?? null };
+      };
       return readable({
         request: requestOf(analysis),
-        chart: await unit(period, read, packCount(bars, analysis.visible), true),
+        chart,
         drawings: drawingsOf(desk, symbol),
         position: await part('the broker', () => positionOn(desk, symbol)),
         alerts: await part('the desk', () => alertsOn(desk, symbol)),
         news,
-        ...(company ? { earnings: { lastSurprise: surprise && { ...surprise, pct: tidy(surprise.pct) }, nextReport } } : {}),
-        ...(fundamental ? { fundamentals: await fundamentalsOf(symbol, bars.at(-1)!.close) } : {}),
-        ...(upper && above && aboveBars.length > 0 ? { above: { period: upper, session, ...readOf(aboveBars, above), degrees: degreesOf(aboveBars) } } : {}),
-        ...(lower && below?.bars.length ? { subwaves: await unit(lower, below, PACK_SUBWAVE_BARS, true) } : {}),
+        ...(company ? { earnings: earnings() } : {}),
+        ...(fundamental ? { fundamentals: await part(DATA_SOURCE, () => fundamentalsOf(symbol, chartBars?.bars.at(-1)?.close ?? null)) } : {}),
+        ...(above ? { above } : {}),
+        ...(subwaves ? { subwaves } : {}),
       });
     },
   );
@@ -591,7 +640,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_news',
     {
       description:
-        "The headlines the desk's news tab holds (Alpaca's stream), newest first: time, headline, category, the stocks named, url. `symbols` keeps the items naming one of them; `hours` bounds their age (168: the week). For the dossier: the week's news of the stocks held, and the market's with no symbol.",
+        "The headlines the desk's news tab holds (Alpaca's stream), newest first: time, headline, category, the stocks named, url. `symbols` keeps the items naming one of them; `hours` bounds their age (168: the week). For the dossier: the week's news of the stocks held, and the market's with no symbol. Refused while the feed is off (no Alpaca key): then you do not see the news, never say there are none; `feed: offline` when the tab holds what it had before a cut.",
       inputSchema: {
         symbols: z.array(Ticker).max(20).optional(),
         hours: z.number().int().min(1).max(720).default(168),
@@ -600,13 +649,15 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       annotations: READ_ONLY,
     },
     async ({ symbols, hours, limit }) => {
+      const feed = desk.news();
+      if (feed.state === 'off') return refusal(t(NO_NEWS_FEED));
       const since = desk.now() - hours * HOUR_MS;
-      const items = desk
-        .news()
+      const items = feed.items
         .filter((item) => Date.parse(item.createdAt) >= since && (!symbols || item.symbols.some((s) => symbols.includes(s))))
         .slice(0, limit)
         .map(({ headline, createdAt, url, category, symbols: named }) => ({ at: Date.parse(createdAt), headline, category, symbols: named, url }));
-      return readable({ count: items.length, items });
+      // Offline, the tab holds what it had: say so beside it.
+      return readable({ count: items.length, items, ...(feed.state === 'offline' ? { feed: 'offline', problem: feed.problem } : {}) });
     },
   );
 
@@ -719,13 +770,14 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const read = await readBack(pagesOf(desk, symbol, period, session), (bars) => bars.length >= count + WARM_UP);
       const candles = candlesOf(read.bars);
       if (candles.length === 0) return noBars(symbol);
+      const benchmarks = benchmarkReads(desk, session);
       return readable({
         symbol,
         period,
         session,
         ...readOf(read.bars.slice(-count), read),
         times: candles.slice(-count).map((c) => DESK_CLOCK.format(c.timestamp)),
-        indicators: await Promise.all(indicators.map((choice) => indicatorOf(desk, period, session, candles, count, choice))),
+        indicators: await Promise.all(indicators.map((choice) => indicatorOf(desk, benchmarks, period, candles, count, choice))),
       });
     },
   );
@@ -830,7 +882,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       // A wave count set on the market's turns, then held to the rules: one that fits no pattern of its tool records
       // nothing, and the analyst is told which rules each pattern breaks, to count again. The scenarios' counts too.
       const counted = [...built, ...sets.flatMap((s) => s.drawings)].filter((d) => d.tool.startsWith('elliott') && !d.pane);
-      const bars = await barsUnder(request.symbol, request.period, request.session, Math.min(...counted.flatMap((d) => d.points.map((p) => p.timestamp)))).catch(() => []);
+      const bars = await barsUnder(request.symbol, request.period, request.session, Math.min(...counted.flatMap((d) => d.points.map((p) => p.timestamp)))).catch((failure: unknown) => t(BARS_UNAVAILABLE, { symbol: request.symbol, error: messageOf(failure) }));
       if (typeof bars === 'string') return refusal(bars);
       // No bars (the broker away): the counts cannot be checked, and a refusal says so rather than « fits no pattern ».
       if (bars.length === 0) return noBars(request.symbol);

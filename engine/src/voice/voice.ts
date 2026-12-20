@@ -141,6 +141,8 @@ const DRAWINGS_TOLD = 20;
 const NEWS_TOLD = 5;
 type Headline = { at: number; headline: string; category: string };
 const told = (items: readonly Headline[]) => items.map((n) => `${DESK_CLOCK.format(n.at)} [${n.category}] ${n.headline}`).join(' | ');
+// Items Alpaca gave that the headlines do not hold: a headline may be among the unreadable ones.
+const leftOut = ({ leftOut: out }: { leftOut?: { noise: number; unreadable: number } }) => (out ? ` (${out.noise} left out as noise, ${out.unreadable} unreadable.)` : '');
 
 export function screenContext(screen: Screen): string {
   const { symbol, period, session, visible, bars, indicators, drawings, position, alerts, news } = screen;
@@ -186,7 +188,7 @@ export function screenContext(screen: Screen): string {
     !alerts.available ? unseen('Price alerts', alerts) : alerts.items.length > 0 ? `Price alerts on ${symbol}: ${JSON.stringify(alerts.items)}.` : `No price alert on ${symbol}.`,
     !news.available
       ? unseen('News', news)
-      : `${news.items.length > 0 ? `News on ${symbol} from ${news.from} to ${news.to}, newest first: ${told(news.items.slice(0, NEWS_TOLD))}.` : `No headline on ${symbol} from ${news.from} to ${news.to}.`}${news.latest?.length ? ` Latest since: ${told(news.latest)}.` : ''}`,
+      : `${news.items.length > 0 ? `News on ${symbol} from ${news.from} to ${news.to}, newest first: ${told(news.items.slice(0, NEWS_TOLD))}.` : `No headline on ${symbol} from ${news.from} to ${news.to}.`}${leftOut(news)}${!news.latest ? '' : !news.latest.available ? ` Latest headlines: not available (${news.latest.reason}).` : news.latest.items.length > 0 ? ` Latest since then: ${told(news.latest.items)}.${leftOut(news.latest)}` : ` No headline since then.${leftOut(news.latest)}`}`,
     !bars.available ? unseen('Bars', bars) : `Bars ${inView.length > 0 ? 'in view' : 'latest: the range in view is older than these, get_screen reads it'}, oldest first [time, open, high, low, close, volume]:`,
     ...shown.map((i) => rows[i]!.join(' ')),
     'The whole screen (every indicator value on the bars, each drawing in full, the news with their links) comes from get_screen: read it only when the question needs more than this.',

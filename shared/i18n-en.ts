@@ -2243,4 +2243,8 @@ export const EN: Record<string, string | Plural> = {
     'No Alpaca key on the desk (Settings › Data): the news cannot be read. Say you do not see them, never that there are none.',
   'Le courtier ne donne pas les positions en ce moment : la position et les ordres sur {symbol} sont inconnus.': 'The broker does not give the positions right now: the position and the orders on {symbol} are unknown.',
   'Aucune page ne parle avec toi en ce moment : l’écran d’une analyse se lit dans get_analysis_request.': 'No page is talking with you right now: an analysis’ screen is read in get_analysis_request.',
+  'Le poste ne connaît pas le contrat de {symbol} (ni suivi, ni trouvé par un scan) : ses news ne sont pas lues.': 'The desk does not know the contract of {symbol} (neither followed nor found by a scan): its news are not read.',
+  'Bougies de {symbol} indisponibles : {error}': 'Bars of {symbol} unavailable: {error}',
+  'Le fil de news est éteint : pas de clé Alpaca sur le poste (Réglages › Données). Dis que tu ne vois pas les news, jamais qu’il n’y en a pas.':
+    'The news feed is off: no Alpaca key on the desk (Settings › Data). Say you do not see the news, never that there are none.',
 };
