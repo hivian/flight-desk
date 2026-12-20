@@ -330,7 +330,8 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           <button type="button" disabled={acting || !playing} onClick={() => act('pause')} className="btn btn-secondary text-2xs">
             {t('Pause')}
           </button>
-          <button type="button" onClick={remove} className="btn btn-secondary text-2xs hover:text-critical-ink">
+          {/* Apart from the run's controls, and in red: it takes the run and its whole ledger away. */}
+          <button type="button" onClick={remove} className="btn btn-secondary ml-4 border-critical text-2xs text-critical-ink hover:bg-critical hover:text-on-critical">
             {t('Supprimer')}
           </button>
         </div>
@@ -537,7 +538,7 @@ export function LabView({ onProposal }: { onProposal: (proposal: ProposalToOpen)
     <SimulatedAmounts>
       <div className="min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
         <div className="mx-auto max-w-5xl">
-          <ViewHeader title={t('Labo')}>{t('Hermes part d’un capital et trade seul, en rejeu de l’historique réel, sur un registre qui n’atteint aucun courtier. Mêmes limites que le poste, sans dérogation ; sa stratégie évolue sur ses chiffres.')}</ViewHeader>
+          <ViewHeader title={t('Labo')}>{t('Hermes trade seul sur l’historique réel, dans tes limites, sans jamais toucher ton courtier.')}</ViewHeader>
           <HarvestBlock />
           <Block id="lab-runs" title={t('Les runs')} lead={t('Chaque run part de son capital, à sa date, sous ses limites ; un tour est un appel à Hermes.')}>
             {error && <p className="text-2xs text-critical-ink">{error}</p>}

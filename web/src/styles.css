@@ -28,9 +28,12 @@
   --color-field: #2d343b;
   --color-rule: #3a4249;
   --color-rule-strong: #4f5861;
+  /* A control's boundary (fields, secondary buttons): 3:1 at least on every surface (WCAG 1.4.11), where the rules
+     between rows stay quiet. */
+  --color-edge: #757f88;
   --color-ink: #e8e9e4;
   --color-ink-2: #b9bfbf;
-  --color-muted: #9aa3a7;
+  --color-muted: #a7afb3;
 
   --color-primary: #e8e9e4;
   --color-primary-hover: #ffffff;
@@ -70,10 +73,11 @@
   --color-volume-up: #676c75;
   --color-volume-down: #4a4f58;
 
-  --text-2xs: 11px;
-  --text-2xs--line-height: 14px;
-  --text-sm: 13px;
-  --text-sm--line-height: 19px;
+  /* 12 px at least for any data or label: B612 is wide and tight, and the desk is read for hours. */
+  --text-2xs: 12px;
+  --text-2xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
   --text-base: 15px;
   --text-base--line-height: 22px;
   --text-figure: 20px;
@@ -109,7 +113,8 @@
   --color-aside: #ccd5df;
   --color-rule: #b3bdc8;
   --color-rule-strong: #8b97a4;
-  --color-ink: #000000;
+  --color-edge: #6b7582;
+  --color-ink: #0f141a;
   --color-ink-2: #1b2129;
   --color-muted: #38414c;
 
@@ -198,7 +203,7 @@
   .btn-sm {
     padding: 2px 8px;
     font-size: var(--text-2xs);
-    line-height: 16px;
+    line-height: 18px;
   }
   .btn-primary {
     background: var(--color-primary);
@@ -208,7 +213,7 @@
     background: var(--color-primary-hover);
   }
   .btn-secondary {
-    border-color: var(--color-rule-strong);
+    border-color: var(--color-edge);
     color: var(--color-ink-2);
     font-weight: 400;
   }
@@ -340,7 +345,7 @@
     --color-rule-strong: #3e4e62;
     --color-ink: #e8e9e4;
     --color-ink-2: #b9bfbf;
-    --color-muted: #9aa3a7;
+    --color-muted: #a7afb3;
     --color-primary: #e8e9e4;
     --color-primary-hover: #ffffff;
     --color-on-primary: #181c20;
@@ -378,7 +383,7 @@
 
   /* Fields: raised, a rule round them, the accent once focused, red once wrong. */
   .field {
-    border: 1px solid var(--color-rule);
+    border: 1px solid var(--color-edge);
     border-radius: var(--radius-control);
     background: var(--color-field);
     padding: 5px 10px;

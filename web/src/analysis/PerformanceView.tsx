@@ -83,7 +83,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Curre
     <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl pt-5">
         <ViewHeader title={t('Performance')}>
-          {t('Le compte aujourd’hui, tes trades sur la période de ton choix, le calendrier, puis l’histoire du compte année par année.')}
+          {t('Ton compte, tes trades sur la période choisie, le calendrier et les années.')}
         </ViewHeader>
 
         <AnchorNav anchors={ANCHORS.filter((a) => (a.id === 'account-now' ? account !== null : a.id === 'fiscal-years' ? years.length > 0 : true))} scroller={scroller} />

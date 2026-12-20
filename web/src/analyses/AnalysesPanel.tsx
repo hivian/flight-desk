@@ -57,7 +57,7 @@ export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: b
       aria-expanded={open}
       title={status ?? t('Demander à Hermes')}
       onClick={onToggle}
-      className="hermes-bubble fixed right-4 bottom-4 z-40 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
+      className="hermes-bubble fixed right-4 bottom-4 z-40 max-desk:bottom-20 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
     >
       <span className="sr-only">
         {t('Demander à Hermes')}
@@ -242,6 +242,12 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
   const fundamentalsReady = useDataSources()?.fundamentals.configured ?? true;
   const KIND_NAME: Record<AnalysisKind, string> = { chat: t('Message'), standard: t('Analyse standard'), elliott: t('Analyse Elliott'), fundamental: t('Analyse fondamentale') };
   const [clearing, setClearing] = useState(false);
+  // A message, or one of the framed analyses with the text typed as its focus.
+  const launch = (what: AnalysisKind, extra: string) => {
+    if (what === 'chat' || what === 'standard') onAsk(extra, what);
+    else if (what === 'elliott') onAsk(`${t('Analyse Elliott complète : comptage des vagues au complet, les indicateurs du gabarit Elliott Wave, les deux scénarios haussier et baissier en jeux de tracés.')}${extra ? ` ${extra}` : ''}`, 'elliott');
+    else onAsk(`${t('Analyse fondamentale complète : valorisation, croissance, rentabilité, résultats et risques, avec les indicateurs du modèle Fonda.')}${extra ? ` ${extra}` : ''}`, 'fundamental');
+  };
   const analysisMenu = `${useId()}-analysis`;
   const thread = useRef<HTMLOListElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -305,6 +311,18 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               <Caduceus size={40} />
             </span>
             {t('Aucune analyse de {symbol}. Pose une question, ou lance une analyse complète du graphique affiché.', { symbol })}
+            {/* The empty window as an invitation: the analyses one click away. */}
+            <span className="flex flex-wrap justify-center gap-2">
+              <button type="button" disabled={asking} onClick={() => launch('standard', '')} className="btn btn-secondary btn-sm">
+                {t('Analyse standard')}
+              </button>
+              <button type="button" disabled={asking} onClick={() => launch('elliott', '')} className="btn btn-secondary btn-sm">
+                {t('Analyse Elliott')}
+              </button>
+              <button type="button" disabled={asking} onClick={() => (fundamentalsReady ? launch('fundamental', '') : openSettings(DATA_SETTINGS_BLOCK))} className="btn btn-secondary btn-sm">
+                {t('Analyse fondamentale')}
+              </button>
+            </span>
           </li>
         )}
         {ordered?.map((analysis) => (
@@ -389,12 +407,8 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
         onSubmit={(event) => {
           event.preventDefault();
           const extra = question.trim();
-          if (kind === 'chat') {
-            if (extra === '') return;
-            onAsk(extra, 'chat');
-          } else if (kind === 'standard') onAsk(extra, 'standard');
-          else if (kind === 'elliott') onAsk(`${t('Analyse Elliott complète : comptage des vagues au complet, les indicateurs du gabarit Elliott Wave, les deux scénarios haussier et baissier en jeux de tracés.')}${extra ? ` ${extra}` : ''}`, 'elliott');
-          else onAsk(`${t('Analyse fondamentale complète : valorisation, croissance, rentabilité, résultats et risques, avec les indicateurs du modèle Fonda.')}${extra ? ` ${extra}` : ''}`, 'fundamental');
+          if (kind === 'chat' && extra === '') return;
+          launch(kind, extra);
           setQuestion('');
           setKind('chat');
         }}

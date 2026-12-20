@@ -23,7 +23,7 @@ function glideTo(scroller: HTMLElement, target: HTMLElement, under: number) {
 export function AnchorNav({ anchors, scroller }: { anchors: readonly { id: string; label: string }[]; scroller: RefObject<HTMLElement | null> }) {
   const row = useRef<HTMLElement>(null);
   return (
-    <nav ref={row} aria-label={t('Parties de la page')} className="sticky top-0 z-10 flex gap-1 border-b border-rule bg-night py-2">
+    <nav ref={row} aria-label={t('Parties de la page')} className="sticky top-0 z-10 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule bg-night py-2">
       {anchors.map((a) => (
         <a
           key={a.id}
