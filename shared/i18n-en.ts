@@ -226,6 +226,7 @@ export const EN: Record<string, string | Plural> = {
   actions: 'shares',
   Vendre: 'Sell',
   'pour {amount} {currency}': 'for {amount} {currency}',
+  '≈ {qty} {unit} au dernier cours': '≈ {qty} {unit} at the last price',
   'à {price}': 'at {price}',
   'Ferme {qty} des {held} {unit} de ta position.': 'Closes {qty} of the {held} {unit} of your position.',
   'Ouvre une position sans stop : IBKR n’en prend pas sur une cryptomonnaie.': 'Opens a position without a stop: IBKR takes none on a cryptocurrency.',
@@ -1573,6 +1574,8 @@ export const EN: Record<string, string | Plural> = {
   '{count} plan noté': { one: '{count} plan scored', other: '{count} plans scored' },
   'plans sur {calls} : objectif d’abord {target}, stop d’abord {stop}, ni l’un ni l’autre {neither}': 'plans out of {calls}: target first {target}, stop first {stop}, neither {neither}',
   'Bilan de Hermes contre le S&P 500 : {record}': 'Hermes’ record against the S&P 500: {record}',
+  // A scenario's bias, before what it says.
+  '{label} :': '{label}:',
   'aucun taux sous {min} appels': 'no rate under {min} calls',
   'Analyses sur un jour et plus, biais jugé sur l’écart avec le S&P 500, plan sur le niveau touché en premier en 20 séances': 'Analyses on a day and above, the bias judged on the gap with the S&P 500, the plan on the level touched first within 20 sessions',
   'facile': 'easy',

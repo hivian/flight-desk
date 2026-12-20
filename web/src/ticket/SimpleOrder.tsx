@@ -171,7 +171,7 @@ export function SimpleOrder(props: Props) {
                 setTypedQty(parsed !== null && (crypto || Number.isInteger(parsed)) ? parsed : null);
               }} />
             )}
-            {byAmount && qty !== null && <p className="text-right text-2xs text-ink-2">≈ {formatQty(Math.round(qty * 1e8) / 1e8)} {unit} au dernier cours</p>}
+            {byAmount && qty !== null && <p className="text-right text-2xs text-ink-2">{t('≈ {qty} {unit} au dernier cours', { qty: formatQty(Math.round(qty * 1e8) / 1e8), unit })}</p>}
           </div>
           {!closes && !crypto && (
             <div className="mt-3 grid gap-1.5">

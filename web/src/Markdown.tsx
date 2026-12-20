@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { DETAIL_HEADING, HEADING_LINE } from '../../shared/analysis-record.ts';
 import type { AnalysisBias } from '../../shared/schemas.ts';
+import { t } from '../../shared/i18n.ts';
 
 export const BIAS_CLASS: Record<AnalysisBias, string> = { haussier: 'text-good', baissier: 'text-critical', neutre: 'text-ink-2' };
 
@@ -38,7 +39,7 @@ function List({ items }: { items: string[] }) {
           <li key={i}>
             {scenario ? (
               <>
-                <span className={`font-bold ${BIAS_CLASS[SCENARIO_BIAS[scenario[1]!]!]}`}>{scenario[1]} :</span> {inline(scenario[2]!)}
+                <span className={`font-bold ${BIAS_CLASS[SCENARIO_BIAS[scenario[1]!]!]}`}>{t('{label} :', { label: scenario[1]! })}</span> {inline(scenario[2]!)}
               </>
             ) : (
               inline(item)
