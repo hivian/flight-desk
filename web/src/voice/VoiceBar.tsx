@@ -78,7 +78,12 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
         <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
           ×
         </button>
-        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="h-2.5 w-full basis-full" />}
+        {/* The meter keeps its own size, drawn at twice its CSS size: it never stretches with the bar. */}
+        {state !== 'off' && (
+          <div className="basis-full">
+            <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="block h-[11px] w-[84px]" />
+          </div>
+        )}
       </div>
       {heard && (
         <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">

@@ -21,6 +21,7 @@ import { createCompanyStore } from './fundamentals/company.ts';
 import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
 import type { BrokerExecution } from './broker/gateway.ts';
 import type { PriceAlert } from '../../shared/schemas.ts';
+import { addDays, deskDay } from '../../shared/time.ts';
 
 // The chart, the panes, the menus and the pages in a real browser, against the built interface served by the engine
 // and the simulated broker. Run with `npm run test:e2e`, which builds the interface first.
@@ -1311,7 +1312,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await app.close();
     ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, options));
   };
-  const dayFromToday = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  // Counted from the desk's day, as the page counts « dans N jours »: UTC's date is a day behind late in the Paris evening.
+  const dayFromToday = (days: number) => addDays(deskDay(Date.now()), days);
 
   it('comes back on the stock on screen after a reload', async () => {
     await open();
