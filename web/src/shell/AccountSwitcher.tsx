@@ -21,6 +21,10 @@ const option = 'flex w-full items-baseline justify-between gap-4 rounded-control
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
 
+// The account in use opened again from elsewhere on the page (the caution of a cut link), as its menu item does.
+const RECONNECT = 'desk:reconnect';
+export const reconnect = () => window.dispatchEvent(new Event(RECONNECT));
+
 // switching: the request under way; waiting: the engine opening the account, which may take minutes (IBKR cut from its
 // servers), another account pickable meanwhile.
 type SwitchState = { kind: 'idle' } | { kind: 'switching' } | { kind: 'waiting'; to: AccountChoice } | { kind: 'failed'; message: string };
@@ -69,6 +73,12 @@ export function AccountSwitcher({ mode, connected }: { mode: AccountChoice; conn
 
   const live = mode === 'live';
   const changing = state.kind === 'switching' || state.kind === 'waiting';
+  useEffect(() => {
+    if (changing || connected) return;
+    const again = () => switchTo(mode);
+    window.addEventListener(RECONNECT, again);
+    return () => window.removeEventListener(RECONNECT, again);
+  }, [changing, connected, mode]);
   // The IBKR session of the account in use closes; the desk stays without broker until an account is picked again.
   const logout = () => {
     setState({ kind: 'switching' });

@@ -186,6 +186,10 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.getByRole('alert').filter({ hasText: 'IBKR déconnecté' }).waitFor();
     await status(/^IBKR est déconnecté : envoi impossible/);
     expect(await sendButton().isDisabled()).toBe(true);
+    // The caution's button opens the account in use again, as the account menu does.
+    const switched = page.waitForRequest((request) => request.url().endsWith('/api/account/switch') && request.method() === 'POST');
+    await page.getByRole('alert').filter({ hasText: 'IBKR déconnecté' }).getByRole('button', { name: /^Reconnecter le / }).click();
+    await switched;
   });
 
   it('shows an unreachable engine', async () => {

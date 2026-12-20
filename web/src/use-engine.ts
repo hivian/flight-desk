@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AccountWire, type Account, type Instrument, type LimitConfig, type OpenPosition } from '../../shared/schemas.ts';
+import { AccountWire, accountChoice, type Account, type Instrument, type LimitConfig, type OpenPosition } from '../../shared/schemas.ts';
+import { MODE_COPY } from '../../shared/copy.ts';
+import { reconnect } from './shell/AccountSwitcher.tsx';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { ENGINE_DOWN, errorText, getJson, listen } from './api.ts';
 import { t } from '../../shared/i18n.ts';
@@ -114,11 +116,15 @@ export function useAccount(): { account: Account | null; engineReachable: boolea
   return { account, engineReachable };
 }
 
-export type LinkProblem = { title: string; detail: string };
+// action: a button that mends it from the caution itself.
+export type LinkProblem = { title: string; detail: string; action?: { label: string; run: () => void } };
 
 // What keeps the desk from trading on live figures, if anything: shown over the chart.
 export function linkProblem(account: Account | null, engineReachable: boolean): LinkProblem | null {
   if (!engineReachable) return { title: t('Moteur injoignable'), detail: t('Cours et compte figés.') };
-  if (account && !account.connected) return { title: t('IBKR déconnecté'), detail: t('Cours figés, aucun ordre ne part.') };
+  if (account && !account.connected) {
+    const label = t('Reconnecter le {account}', { account: MODE_COPY[accountChoice(account)].account.toLowerCase() });
+    return { title: t('IBKR déconnecté'), detail: t('Cours figés, aucun ordre ne part.'), action: { label, run: reconnect } };
+  }
   return null;
 }
