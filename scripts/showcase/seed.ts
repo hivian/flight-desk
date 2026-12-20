@@ -28,7 +28,7 @@ const currencyOf = (symbol: string) => UNIVERSE.find((f) => f.symbol === symbol)
 // with Hermes' note; the positions and their orders come from the simulated broker itself.
 const TRADES = [
   { symbol: 'MC', entry: 640, stop: 628, target: 664, exit: 662, day: 0, setup: 'support', verdict: 'plan_followed', reasons: "Entrée sur le retour au support de 640 comme prévu, sortie à l'objectif. L'invalidation (clôture sous 628) n'a jamais été approchée." },
-  { symbol: 'SAN', entry: 4.1, stop: 3.98, target: 4.34, exit: 4.02, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: "Sortie à 4,02 alors que l'invalidation (clôture sous 3,98) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
+  { symbol: 'SAN', entry: 94.1, stop: 92.6, target: 97.1, exit: 93.2, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: "Sortie à 93,20 alors que l'invalidation (clôture sous 92,60) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
   { symbol: 'BNP', entry: 62, stop: 60.8, target: 64.4, exit: 60.75, day: 1, setup: 'breakout', verdict: 'wrong_thesis', reasons: 'La cassure attendue n’a pas eu lieu, le stop a joué au niveau prévu. Perte de 1 R conforme au plan.' },
   { symbol: 'NVDA', entry: 117.09, stop: 114, target: 121, exit: 114.2, day: 1, setup: 'reversal', mistakes: ['fomo'], verdict: null, reasons: null },
   { symbol: 'TSLA', entry: 250, stop: 242, target: 266, exit: 266, day: 2, setup: 'breakout', verdict: null, reasons: null },
@@ -40,7 +40,7 @@ const TRADES = [
 // The weeks before, a few trades each with no verdict: enough history for the calendar and the curve.
 const HISTORY_WEEKS = 4;
 const HISTORY_DAYS = [0, 2, 3];
-const HISTORY_STOCKS: Record<string, number> = { TTE: 58.4, AIR: 148.2, ASML: 612, MSFT: 405, AAPL: 176.5, BNP: 60.4, MC: 618, TSLA: 231, SAN: 3.92, NVDA: 108.6, META: 566, AMZN: 196.4 };
+const HISTORY_STOCKS: Record<string, number> = { TTE: 58.4, AIR: 148.2, ASML: 612, MSFT: 405, AAPL: 176.5, BNP: 60.4, MC: 618, TSLA: 231, SAN: 90.2, NVDA: 108.6, META: 566, AMZN: 196.4 };
 // Results in R, in turn: wins larger than losses, as a desk that keeps its stops would show.
 const HISTORY_R = [1.5, -1, 0.6, -1, 2.1, -0.5, 1.2, -1, 0.8, 2.4, -1, 0.3];
 const HISTORY_P = [0.55, 0.6, 0.65, 0.7];
