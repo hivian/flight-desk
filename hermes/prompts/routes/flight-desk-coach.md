@@ -1,5 +1,5 @@
-description: Trades clôturés du poste Flight Desk à juger, et le bilan d'observation
+description: The desk's closed trades to judge, and the observation month's report
 deliver: discord
 skills: flight-desk-coach
 
-Flight Desk : {message}
+Flight Desk: {message}

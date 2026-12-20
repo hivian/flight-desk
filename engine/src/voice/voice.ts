@@ -104,15 +104,15 @@ export function chartContext(view: ChartView, bars: readonly Bar[], position: Op
   const shown = bars.filter((bar) => (view.from === null || bar.time >= view.from) && (view.to === null || bar.time <= view.to));
   const rows = (shown.length > 0 ? shown : bars.slice(-DEFAULT_BARS)).slice(-VIEW_BARS);
   const last = rows.at(-1);
+  // Written for Hermes alone, in English as his prompts are; the language he answers in is the desk's, always named.
   return [
-    `Conversation de vive voix au desk, devant le graphique : ${view.symbol} en ${view.period}${rows.length > 0 ? `, du ${PARIS_TIME.format(rows[0]!.time)} au ${PARIS_TIME.format(last!.time)} (heure de Paris)` : ''}.`,
-    // Hermes' desk profile speaks French unless told otherwise.
-    ...(language() === 'en' ? ['Le trader parle anglais : réponds-lui en anglais parlé.'] : []),
-    view.indicators.length > 0 ? `Indicateurs affichés : ${view.indicators.join(', ')}.` : 'Aucun indicateur affiché.',
+    `Spoken conversation at the desk, in front of the chart: ${view.symbol} on ${view.period}${rows.length > 0 ? `, from ${PARIS_TIME.format(rows[0]!.time)} to ${PARIS_TIME.format(last!.time)} (Paris time)` : ''}.`,
+    language() === 'en' ? 'The trader speaks English: answer in spoken English.' : 'The trader speaks French: answer in spoken French, with tu.',
+    view.indicators.length > 0 ? `Indicators shown: ${view.indicators.join(', ')}.` : 'No indicator shown.',
     position && position.qty !== 0
-      ? `Position tenue : ${position.qty} ${view.symbol} à ${figure(position.avgCost)} de prix moyen, cours ${figure(position.marketPrice)} ${position.currency}.`
-      : `Aucune position sur ${view.symbol}.`,
-    `Bougies affichées, de la plus ancienne à la plus récente [heure, ouverture, plus haut, plus bas, clôture, volume] :`,
+      ? `Position held: ${position.qty} ${view.symbol} at an average price of ${figure(position.avgCost)}, now ${figure(position.marketPrice)} ${position.currency}.`
+      : `No position on ${view.symbol}.`,
+    `Bars shown, oldest first [time, open, high, low, close, volume]:`,
     ...rows.map((bar) => `${PARIS_TIME.format(bar.time)} ${figure(bar.open)} ${figure(bar.high)} ${figure(bar.low)} ${figure(bar.close)} ${Math.round(bar.volume)}`),
   ].join('\n');
 }

@@ -28,9 +28,9 @@ describe('the chart told to Hermes', () => {
 
   it('holds the bars in view only, the stock, its unit and the position', () => {
     const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2026, 11, 2), to: Date.UTC(2026, 11, 3), indicators: ['RSI(14)'] }, bars, { symbol: 'AAPL', currency: 'USD', qty: 10, avgCost: 95.5, marketPrice: 103, tracked: true });
-    expect(text).toContain('AAPL en 1D');
+    expect(text).toContain('AAPL on 1D');
     expect(text).toContain('RSI(14)');
-    expect(text).toContain('10 AAPL à 95.5');
+    expect(text).toContain('10 AAPL at an average price of 95.5');
     expect(text).toContain(' 101 1000');
     expect(text).toContain(' 102 1000');
     expect(text).not.toContain(' 100 1000');
@@ -39,16 +39,16 @@ describe('the chart told to Hermes', () => {
 
   it('falls back to the latest bars when nothing is in view', () => {
     const text = chartContext({ symbol: 'AAPL', period: '1D', from: Date.UTC(2027, 0, 1), to: null, indicators: [] }, bars, null);
-    expect(text).toContain('Aucune position sur AAPL');
+    expect(text).toContain('No position on AAPL');
     expect(text).toContain(' 103 1000');
   });
 
-  it('tells Hermes to answer in English on an English desk, and nothing on a French one', () => {
+  it("names the language Hermes answers in, the desk's", () => {
     const view = { symbol: 'AAPL', period: '1D' as const, from: null, to: null, indicators: [] };
-    expect(chartContext(view, bars, null)).not.toContain('anglais');
+    expect(chartContext(view, bars, null)).toContain('answer in spoken French, with tu');
     setLanguage('en');
     try {
-      expect(chartContext(view, bars, null)).toContain('réponds-lui en anglais');
+      expect(chartContext(view, bars, null)).toContain('answer in spoken English');
     } finally {
       setLanguage('fr');
     }

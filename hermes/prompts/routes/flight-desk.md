@@ -1,4 +1,4 @@
-description: Alertes du poste Flight Desk (positions sans stop, marge, perte du jour, alertes de prix), livrées telles quelles
+description: The desk's alerts (positions without a stop, margin, day loss, price alerts), delivered as written
 deliver: discord
 direct: yes
 

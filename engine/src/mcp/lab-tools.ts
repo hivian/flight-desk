@@ -553,7 +553,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_write_strategy',
     {
-      description: 'Write your strategy, whole, as a new version: the setups you trade and their rules (entry, stop, target, size), the market conditions you need, what you do not trade, how you manage a position, and the figures that made you change (from lab_get_stats). Every order from then on carries this version; the stats compare versions. Change it on evidence, not on one trade, one thing at a time, and write in it the hypothesis of the version and the figure that would retire it. Refused in a holdout run: there the strategy is frozen. In French, Markdown.',
+      description: 'Write your strategy, whole, as a new version: the setups you trade and their rules (entry, stop, target, size), the market conditions you need, what you do not trade, how you manage a position, and the figures that made you change (from lab_get_stats). Every order from then on carries this version; the stats compare versions. Change it on evidence, not on one trade, one thing at a time, and write in it the hypothesis of the version and the figure that would retire it. Refused in a holdout run: there the strategy is frozen. In the desk\'s language, Markdown.',
       inputSchema: { run_id: z.string(), ...LabStrategyInput.shape },
       annotations: WRITE,
     },
@@ -571,7 +571,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_write_note',
     {
-      description: `Keep a note of the run, in French: a turn note (what you saw, did and why, short), a review (your reading of the stats, what changes), a lesson (a rule you draw from several trades). Kinds: ${LAB_NOTE_KINDS.join(', ')}. The trader reads them in the Lab view.`,
+      description: `Keep a note of the run, in the desk's language: a turn note (what you saw, did and why, short), a review (your reading of the stats, what changes), a lesson (a rule you draw from several trades). Kinds: ${LAB_NOTE_KINDS.join(', ')}. The trader reads them in the Lab view.`,
       inputSchema: { run_id: z.string(), ...LabNoteInput.shape },
       annotations: WRITE,
     },
