@@ -152,7 +152,7 @@ class FakeIb {
       if (this.scanRefusal) subscriber.error(this.scanRefusal);
       else {
         const item = (rank: number, contract: Contract) => [rank, { rank, contract: { contract } }] as const;
-        subscriber.next({ all: new Map([item(1, { conId: 999, symbol: 'TM', secType: SecType.STK, currency: 'JPY', exchange: 'SMART' }), item(0, { ...AIR, exchange: 'SMART', primaryExch: undefined })]) });
+        subscriber.next({ all: new Map([item(1, { conId: 999, symbol: 'D05', secType: SecType.STK, currency: 'SGD', exchange: 'SMART' }), item(0, { ...AIR, exchange: 'SMART', primaryExch: undefined })]) });
       }
       return () => this.log.push('scan-cancel');
     });
