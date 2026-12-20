@@ -96,14 +96,39 @@ describe('rules and settings', () => {
     );
     const onChanged = vi.fn();
     render(<LimitsView config={LIMITS} onChanged={onChanged} currency="EUR" />);
-    const lock = screen.getAllByRole('listitem').find((li) => li.textContent!.includes('Verrou du jour'))!;
-    expect(lock.textContent).toMatch(/désactivé/);
+    // The day's group switch, under its two limits.
+    const day = screen.getByRole('heading', { name: 'Par jour' }).closest('section')!;
+    within(day).getByText('Verrou du jour');
+    within(day).getByText('désactivé');
     fireEvent.click(screen.getByRole('button', { name: 'Activer' }));
     expect(screen.queryByLabelText('Nouvelle valeur')).toBeNull();
     fireEvent.change(screen.getByLabelText('Pourquoi tu la changes'), { target: { value: 'Deux pertes, j’arrête' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ ...LIMITS, dayLock: true }));
     expect(sent).toEqual([{ kind: 'DAY_LOCK', value: 1, reason: 'Deux pertes, j’arrête' }]);
+  });
+
+  it('groups the limits by scope, the day lock among the day ones, and folds the changes away', async () => {
+    engine(
+      (url) => (url === API.limitChanges ? json([{ kind: 'TRADES_PER_DAY', value: 3, reason: 'Moins de trades', at: Date.UTC(2026, 10, 13) }]) : undefined),
+      (url) => (url === API.observation ? json({ active: null, last: null, report: null }) : undefined),
+    );
+    render(<LimitsView config={LIMITS} onChanged={() => undefined} currency="EUR" />);
+    const group = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!);
+    expect(group('Par trade').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Risque de ce trade', 'Taille de la position']);
+    expect(group('Par jour').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Perte du jour au stop', 'Trades du jour']);
+    group('Par jour').getByText('Verrou du jour');
+    group('Par jour').getByRole('button', { name: 'Activer' });
+    expect(group('Compte').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Réserve de marge actuelle']);
+
+    const history = await screen.findByRole('heading', { name: 'Historique des changements (1)' });
+    const details = history.closest('details')!;
+    expect(details.open).toBe(false);
+    expect(within(details).getByRole('cell', { name: 'Moins de trades' })).toBeTruthy();
+    // Last on the page, after the observation.
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(headings.at(-1)).toBe('Historique des changements (1)');
+    expect(headings.indexOf('Limites de risque')).toBe(0);
   });
 
   it('starts an observation for the duration chosen, and stops it', async () => {

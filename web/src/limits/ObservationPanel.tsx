@@ -6,7 +6,8 @@ import { WEEK_DAYS } from '../../../shared/time.ts';
 import { deleteJson, postJson } from '../api.ts';
 import { NO_VALUE, DAY_MONTH, formatCount, formatPct, formatR, LIMIT_FORMAT } from '../format.ts';
 import { Money } from '../Money.tsx';
-import { useEngineData } from '../use-engine.ts';
+import { Block } from '../analysis/performance-pieces.tsx';
+import type { useEngineData } from '../use-engine.ts';
 import { t } from '../../../shared/i18n.ts';
 
 // Two weeks, a month, two months.
@@ -15,9 +16,11 @@ const DURATIONS = [2 * WEEK_DAYS, OBSERVATION_DAYS.default, 2 * OBSERVATION_DAYS
 function Figure({ label, value, detail }: { label: string; value: ReactNode; detail?: string }) {
   return (
     <div className="grid content-start gap-0.5">
-      <span className="text-2xs text-muted">{label}</span>
-      <span className="tabular-nums text-ink">{value}</span>
-      {detail && <span className="text-2xs text-ink-2">{detail}</span>}
+      <span className="text-2xs text-ink-2">{label}</span>
+      <span>
+        <span className="tabular-nums text-ink">{value}</span>
+        {detail && <span className="text-2xs text-ink-2"> · {detail}</span>}
+      </span>
     </div>
   );
 }
@@ -26,7 +29,7 @@ function Report({ report, currency }: { report: ObservationReport; currency: Lis
   const { trades } = report;
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-2 gap-4 desk:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-3 desk:grid-cols-3">
         <Figure label={t('Ordres envoyés')} value={formatCount(report.orders)} detail={t("{count} au-delà d'une limite", { count: report.ordersBreaching })} />
         <Figure
           label={t('Risque par trade')}
@@ -81,11 +84,10 @@ function Report({ report, currency }: { report: ObservationReport; currency: Lis
   );
 }
 
-// The month of observation, at the head of the limits: started by the trader, it lets every order past the limits and
-// notes each breach; at its end Hermes is asked for an assessment and the rules it would set.
-export function ObservationPanel({ currency }: { currency: ListingCurrency }) {
-  const { data: state, error, set, fail } = useEngineData<ObservationState>(API.observation);
-  const [days, setDays] = useState<number>(OBSERVATION_DAYS.default);
+type Observation = ReturnType<typeof useEngineData<ObservationState>>;
+
+// A start or a stop sent to the engine, which answers with the observation as it now stands.
+function useRun({ set, fail }: Observation) {
   const [busy, setBusy] = useState(false);
   const run = (request: () => Promise<ObservationState>) => {
     setBusy(true);
@@ -93,45 +95,65 @@ export function ObservationPanel({ currency }: { currency: ListingCurrency }) {
       .then(set, fail)
       .finally(() => setBusy(false));
   };
-  if (!state) return error ? <p className="text-2xs text-critical-ink">{error}</p> : null;
+  return { busy, run };
+}
 
-  const { active, last, report } = state;
+// At the head of the Rules while an observation runs: it changes what the limits do, nothing blocks until its end.
+export function ObservationBanner({ observation }: { observation: Observation }) {
+  const { busy, run } = useRun(observation);
+  const active = observation.data?.active;
+  if (!active) return null;
+  const report = observation.data?.report;
   return (
-    <section className="grid gap-4 rounded-window border border-rule bg-panel p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-bold text-ink">
-            {active && report ? t("Mois d'observation, jour {day} sur {days}", { day: report.day, days: report.days }) : t("Mois d'observation")}
-          </h2>
-          <p className="mt-1 max-w-prose text-2xs text-ink-2">
-            {active
-              ? t("Jusqu'au {until}, aucune limite ne bloque d'ordre : chaque dépassement est noté avec sa décision.", { until: DAY_MONTH.format(active.until) })
-              : last
-                ? t("Observation du {since} au {until}. Hermes reçoit la demande de bilan par la route « Bilan d'observation » (Réglages) et l'écrit dans son journal, avec les limites et les règles qu'il fixerait.", { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
-                : t("Un temps où les limites ne bloquent rien : chaque ordre est mesuré et noté. À la fin, Hermes en tire un bilan psychologique et technique, et les limites et règles qu'il fixerait.")}
-          </p>
-        </div>
-        {active ? (
-          <button type="button" disabled={busy} onClick={() => run(() => deleteJson<ObservationState>(API.observation))} className="btn btn-secondary">
-            {t("Arrêter l'observation")}
-</button>
-        ) : (
-          <div className="flex items-center gap-2">
-            <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label={t('Durée')} className="field py-1">
-              {DURATIONS.map((d) => (
-                <option key={d} value={d}>
-                  {t('{days} jours', { days: d })}
-                </option>
-              ))}
-            </select>
-            <button type="button" disabled={busy} onClick={() => run(() => postJson<ObservationState>(API.observation, { days }))} className="btn btn-primary">
-              {t('Démarrer')}
-</button>
-          </div>
-        )}
-      </div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control border-l-2 border-warning bg-panel py-2 pr-2 pl-3">
+      <p className="min-w-0 text-ink-2">
+        <span className="font-bold text-ink">{report ? t("Mois d'observation, jour {day} sur {days}", { day: report.day, days: report.days }) : t("Mois d'observation")}</span>
+        {' · '}
+        {t("Jusqu'au {until}, aucune limite ne bloque d'ordre.", { until: DAY_MONTH.format(active.until) })}
+      </p>
+      <button type="button" disabled={busy} onClick={() => run(() => deleteJson<ObservationState>(API.observation))} className="btn btn-secondary btn-sm">
+        {t("Arrêter l'observation")}
+      </button>
+    </div>
+  );
+}
+
+// The month of observation, under the rules: started by the trader, it lets every order past the limits and notes each
+// breach; at its end Hermes is asked for an assessment and the rules it would set.
+export function ObservationSection({ observation, currency }: { observation: Observation; currency: ListingCurrency }) {
+  const { data: state, error } = observation;
+  const [days, setDays] = useState<number>(OBSERVATION_DAYS.default);
+  const { busy, run } = useRun(observation);
+  const active = state?.active;
+  const report = state?.report;
+  const last = state?.last;
+  const start = state && !active && (
+    <div className="flex items-center gap-2">
+      <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label={t('Durée')} className="field py-0.5 text-2xs">
+        {DURATIONS.map((d) => (
+          <option key={d} value={d}>
+            {t('{days} jours', { days: d })}
+          </option>
+        ))}
+      </select>
+      <button type="button" disabled={busy} onClick={() => run(() => postJson<ObservationState>(API.observation, { days }))} className="btn btn-secondary btn-sm">
+        {t('Démarrer')}
+      </button>
+    </div>
+  );
+  return (
+    <Block
+      id="rules-observation"
+      title={active && report ? t("Mois d'observation, jour {day} sur {days}", { day: report.day, days: report.days }) : t("Mois d'observation")}
+      lead={
+        !active && last
+          ? t("Observation du {since} au {until}. Hermes reçoit la demande de bilan par la route « Bilan d'observation » (Réglages) et l'écrit dans son journal, avec les limites et les règles qu'il fixerait.", { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
+          : t("Un temps où les limites ne bloquent rien : chaque ordre est mesuré et noté. À la fin, Hermes en tire un bilan psychologique et technique, et les limites et règles qu'il fixerait.")
+      }
+      controls={start || undefined}
+    >
       {report && <Report report={report} currency={currency} />}
       {error && <p className="text-2xs text-critical-ink">{error}</p>}
-    </section>
+    </Block>
   );
 }

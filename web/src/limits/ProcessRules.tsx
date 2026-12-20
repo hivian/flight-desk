@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { RULE_LENGTH, type TradingRule } from '../../../shared/schemas.ts';
 import { DAY_MONTH, formatCount } from '../format.ts';
 import { LoadState } from '../ui.tsx';
+import { Block } from '../analysis/performance-pieces.tsx';
 import { useRules } from '../use-rules.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -25,13 +26,11 @@ export function ProcessRules() {
   const act = (request: Promise<void>) => void request.catch(() => undefined);
 
   return (
-    <section className="grid gap-6 border-t border-rule pt-6">
-      <div>
-        <h2 className="text-base font-bold text-ink">{t('Règles de process')}</h2>
-        <p className="mt-1 max-w-prose text-2xs text-muted">
-          {t('Hermes en propose quand il voit une erreur revenir dans tes trades ; tu les adoptes ou non. Les règles adoptées s’affichent dans le ticket et Hermes vérifie à chaque verdict si le trade les a tenues.')}
-        </p>
-      </div>
+    <Block
+      id="rules-process"
+      title={t('Règles de process')}
+      lead={t('Hermes en propose quand il voit une erreur revenir dans tes trades ; tu les adoptes ou non. Les règles adoptées s’affichent dans le ticket et Hermes vérifie à chaque verdict si le trade les a tenues.')}
+    >
 
         {proposed.length > 0 && (
           <section className="grid gap-3">
@@ -65,11 +64,11 @@ export function ProcessRules() {
                 <li key={rule.id} className="flex items-baseline justify-between gap-4 py-3">
                   <div className="grid min-w-0 gap-0.5">
                     <p className="text-ink">{rule.text}</p>
-                    <p className="text-2xs text-muted">
+                    <p className="text-2xs text-ink-2">
                       {rule.author === 'hermes' ? t('Proposée par Hermes') : t('Écrite par toi')}. {record(rule)}
                     </p>
                   </div>
-                  <button type="button" onClick={() => act(decide(rule.id, 'retired'))} className="btn btn-secondary">
+                  <button type="button" onClick={() => act(decide(rule.id, 'retired'))} className="btn btn-secondary btn-sm">
                     {t('Retirer')}
 </button>
                 </li>
@@ -110,6 +109,6 @@ export function ProcessRules() {
             </ul>
           </section>
         )}
-    </section>
+    </Block>
   );
 }
