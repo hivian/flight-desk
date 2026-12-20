@@ -12,6 +12,7 @@ import {
   TradeReviewInput,
   awaitsReview,
   type Account,
+  type CoachingNote,
   type Limits,
   type ObservationState,
   type TradeSummary,
@@ -63,6 +64,8 @@ export type DeskReader = {
   discreet: () => boolean;
   // What was done, told to the page talking with Hermes, if one is; `open` names the page it leads to.
   told?: (text: string, open?: 'journal') => void;
+  // A note just kept in the journal, told to the pages.
+  onNote?: (note: CoachingNote) => void;
   now: () => number;
 };
 
@@ -329,7 +332,9 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async ({ kind, body, symbol }) => {
-      const id = desk.coaching.recordNote(kind, body, desk.now(), symbol ?? null);
+      const writtenAt = desk.now();
+      const id = desk.coaching.recordNote(kind, body, writtenAt, symbol ?? null);
+      desk.onNote?.({ id, kind, body, writtenAt, symbol: symbol ?? null });
       desk.told?.(symbol ? t('Note sur {symbol} gardée dans ton journal.', { symbol }) : t('Note gardée dans ton journal.'), 'journal');
       return readable({ recorded: true, id });
     },

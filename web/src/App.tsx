@@ -21,7 +21,8 @@ import { LimitsView } from './limits/LimitsView.tsx';
 import { NewsPanel, NewsTabLabel, useNews } from './news/NewsPanel.tsx';
 import { SettingsView } from './settings/SettingsView.tsx';
 import { LabView } from './lab/LabView.tsx';
-import { JournalView } from './journal/JournalView.tsx';
+import { JournalView, sectionOf, type JournalFilter } from './journal/JournalView.tsx';
+import { useJournalRead } from './journal/use-journal-read.ts';
 import { Ticket } from './ticket/Ticket.tsx';
 import { useSimpleOrder } from './ticket/use-simple-order.ts';
 import { isSimple, useOrderSubmission } from './ticket/use-order-submission.ts';
@@ -96,6 +97,14 @@ export function App() {
   // The plan's order type, one for the chart's box and the ticket.
   const [planOrderType, setPlanOrderType] = useState<OrderType>('LMT');
   const [view, setView] = useState<View>('chart');
+  // How far Hermes' journal is read, and the section it shows: every note when opened from the views, a note's own
+  // section when opened from its notice.
+  const journalRead = useJournalRead();
+  const [journalFilter, setJournalFilter] = useState<JournalFilter>('all');
+  const openView = (next: View) => {
+    if (next === 'journal') setJournalFilter('all');
+    setView(next);
+  };
   // Prices dragged on the chart or typed in the ticket, not sent yet, by order id.
   const [orderDrafts, setOrderDrafts] = useState<Record<string, number>>({});
   const draftOrder = (orderId: string, price: number | null) =>
@@ -378,6 +387,10 @@ export function App() {
             pickSymbol(stock);
             setView('chart');
           }}
+          read={journalRead.read}
+          onRead={journalRead.markRead}
+          filter={journalFilter}
+          onFilter={setJournalFilter}
         />
       ),
     },
@@ -478,7 +491,7 @@ export function App() {
         onCopy={() => shot && void copyShot(shot)}
         onClose={() => setShot(null)}
       />
-      <ViewNav view={view} onView={setView} />
+      <ViewNav view={view} onView={openView} unread={journalRead.read?.unread ?? 0} />
 
       {other && (
         <section aria-label={other.label} className="relative col-span-2 flex min-h-0 flex-col max-desk:col-span-1">
@@ -732,7 +745,12 @@ export function App() {
           onClose={() => setBanner(null)}
         />
       )}
-      <AlertStack />
+      <AlertStack
+        onNote={(note) => {
+          setJournalFilter(sectionOf(note) ?? 'all');
+          setView('journal');
+        }}
+      />
       {footNotice && (
         <p role="status" className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-control border bg-panel px-4 py-2 text-ink shadow-dialog ${FOOT_BORDER[footNotice.tone]}`}>
           {footNotice.text}

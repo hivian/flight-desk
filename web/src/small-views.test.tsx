@@ -21,6 +21,18 @@ describe('small views', () => {
     expect(onView).toHaveBeenCalledWith('limits');
   });
 
+  it('counts the notes of the journal not read yet on its button, said in words, nine shown at most', () => {
+    const { rerender } = render(<ViewNav view="chart" onView={() => {}} unread={3} />);
+    const journal = screen.getByRole('radio', { name: 'Journal, 3 notes non lues' });
+    expect(journal.textContent).toBe('3Journal');
+    rerender(<ViewNav view="chart" onView={() => {}} unread={1} />);
+    screen.getByRole('radio', { name: 'Journal, 1 note non lue' });
+    rerender(<ViewNav view="chart" onView={() => {}} unread={12} />);
+    expect(screen.getByRole('radio', { name: 'Journal, 12 notes non lues' }).textContent).toBe('9+Journal');
+    rerender(<ViewNav view="chart" onView={() => {}} unread={0} />);
+    expect(screen.getByRole('radio', { name: 'Journal' }).textContent).toBe('Journal');
+  });
+
   it('picks a period from the bar, pins one from the full list, and applies a period typed on the chart', () => {
     const onChange = vi.fn();
     const onFavorites = vi.fn();

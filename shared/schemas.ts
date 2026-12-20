@@ -850,6 +850,10 @@ export const CoachingNoteInput = z.object({
   body: z.string().trim().min(TEXT_LENGTH.min).max(COACHING_LENGTH_MAX),
   symbol: Ticker.transform((symbol) => symbol.toUpperCase()).optional(),
 });
+// How far the trader has read the journal, the same from every browser: the newest note seen (its id, 0 before any), and
+// how many were written after it.
+export const JournalSeen = z.object({ seen: z.number().int().nonnegative() });
+export type JournalRead = { seen: number; unread: number };
 
 // The MCP listener Hermes connects to, and Hermes' four webhook routes: the alerts, the trades to classify, the chart
 // analyses, the lab's turns.

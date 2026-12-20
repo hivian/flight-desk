@@ -220,6 +220,28 @@ describe('rules of process and notes', () => {
     desk.coaching.recordNote('weekly', 'Semaine calme.', SIMULATED_NOW);
     expect((await app.inject(API.coaching)).json()).toMatchObject([{ kind: 'weekly', body: 'Semaine calme.' }]);
   });
+
+  it('keeps how far the journal is read, never back, and tells every page', async () => {
+    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
+    closers.push(() => app.close());
+    const first = desk.coaching.recordNote('signal', 'Signal du jour : SYM.', SIMULATED_NOW, 'SYM');
+    const second = desk.coaching.recordNote('weekly', 'Semaine calme.', SIMULATED_NOW + 1);
+    expect((await app.inject(API.journalRead)).json()).toEqual({ seen: 0, unread: 2 });
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as { port: number };
+    const page = new AbortController();
+    const stream = (await fetch(`http://localhost:${port}${API.liveStream}`, { signal: page.signal })).body!.getReader();
+    const put = (seen: unknown) => app.inject({ method: 'PUT', url: API.journalRead, payload: { seen } });
+    expect((await put(first)).json()).toEqual({ seen: first, unread: 1 });
+    let told = '';
+    while (!told.includes(`event: ${STREAM_EVENT.journalRead}`)) told += new TextDecoder().decode((await stream.read()).value);
+    expect(told).toContain(`data: ${JSON.stringify({ seen: first, unread: 1 })}`);
+    page.abort();
+    expect((await put(0)).json()).toEqual({ seen: first, unread: 1 });
+    expect((await put(second)).json()).toEqual({ seen: second, unread: 0 });
+    expect((await put(-1)).statusCode).toBe(400);
+  });
 });
 
 describe('logos', () => {

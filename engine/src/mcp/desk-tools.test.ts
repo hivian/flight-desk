@@ -325,12 +325,14 @@ describe('the rules and the notes', () => {
     fakeDesk().rejects('propose_rule', { text: 'x', reason: 'why not' });
   });
 
-  it('keeps a conversation note with its stock, and tells the page talking with Hermes where it went', async () => {
+  it('keeps a conversation note with its stock, tells the page talking with Hermes where it went, and every page the note', async () => {
     const told = vi.fn();
-    const { call, recordNote } = fakeDesk({ told });
+    const onNote = vi.fn();
+    const { call, recordNote } = fakeDesk({ told, onNote });
     await call('record_coaching_note', { kind: 'conversation', body: 'BTC.USD, 1W : neutre, on attend.', symbol: 'btc.usd' });
     expect(recordNote).toHaveBeenCalledWith('conversation', 'BTC.USD, 1W : neutre, on attend.', NOW, 'BTC.USD');
     expect(told).toHaveBeenCalledWith('Note sur BTC.USD gardée dans ton journal.', 'journal');
+    expect(onNote).toHaveBeenCalledWith({ id: 7, kind: 'conversation', body: 'BTC.USD, 1W : neutre, on attend.', writtenAt: NOW, symbol: 'BTC.USD' });
   });
 
   it('keeps a coaching note of a known kind at the desk’s clock', async () => {

@@ -74,4 +74,21 @@ describe("Hermes' notes", () => {
     ]);
     expect(() => db.prepare("INSERT INTO coaching_note (kind, body, written_at) VALUES ('daily', 'x', 3)").run()).toThrow(/CHECK/);
   });
+
+  it('counts the notes written after the newest one seen, each account on its own journal', () => {
+    const paper = createCoachingStore(openDatabase(':memory:'));
+    const live = createCoachingStore(openDatabase(':memory:'));
+    expect(paper.read()).toEqual({ seen: 0, unread: 0 });
+    const first = paper.recordNote('signal', 'Signal du jour : SYM.', 1, 'SYM');
+    const second = paper.recordNote('weekly', 'Semaine propre.', 2);
+    live.recordNote('note', 'AIR — position longue.', 3, 'AIR');
+    expect(paper.read()).toEqual({ seen: 0, unread: 2 });
+    expect(paper.see(first)).toEqual({ seen: first, unread: 1 });
+    // A page left on an older list never takes it back, and none reads past the newest note.
+    expect(paper.see(0)).toEqual({ seen: first, unread: 1 });
+    expect(paper.see(second + 10)).toEqual({ seen: second, unread: 0 });
+    paper.recordNote('conversation', 'BTC.USD : neutre.', 4, 'BTC.USD');
+    expect(paper.read()).toEqual({ seen: second, unread: 1 });
+    expect(live.read()).toEqual({ seen: 0, unread: 1 });
+  });
 });

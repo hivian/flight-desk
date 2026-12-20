@@ -29,6 +29,8 @@ export const API = {
   statements: '/api/statements',
   rules: '/api/rules',
   coaching: '/api/coaching',
+  // GET: how far the journal is read; PUT { seen }: read up to that note, never back.
+  journalRead: '/api/coaching/read',
   session: '/api/session',
   // POST: the desk's account created from the browser, on a desk without one, while its window is open.
   setup: '/api/setup',
@@ -68,4 +70,4 @@ export const API = {
 } as const;
 // Path of the MCP endpoint on its own listener, which Hermes' config names.
 export const MCP_PATH = '/mcp';
-export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', alert: 'alert', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice' } as const;
+export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', alert: 'alert', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice', note: 'note', journalRead: 'journalRead' } as const;

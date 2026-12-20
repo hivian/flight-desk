@@ -11,7 +11,7 @@ import { createScanner } from './broker/scanner.ts';
 import { createCoachingStore } from './coaching/coaching-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import type { Db } from './db/database.ts';
-import type { ChartAnalysis, Company, Fundamentals, NewsItem, Period } from '../../shared/schemas.ts';
+import type { ChartAnalysis, CoachingNote, Company, Fundamentals, NewsItem, Period } from '../../shared/schemas.ts';
 import { createDrawingSetStore } from './drawings/drawing-set-store.ts';
 import { createDrawingStore } from './drawings/drawing-store.ts';
 import { createFortuneoStore } from './fortuneo/fortuneo-store.ts';
@@ -61,6 +61,8 @@ type DeskOptions = {
   fundamentals?: (symbol: string) => Promise<Fundamentals | null>;
   // An analysis Hermes answered: told to the pages.
   onAnalysis?: (analysis: ChartAnalysis) => void;
+  // A note Hermes kept in the journal: told to the pages.
+  onNote?: (note: CoachingNote) => void;
   // A stock's drawings, or its price alerts, changed by Hermes outside an analysis: told to the pages.
   onDrawings?: (symbol: string) => void;
   onPriceAlerts?: (symbol: string) => void;
@@ -83,7 +85,7 @@ type DeskOptions = {
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => [], onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -188,6 +190,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       scan: scanner.run,
       discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
       told: voice?.did,
+      onNote,
       now,
     },
     analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: scannedBars, fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },

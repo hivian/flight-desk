@@ -263,6 +263,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.
     onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
     onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
+    onNote: (note) => pushes.push(STREAM_EVENT.note, note),
     onAnalysis: (analysis) => {
       pushes.push(STREAM_EVENT.analysis, analysis);
       // The phone reads it aloud, through Home Assistant, when a webhook of its automations is set and the trader left it on.

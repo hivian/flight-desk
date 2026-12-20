@@ -705,12 +705,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await page.getByRole('img', { name: /^Résultat cumulé : \+38 € après 1 trade$/ }).count()).toBe(1);
   });
 
-  it("keeps Hermes' notes in the journal, a note on a stock opening its chart", async () => {
+  it("keeps Hermes' notes in the journal, the unread ones counted on its button and marked, a note on a stock opening its chart", async () => {
     db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('conversation', 'MC, 1D : on attend la clôture au-dessus de 720.', Date.now(), 'MC');
     await open();
-    await page.getByRole('radio', { name: 'Journal' }).click();
+    await page.getByRole('radio', { name: 'Journal, 1 note non lue' }).click();
     await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
-    await page.getByText('MC, 1D : on attend la clôture au-dessus de 720.').waitFor();
+    await page.getByRole('listitem').filter({ hasText: 'MC, 1D : on attend la clôture au-dessus de 720.' }).getByText('Nouveau').waitFor();
+    // Read as the journal opens: the count leaves the button.
+    await page.getByRole('radio', { name: 'Journal', exact: true }).waitFor();
     await page.getByRole('button', { name: 'MC', exact: true }).click();
     expect(await page.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('true');
   });
@@ -1382,6 +1384,23 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(async () => (pushes.push(STREAM_EVENT.fill, fillEvent(hit, 'stop')), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
     expect((await notice.innerText()).replace(/\s/g, ' ')).toBe('AIR : stop exécuté, 30 actions à 148,60 €.');
     expect(await notice.getAttribute('class')).toContain('border-critical');
+  });
+
+  it('tells a note Hermes keeps while the page is open, counts it, and opens it in its section of the journal', async () => {
+    const pushes = createPushFeed();
+    await restart({ pushes: pushes.feed });
+    await open();
+    const body = 'Signal du jour : MC, un rapport battu.';
+    const writtenAt = Date.now();
+    const id = Number(db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('signal', body, writtenAt, 'MC').lastInsertRowid);
+    const notice = page.getByRole('status').filter({ hasText: 'Hermes : Signal du jour sur MC' });
+    await expect.poll(async () => (pushes.push(STREAM_EVENT.note, { id, kind: 'signal', body, writtenAt, symbol: 'MC' }), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    await page.getByRole('radio', { name: 'Journal, 1 note non lue' }).waitFor();
+    await notice.getByRole('button', { name: /^Hermes : Signal du jour sur MC/ }).click();
+    await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
+    expect(await page.getByRole('radiogroup', { name: 'Notes montrées' }).getByRole('radio', { checked: true }).innerText()).toMatch(/^Signaux/);
+    await page.getByRole('listitem').filter({ hasText: body }).getByText('Nouveau').waitFor();
+    await page.getByRole('radio', { name: 'Journal', exact: true }).waitFor();
   });
 
   it('poses a price alert from the chart menu, moves it on its line, notes it and sets it on a close in its window, says it reached in amber, and removes it with its button', async () => {
