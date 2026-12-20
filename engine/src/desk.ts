@@ -7,10 +7,11 @@ import { readFileSync } from 'node:fs';
 import type { ObservationState } from '../../shared/schemas.ts';
 import { rebased } from '../../shared/risk.ts';
 import type { BrokerGateway } from './broker/gateway.ts';
+import { createScanner } from './broker/scanner.ts';
 import { createCoachingStore } from './coaching/coaching-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import type { Db } from './db/database.ts';
-import type { ChartAnalysis, Company, Fundamentals, NewsItem } from '../../shared/schemas.ts';
+import type { ChartAnalysis, Company, Fundamentals, NewsItem, Period } from '../../shared/schemas.ts';
 import { createDrawingSetStore } from './drawings/drawing-set-store.ts';
 import { createDrawingStore } from './drawings/drawing-store.ts';
 import { createFortuneoStore } from './fortuneo/fortuneo-store.ts';
@@ -154,25 +155,35 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   };
   // The last daily close: the side an alert is reached from is read against it, and a trade at the market starts there.
   const lastPrice = async (symbol: string) => (await gateway.bars(symbol, '1D').catch(() => [])).at(-1)?.close ?? null;
+  const scanner = createScanner(gateway, now);
+  // A stock a scan found is followed once Hermes reads it: its bars, then its context and fundamentals, come from there.
+  const scannedBars = async (symbol: string, period: Period, to?: number) => {
+    await scanner.follow(symbol).catch(() => undefined);
+    return gateway.bars(symbol, period, to);
+  };
   const mcp = createMcpListener({
     desk: {
       trades,
       account,
       liveJournal,
       limits: () => limits.current().limits,
-      bars: (symbol, period, to) => gateway.bars(symbol, period, to),
+      bars: scannedBars,
       alertsSince: alertLog.deliveredSince,
       coaching,
       rules,
       observation: observationState,
       company,
-      marketContext: async (symbol) => (gateway.marketContext ? gateway.marketContext(symbol, await company(symbol).catch(() => null)) : null),
+      marketContext: async (symbol) => {
+        await scanner.follow(symbol).catch(() => undefined);
+        return gateway.marketContext ? gateway.marketContext(symbol, await company(symbol).catch(() => null)) : null;
+      },
       watchlists: () => watchlists.all(),
+      scan: scanner.run,
       discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
       told: voice?.did,
       now,
     },
-    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },
+    analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: scannedBars, fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },
     lab: { store: labStore, player: lab.player, now, fxToEur: () => rebased(gateway.account().fxToBase, 'EUR') },
     chart: {
       drawings,
@@ -199,6 +210,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     analyses,
     watchlists,
     priceAlerts,
+    scanner,
     fortuneo,
     prefs,
     limits,

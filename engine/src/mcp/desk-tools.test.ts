@@ -67,6 +67,7 @@ function fakeDesk(patch: Partial<DeskReader> = {}) {
     marketContext: async () => null,
     discreet: () => false,
     watchlists: (): Watchlist[] => [{ id: 'w1', name: 'Tech', symbols: ['NVDA', 'AMD'], rows: [{ kind: 'symbol', symbol: 'NVDA' }, { kind: 'section', id: 's', title: 'Puces' }, { kind: 'symbol', symbol: 'AMD' }] }],
+    scan: async () => [{ rank: 1, symbol: 'SMCI', name: 'SUPER MICRO COMPUTER INC', currency: 'USD', exchange: 'NASDAQ' }],
     now: () => NOW,
     ...patch,
   };
@@ -83,6 +84,18 @@ describe('get_market_context', () => {
     expect(await fakeDesk({ marketContext: async () => Promise.reject(new Error('IBKR 162')) }).call('get_market_context', { symbol: 'TTE' })).toEqual({ error: 'IBKR 162' });
     // A failure that is no Error is said as it is.
     expect(await fakeDesk({ marketContext: async () => Promise.reject('timeout') }).call('get_market_context', { symbol: 'TTE' })).toEqual({ error: 'timeout' });
+  });
+});
+
+describe('run_scanner', () => {
+  it("gives the scan's rows, and IBKR's refusal as an error", async () => {
+    const asked: string[] = [];
+    const desk = fakeDesk({ scan: async (code, market) => (asked.push(`${code}|${market}`), [{ rank: 1, symbol: 'SMCI', name: 'SUPER MICRO COMPUTER INC', currency: 'USD', exchange: 'NASDAQ' }]) });
+    expect(await desk.call('run_scanner', { scan: 'TOP_PERC_GAIN', market: 'US' })).toEqual({ scan: 'TOP_PERC_GAIN', market: 'US', rows: [{ rank: 1, symbol: 'SMCI', name: 'SUPER MICRO COMPUTER INC', currency: 'USD', exchange: 'NASDAQ' }] });
+    expect(asked).toEqual(['TOP_PERC_GAIN|US']);
+    const refused = fakeDesk({ scan: async () => Promise.reject(new Error('IBKR refuse ce scan')) });
+    expect(await refused.call('run_scanner', { scan: 'MOST_ACTIVE', market: 'HK' })).toEqual({ error: 'IBKR refuse ce scan' });
+    refused.rejects('run_scanner', { scan: 'MOST_ACTIVE', market: 'TOKYO' });
   });
 });
 

@@ -475,6 +475,16 @@ export const StreamShown = z.object({ symbol: Ticker.optional(), list: z.string(
 
 export const SymbolQuery = z.object({ q: z.string().trim().min(1).max(40) });
 
+// IBKR's market scanner as the desk offers it: a few scans, on the markets it trades.
+export const SCAN_CODES = ['TOP_PERC_GAIN', 'TOP_PERC_LOSE', 'MOST_ACTIVE', 'HOT_BY_VOLUME', 'HIGH_VS_52W_HL', 'LOW_VS_52W_HL'] as const;
+export const SCAN_MARKETS = ['US', 'PARIS', 'XETRA', 'HK'] as const;
+export type ScanCode = (typeof SCAN_CODES)[number];
+export type ScanMarket = (typeof SCAN_MARKETS)[number];
+export const ScanQuery = z.object({ scan: z.enum(SCAN_CODES), market: z.enum(SCAN_MARKETS) });
+// A listing the scan found, ranked from 1, as a list adds it.
+export type ScanRow = SymbolMatch & { rank: number };
+export const ScanFollow = z.object({ symbol: Ticker });
+
 export const FollowRequest = z.object({
   symbol: Ticker,
   currency: ListingCurrencySchema,

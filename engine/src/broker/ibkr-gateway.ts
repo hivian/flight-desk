@@ -9,6 +9,9 @@ import {
   TimeInForce,
   WhatToShow,
   isNonFatalError,
+  Instrument as ScanInstrument,
+  LocationCode,
+  ScanCode as IbkrScanCode,
   type Contract,
   type ContractDescription,
   type ContractDetails,
@@ -24,7 +27,7 @@ import { brokerFuture, continuousName, futureRoots } from '../../../shared/index
 import { activeStops, tickAt } from '../../../shared/risk.ts';
 import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, DEFAULT_CURRENCY, foreignListing, indexSymbol, indexTicker, isCurrency, isCurrencyCode, isIsin, isMetal, listingSymbol, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Currency, type FxRates, type Instrument, type OpenPosition, type OrderType, type Period, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession } from '../../../shared/schemas.ts';
 import { sessionAt, sessionHoursOf, type TradingHours } from './trading-hours.ts';
-import type { PlanLevel, WatchItem, Company } from '../../../shared/schemas.ts';
+import type { PlanLevel, WatchItem, Company, ScanCode, ScanMarket, ScanRow } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type SingleOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder } from './gateway.ts';
 import { FOLDS, foldBars, isFolded, onFoldedBar, type FoldedPeriod } from './quarters.ts';
 import { liveWithoutBadPrints, withoutBadPrints } from './bad-prints.ts';
@@ -80,6 +83,17 @@ const RESUBSCRIBE_MS = 20_000;
 const HISTORY_TIMEOUT_MS = 30_000;
 const CONTEXT_TIMEOUT_MS = 45_000;
 const CONTEXT_TTL_MS = 15 * 60_000;
+const SCAN_TIMEOUT_MS = 20_000;
+// The rows a scan asks for, of IBKR's 50 at most.
+const SCAN_ROWS = 20;
+// The markets the desk scans, as IBKR's scanner locates them, each with a floor in its currency that keeps the penny
+// stocks out.
+const SCAN_LOCATIONS: Record<ScanMarket, { locationCode: LocationCode; abovePrice: number }> = {
+  US: { locationCode: LocationCode.STK_US_MAJOR, abovePrice: 5 },
+  PARIS: { locationCode: LocationCode.STK_EU_SBF, abovePrice: 1 },
+  XETRA: { locationCode: LocationCode.STK_EU_IBIS, abovePrice: 1 },
+  HK: { locationCode: LocationCode.STK_HK_SEHK, abovePrice: 1 },
+};
 const FOLLOW_TIMEOUT_MS = 30_000;
 // Stocks tracked at once when the engine starts: each asks its history, IBKR serving 50 such requests at a time, and
 // probes a quote line, of about 100 for the account.
@@ -147,6 +161,7 @@ const isWarning = (code: number, error: Error) => WARNING_CODES.has(code) || isN
 
 const NO_ANSWER = msg('IBKR ne répond pas : la passerelle a perdu sa connexion aux serveurs.');
 const NOT_CONFIRMED = msg('pas de confirmation du courtier dans le délai');
+const SCAN_REFUSED = msg('IBKR refuse ce scan ({reason}) : son scanner demande un abonnement aux données de marché de cette place.');
 const NO_NOTICES: ReadonlySet<number> = new Set();
 // IBKR confirms a cancellation through its error channel ("Order Canceled").
 const CANCEL_NOTICES: ReadonlySet<number> = new Set([202]);
@@ -700,6 +715,31 @@ export class IbkrGateway implements BrokerGateway {
 
   benchmarkBars(): Promise<Bar[]> {
     return this.#whileConnected(() => benchmarkBarsOf(this.#ib, Date.now()), CONTEXT_TIMEOUT_MS);
+  }
+
+  // The rows IBKR lists first, then the scan cancelled (take): no standing subscription, IBKR holding 10 at most. Each
+  // row's name and primary exchange from its details, which the scanner leaves out.
+  scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]> {
+    return this.#whileConnected(async () => {
+      const update = await firstValueFrom(
+        this.#ib.getMarketScanner({ instrument: ScanInstrument.STK, scanCode: IbkrScanCode[code], numberOfRows: SCAN_ROWS, ...SCAN_LOCATIONS[market] }).pipe(take(1), timeout(SCAN_TIMEOUT_MS)),
+      ).catch((failure: unknown) => {
+        throw new Error(typeof (failure as { code?: unknown } | null)?.code === 'number' ? t(SCAN_REFUSED, { reason: textOf(failure) }) : t(NO_ANSWER));
+      });
+      const ranked = [...update.all.values()].sort((a, b) => a.rank - b.rank);
+      return Promise.all(
+        ranked.flatMap(({ rank, contract: { contract } }) => {
+          const { conId, symbol, currency } = contract;
+          if (!conId || !symbol || !isCurrency(currency)) return [];
+          return [
+            this.#ib.getContractDetails({ conId }).then(
+              ([detail]) => ({ rank: rank + 1, symbol, name: detail?.longName ?? symbol, currency, exchange: detail?.contract.primaryExch ?? contract.exchange ?? '' }),
+              () => ({ rank: rank + 1, symbol, name: symbol, currency, exchange: contract.exchange ?? '' }),
+            ),
+          ];
+        }),
+      );
+    }, SCAN_TIMEOUT_MS + BROKER_ANSWER_MS);
   }
 
   async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {

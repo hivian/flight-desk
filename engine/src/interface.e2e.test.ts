@@ -645,6 +645,29 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(titles).toEqual(symbols);
   });
 
+  it('runs a scan from the watchlist menu, opens a stock it found on the chart and adds it to the list in one click', async () => {
+    const created = await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+    expect(created.status).toBe(201);
+    await open();
+    await page.getByRole('radio', { name: 'Watchlists' }).click();
+    await page.getByRole('button', { name: 'Changer de watchlist' }).click();
+    await page.getByRole('menuitemradio', { name: /^Scanner/ }).click();
+    // The day's largest rises in the US by default: the simulated market's American stocks.
+    const results = page.getByRole('list', { name: 'Résultats du scan' });
+    await expect.poll(() => results.getByRole('listitem').count()).toBe(6);
+    await page.getByRole('combobox', { name: 'Marché' }).selectOption({ label: 'Xetra' });
+    await page.getByText('Aucune valeur pour ce scan.').waitFor();
+    await page.getByRole('combobox', { name: 'Marché' }).selectOption({ label: 'États-Unis' });
+    // Followed without joining the list, for its chart.
+    await page.getByTitle('Ouvrir le graphique de TSLA').click();
+    await page.getByRole('button', { name: /^Valeur : TSLA/ }).waitFor();
+    await page.getByRole('button', { name: 'Ajouter TSLA à Liste principale' }).click();
+    await page.getByTitle('Dans Liste principale').waitFor();
+    await page.getByRole('button', { name: 'Changer de watchlist' }).click();
+    await page.getByRole('menuitemradio', { name: /^Liste principale/ }).click();
+    await page.getByRole('list', { name: 'Valeurs de Liste principale' }).getByText('TSLA', { exact: true }).waitFor();
+  });
+
   it('resizes the right column by its edge, keeps the width and brings it back with a double click', async () => {
     await open();
     const aside = page.getByRole('complementary', { name: 'Colonne de droite' });

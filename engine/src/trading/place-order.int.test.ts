@@ -17,6 +17,7 @@ function brokerFailing(failures: Failure[]): BrokerGateway & { calls: BracketOrd
   return {
     instruments: () => fake.instruments(),
     searchSymbols: (query) => fake.searchSymbols(query),
+    scan: (code, market) => fake.scan(code, market),
     follow: (item) => fake.follow(item),
     unfollow: (symbol) => fake.unfollow(symbol),
     account: () => fake.account(),

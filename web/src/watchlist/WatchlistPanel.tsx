@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { positionPnl, tickDecimals, tickRule } from '../../../shared/risk.ts';
-import { rowKey, type Instrument, type OpenPosition, type Quote, type Watchlist } from '../../../shared/schemas.ts';
+import { rowKey, SCAN_CODES, SCAN_MARKETS, type Instrument, type OpenPosition, type Quote, type ScanCode, type ScanMarket, type ScanRow, type Watchlist } from '../../../shared/schemas.ts';
+import { errorText, getJson } from '../api.ts';
 import { formatFixed, formatPct, formatPrice, formatQty, NO_VALUE, signClass } from '../format.ts';
 import { Dialog, Menu, NameDialog } from '../ui.tsx';
 import type { Watchlists } from './use-watchlists.ts';
@@ -15,6 +16,21 @@ const NO_FX = { EUR: 1, USD: 1, HKD: 1 } as const;
 const removeButton = 'absolute top-1/2 right-1 hidden -translate-y-1/2 rounded-control bg-aside px-1 text-muted group-hover:block hover:text-ink focus-visible:block';
 const LIST_EXAMPLES = msg('Tech US, Europe, Swing de la semaine…');
 const SECTION_EXAMPLES = msg('Semi-conducteurs, à surveiller, en position…');
+const scanColumns = 'grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-baseline gap-x-2';
+const SCANS: Record<ScanCode, string> = translated({
+  TOP_PERC_GAIN: msg('Plus fortes hausses'),
+  TOP_PERC_LOSE: msg('Plus fortes baisses'),
+  MOST_ACTIVE: msg('Plus échangées'),
+  HOT_BY_VOLUME: msg('Volume inhabituel'),
+  HIGH_VS_52W_HL: msg('Près du plus haut sur un an'),
+  LOW_VS_52W_HL: msg('Près du plus bas sur un an'),
+});
+const MARKETS: Record<ScanMarket, string> = translated({
+  US: msg('États-Unis'),
+  PARIS: msg('Euronext Paris'),
+  XETRA: msg('Xetra'),
+  HK: msg('Hong Kong'),
+});
 
 type Props = {
   lists: Watchlists;
@@ -42,6 +58,8 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
   const [deleting, setDeleting] = useState<Watchlist | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  // The scanner shown in the list's place, the list open kept for its + buttons.
+  const [scanning, setScanning] = useState(false);
   const all = lists.watchlists;
   if (!all) return <p className="px-4 py-6 text-muted">{lists.error ?? t('Chargement des watchlists…')}</p>;
   const list = all.find((l) => l.id === activeId) ?? all[0];
@@ -137,7 +155,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
           label={t('Changer de watchlist')}
           button={
             <>
-              <span className="max-w-48 truncate font-bold text-ink">{list.name}</span>
+              <span className="max-w-48 truncate font-bold text-ink">{scanning ? t('Scanner') : list.name}</span>
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
                 <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -150,16 +168,32 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
                 key={l.id}
                 type="button"
                 role="menuitemradio"
-                aria-checked={l.id === list.id}
+                aria-checked={!scanning && l.id === list.id}
                 popoverTarget={LIST_MENU}
                 popoverTargetAction="hide"
-                onClick={() => onActive(l.id)}
-                className={`flex items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised ${l.id === list.id ? 'text-set' : 'text-ink-2'}`}
+                onClick={() => {
+                  setScanning(false);
+                  onActive(l.id);
+                }}
+                className={`flex items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised ${!scanning && l.id === list.id ? 'text-set' : 'text-ink-2'}`}
               >
                 <span className="truncate">{l.name}</span>
                 <span className="text-2xs tabular-nums text-muted">{l.symbols.length}</span>
               </button>
             ))}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={scanning}
+              popoverTarget={LIST_MENU}
+              popoverTargetAction="hide"
+              onClick={() => setScanning(true)}
+              title={t('Le scanner d’IBKR : des valeurs hors de tes listes')}
+              className={`flex items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised ${scanning ? 'text-set' : 'text-ink-2'}`}
+            >
+              {t('Scanner')}
+              <span className="text-2xs text-muted">IBKR</span>
+            </button>
             <span className="my-1 h-px bg-rule" aria-hidden="true" />
             {[
               { label: t('Ajouter une section'), run: () => setNaming({ kind: 'section' }) },
@@ -181,79 +215,87 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
             ))}
           </div>
         </Menu>
-        <button
-          type="button"
-          onClick={onAdd}
-          title={t('Ajouter une valeur à cette watchlist')}
-          className="ml-auto flex h-7 items-center gap-1 rounded-control px-2 text-ink-2 hover:bg-raised hover:text-ink"
-        >
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-          </svg>
-          {t('Ajouter')}
-</button>
-      </div>
-
-      <div className={`${columns} border-b border-rule px-3 py-1.5 text-2xs text-muted`}>
-        <span>{t('Valeur')}</span>
-                    <span className="text-right">{t('Dernier')}</span>
-                    <span className="text-right">{t('Var.')}</span>
-                    <span className="text-right">{t('Var. %')}</span>
-      </div>
-
-      {main && (
-        <ul aria-label={t('Positions en cours')}>
-          <li
-            className="flex items-baseline justify-between border-b border-rule bg-aside px-3 pt-3 pb-1 text-2xs font-bold text-ink"
-            title={t('Une valeur en sort à la clôture de sa position')}
+        {!scanning && (
+          <button
+            type="button"
+            onClick={onAdd}
+            title={t('Ajouter une valeur à cette watchlist')}
+            className="ml-auto flex h-7 items-center gap-1 rounded-control px-2 text-ink-2 hover:bg-raised hover:text-ink"
           >
-            {t('Positions en cours')}
-            <span className="font-normal tabular-nums text-muted">{held.length}</span>
-          </li>
-          {held.length === 0 ? (
-            <li className="border-b border-rule px-3 py-1.5 text-2xs text-muted">{t('Aucune position')}</li>
-          ) : (
-            held.map((symbol) => stockRow(symbol, null))
-          )}
-          <li aria-hidden="true" className="h-px bg-rule-strong" />
-        </ul>
-      )}
-      {list.rows.length === 0 ? (
-        <p className="px-4 py-6 text-ink-2">{t('Watchlist vide : ajoute une valeur, ou tape son nom sur le graphique.')}</p>
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+            </svg>
+            {t('Ajouter')}
+          </button>
+        )}
+      </div>
+
+      {scanning ? (
+        <ScannerList lists={lists} list={list} instruments={instruments} current={current} onPick={onPick} />
       ) : (
-        <ul aria-label={t('Valeurs de {list}', { list: list.name })} className="min-h-0 overflow-y-auto">
-          {list.rows.map((row, index) => {
-            if (row.kind === 'section') {
-              return (
-                <li key={rowKey(row)} {...dragProps(index)} className={`group relative border-b border-rule bg-aside ${dropMark(index)}`}>
-                  <button
-                    type="button"
-                    onDoubleClick={() => setNaming({ kind: 'rename-section', id: row.id, title: row.title })}
-                    title={t('Double-clic pour renommer la section')}
-                    className="w-full px-3 pt-3 pb-1 text-left text-2xs font-bold text-ink-2"
-                  >
-                    {row.title}
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t('Retirer la section {title}', { title: row.title })}
-                                            title={t('Retirer la section : ses valeurs restent dans la watchlist')}
-                    onClick={() => void lists.removeSection(list.id, row.id).catch(() => undefined)}
-                    className={removeButton}
-                  >
-                    ✕
-                  </button>
-                </li>
-              );
-            }
-            return held.includes(row.symbol) ? null : stockRow(row.symbol, index);
-          })}
-        </ul>
-      )}
-      {lists.error && (
-        <p role="alert" className="px-3 py-2 text-2xs text-critical-ink">
-          {lists.error}
-        </p>
+        <>
+          <div className={`${columns} border-b border-rule px-3 py-1.5 text-2xs text-muted`}>
+            <span>{t('Valeur')}</span>
+                        <span className="text-right">{t('Dernier')}</span>
+                        <span className="text-right">{t('Var.')}</span>
+                        <span className="text-right">{t('Var. %')}</span>
+          </div>
+
+          {main && (
+            <ul aria-label={t('Positions en cours')}>
+              <li
+                className="flex items-baseline justify-between border-b border-rule bg-aside px-3 pt-3 pb-1 text-2xs font-bold text-ink"
+                title={t('Une valeur en sort à la clôture de sa position')}
+              >
+                {t('Positions en cours')}
+                <span className="font-normal tabular-nums text-muted">{held.length}</span>
+              </li>
+              {held.length === 0 ? (
+                <li className="border-b border-rule px-3 py-1.5 text-2xs text-muted">{t('Aucune position')}</li>
+              ) : (
+                held.map((symbol) => stockRow(symbol, null))
+              )}
+              <li aria-hidden="true" className="h-px bg-rule-strong" />
+            </ul>
+          )}
+          {list.rows.length === 0 ? (
+            <p className="px-4 py-6 text-ink-2">{t('Watchlist vide : ajoute une valeur, ou tape son nom sur le graphique.')}</p>
+          ) : (
+            <ul aria-label={t('Valeurs de {list}', { list: list.name })} className="min-h-0 overflow-y-auto">
+              {list.rows.map((row, index) => {
+                if (row.kind === 'section') {
+                  return (
+                    <li key={rowKey(row)} {...dragProps(index)} className={`group relative border-b border-rule bg-aside ${dropMark(index)}`}>
+                      <button
+                        type="button"
+                        onDoubleClick={() => setNaming({ kind: 'rename-section', id: row.id, title: row.title })}
+                        title={t('Double-clic pour renommer la section')}
+                        className="w-full px-3 pt-3 pb-1 text-left text-2xs font-bold text-ink-2"
+                      >
+                        {row.title}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t('Retirer la section {title}', { title: row.title })}
+                                                title={t('Retirer la section : ses valeurs restent dans la watchlist')}
+                        onClick={() => void lists.removeSection(list.id, row.id).catch(() => undefined)}
+                        className={removeButton}
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  );
+                }
+                return held.includes(row.symbol) ? null : stockRow(row.symbol, index);
+              })}
+            </ul>
+          )}
+          {lists.error && (
+            <p role="alert" className="px-3 py-2 text-2xs text-critical-ink">
+              {lists.error}
+            </p>
+          )}
+        </>
       )}
 
       {naming && (
@@ -308,6 +350,106 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
           </div>
         )}
       </Dialog>
+    </div>
+  );
+}
+
+// IBKR's scanner in the list's place: a scan on a market, its stocks ranked. A click opens one's chart (followed first,
+// in no list), + adds it to the list open.
+function ScannerList({ lists, list, instruments, current, onPick }: { lists: Watchlists; list: Watchlist; instruments: readonly Instrument[]; current: string; onPick: (symbol: string) => void }) {
+  const [scan, setScan] = useState<ScanCode>('TOP_PERC_GAIN');
+  const [market, setMarket] = useState<ScanMarket>('US');
+  const [found, setFound] = useState<{ key: string; rows: ScanRow[] } | { key: string; error: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const key = `${scan}|${market}`;
+
+  useEffect(() => {
+    let cancelled = false;
+    getJson<ScanRow[]>(`${API.scanner}?scan=${scan}&market=${market}`).then(
+      (rows) => !cancelled && setFound({ key, rows }),
+      (failure: unknown) => !cancelled && setFound({ key, error: errorText(failure) }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+
+  const answer = found?.key === key ? found : null;
+  const act = (run: () => Promise<unknown>) => {
+    setError(null);
+    run().catch((failure: unknown) => setError(errorText(failure)));
+  };
+  const open = (row: ScanRow) =>
+    act(async () => {
+      if (!instruments.some((i) => i.symbol === row.symbol)) await lists.follow(row.symbol);
+      onPick(row.symbol);
+    });
+
+  return (
+    <div className="flex min-h-0 flex-col">
+      <div className="flex gap-2 border-b border-rule px-3 py-2">
+        <select aria-label={t('Scan')} value={scan} onChange={(event) => setScan(event.target.value as ScanCode)} className="field min-w-0 flex-1 py-1 text-2xs">
+          {SCAN_CODES.map((code) => (
+            <option key={code} value={code}>
+              {SCANS[code]}
+            </option>
+          ))}
+        </select>
+        <select aria-label={t('Marché')} value={market} onChange={(event) => setMarket(event.target.value as ScanMarket)} className="field py-1 text-2xs">
+          {SCAN_MARKETS.map((place) => (
+            <option key={place} value={place}>
+              {MARKETS[place]}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!answer ? (
+        <p className="px-4 py-6 text-muted">{t('Scan en cours…')}</p>
+      ) : 'error' in answer ? (
+        <p role="alert" className="px-4 py-6 text-critical-ink">
+          {answer.error}
+        </p>
+      ) : answer.rows.length === 0 ? (
+        <p className="px-4 py-6 text-ink-2">{t('Aucune valeur pour ce scan.')}</p>
+      ) : (
+        <ul aria-label={t('Résultats du scan')} className="min-h-0 overflow-y-auto">
+          {answer.rows.map((row) => (
+            <li key={row.symbol} className={`relative border-b border-l-2 border-b-rule ${row.symbol === current ? 'border-l-set bg-raised' : 'border-l-transparent'}`}>
+              <button type="button" onClick={() => open(row)} title={t('Ouvrir le graphique de {symbol}', { symbol: row.symbol })} className={`${scanColumns} w-full py-1.5 pr-8 pl-3 text-left hover:bg-raised`}>
+                <span className="text-right text-2xs tabular-nums text-muted">{row.rank}</span>
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <StockLogo symbol={row.symbol} exchange={row.exchange} />
+                  <span className="font-bold text-ink">{row.symbol}</span>
+                  <span className="truncate text-2xs text-muted">{row.name}</span>
+                </span>
+                <span className="text-2xs whitespace-nowrap text-ink-2">
+                  {row.exchange} · {row.currency}
+                </span>
+              </button>
+              {list.symbols.includes(row.symbol) ? (
+                <span title={t('Dans {list}', { list: list.name })} className="absolute top-1/2 right-2 -translate-y-1/2 text-2xs text-muted">
+                  ✓
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  aria-label={t('Ajouter {symbol} à {list}', { symbol: row.symbol, list: list.name })}
+                  title={t('Ajouter {symbol} à {list}', { symbol: row.symbol, list: list.name })}
+                  onClick={() => act(() => lists.add(list.id, row))}
+                  className="absolute top-1/2 right-1 -translate-y-1/2 rounded-control px-1.5 text-ink-2 hover:bg-aside hover:text-ink"
+                >
+                  +
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p role="alert" className="px-3 py-2 text-2xs text-critical-ink">
+          {error}
+        </p>
+      )}
     </div>
   );
 }

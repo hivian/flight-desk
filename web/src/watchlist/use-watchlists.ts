@@ -37,6 +37,8 @@ export function useWatchlists(onInstruments: (instruments: Instrument[]) => void
     create: (name: string) => apply(postJson(API.watchlists, { name })),
     rename: (id: string, name: string) => apply(patchJson(listUrl(id), { name })),
     remove: (id: string) => apply(deleteJson(listUrl(id))),
+    // A stock the scanner found, followed for its chart without joining a list.
+    follow: (symbol: string) => apply(postJson(`${API.scanner}/follow`, { symbol })),
     add: (id: string, stock: Pick<SymbolMatch, 'symbol' | 'currency' | 'exchange'>) =>
       apply(postJson(itemsUrl(id), { symbol: stock.symbol, currency: stock.currency, exchange: stock.exchange })),
     removeItem: (id: string, symbol: string) => apply(deleteJson(`${itemsUrl(id)}/${encodeURIComponent(symbol)}`)),
