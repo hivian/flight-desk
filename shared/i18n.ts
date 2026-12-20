@@ -44,6 +44,8 @@ const FR_PLURALS: Record<string, Plural> = {
   'Hermes analyse depuis {count} minute : plus long que d’habitude. Annule et relance si rien ne vient.': { one: 'Hermes analyse depuis {count} minute : plus long que d’habitude. Annule et relance si rien ne vient.', other: 'Hermes analyse depuis {count} minutes : plus long que d’habitude. Annule et relance si rien ne vient.' },
   '{count} position': { one: '{count} position', other: '{count} positions' },
   '{count} tour joué': { one: '{count} tour joué', other: '{count} tours joués' },
+  '{count} séance': { one: '{count} séance', other: '{count} séances' },
+  'En moyenne, {count} séance par tour.': { one: 'En moyenne, {count} séance par tour.', other: 'En moyenne, {count} séances par tour.' },
   'sur {count} trade avec R': { one: 'sur {count} trade avec R', other: 'sur {count} trades avec R' },
   '{count} relevé': { one: '{count} relevé', other: '{count} relevés' },
   '{count} relevé importé.': { one: '{count} relevé importé.', other: '{count} relevés importés.' },

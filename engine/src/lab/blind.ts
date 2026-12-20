@@ -1,9 +1,8 @@
-import { BLIND_SHIFT_DAYS, BLIND_UNIVERSE } from '../../../shared/lab-universe.ts';
+import { BLIND_SHIFT_DAYS, BLIND_SHIFT_MS, BLIND_UNIVERSE } from '../../../shared/lab-universe.ts';
 import { LAB_DEFAULTS } from '../../../shared/lab.ts';
-import { addDays, DAY_MS, deskTime } from '../../../shared/time.ts';
+import { addDays, deskTime } from '../../../shared/time.ts';
 import type { Era, LabStore } from './lab-store.ts';
 
-export const BLIND_SHIFT_MS = BLIND_SHIFT_DAYS * DAY_MS;
 // Where the blind history starts: the real one ends decades before.
 const BLIND_ERA_START = deskTime(LAB_DEFAULTS.historyFrom) + BLIND_SHIFT_MS;
 export const eraOf = (blind: boolean): Era => (blind ? { from: BLIND_ERA_START, to: Number.MAX_SAFE_INTEGER } : { from: 0, to: BLIND_ERA_START });

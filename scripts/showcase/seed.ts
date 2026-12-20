@@ -262,7 +262,8 @@ export function seedLab(labPath: string, now = Date.now()): void {
   lab.strategy.write(runId, { version: 2, writtenAt: revisedAt, body: LAB_STRATEGY_V2, reason: 'Revue à 20 trades : le retest de support perd, retiré.' });
   lab.notes.write(runId, { id: randomUUID(), writtenAt: revisedAt, kind: 'review', body: 'Vingt trades clos : 55 % de réussite, 0,7 R de moyenne, drawdown 3,1 %. Le retest de support fait les trois pires ; les pullbacks tiennent. Version 2 écrite.' });
   lab.notes.write(runId, { id: randomUUID(), writtenAt: clockBars.at(-8)!.time, kind: 'lesson', body: 'Une entrée la veille d’une publication n’est jamais un pullback : le moteur la refuse, et il a raison.' });
-  lab.notes.write(runId, { id: randomUUID(), writtenAt: clock, kind: 'turn', body: 'Aucun setup propre aujourd’hui : NVDA tendu à 3 % de sa moyenne, META sous sa zone de valeur. Réveil dans cinq barres.' });
+  // A note is dated by the run's clock, which stands still through its turn: here the last turn's start.
+  lab.notes.write(runId, { id: randomUUID(), writtenAt: clockBars.at(-6)!.time, kind: 'turn', body: 'Aucun setup propre aujourd’hui : NVDA tendu à 3 % de sa moyenne, META sous sa zone de valeur. Réveil dans cinq barres.' });
   for (const n of [40, 41, 42]) {
     const from = clockBars.at(-1 - (43 - n) * 5)!.time;
     const to = clockBars.at(-1 - (42 - n) * 5)!.time;

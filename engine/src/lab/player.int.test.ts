@@ -4,8 +4,7 @@ import type { Bar } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createLabStore, type LabStore } from './lab-store.ts';
-import { BLIND_UNIVERSE } from '../../../shared/lab-universe.ts';
-import { BLIND_SHIFT_MS } from './blind.ts';
+import { BLIND_SHIFT_MS, BLIND_UNIVERSE } from '../../../shared/lab-universe.ts';
 import { createPlayer, holdoutTime, ratesFor, type Player } from './player.ts';
 
 const DAY0 = deskTime('2020-01-02');
