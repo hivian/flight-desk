@@ -27,11 +27,17 @@ Tous les textes et accents atteignent 4,5:1 sur chaque surface.
 ## Données du graphique
 
 Trois teintes, vérifiées pour la séparation daltonienne et la vision normale sur chaque fond, paires toutes confondues
-(méthode dataviz) : `series-1` cuivre (`#c06d33` / `#a5521a`), `series-3` bleu ciel (`#4687d8` / `#2f6fc0`), `series-4`
-sarcelle (`#24997f` / `#00866b`, aussi la couleur des tracés libres). S'y ajoutent `series-5`, le blanc de l'ECAM (`#c5ccd6`,
-ardoise `#3d4452` en clair), et `series-2`, le jaune (`#e6c84a` / `#8a6d00`), hors des défauts. Une quatrième teinte
+(méthode dataviz) : `series-1` cuivre (`#c06d33` / `#a04a0d`), `series-3` bleu ciel (`#4687d8` / `#2b61b6`), `series-4`
+sarcelle (`#24997f` / `#027051`, aussi la couleur des tracés libres). S'y ajoutent `series-5`, le blanc de l'ECAM (`#c5ccd6`,
+ardoise `#3d4452` en clair), et `series-2`, le jaune (`#e6c84a` / `#7c5f08`), hors des défauts. Une quatrième teinte
 saturée qui passe le validateur n'existe qu'en rose ou en violet : d'où le blanc. Les niveaux des oscillateurs en `level`. Les bougies restent sobres (blanc et noir en clair, comme le
 graphique TradingView du trader). Les tracés de Fibonacci gardent les couleurs de TradingView, réglables niveau par niveau.
+
+La valeur du jour de chaque indicateur est étiquetée sur l'axe de son volet, à l'encre `night` sur la couleur de sa
+courbe ou de sa barre : toute couleur qu'une courbe ou une barre peut prendre (les séries, `series-6`, les gris du
+volume, `level`, les encres des histogrammes) contraste donc à 4,5:1 au moins avec `night`, dans les deux thèmes, et
+reste pleine (`web/src/chart/value-tags.test.ts`). Une encre propre à l'étiquette laisserait voir celle d'une courbe
+décochée ou d'un volet replié, dessinées transparentes ; en `night`, elles disparaissent.
 
 ## Identité
 
@@ -108,5 +114,7 @@ jusqu'à 60 sarcelle, jusqu'à 120 bleu ciel, au-delà blanc ; deux moyennes du 
 Le jaune (`series-2`) n'est donné par défaut à aucune ligne : il reste au choix du trader.
 
 Traits de 1,5 px par défaut (réglables 1 à 3). Fond d'une zone (bande du RSI, canal de Bollinger) à 8 % de la couleur
-de ses bords ; bandes de Fibonacci à 6 %. Histogrammes (MACD, AO) dans les gris des bougies. Barres de volume : gris au
-quotidien, sarcelle et cuivre pour le volume fort, blanc pour le churn. Fibonacci : couleurs de TradingView, réglables.
+de ses bords ; bandes de Fibonacci à 6 %. Histogrammes du MACD et de l'EWO dans les encres du gain et de la perte,
+pleins quand la barre s'éloigne de zéro, creux quand elle y revient (pas estompés : l'étiquette de l'axe garde la couleur
+pleine) ; AO dans les gris du volume. Barres de volume : gris au quotidien, sarcelle et cuivre pour le volume fort,
+blanc pour le churn. Fibonacci : couleurs de TradingView, réglables.

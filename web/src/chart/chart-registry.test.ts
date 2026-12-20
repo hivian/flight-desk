@@ -67,7 +67,11 @@ describe('volume bars', () => {
     expect(result.at(-1)!.kind).toBe('high');
     const styles = volume.figures![0]!.styles as (a: unknown) => Record<string, unknown>;
     expect(styles({ data: { current: result.at(-1) }, indicator })).toHaveProperty('color');
-    expect(styles({ data: { current: { ...result.at(-1), kind: 'low' } }, indicator })).toMatchObject({ style: 'stroke', color: 'transparent' });
+    // Hollow, its colour kept for the value's tag on the axis.
+    const low = styles({ data: { current: { ...result.at(-1), kind: 'low', up: true } }, indicator });
+    expect(low).toMatchObject({ style: 'stroke' });
+    expect(low.color).toBe(low.borderColor);
+    expect(low.color).not.toBe('transparent');
     expect(styles({ data: { current: undefined }, indicator })).toHaveProperty('color');
     expect(styles({ data: { current: result.at(-1) }, indicator: { ...indicator, extendData: { colors: palette, collapsed: true } } })).toEqual({ color: 'transparent' });
   });

@@ -50,9 +50,8 @@ export function registerFrenchLocale(): void {
   });
 }
 
-// The washes of the chart: the area under the line, the volume bars rising and falling, a pane separator grabbed, a
-// drawing's fill.
-const ALPHA = { area: 0.16, volumeUp: 0.55, volumeDown: 0.85, separatorActive: 0.15, drawingFill: 0.06 };
+// The washes of the chart: the area under the line, a pane separator grabbed, a drawing's fill.
+const ALPHA = { area: 0.16, separatorActive: 0.15, drawingFill: 0.06 };
 
 export const chartOptions = (tokens: Tokens) => ({
   // klinecharts has English built in; French is registered above.
@@ -163,14 +162,11 @@ function chartStyles(t: Tokens): DeepPartial<Styles> {
     indicator: {
       // klinecharts' own defaults, before the desk's colours by role (indicator-catalog.ts) override them.
       lines: SERIES_COLORS.map((color) => ({ color: t[color], size: DEFAULT_WIDTH })),
-      bars: [
-        {
-          upColor: withAlpha(t['candle-up-line'], ALPHA.volumeUp),
-          downColor: withAlpha(t['candle-down'], ALPHA.volumeDown),
-          noChangeColor: withAlpha(t['candle-up-line'], ALPHA.volumeUp),
-        },
-      ],
-      // Each indicator's value of the day tagged on its pane's axis, in its line's colour, as the last price is.
+      // The volume's greys, opaque: a bar's value is tagged on the axis in its colour (VOL, AO, RVOL).
+      bars: [{ upColor: t['volume-up'], downColor: t['volume-down'], noChangeColor: t['volume-up'] }],
+      // Each indicator's value of the day tagged on its pane's axis, in its figure's colour, as the last price is. Its
+      // night ink reads on every colour a figure can take (each at 4.5:1 from night, value-tags.test.ts), and vanishes
+      // with the tag of a line unticked or a pane folded, drawn transparent.
       lastValueMark: { show: true, text: { show: true, family: t.font, size: t.fontSize, color: t.night, borderRadius: 2 } },
       tooltip: { title: legend, legend, features: [] },
     },
