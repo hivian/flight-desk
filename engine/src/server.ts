@@ -272,7 +272,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
   registerHermesRoutes(app, desk);
   registerAccountHistoryRoutes(app, desk.accountHistory);
   registerLabRoutes(app, desk);
-  registerVoiceRoutes(app, { voice, gateway: desk.gateway, now: desk.now, deskVoice });
+  registerVoiceRoutes(app, { voice, screen: desk.screen, now: desk.now, deskVoice });
   // An SVG logo is a document: served from the desk's origin, it may run nothing, alone or opened by its address.
   app.get<{ Params: { symbol: string }; Querystring: { exchange?: string } }>(`${API.logos}/:symbol`, async (request, reply) => {
     const logo = logos && (await logos(request.params.symbol, request.query.exchange ?? ''));

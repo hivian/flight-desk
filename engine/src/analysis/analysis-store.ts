@@ -13,6 +13,7 @@ type Row = {
   symbol: string;
   period: ChartAnalysis['period'];
   kind: ChartAnalysis['kind'];
+  session: ChartAnalysis['session'];
   question: string;
   indicatorsJson: string;
   visibleJson: string | null;
@@ -32,7 +33,7 @@ type Row = {
   requestedAt: number;
   answeredAt: number | null;
 };
-const COLUMNS = `id, symbol, period, kind, question, indicators_json AS indicatorsJson, visible_json AS visibleJson, status, answer, bias,
+const COLUMNS = `id, symbol, period, kind, session, question, indicators_json AS indicatorsJson, visible_json AS visibleJson, status, answer, bias,
   chosen_indicators_json AS chosenIndicatorsJson, drawing_ids_json AS drawingIdsJson, plan_json AS planJson,
   close_at AS closeAt, close_5 AS close5, close_20 AS close20, benchmark_at AS benchmarkAt, benchmark_5 AS benchmark5,
   benchmark_20 AS benchmark20, plan_hit AS planHit, requested_at AS requestedAt, answered_at AS answeredAt`;
@@ -50,8 +51,8 @@ export type AnalysisStore = ReturnType<typeof createAnalysisStore>;
 
 export function createAnalysisStore(db: Db) {
   const insert = db.prepare(
-    `INSERT INTO chart_analysis (id, symbol, period, kind, question, indicators_json, visible_json, status, requested_at)
-     VALUES (@id, @symbol, @period, @kind, @question, @indicatorsJson, @visibleJson, 'pending', @requestedAt)`,
+    `INSERT INTO chart_analysis (id, symbol, period, kind, session, question, indicators_json, visible_json, status, requested_at)
+     VALUES (@id, @symbol, @period, @kind, @session, @question, @indicatorsJson, @visibleJson, 'pending', @requestedAt)`,
   );
   const byId = db.prepare<[string], Row>(`SELECT ${COLUMNS} FROM chart_analysis WHERE id = ?`);
   const bySymbol = db.prepare<[string, number], Row>(`SELECT ${COLUMNS} FROM chart_analysis WHERE symbol = ? ORDER BY requested_at DESC LIMIT ?`);
@@ -91,12 +92,13 @@ export function createAnalysisStore(db: Db) {
     fail: (id: string, reason: string, failedAt: number) => (giveUp.run({ id, reason, failedAt }).changes === 1 ? get(id) : null),
     create: (request: AnalysisRequest, requestedAt: number): ChartAnalysis => {
       const id = randomUUID();
-      const { symbol, period, kind, question } = request;
+      const { symbol, period, kind, question, session } = request;
       insert.run({
         id,
         symbol,
         period,
         kind,
+        session,
         question,
         indicatorsJson: JSON.stringify(request.indicators),
         visibleJson: request.visible ? JSON.stringify(request.visible) : null,

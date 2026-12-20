@@ -103,6 +103,21 @@ export function headlineOf(raw: unknown, now: () => number, followed: ReadonlySe
   };
 }
 
+// A stock's own headlines over a window, newest first, for what Hermes sees on its chart: one page of Alpaca's REST API
+// (50 at most), the noise left out; `since`, the moment they cover from: the window's start when the page held all of
+// it, else the oldest headline read. Bounded in time: a voice turn waits for it.
+const STOCK_NEWS_TIMEOUT_MS = 3_000;
+export async function stockNews({ key, secret }: { key: string; secret: string }, symbol: string, from: number, to: number, now: () => number) {
+  const url = new URL(NEWS_URL);
+  for (const [name, value] of Object.entries({ symbols: symbol, start: new Date(from).toISOString(), end: new Date(to).toISOString(), limit: String(PAGE_SIZE), sort: 'desc' })) url.searchParams.set(name, value);
+  const response = await fetch(url, { headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret }, signal: AbortSignal.timeout(STOCK_NEWS_TIMEOUT_MS) });
+  if (!response.ok) throw new Error(t('Alpaca a répondu {status}.', { status: response.status }));
+  const body = (await response.json()) as { news?: unknown; next_page_token?: string | null };
+  const raw = Array.isArray(body.news) ? body.news : [];
+  const oldest = AlpacaNews.safeParse(raw.at(-1)).data?.created_at;
+  return { items: raw.flatMap((news) => headlineOf(news, now, new Set([symbol])) ?? []), since: body.next_page_token && oldest ? Date.parse(oldest) : from };
+}
+
 type NewsFeedOptions = {
   key: string;
   secret: string;

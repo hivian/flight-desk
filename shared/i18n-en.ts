@@ -2238,4 +2238,9 @@ export const EN: Record<string, string | Plural> = {
   'Journal, {count} note non lue': { one: 'Journal, {count} unread note', other: 'Journal, {count} unread notes' },
   'Hermes : {kind}': 'Hermes: {kind}',
   'Hermes : {kind} sur {symbol}': 'Hermes: {kind} on {symbol}',
+  'Les news d’Alpaca sont celles des actions américaines : aucune pour {symbol}, qui n’est pas cotée en dollars.': 'Alpaca’s news are the US stocks’: none for {symbol}, which is not quoted in dollars.',
+  'Pas de clé Alpaca sur le poste (Réglages › Données) : les news ne peuvent pas être lues. Dis que tu ne les vois pas, jamais qu’il n’y en a pas.':
+    'No Alpaca key on the desk (Settings › Data): the news cannot be read. Say you do not see them, never that there are none.',
+  'Le courtier ne donne pas les positions en ce moment : la position et les ordres sur {symbol} sont inconnus.': 'The broker does not give the positions right now: the position and the orders on {symbol} are unknown.',
+  'Aucune page ne parle avec toi en ce moment : l’écran d’une analyse se lit dans get_analysis_request.': 'No page is talking with you right now: an analysis’ screen is read in get_analysis_request.',
 };

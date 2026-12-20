@@ -1,6 +1,6 @@
-import type { Bar, OpenPosition, Period } from '../../../shared/schemas.ts';
 import { language, t } from '../../../shared/i18n.ts';
 import { deskTimeZone } from '../../../shared/time.ts';
+import type { Screen } from '../mcp/analysis-tools.ts';
 import { DESK_CLOCK } from '../mcp/common.ts';
 import { wyoming, type WyomingAddress } from './wyoming.ts';
 
@@ -129,27 +129,67 @@ export async function speak(tts: WyomingAddress, voice: string, text: AsyncItera
   return said.trim();
 }
 
-// The chart the trader is looking at, for Hermes to talk about it without reading it through a tool: its stock, unit,
-// indicators, the position held on it, and the bars in view (the latest of them, at most VIEW_BARS).
-const VIEW_BARS = 120;
+// The screen told to Hermes with each sentence, short, for him to talk about the chart without reading it through a
+// tool: the stock, its unit, hours and range in view; each indicator shown with its settings and its last values in
+// view; the drawings on screen; the position, working orders and price alerts on the stock; its latest headlines; and
+// the bars in view (the latest VIEW_BARS of them, the screen read no further back). A part he cannot see is said so. The
+// whole screen is get_screen's.
+export const VIEW_BARS = 120;
 const DEFAULT_BARS = 60;
-type ChartView = { symbol: string; period: Period; from: number | null; to: number | null; indicators: string[] };
-const figure = (value: number) => Number(value.toPrecision(6));
+const LAST_VALUES = 3;
+const DRAWINGS_TOLD = 20;
+const NEWS_TOLD = 5;
+type Headline = { at: number; headline: string; category: string };
+const told = (items: readonly Headline[]) => items.map((n) => `${DESK_CLOCK.format(n.at)} [${n.category}] ${n.headline}`).join(' | ');
 
-export function chartContext(view: ChartView, bars: readonly Bar[], position: OpenPosition | null): string {
-  const shown = bars.filter((bar) => (view.from === null || bar.time >= view.from) && (view.to === null || bar.time <= view.to));
-  const rows = (shown.length > 0 ? shown : bars.slice(-DEFAULT_BARS)).slice(-VIEW_BARS);
-  const last = rows.at(-1);
+export function screenContext(screen: Screen): string {
+  const { symbol, period, session, visible, bars, indicators, drawings, position, alerts, news } = screen;
+  const unseen = (what: string, part: { reason: string }) => `${what}: not available (${part.reason}). You do not see them: say so if it matters, never guess them.`;
+  const rows = bars.available ? bars.rows : [];
+  // The rows' times and the range's are written by the same clock: they compare as text.
+  const inView = visible ? rows.flatMap((row, i) => (row[0]! >= visible.from && row[0]! <= visible.to ? [i] : [])) : [];
+  const shown = inView.length > 0 ? inView.slice(-VIEW_BARS) : [...rows.keys()].slice(-DEFAULT_BARS);
+  const last = shown.at(-1);
+  const valuesAt = (line: readonly unknown[]) => (last === undefined ? [] : line.slice(Math.max(0, last + 1 - LAST_VALUES), last + 1));
   // Written for Hermes alone, in English as his prompts are; the language he answers in is the desk's, always named.
   return [
-    `Spoken conversation at the desk, in front of the chart: ${view.symbol} on ${view.period}${rows.length > 0 ? `, from ${DESK_CLOCK.format(rows[0]!.time)} to ${DESK_CLOCK.format(last!.time)} (${deskTimeZone} time)` : ''}.`,
+    `Spoken conversation at the desk, in front of the chart: ${symbol} on ${period}, ${session === 'extended' ? 'extended hours (pre-market, after-hours and night included)' : 'regular hours'}${visible ? `, range in view from ${visible.from} to ${visible.to}` : ''} (${deskTimeZone} time).`,
     language() === 'en' ? 'The trader speaks English: answer in spoken English.' : 'The trader speaks French: answer in spoken French, with tu.',
-    view.indicators.length > 0 ? `Indicators shown: ${view.indicators.join(', ')}.` : 'No indicator shown.',
-    position && position.qty !== 0
-      ? `Position held: ${position.qty} ${view.symbol} at an average price of ${figure(position.avgCost)}, now ${figure(position.marketPrice)} ${position.currency}.`
-      : `No position on ${view.symbol}.`,
-    `Bars shown, oldest first [time, open, high, low, close, volume]:`,
-    ...rows.map((bar) => `${DESK_CLOCK.format(bar.time)} ${figure(bar.open)} ${figure(bar.high)} ${figure(bar.low)} ${figure(bar.close)} ${Math.round(bar.volume)}`),
+    !indicators.available
+      ? unseen('Indicators', indicators)
+      : indicators.items.length === 0
+        ? 'No indicator shown.'
+        : `Indicators shown, with the trader's settings, and their last ${LAST_VALUES} values ${inView.length > 0 ? 'in view' : 'on the latest bars'}, oldest first: ${indicators.items
+            .map((item) => {
+              if (item.error !== undefined) return `${item.name}: ${item.error}`;
+              const named = `${item.name}${'params' in item && Array.isArray(item.params) ? `(${item.params.join(', ')})` : ''}`;
+              const lines = Object.entries(item.lines).map(([label, line]) => `${label} ${valuesAt(line).join(', ')}`);
+              return `${named}: ${lines.join('; ')}${'summary' in item && item.summary ? ` ${JSON.stringify(item.summary)}` : ''}`;
+            })
+            .join(' | ')}.`,
+    !drawings.available
+      ? unseen('Drawings', drawings)
+      : drawings.items.length === 0
+        ? `No drawing on screen${drawings.hidden > 0 ? ` (${drawings.hidden} hidden, which the trader does not see)` : ''}.`
+        : [
+            `Drawings on screen (${drawings.items.length}${drawings.hidden > 0 ? `, and ${drawings.hidden} hidden, which the trader does not see` : ''}):`,
+            ...drawings.items.slice(0, DRAWINGS_TOLD).map((d) => `- ${d.tool} by ${d.author === 'hermes' ? 'you' : 'the trader'}${d.name ? ` « ${d.name} »` : ''}${d.text ? ` « ${d.text} »` : ''}: ${d.points.map((p) => `${p.price} at ${p.time}`).join(', ')}${d.set ? ` (set ${d.set})` : ''}`),
+            ...(drawings.items.length > DRAWINGS_TOLD ? [`- and ${drawings.items.length - DRAWINGS_TOLD} more: get_screen.`] : []),
+          ].join('\n'),
+    !position.available
+      ? unseen('Position and working orders', position)
+      : [
+          position.held ? `Position on ${symbol} (${position.account} account): ${JSON.stringify(position.held)}.` : `No position on ${symbol} (${position.account} account).`,
+          position.orders.length > 0 ? `Working orders on ${symbol}: ${JSON.stringify(position.orders)}.` : `No working order on ${symbol}.`,
+          ...('note' in position && position.note ? [position.note] : []),
+        ].join(' '),
+    !alerts.available ? unseen('Price alerts', alerts) : alerts.items.length > 0 ? `Price alerts on ${symbol}: ${JSON.stringify(alerts.items)}.` : `No price alert on ${symbol}.`,
+    !news.available
+      ? unseen('News', news)
+      : `${news.items.length > 0 ? `News on ${symbol} from ${news.from} to ${news.to}, newest first: ${told(news.items.slice(0, NEWS_TOLD))}.` : `No headline on ${symbol} from ${news.from} to ${news.to}.`}${news.latest?.length ? ` Latest since: ${told(news.latest)}.` : ''}`,
+    !bars.available ? unseen('Bars', bars) : `Bars ${inView.length > 0 ? 'in view' : 'latest: the range in view is older than these, get_screen reads it'}, oldest first [time, open, high, low, close, volume]:`,
+    ...shown.map((i) => rows[i]!.join(' ')),
+    'The whole screen (every indicator value on the bars, each drawing in full, the news with their links) comes from get_screen: read it only when the question needs more than this.',
   ].join('\n');
 }
 

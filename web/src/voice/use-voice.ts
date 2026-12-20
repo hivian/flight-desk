@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import { VoiceEvent, type DeskCommand } from '../../../shared/desk-voice.ts';
 import { msg, t } from '../../../shared/i18n.ts';
-import type { Period } from '../../../shared/schemas.ts';
+import type { ChartView } from '../../../shared/schemas.ts';
 import { ApiError, listen, parse } from '../api.ts';
 import { toSpeechRate, turnTaker, type VoiceEnd, type VoiceState } from './speech.ts';
 
@@ -17,7 +17,6 @@ export const VOICE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘E' : '
 // A card under the bar: something done on the desk (done), or an order prepared that waits for the trader (prepared).
 // `open`: the page what was done leads to (a note kept: the journal), opened from the card.
 export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; open?: 'journal' };
-type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
 
 const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
 const NO_DEVICE = msg('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
@@ -51,7 +50,7 @@ type Live = {
   turns: ReturnType<typeof turnTaker>;
 };
 
-export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand) => void = () => undefined, end: VoiceEnd = 'key') {
+export function useVoice(view: () => ChartView, onCommand: (command: DeskCommand) => void = () => undefined, end: VoiceEnd = 'key') {
   const [state, setShown] = useState<VoiceState>('off');
   const [error, setError] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
@@ -158,8 +157,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
   };
 
   const turn = async (current: Live, speech: Int16Array<ArrayBuffer>) => {
-    const { symbol, period, visible, indicators } = viewNow.current();
-    const query = new URLSearchParams({ session: current.session, symbol, period, indicators: indicators.join(', '), ...(visible ? { from: String(visible.from), to: String(visible.to) } : {}) });
+    const query = new URLSearchParams({ session: current.session, view: JSON.stringify(viewNow.current()) });
     const mine = new AbortController();
     current.turn = mine;
     setState('thinking');

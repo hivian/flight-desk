@@ -37,7 +37,7 @@ import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.
 import { mailNotifier } from './monitor/mail.ts';
 import { createCloseWatch, createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
-import { createNewsFeed, createSwitchableNews } from './news/news-feed.ts';
+import { createNewsFeed, createSwitchableNews, stockNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createMailSettings } from './settings/mail-settings.ts';
 import { controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
@@ -258,6 +258,10 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     fundamentals: fundamentalsOf,
     fearGreed,
     news: () => news?.state().items ?? [],
+    stockNews: (symbol, from, to) => {
+      const keys = dataKeys.alpaca();
+      return keys && stockNews(keys, symbol, from, to, Date.now);
+    },
     // Told to the pages at once: the analysis and its drawings appear. Its result goes to Discord too, through the
     // alert route, when the Réglages say so: the trader away from the desk reads it on the phone.
     // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.

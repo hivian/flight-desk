@@ -14,12 +14,13 @@ import { ANALYSIS_ROUTE_MISSING, analysisMessage, registerAnalysisRoutes } from 
 import { quarterSeries } from '../fundamentals/eulerpool.ts';
 import { DESK_CLOCK } from '../mcp/common.ts';
 import { MAX_PAGES } from '../mcp/analysis-tools.ts';
+import { createDeskVoice } from '../voice/desk-voice.ts';
 import type { Bar, ChartSession, Period } from '../../../shared/schemas.ts';
 
 const HOST = '127.0.0.1';
 const PORT = 20_000 + Math.floor(Math.random() * 20_000);
 const TOKEN = 'a-token-long-enough-for-the-test';
-const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Où sont les supports ?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null };
+const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Où sont les supports ?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null, session: 'regular' };
 const json = <T>(result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as T;
 
 let desk: Desk;
@@ -330,6 +331,51 @@ describe('chart analyses', () => {
       await app.close();
       await new Promise((done) => hermes.close(done));
     }
+  });
+});
+
+// The simulated broker noting the hours each page of bars is read in.
+class HoursGateway extends FakeGateway {
+  sessions: (ChartSession | undefined)[] = [];
+  constructor() {
+    super({ now: () => SIMULATED_NOW, tickMs: 0 });
+  }
+  override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
+    this.sessions.push(session);
+    return super.bars(symbol, period, to, session);
+  }
+}
+
+describe('the chart as the trader sees it', () => {
+  it('reads an analysis in the hours its chart showed with its screen, the bar tools in the chart’s hours, and the screen of the page talking', async () => {
+    const gateway = new HoursGateway();
+    const voice = createDeskVoice(() => undefined);
+    desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW, { voice });
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const client = await connected();
+    // A message typed on a chart showing the extended hours: the request carries them, its screen and pack read them.
+    const asked = desk.analyses.create({ ...request, kind: 'chat', session: 'extended' }, SIMULATED_NOW);
+    expect(json(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }))).toMatchObject({
+      session: 'extended',
+      screen: { symbol: 'AIR', session: 'extended', bars: { available: true }, indicators: { available: true, items: [{ name: 'RSI', params: [14, 14] }] }, drawings: { available: true, items: [] }, news: { available: false } },
+    });
+    expect(json<{ chart: { session: string } }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } })).chart.session).toBe('extended');
+    expect(new Set(gateway.sessions)).toEqual(new Set(['extended']));
+    // A bar tool not told reads the hours the chart shows now, kept with its preferences; told, the ones asked.
+    gateway.sessions = [];
+    desk.prefs.set('chart', { session: 'extended' }, SIMULATED_NOW);
+    expect(json(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 5 } }))).toMatchObject({ session: 'extended' });
+    expect(json(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 5, indicators: [{ name: 'RSI' }], session: 'regular' } }))).toMatchObject({ session: 'regular' });
+    expect(gateway.sessions[0]).toBe('extended');
+    expect(gateway.sessions.at(-1)).toBe('regular');
+    // The screen of the page talking with Hermes, while it talks; none out of a voice turn.
+    expect(json<{ error: string }>(await client.callTool({ name: 'get_screen', arguments: {} })).error).toMatch(/Aucune page ne parle avec toi/);
+    voice.begin('page-1', 'Et ce support ?', { symbol: 'AIR', period: '1D', session: 'regular', visible: null, indicators: [{ name: 'EWO', params: [5, 35] }], shownAnalysis: null });
+    expect(json(await client.callTool({ name: 'get_screen', arguments: {} }))).toMatchObject({ symbol: 'AIR', session: 'regular', indicators: { items: [{ name: 'EWO', params: [5, 35] }] }, position: { available: true, held: { symbol: 'AIR', qty: 30 } } });
+    voice.end('page-1');
+    expect(await client.callTool({ name: 'get_screen', arguments: {} })).toMatchObject({ isError: true });
+    await client.close();
   });
 });
 

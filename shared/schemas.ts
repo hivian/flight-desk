@@ -969,7 +969,8 @@ export const AnalysisRequest = z.object({
   indicators: z
     .array(
       z.object({
-        name: z.string().regex(/^[A-Z]{2,10}$/),
+        // The chart's names: letters, a digit after the first (R40, the rule of 40).
+        name: z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/),
         params: z.array(z.number().finite()).max(10),
         // What a comparative strength (RS) is read against.
         benchmark: z.string().min(1).max(20).optional(),
@@ -979,9 +980,15 @@ export const AnalysisRequest = z.object({
     .default([]),
   // The bars on screen when asked, first to last: what the trader is looking at.
   visible: z.object({ from: z.number().int().positive(), to: z.number().int().positive() }).nullable().default(null),
+  // The hours the chart shows, as its RTH / ETH toggle: Hermes reads the bars, indicators and swings in them.
+  session: ChartSession.default('regular'),
 });
 export type AnalysisRequest = z.infer<typeof AnalysisRequest>;
 export type AnalysisIndicator = AnalysisRequest['indicators'][number];
+// What the trader sees on the chart, as the page sends it with each spoken sentence: the stock, its unit, its hours, the
+// bars in view, the indicators shown with their settings, and the analysis whose drawings are on it (null: none).
+export const ChartView = AnalysisRequest.pick({ symbol: true, period: true, session: true, visible: true, indicators: true }).extend({ shownAnalysis: z.string().max(64).nullable().default(null) });
+export type ChartView = z.infer<typeof ChartView>;
 // The trade an analysis proposes, in the stock's currency, on the side of its bias: the page makes the ticket's plan
 // of it, its invalidation the decision's.
 const INVALIDATION_MAX = 500;
