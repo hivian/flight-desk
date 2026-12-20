@@ -107,7 +107,7 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
       </div>
       <span className="tabular-nums text-ink desk:text-right">{shown(kind, valueOf(config, kind))}</span>
       {editing !== kind ? (
-        <button type="button" onClick={() => setEditing(kind)} className="btn btn-secondary btn-sm justify-self-end desk:justify-self-start">
+        <button type="button" onClick={() => setEditing(kind)} className="btn btn-secondary btn-sm justify-self-end desk:justify-self-stretch">
           {kind !== DAY_LOCK ? t('Modifier') : config.dayLock ? t('Désactiver') : t('Activer')}
         </button>
       ) : (
