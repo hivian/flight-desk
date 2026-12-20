@@ -26,12 +26,12 @@ function desk(patch: Partial<ChartDesk> = {}) {
     } as unknown as ChartDesk['drawings'],
     priceAlerts: {
       waiting: () => alerts.filter((alert) => alert.triggeredAt === null),
-      add: (stock: { symbol: string; currency: PriceAlert['currency'] }, price: number, lastPrice: number, at: number) => {
-        const alert: PriceAlert = { id: ID, symbol: stock.symbol, currency: stock.currency, price, direction: price >= lastPrice ? 'above' : 'below', note: null, repeat: false, createdAt: at, triggeredAt: null, triggeredPrice: null };
+      add: (stock: { symbol: string; currency: PriceAlert['currency'] }, price: number, lastPrice: number, at: number, closeUnit: PriceAlert['closeUnit']) => {
+        const alert: PriceAlert = { id: ID, symbol: stock.symbol, currency: stock.currency, price, direction: price >= lastPrice ? 'above' : 'below', note: null, repeat: false, closeUnit, createdAt: at, triggeredAt: null, triggeredPrice: null };
         alerts.push(alert);
         return alert;
       },
-      change: vi.fn((id: string, _price: number, _last: number, { note }: { note?: string | null }) => {
+      change: vi.fn((id: string, _price: number, _last: number, _at: number, { note }: { note?: string | null }) => {
         const alert = alerts.find((each) => each.id === id);
         if (alert && note !== undefined) alert.note = note;
         return alert !== undefined;
@@ -129,7 +129,15 @@ describe('set_price_alert', () => {
     expect(alerts[0]!.note).toBe('sommet d’octobre');
     expect(onPriceAlerts).toHaveBeenCalledWith('AIR');
     const below = await call('set_price_alert', { symbol: 'AIR', price: 140 });
-    expect(below).toMatchObject({ direction: 'below', note: null });
+    expect(below).toMatchObject({ direction: 'below', note: null, closeUnit: null });
+  });
+
+  it('poses an alert on a bar\'s close of the unit asked, and says so to the page talking', async () => {
+    const told = vi.fn();
+    const { call, alerts } = desk({ told });
+    expect(await call('set_price_alert', { symbol: 'AIR', price: 155, closeUnit: '1h' })).toMatchObject({ price: 155, direction: 'above', closeUnit: '1h' });
+    expect(alerts[0]!.closeUnit).toBe('1h');
+    expect(told).toHaveBeenCalledWith('Alerte à la clôture 1 h posée sur AIR à 155.');
   });
 
   it('refuses a stock the desk does not follow, and one without a known price', async () => {
@@ -144,6 +152,8 @@ describe('set_price_alert', () => {
     const { rejects } = desk();
     rejects('set_price_alert', { symbol: 'AIR', price: 0 });
     rejects('set_price_alert', { symbol: 'AIR', price: 155, note: 'x'.repeat(201) });
+    // Weeks have no close an alert waits for.
+    rejects('set_price_alert', { symbol: 'AIR', price: 155, closeUnit: '1W' });
   });
 });
 

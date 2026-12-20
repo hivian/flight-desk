@@ -1,5 +1,5 @@
 import { positionPnl, type TickRule } from '../../../shared/risk.ts';
-import { LEVEL_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
+import { CLOSE_UNIT_COPY, LEVEL_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { actionOf, roleOf } from '../../../shared/orders.ts';
 import type { Account, OpenPosition, OrderType, PlanLevel, PriceAlert, Side, WorkingOrder } from '../../../shared/schemas.ts';
 import { formatCount, formatMoney, formatPct, formatPrice } from '../format.ts';
@@ -94,8 +94,12 @@ type Input = {
   alerts?: readonly PriceAlert[];
 };
 
-// An alert that triggers at each crossing reads so on its line.
-const alertLabel = (repeat: boolean) => (repeat ? t('Alerte récurrente') : t('Alerte'));
+// An alert that triggers at each crossing reads so on its line, one on a bar's close its unit.
+function alertLabel({ repeat, closeUnit }: PriceAlert): string {
+  if (closeUnit === null) return repeat ? t('Alerte récurrente') : t('Alerte');
+  const unit = CLOSE_UNIT_COPY[closeUnit];
+  return repeat ? t('Alerte récurrente, clôture {unit}', { unit }) : t('Alerte, clôture {unit}', { unit });
+}
 
 export function accountLines({ symbol, account, lastPrice, tickOf, drafts = {}, previews = [], alerts = [] }: Input): AccountLine[] {
   const position = account.positions.find((p) => p.symbol === symbol);
@@ -115,7 +119,7 @@ export function accountLines({ symbol, account, lastPrice, tickOf, drafts = {}, 
       });
     });
   for (const alert of alerts) {
-    if (alert.symbol === symbol) orders.push(line(tickOf, { id: `alert-${alert.id}`, kind: 'alert', price: alert.price, label: alertLabel(alert.repeat), editable: true, alertId: alert.id }));
+    if (alert.symbol === symbol) orders.push(line(tickOf, { id: `alert-${alert.id}`, kind: 'alert', price: alert.price, label: alertLabel(alert), editable: true, alertId: alert.id }));
   }
   for (const preview of previews) {
     orders.push(line(tickOf, { id: `${PREVIEW_ID}-${preview.leg}`, kind: preview.kind, price: preview.price, label: preview.label, editable: true, preview: preview.leg }));

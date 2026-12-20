@@ -1,8 +1,8 @@
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { snapToTick, tickDecimals, tickRule, type Plan, type Sizing } from '../../../shared/risk.ts';
-import { SIDE_COPY } from '../../../shared/copy.ts';
+import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
-import { cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
+import { CloseUnit, cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
 import { K_PERIOD } from './bar-feed.ts';
 import { ToolRail } from './ToolRail.tsx';
 import { useOrderActions } from './use-order-actions.ts';
@@ -36,6 +36,7 @@ import { useRestyle } from './use-restyle.ts';
 import { FibSettings } from './FibSettings.tsx';
 import { PlanSettings } from './PlanSettings.tsx';
 import { AlertEdit } from './AlertEdit.tsx';
+import type { AlertSettings } from '../use-price-alerts.ts';
 import { OrderEdit } from './OrderEdit.tsx';
 import { MergeOrdersDialog, type Merge } from './MergeOrdersDialog.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
@@ -102,20 +103,21 @@ type Props = {
   onIndicatorAction: (name: IndicatorName, action: LegendAction) => void;
   // The chart's context menu: every indicator off at once.
   onIndicatorsClear: () => void;
-  // The price alerts waiting, every stock's; one posed from the chart's menu, moved or removed on its line.
+  // The price alerts waiting, every stock's; one posed from the chart's menu (on a touch, or on the close of the
+  // chart's unit), moved or removed on its line.
   alerts: readonly PriceAlert[];
-  onAlertAdd: (price: number) => void;
+  onAlertAdd: (price: number, closeUnit: CloseUnit | null) => void;
   // Its line dragged (no settings given: they stay), or its window saved.
-  onAlertChange: (alertId: string, price: number, settings?: { note: string; repeat: boolean }) => void;
+  onAlertChange: (alertId: string, price: number, settings?: AlertSettings) => void;
   onAlertRemove: (alertId: string) => void;
   onLastPrice: (symbol: string, price: number) => void;
 };
 
-// A right click on the chart: a price alert at the price clicked, then the two sweeps a trader asks for when a chart is
-// cluttered, each undoable or redoable in its own way (the indicators come back from the menu or a template, the
-// drawings with ⌘Z).
+// A right click on the chart: a price alert at the price clicked, on a touch or on the close of the chart's unit when an
+// alert may wait for one, then the two sweeps a trader asks for when a chart is cluttered, each undoable or redoable in
+// its own way (the indicators come back from the menu or a template, the drawings with ⌘Z).
 type MenuAt = { x: number; y: number; alertPrice: string | null };
-function ContextMenu({ at, indicators, onAddAlert, onClearIndicators, onClearDrawings, onClose }: { at: MenuAt; indicators: number; onAddAlert: () => void; onClearIndicators: () => void; onClearDrawings: () => void; onClose: () => void }) {
+function ContextMenu({ at, closeUnit, indicators, onAddAlert, onClearIndicators, onClearDrawings, onClose }: { at: MenuAt; closeUnit: CloseUnit | null; indicators: number; onAddAlert: (closeUnit: CloseUnit | null) => void; onClearIndicators: () => void; onClearDrawings: () => void; onClose: () => void }) {
   const item = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left text-ink-2 hover:bg-raised hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent';
   const close = useEffectEvent(onClose);
   // Escape closes it wherever the focus is: its first item may be disabled, and take none.
@@ -133,9 +135,14 @@ function ContextMenu({ at, indicators, onAddAlert, onClearIndicators, onClearDra
         style={{ left: at.x, top: at.y }}
         className="absolute z-40 w-64 rounded-control border border-rule bg-panel p-1 text-2xs shadow-pop"
       >
-        <button type="button" role="menuitem" autoFocus disabled={at.alertPrice === null} onClick={() => { onAddAlert(); onClose(); }} className={item}>
+        <button type="button" role="menuitem" autoFocus disabled={at.alertPrice === null} onClick={() => { onAddAlert(null); onClose(); }} className={item}>
           <span>{at.alertPrice === null ? t('Créer une alerte') : t('Créer une alerte à {price}', { price: at.alertPrice })}</span>
         </button>
+        {closeUnit && at.alertPrice !== null && (
+          <button type="button" role="menuitem" onClick={() => { onAddAlert(closeUnit); onClose(); }} className={item}>
+            <span>{t('Créer une alerte à la clôture {unit} à {price}', { unit: CLOSE_UNIT_COPY[closeUnit], price: at.alertPrice })}</span>
+          </button>
+        )}
         <span className="my-1 block h-px bg-rule" aria-hidden="true" />
         <button type="button" role="menuitem" disabled={indicators === 0} onClick={() => { onClearIndicators(); onClose(); }} className={item}>
           <span>{t('Retirer tous les indicateurs')}</span>
@@ -416,8 +423,9 @@ export function Chart(props: Props) {
         {contextMenu && (
           <ContextMenu
             at={contextMenu}
+            closeUnit={CloseUnit.safeParse(period).data ?? null}
             indicators={indicators.length}
-            onAddAlert={() => contextMenu.price !== null && props.onAlertAdd(contextMenu.price)}
+            onAddAlert={(closeUnit) => contextMenu.price !== null && props.onAlertAdd(contextMenu.price, closeUnit)}
             onClearIndicators={props.onIndicatorsClear}
             onClearDrawings={drawings.clear}
             onClose={() => setContextMenu(null)}

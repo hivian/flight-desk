@@ -1,3 +1,4 @@
+import { CLOSE_UNIT_COPY } from '../../../shared/copy.ts';
 import { formatCount, formatUnitPrice } from '../../../shared/format.ts';
 import type { FillEvent, PriceAlert } from '../../../shared/schemas.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -11,8 +12,9 @@ export function fillNotice(fill: FillEvent): FootNotice {
   return { text: t('{symbol} : {what}, {qty} actions à {price}.', { symbol: fill.symbol, what, qty: formatCount(fill.qty), price: formatUnitPrice(fill.price, fill.currency) }), tone: fill.role === 'stop' ? 'critical' : 'good' };
 }
 
-// A price alert reached, in the alerts' amber: its level, the quote that reached it, and its note.
-export const priceAlertNotice = ({ symbol, currency, price, triggeredPrice, note }: PriceAlert): FootNotice => ({
-  text: `${t('{symbol} : alerte {price} déclenchée à {at}.', { symbol, price: formatUnitPrice(price, currency), at: formatUnitPrice(triggeredPrice ?? price, currency) })}${note ? ` ${note}` : ''}`,
-  tone: 'warning',
-});
+// A price alert reached, in the alerts' amber: its level, the quote or the close that reached it, and its note.
+export function priceAlertNotice({ symbol, currency, price, closeUnit, triggeredPrice, note }: PriceAlert): FootNotice {
+  const prices = { symbol, price: formatUnitPrice(price, currency), at: formatUnitPrice(triggeredPrice ?? price, currency) };
+  const reached = closeUnit ? t('{symbol} : alerte {price} déclenchée, clôture {unit} à {at}.', { ...prices, unit: CLOSE_UNIT_COPY[closeUnit] }) : t('{symbol} : alerte {price} déclenchée à {at}.', prices);
+  return { text: `${reached}${note ? ` ${note}` : ''}`, tone: 'warning' };
+}

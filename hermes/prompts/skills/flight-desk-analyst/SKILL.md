@@ -1,7 +1,7 @@
 ---
 name: flight-desk-analyst
 description: Answer the trader's chart analyses on Flight Desk, read through the flight-desk MCP tools (bars, every indicator of the chart, the trader's drawings, fundamentals, the news, the market context, your own record), and write the analysis back with drawings on the chart.
-version: 1.33.0
+version: 1.34.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -88,7 +88,7 @@ Call `record_chart_analysis` once, with:
   - `## En bref`: three bullets at most, one idea each, in plain words, one number at most per bullet: what the structure says, what momentum and participation say, what the market around does.
   - `## Niveaux`: two to four bullets, from the lowest to the highest, each `price — what it is, what it means` (« 112,93 — creux de C, invalidation »). The invalidation is one of them.
   - `## Scénarios`: `Haussier :` one sentence, the trigger then the path and the target; `Baissier :` the same; a last bullet on the one you favour and why.
-  - `## À surveiller`: one or two bullets: the next sessions, the event coming, the position held if any.
+  - `## À surveiller`: one or two bullets: the next sessions, the event coming, the position held if any. When a scenario turns on a close beyond a level, propose the alert that watches it, on the close of the unit asked: « une alerte à la clôture 1 h au-dessus de 115,20 te préviendra : demande-la » (« an alert on the 1 h close above 115.20 would tell you: ask for it »). Write that one is posed only if you posed it, with `set_price_alert` and its `closeUnit`, and pose one only when the trader asks.
   - `## Détail`: the technical reading, as long as it needs to be (the trader unfolds it when he wants it): the count and its ratios, what each scale says, the oscillator's readings, volume, relative strength, the value area, what the tools refused, and your confidence with its reason.
   A number belongs in « Niveaux » or in « Détail »; above them, words. This shape is the two analyses'; a `chat` message takes a few lines of prose and nothing of it.
 - `bias`: haussier, baissier or neutre, the reading on the unit asked.

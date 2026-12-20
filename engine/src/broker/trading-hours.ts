@@ -43,6 +43,13 @@ export function sessionHoursOf(detail: { contract: { secType?: string; currency?
   return hours && secType === 'STK' && currency === 'USD' ? { ...hours, day: US_DAY } : hours;
 }
 
+// The end of the regular session on a bar's day: a daily bar's date (IBKR stamps it at midnight UTC), an intraday bar's
+// day in the exchange's zone; null for a day closed or beyond the hours IBKR gave.
+export function regularEnd(hours: TradingHours, time: number, daily: boolean): number | null {
+  const p = zonedParts(time, daily ? 'UTC' : hours.zone);
+  return hours.days.get(`${p.year}${pad(p.month)}${pad(p.day)}`)?.end ?? null;
+}
+
 // The session a trade belongs to: the night's outside a stock's day hours, else within a day's regular hours, before
 // them or after (a day closed counts as after the last session). Null for a day IBKR's hours do not reach: they are to
 // be asked again.

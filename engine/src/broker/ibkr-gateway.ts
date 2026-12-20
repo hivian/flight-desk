@@ -723,6 +723,10 @@ export class IbkrGateway implements BrokerGateway {
     };
   }
 
+  tradingHours(symbol: string): TradingHours | null {
+    return this.#tracked.get(symbol)?.hours ?? null;
+  }
+
   // IBKR's live updates are of all hours (the library asks them so): a regular chart takes them as they come.
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session: ChartSession = 'regular'): () => void {
     if (isFolded(period)) return onFoldedBar(this, symbol, period, listener, session);

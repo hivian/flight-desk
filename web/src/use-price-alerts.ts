@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { API } from '../../shared/api.ts';
-import type { PriceAlert } from '../../shared/schemas.ts';
+import type { CloseUnit, PriceAlert } from '../../shared/schemas.ts';
 import { deleteJson, getJson, patchJson, postJson } from './api.ts';
+
+// What the alert's window sets besides its price.
+export type AlertSettings = { note: string; repeat: boolean; closeUnit: CloseUnit | null };
 
 // The price alerts waiting, every stock's, read again after each change and when one is reached. A change shows at
 // once, before the engine answers: a line dragged then double-clicked opens on its new price. A change refused throws,
@@ -14,10 +17,10 @@ export function usePriceAlerts() {
   return {
     alerts,
     reload,
-    add: (symbol: string, price: number, lastPrice: number) => changed(postJson(API.priceAlerts, { symbol, price, lastPrice })),
+    add: (symbol: string, price: number, lastPrice: number, closeUnit: CloseUnit | null = null) => changed(postJson(API.priceAlerts, { symbol, price, lastPrice, closeUnit })),
     // Without its settings, the alert keeps its own.
-    change: (id: string, price: number, lastPrice: number, settings?: { note: string; repeat: boolean }) => {
-      const set = settings && { note: settings.note.trim() || null, repeat: settings.repeat };
+    change: (id: string, price: number, lastPrice: number, settings?: AlertSettings) => {
+      const set = settings && { ...settings, note: settings.note.trim() || null };
       setAlerts((current) => current.map((a) => (a.id === id ? { ...a, price, ...set } : a)));
       return changed(patchJson(`${API.priceAlerts}/${id}`, { price, lastPrice, ...settings }));
     },

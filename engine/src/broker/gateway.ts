@@ -2,6 +2,7 @@ import type { MarketContext } from '../../../shared/market-context.ts';
 import type { Plan } from '../../../shared/risk.ts';
 import { isCurrency, type Bar, type BrokerAccount, type ChartSession, type Currency, type Instrument, type OrderType, type Period, type Quote, type SymbolMatch } from '../../../shared/schemas.ts';
 import type { WatchItem, Company } from '../../../shared/schemas.ts';
+import type { TradingHours } from './trading-hours.ts';
 
 // outsideRth: eligible outside regular hours at IBKR, on every leg but one at the market.
 export type BracketOrder = Plan & { symbol: string; orderType: OrderType; qty: number; ref: string; outsideRth?: boolean };
@@ -92,6 +93,9 @@ export interface BrokerGateway {
   // The S&P 500's daily bars, the market Hermes' calls are scored against; absent from a broker without them.
   benchmarkBars?(): Promise<Bar[]>;
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session?: ChartSession): () => void;
+  // The stock's regular hours, day by day: where its daily bar closes and its last intraday one is cut short. Absent from
+  // a broker without them (the simulated one), null until IBKR gives them.
+  tradingHours?(symbol: string): TradingHours | null;
   onAccount(listener: (account: BrokerAccount) => void): () => void;
   // Last price and previous close of every followed stock given a live quote, as they change.
   onQuote(listener: (quote: Quote) => void): () => void;

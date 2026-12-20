@@ -177,7 +177,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   proved there earns a paper trial, not trust.
 - **Never sends an order**: by voice Hermes prepares one in the ticket; it leaves only when you confirm it.
 
-**Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts, account alerts (margin, day loss, earnings) on screen with a sound, and by Discord or email if you want them, an
+**Also**: a news tab of the headlines that move markets, a discreet mode for screen sharing, price alerts (on a touch or on a bar's close, the daily one at the regular session's close), account alerts (margin, day loss, earnings) on screen with a sound, and by Discord or email if you want them, an
 optional morning mantra, English or French.
 
 ## Limits
