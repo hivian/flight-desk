@@ -5,7 +5,7 @@ import type { DataKeysChange, DataSourcesStatus } from '../../../shared/schemas.
 import { errorText, getJson, putJson } from '../api.ts';
 import { useEngineData } from '../use-engine.ts';
 
-// What each optional source adds, and its free plan, as the README's table says.
+// What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
 const NEWS = {
   adds: msg('L’onglet News : les titres Benzinga qui font bouger les marchés, filtrés sur tes positions et tes listes.'),
   free: msg('Gratuit : news incluses, 200 requêtes par minute.'),

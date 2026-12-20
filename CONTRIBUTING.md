@@ -24,6 +24,19 @@ npm run web      # the page on http://127.0.0.1:5180, with hot reload, /api rela
 
 The simulated broker (`DESK_BROKER=fake`, the default) gives you quotes, fills and an account without any IBKR login.
 
+## Layout
+
+Everything runs on the trader's machine and listens on it only: in Docker on macOS, Windows or Linux, or the engine as
+a service on a Linux machine. The [architecture picture](./site/media/architecture.svg) shows what talks to what.
+
+```
+shared/   contract between engine and page (zod), risk maths, texts (French source, English in i18n-en.ts)
+engine/   Fastify: routes, live stream (SSE), the trading module (the only writer at the broker),
+          SQLite journal, simulated broker and IBKR connector, MCP server for Hermes, the lab
+web/      React + Vite + Tailwind: chart, ticket, views
+gateway/  the two IB Gateways (Docker, IBC)        hermes/  the Hermes instance, its prompts, the speech servers
+```
+
 ## Checks
 
 Run them before you open a pull request. CI runs the same ones, and a pull request merges only once they all pass,
@@ -56,7 +69,8 @@ database, socket or server, `*.e2e.test.ts` for the browser, `*.paper.test.ts` f
 - **Dependencies are updated by hand** (`npm outdated`, then a `build(deps): …` pull request). Dependabot only opens a
   pull request for a known vulnerability.
 
-The design rules are in [docs/DESIGN.md](./docs/DESIGN.md) and the operations guide in [docs/OPERATIONS.md](./docs/OPERATIONS.md).
+The design rules are in [docs/DESIGN.md](./docs/DESIGN.md), the operations guide in [docs/OPERATIONS.md](./docs/OPERATIONS.md)
+and the assistant in [docs/HERMES.md](./docs/HERMES.md).
 
 ## Licence
 

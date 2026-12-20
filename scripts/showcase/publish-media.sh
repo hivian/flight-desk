@@ -38,7 +38,6 @@ done <<'LIST'
 22-stop-suiveur trailing-stop
 23-verrou-du-jour day-lock
 LIST
-for name in plan-and-ticket order-summary voice performance lab observation-month setups scanner; do cp "$site/$name.webp" "$readme/"; done
 
 cp "$root/web/public/logo.svg" "$site/"
 
