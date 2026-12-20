@@ -155,7 +155,7 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   brackets, market, stop, limit, extended hours, partial exits.
 - **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning
   recorded with the order, never a silent block; no order is sent twice. Optional day lock: once the day's loss or its
-  number of trades is reached, new entries stop until midnight (Paris), the ticket says why; exits, stops and cancels
+  number of trades is reached, new entries stop until midnight in the desk's time zone, the ticket says why; exits, stops and cancels
   still go.
 
 **Record**
