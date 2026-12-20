@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { LimitConfig, ObservationReport } from '../../shared/schemas.ts';
-import { AccountSwitcher } from './shell/AccountSwitcher.tsx';
+import { AccountSwitcher, reconnect } from './shell/AccountSwitcher.tsx';
 import { LimitsView } from './limits/LimitsView.tsx';
 import { ProcessRules } from './limits/ProcessRules.tsx';
 import { FlexSettingsForm } from './settings/FlexSettingsForm.tsx';
@@ -193,5 +193,16 @@ describe('rules and settings', () => {
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
     await screen.findByText('Simulation indisponible.');
     expect(asked).toEqual([`POST ${API.accountSwitch}`]);
+  });
+
+  it('opens the account in use again from the caution of a cut link', async () => {
+    const bodies: unknown[] = [];
+    engine((_url, init) => {
+      bodies.push(JSON.parse(init?.body as string));
+      return json({ error: 'IBKR injoignable.' }, 409);
+    });
+    render(<AccountSwitcher mode="paper" connected={false} />);
+    reconnect();
+    await waitFor(() => expect(bodies).toEqual([{ mode: 'paper', confirmLive: false }]));
   });
 });

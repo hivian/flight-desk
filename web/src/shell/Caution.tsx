@@ -8,7 +8,7 @@ import { t } from '../../../shared/i18n.ts';
 // or what IBKR did on its own to an order. Masked, it comes back once it changes.
 export function Caution({ link, notice }: { link: LinkProblem | null; notice: BrokerNotice | null }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const shown = link ?? (notice ? { title: t('IBKR et tes ordres'), detail: notice.message } : null);
+  const shown: LinkProblem | null = link ?? (notice ? { title: t('IBKR et tes ordres'), detail: notice.message } : null);
   const key = shown && `${shown.title}|${shown.detail}`;
   if (!shown || key === dismissed) return null;
   return (
@@ -22,6 +22,11 @@ export function Caution({ link, notice }: { link: LinkProblem | null; notice: Br
         {shown.title}
       </span>
       <span className="text-2xs">{shown.detail}</span>
+      {shown.action && (
+        <button type="button" onClick={shown.action.run} className="btn btn-secondary btn-sm">
+          {shown.action.label}
+        </button>
+      )}
       <button type="button" aria-label={t('Masquer')} title={t("Masquer jusqu'au prochain changement")} onClick={() => setDismissed(key)} className="px-1 text-muted hover:text-white">
         ✕
       </button>

@@ -56,7 +56,7 @@ describe('engine data in the page', () => {
   it('says what keeps the desk from trading on live figures', () => {
     const account = (patch: Partial<Account>) => ({ connected: true, ...patch }) as Account;
     expect(linkProblem(null, false)?.title).toBe('Moteur injoignable');
-    expect(linkProblem(account({ connected: false }), true)?.title).toBe('IBKR déconnecté');
+    expect(linkProblem(account({ connected: false, mode: 'paper', simulated: false }), true)).toMatchObject({ title: 'IBKR déconnecté', action: { label: 'Reconnecter le compte démo' } });
     expect(linkProblem(account({}), true)).toBeNull();
   });
 

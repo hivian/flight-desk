@@ -58,6 +58,10 @@ describe('views', () => {
   it('shows the link problem first, then what IBKR did, until dismissed', () => {
     const { rerender } = render(<Caution link={{ title: 'IBKR déconnecté', detail: 'Cours figés.' }} notice={{ at: 1, message: 'IBKR a refusé le stop.' }} />);
     expect(screen.getByRole('alert').textContent).toMatch(/IBKR déconnecté/);
+    const run = vi.fn();
+    rerender(<Caution link={{ title: 'IBKR déconnecté', detail: 'Cours figés.', action: { label: 'Reconnecter le compte démo', run } }} notice={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnecter le compte démo' }));
+    expect(run).toHaveBeenCalledOnce();
     rerender(<Caution link={null} notice={{ at: 1, message: 'IBKR a refusé le stop.' }} />);
     expect(screen.getByRole('alert').textContent).toMatch(/IBKR a refusé le stop/);
     fireEvent.click(screen.getByRole('button', { name: 'Masquer' }));
