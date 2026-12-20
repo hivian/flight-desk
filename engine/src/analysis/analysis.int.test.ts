@@ -12,6 +12,9 @@ import { addDays } from '../../../shared/time.ts';
 import type { AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
 import { ANALYSIS_ROUTE_MISSING, analysisMessage, registerAnalysisRoutes } from './analysis-routes.ts';
 import { quarterSeries } from '../fundamentals/eulerpool.ts';
+import { DESK_CLOCK } from '../mcp/common.ts';
+import { MAX_PAGES } from '../mcp/analysis-tools.ts';
+import type { Bar, ChartSession, Period } from '../../../shared/schemas.ts';
 
 const HOST = '127.0.0.1';
 const PORT = 20_000 + Math.floor(Math.random() * 20_000);
@@ -329,3 +332,116 @@ describe('chart analyses', () => {
     }
   });
 });
+
+// The simulated broker with shorter pages, as IBKR's are on most units, a history that may start later, and a page that
+// may fail: each page asked is noted with its end.
+class PagedGateway extends FakeGateway {
+  asked: (number | undefined)[] = [];
+  readonly options: { pageBars: number; since?: number; failPage?: number };
+  constructor(options: PagedGateway['options']) {
+    super({ now: () => SIMULATED_NOW, tickMs: 0 });
+    this.options = options;
+  }
+  override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
+    this.asked.push(to);
+    if (this.asked.length === this.options.failPage) throw new Error('IBKR ne répond pas');
+    return (await super.bars(symbol, period, to, session)).slice(-this.options.pageBars).filter((bar) => bar.time >= (this.options.since ?? 0));
+  }
+}
+// The whole simulated history of a stock on a unit, every page of it.
+async function wholeHistory(symbol: string, period: Period): Promise<Bar[]> {
+  const gateway = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 });
+  let bars = await gateway.bars(symbol, period);
+  for (let older = await gateway.bars(symbol, period, bars[0]!.time); older.length > 0; older = await gateway.bars(symbol, period, bars[0]!.time)) bars = [...older, ...bars];
+  return bars;
+}
+type Read = { from?: string; to?: string; history: 'complete' | 'more'; incomplete?: { reason: string; pages?: number; error?: string; missingBefore: string } };
+type BarsResult = Read & { bars: (string | number)[][] };
+
+describe('history paged back as the chart does', () => {
+  async function deskOn(gateway: FakeGateway): Promise<Client> {
+    desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW, {});
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    return connected();
+  }
+
+  it('reads older pages until the count is covered, each before the oldest bar held, and says what it read', async () => {
+    const all = await wholeHistory('AIR', '1D');
+    const gateway = new PagedGateway({ pageBars: 100 });
+    const client = await deskOn(gateway);
+    const read = json<BarsResult>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 450 } }));
+    // Five pages of 100, the bars in order without a double, the latest 450 of the history.
+    expect(read.bars.map(([time]) => time)).toEqual(all.slice(-450).map((bar) => DESK_CLOCK.format(bar.time)));
+    expect(gateway.asked).toEqual([undefined, ...[100, 200, 300, 400].map((n) => all.at(-n)!.time)]);
+    expect(read).toMatchObject({ from: DESK_CLOCK.format(all.at(-450)!.time), to: DESK_CLOCK.format(all.at(-1)!.time), history: 'more' });
+    expect(read).not.toHaveProperty('incomplete');
+    // From a day: every bar since then, paged back to it.
+    const since = json<BarsResult>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', from: DESK_CLOCK.format(all.at(-250)!.time).slice(0, 10) } }));
+    expect(since.bars).toHaveLength(250);
+    expect(since.from).toBe(DESK_CLOCK.format(all.at(-250)!.time));
+    // The swings and the indicators say what they read too.
+    const swings = json<Read & { bars: number }>(await client.callTool({ name: 'get_swings', arguments: { symbol: 'AIR', period: '1D', count: 300 } }));
+    expect(swings).toMatchObject({ bars: 300, from: DESK_CLOCK.format(all.at(-300)!.time), history: 'more' });
+    const read20 = json<Read & { times: string[] }>(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 20, indicators: [{ name: 'RSI' }] } }));
+    expect(read20).toMatchObject({ from: read20.times[0], to: read20.times.at(-1), history: 'more' });
+    await client.close();
+  });
+
+  it('stops at the cap and at the start of the history, and says which', async () => {
+    const all = await wholeHistory('AIR', '1D');
+    let gateway = new PagedGateway({ pageBars: 100 });
+    let client = await deskOn(gateway);
+    const capped = json<BarsResult>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 1000 } }));
+    expect(gateway.asked).toHaveLength(MAX_PAGES);
+    expect(capped.bars).toHaveLength(MAX_PAGES * 100);
+    expect(capped).toMatchObject({ history: 'more', incomplete: { reason: 'cap', pages: MAX_PAGES, missingBefore: capped.from } });
+    // A count reaching before what the desk can read is refused, not checked on bars that start after it.
+    const old = all.at(-900)!;
+    const counts = [{ name: 'ancien', tool: 'elliottCorrection', points: [old, all.at(-700)!, all.at(-500)!, all.at(-300)!].map((bar, i) => ({ time: DESK_CLOCK.format(bar.time), price: i % 2 ? bar.low : bar.high })) }];
+    const refused = await client.callTool({ name: 'check_wave_counts', arguments: { symbol: 'AIR', period: '1D', counts } });
+    expect(refused).toMatchObject({ isError: true });
+    expect((refused.content as { text: string }[])[0]!.text).toContain(`commencent au ${capped.from}`);
+    await client.close();
+    await desk.mcp.close();
+
+    // The stock's first bar 700 bars back: the read ends there, complete.
+    gateway = new PagedGateway({ pageBars: 200, since: all.at(-700)!.time });
+    client = await deskOn(gateway);
+    const whole = json<BarsResult>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 1000 } }));
+    expect(whole.bars).toHaveLength(700);
+    expect(whole).toMatchObject({ from: DESK_CLOCK.format(all.at(-700)!.time), history: 'complete' });
+    expect(whole).not.toHaveProperty('incomplete');
+    // A count within it, its origin older than the latest page, is set on the bars there: its first turn on a bar's high
+    // or low.
+    const within = counts.map((c) => ({ ...c, points: [all.at(-650)!, ...[-500, -400, -300].map((n) => all.at(n)!)].map((bar, i) => ({ time: DESK_CLOCK.format(bar.time), price: (i % 2 ? bar.low : bar.high) + (i === 0 ? 0.37 : 0) })) }));
+    const checked = json<{ counts: { turns: { time: string; price: number }[] }[] }>(await client.callTool({ name: 'check_wave_counts', arguments: { symbol: 'AIR', period: '1D', counts: within } }));
+    const origin = checked.counts[0]!.turns[0]!;
+    const under = all.find((bar) => DESK_CLOCK.format(bar.time) === origin.time)!;
+    expect([under.high, under.low]).toContain(origin.price);
+    await client.close();
+  });
+
+  it('says which range is missing when a page fails part way', async () => {
+    const all = await wholeHistory('AIR', '1D');
+    const client = await deskOn(new PagedGateway({ pageBars: 100, failPage: 3 }));
+    const cut = json<BarsResult>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 450 } }));
+    expect(cut.bars).toHaveLength(200);
+    expect(cut).toMatchObject({ from: DESK_CLOCK.format(all.at(-200)!.time), history: 'more', incomplete: { reason: 'failed', error: 'IBKR ne répond pas', missingBefore: DESK_CLOCK.format(all.at(-200)!.time) } });
+    await client.close();
+  });
+
+  it('gives in the pack the range in view with its context, older than the latest page', async () => {
+    const all = await wholeHistory('AIR', '1D');
+    const client = await deskOn(new PagedGateway({ pageBars: 100 }));
+    const asked = desk.analyses.create({ ...request, visible: { from: all.at(-350)!.time, to: all.at(-1)!.time } }, SIMULATED_NOW);
+    const { chart } = json<{ chart: BarsResult & { swingsFrom: string; indicators: { lines: Record<string, unknown[]> }[] } }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } }));
+    // The 350 bars in view and the 100 before them, to the last bar; the indicators aligned with them.
+    expect(chart.bars).toHaveLength(450);
+    expect(chart).toMatchObject({ from: DESK_CLOCK.format(all.at(-450)!.time), to: DESK_CLOCK.format(all.at(-1)!.time), history: 'more' });
+    expect(Object.values(chart.indicators[0]!.lines)[0]).toHaveLength(450);
+    expect(chart.swingsFrom <= chart.from!).toBe(true);
+    await client.close();
+  });
+});
+

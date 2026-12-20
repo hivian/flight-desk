@@ -1405,6 +1405,10 @@ export const EN: Record<string, string | Plural> = {
   'Tracé {n} ({tool}) : {wanted} point(s) attendu(s), {got} reçu(s).': 'Drawing {n} ({tool}): {wanted} point(s) expected, {got} received.',
   'Tracé {n} : une date n’est ni YYYY-MM-DD ni YYYY-MM-DD HH:mm.': 'Drawing {n}: a date is neither YYYY-MM-DD nor YYYY-MM-DD HH:mm.',
   'Tracé {n} refusé : {reason}.': 'Drawing {n} refused: {reason}.',
+  'Les bougies {period} lues commencent au {from} ({why}) : le point du {time} est avant, le comptage ne peut pas être vérifié.': 'The {period} bars read start on {from} ({why}): the point of {time} is before them, the count cannot be checked.',
+  'début de son historique': 'the start of its history',
+  '{pages} pages d’historique au plus par lecture : compte sur une unité plus grande': '{pages} pages of history per read at most: count on a larger unit',
+  'page précédente en échec : {error}': 'the page before failed: {error}',
   // Crypto Fear & Greed Index
   Sentiment: 'Sentiment',
   'Crypto Fear & Greed Index': 'Crypto Fear & Greed Index',

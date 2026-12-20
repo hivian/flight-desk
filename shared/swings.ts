@@ -8,7 +8,7 @@ type Turn = { timestamp: number; value: number };
 
 // How far a turn of a wave count is moved to the bar that made it: this many bars either side, a week of days (a weekly
 // turn is dated on its week's first day, its extreme often on the last).
-const SNAP_BARS = 5;
+export const SNAP_BARS = 5;
 
 // Swings at a threshold in percent, oldest first, alternating high and low; the last one, the extreme still running,
 // is not confirmed yet. A bar that makes a new extreme extends the move, even when it also spans the threshold: which
