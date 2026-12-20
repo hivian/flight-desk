@@ -1,7 +1,7 @@
 import { futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, fxRate, roundToTick } from '../../../shared/risk.ts';
 import { applyFill, roleOf } from '../../../shared/orders.ts';
-import { continuousRoot, isIsin, type Bar, type BrokerAccount, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
+import { continuousRoot, isIsin, type ScanCode, type ScanMarket, type ScanRow, type Bar, type BrokerAccount, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
 import type { WatchItem } from '../../../shared/schemas.ts';
 import { MINUTE_MS } from '../../../shared/time.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from './gateway.ts';
@@ -10,6 +10,8 @@ import { FIXTURES, MINUTES_PER_SESSION, SIMULATION, UNIVERSE, gaussian, history,
 import { t } from '../../../shared/i18n.ts';
 
 const MAX_MATCHES = 12;
+// The exchange of each scanned market, as the simulated stocks name it: none of them trades at Xetra nor in Hong Kong.
+const SCANNED_EXCHANGE: Record<ScanMarket, string> = { US: 'NASDAQ', PARIS: 'Euronext', XETRA: 'IBIS', HK: 'SEHK' };
 
 const POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
   { symbol: 'AAPL', qty: 20, avgCost: 182.4 },
@@ -128,6 +130,25 @@ export class FakeGateway implements BrokerGateway {
     return UNIVERSE.filter((f) => (isIsin(wanted) ? f.isin === wanted : f.symbol.startsWith(wanted) || f.name.toUpperCase().includes(wanted) || futures.includes(continuousRoot(f.symbol) ?? '')))
       .slice(0, MAX_MATCHES)
       .map(({ symbol, name, currency, exchange }) => ({ symbol, name, currency, exchange }));
+  }
+
+  // IBKR's scanner on the simulated market: its stocks of that market, by the day's change or by their volume.
+  async scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]> {
+    const change = (symbol: string) => {
+      const quote = this.quote(symbol);
+      return quote?.previousClose ? quote.last / quote.previousClose - 1 : 0;
+    };
+    const order: Record<ScanCode, (f: Fixture) => number> = {
+      TOP_PERC_GAIN: (f) => -change(f.symbol),
+      TOP_PERC_LOSE: (f) => change(f.symbol),
+      MOST_ACTIVE: (f) => -f.minuteVolume * f.price,
+      HOT_BY_VOLUME: (f) => -f.minuteVolume,
+      HIGH_VS_52W_HL: (f) => -change(f.symbol),
+      LOW_VS_52W_HL: (f) => change(f.symbol),
+    };
+    return UNIVERSE.filter((f) => f.exchange === SCANNED_EXCHANGE[market])
+      .sort((a, b) => order[code](a) - order[code](b))
+      .map(({ symbol, name, currency, exchange }, i) => ({ rank: i + 1, symbol, name, currency, exchange }));
   }
 
   async follow(item: WatchItem): Promise<Instrument> {

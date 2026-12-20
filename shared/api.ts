@@ -60,6 +60,8 @@ export const API = {
   analyses: '/api/analyses',
   // A stock's market context from the broker (?symbol=): shortable, implied volatility, relative strength, regime, implied move.
   marketContext: '/api/market-context',
+  // IBKR's market scanner (?scan=&market=): the listings it ranks; POST /follow: one of them followed, to chart it.
+  scanner: '/api/scanner',
   // The lab, where Hermes trades alone on the daily history: /runs, /runs/:id (state, bars, trades, equity, strategy,
   // notes, turns, drawings, play, pause, step), /symbols, /harvest.
   lab: '/api/lab',

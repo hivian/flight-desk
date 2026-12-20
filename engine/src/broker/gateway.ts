@@ -1,7 +1,7 @@
 import type { MarketContext } from '../../../shared/market-context.ts';
 import type { Plan } from '../../../shared/risk.ts';
 import { isCurrency, type Bar, type BrokerAccount, type ChartSession, type Currency, type Instrument, type OrderType, type Period, type Quote, type SymbolMatch } from '../../../shared/schemas.ts';
-import type { WatchItem, Company } from '../../../shared/schemas.ts';
+import type { WatchItem, Company, ScanCode, ScanMarket, ScanRow } from '../../../shared/schemas.ts';
 import type { TradingHours } from './trading-hours.ts';
 
 // outsideRth: eligible outside regular hours at IBKR, on every leg but one at the market.
@@ -92,6 +92,8 @@ export interface BrokerGateway {
   marketContext?(symbol: string, company: Company | null): Promise<MarketContext | null>;
   // The S&P 500's daily bars, the market Hermes' calls are scored against; absent from a broker without them.
   benchmarkBars?(): Promise<Bar[]>;
+  // The broker's market scanner, asked once: the listings it ranks first on that market, followed or not.
+  scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]>;
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session?: ChartSession): () => void;
   // The stock's regular hours, day by day: where its daily bar closes and its last intraday one is cut short. Absent from
   // a broker without them (the simulated one), null until IBKR gives them.

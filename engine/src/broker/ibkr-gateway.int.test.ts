@@ -1,5 +1,5 @@
 import { ConnectionState, SecType, type Contract, type ContractDetails, type IBApiNext, type OpenOrder, type Order, type Position } from '@stoqey/ib';
-import { BehaviorSubject, Subject, of } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { positionPnl, quantityFor, sizingFor } from '../../../shared/risk.ts';
 import { OrderRefused } from './gateway.ts';
@@ -141,6 +141,21 @@ class FakeIb {
     this.#quotes.set(conId, known);
     return known;
   }
+  // As IBApiNext does: every row once IBKR has sent them all, then more as the scan refreshes, until cancelled; or IBKR's
+  // refusal.
+  scans: unknown[] = [];
+  scanRefusal: { code: number; error: Error } | null = null;
+  getMarketScanner = (subscription: unknown) =>
+    new Observable((subscriber) => {
+      this.scans.push(subscription);
+      this.log.push('scan');
+      if (this.scanRefusal) subscriber.error(this.scanRefusal);
+      else {
+        const item = (rank: number, contract: Contract) => [rank, { rank, contract: { contract } }] as const;
+        subscriber.next({ all: new Map([item(1, { conId: 999, symbol: 'D05', secType: SecType.STK, currency: 'SGD', exchange: 'SMART' }), item(0, { ...AIR, exchange: 'SMART', primaryExch: undefined })]) });
+      }
+      return () => this.log.push('scan-cancel');
+    });
   getMatchingSymbols = async (query: string) => {
     this.searched.push(query);
     return this.matches;
@@ -302,6 +317,19 @@ describe('IBKR gateway', () => {
     expect(quotes.at(-1)).toEqual({ symbol: 'AIR', last: 153.2, previousClose: 151, session: 'regular' });
     gateway.unfollow('AIR');
     expect(gateway.instruments()).toEqual([]);
+  });
+
+  it("scans a market once, cancels the scan after its rows, names each stock from its details, and says IBKR's refusal", async () => {
+    const { gateway, ib } = await open();
+    ib.log = [];
+    // A listing in a currency the desk does not trade is left out.
+    expect(await gateway.scan('TOP_PERC_GAIN', 'PARIS')).toEqual([{ rank: 1, symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF' }]);
+    expect(ib.scans).toEqual([{ instrument: 'STK', locationCode: 'STK.EU.SBF', scanCode: 0, numberOfRows: 20, abovePrice: 1 }]);
+    expect(ib.log).toEqual(['scan', 'scan-cancel']);
+    await gateway.scan('HOT_BY_VOLUME', 'US');
+    expect(ib.scans.at(-1)).toMatchObject({ locationCode: 'STK.US.MAJOR', scanCode: 43, abovePrice: 5 });
+    ib.scanRefusal = { code: 162, error: new Error('API scanner subscription cancelled') };
+    await expect(gateway.scan('MOST_ACTIVE', 'HK')).rejects.toThrow(/IBKR refuse ce scan \(API scanner subscription cancelled\) : .*abonnement aux données de marché/);
   });
 
   it('asks IBKR once for the same history asked again before it answered, as a quarter and its live bar do', async () => {

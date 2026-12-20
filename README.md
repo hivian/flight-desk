@@ -153,6 +153,8 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
   Euronext, Xetra, London, Zurich, Toronto, Stockholm, Copenhagen, Oslo, Sydney, Tokyo, Hong Kong), by ticker, name or
   ISIN, and Bitcoin. Metals, futures, indices and stocks priced in other currencies (Singapore, Johannesburg…) on the
   chart only; no options, futures or forex orders.
+- **Scanner**: IBKR's top gainers and losers, most active, unusual volume and 52-week highs and lows on US, Paris,
+  Xetra and Hong Kong stocks, in the watchlist panel: a click opens the chart, another adds the stock to a list.
 - **Orders from the plan**: entry, stop and target dragged on the chart, the quantity from the risk you choose;
   brackets, market, stop, limit, extended hours, partial exits.
 - **Risk check before each order**: trade risk, position size, day loss, trades per day, margin cushion. A warning

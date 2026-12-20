@@ -7,6 +7,8 @@ import {
   CoachingNoteInput,
   REVIEW_VERDICTS,
   RuleProposal,
+  SCAN_CODES,
+  SCAN_MARKETS,
   TradeReviewInput,
   awaitsReview,
   type Account,
@@ -14,6 +16,9 @@ import {
   type ObservationState,
   type TradeSummary,
   type Company,
+  type ScanCode,
+  type ScanMarket,
+  type ScanRow,
   type Watchlist,
 } from '../../../shared/schemas.ts';
 import type { CoachingStore } from '../coaching/coaching-store.ts';
@@ -49,6 +54,8 @@ export type DeskReader = {
   marketContext: (symbol: string) => Promise<MarketContext | null>;
   // The desk's lists: the stocks it follows, by list.
   watchlists: () => Watchlist[];
+  // The broker's market scanner: the listings a scan ranks first on a market.
+  scan: (code: ScanCode, market: ScanMarket) => Promise<ScanRow[]>;
   // Discreet mode, the trader's choice: the account read as proportions, never an amount nor a quantity.
   discreet: () => boolean;
   // What was done, told to the page talking with Hermes, if one is; `open` names the page it leads to.
@@ -157,6 +164,20 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
       annotations: READ_ONLY,
     },
     async () => readable(desk.watchlists().map(({ id, name, symbols }) => ({ id, name, symbols }))),
+  );
+
+  server.registerTool(
+    'run_scanner',
+    {
+      description:
+        "IBKR's market scanner, beyond the desk's lists: the stocks a scan ranks first on a market, up to 20, each with its rank, ticker, name, currency and primary exchange (no price: read its bars). Scans: TOP_PERC_GAIN and TOP_PERC_LOSE (the day's largest rises and falls), MOST_ACTIVE (traded value), HOT_BY_VOLUME (volume against its usual), HIGH_VS_52W_HL and LOW_VS_52W_HL (nearest their 52-week high or low). Markets: US (major exchanges, $5 and over), PARIS (Euronext Paris), XETRA, HK (Hong Kong). A scan is kept 5 minutes. A stock it lists can be read like a followed one: get_bars first has the desk follow it, then get_market_context, get_indicators, get_fundamentals. IBKR refuses a market whose data the account does not subscribe to: the error says so.",
+      inputSchema: { scan: z.enum(SCAN_CODES), market: z.enum(SCAN_MARKETS) },
+      annotations: READ_ONLY,
+    },
+    async ({ scan, market }) => {
+      const rows = await desk.scan(scan, market).catch((failure: unknown) => refusal(failure instanceof Error ? failure.message : String(failure)));
+      return 'isError' in rows ? rows : readable({ scan, market, rows });
+    },
   );
 
   server.registerTool(

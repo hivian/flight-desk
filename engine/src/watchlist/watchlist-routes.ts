@@ -1,18 +1,19 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { messageOf } from '../../../shared/errors.ts';
-import { FollowRequest, SectionTitle, SymbolQuery, WatchlistName, WatchlistOrder, type ApiErrorBody, type WatchlistsState } from '../../../shared/schemas.ts';
+import { FollowRequest, ScanFollow, ScanQuery, SectionTitle, SymbolQuery, WatchlistName, WatchlistOrder, type ApiErrorBody, type WatchlistsState } from '../../../shared/schemas.ts';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import type { QuoteFeed } from '../broker/quote-feed.ts';
+import type { Scanner } from '../broker/scanner.ts';
 import { parsed, type LiveFeed } from '../http.ts';
 import { listingConflict, releaseIfUnused } from './following.ts';
 import type { PriceAlertStore } from '../monitor/price-alerts.ts';
 import type { WatchlistStore } from './watchlists-store.ts';
 import { t } from '../../../shared/i18n.ts';
 
-// The search of stocks at the broker, the named lists and their quotes.
+// The search of stocks at the broker and its scanner, the named lists and their quotes.
 // The lists and their routes; returns the quotes' feed, every quote at once then those changed, for the page's live stream.
-export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchlists, priceAlerts, quotes }: { gateway: BrokerGateway; watchlists: WatchlistStore; priceAlerts: PriceAlertStore; quotes: QuoteFeed }): LiveFeed {
+export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchlists, priceAlerts, quotes, scanner }: { gateway: BrokerGateway; watchlists: WatchlistStore; priceAlerts: PriceAlertStore; quotes: QuoteFeed; scanner: Scanner }): LiveFeed {
   const state = (): WatchlistsState => ({ watchlists: watchlists.all(), instruments: gateway.instruments() });
   const missingList = (reply: FastifyReply) => reply.code(404).send({ error: 'Liste introuvable.' } satisfies ApiErrorBody);
   const missingSection = (reply: FastifyReply) => reply.code(404).send({ error: 'Section introuvable.' } satisfies ApiErrorBody);
@@ -27,6 +28,31 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
       request.log.warn(failure);
       return reply.code(503).send({ error: `Recherche impossible : ${messageOf(failure)}` });
     }
+  });
+
+  app.get(API.scanner, async (request, reply) => {
+    const query = parsed(ScanQuery, request.query, reply);
+    if (!query) return reply;
+    try {
+      return await scanner.run(query.scan, query.market);
+    } catch (failure) {
+      request.log.warn(failure);
+      return reply.code(503).send({ error: messageOf(failure) });
+    }
+  });
+
+  // A stock a scan found, followed for its chart without joining a list.
+  app.post(`${API.scanner}/follow`, async (request, reply) => {
+    const body = parsed(ScanFollow, request.body, reply);
+    if (!body) return reply;
+    try {
+      await scanner.follow(body.symbol);
+    } catch (failure) {
+      request.log.warn(failure);
+      return reply.code(502).send({ error: messageOf(failure) });
+    }
+    if (!gateway.instruments().some((i) => i.symbol === body.symbol)) return reply.code(404).send({ error: t('{symbol} ne vient d’aucun scan récent.', { symbol: body.symbol }) });
+    return state();
   });
 
   app.get(API.watchlists, async () => state());
