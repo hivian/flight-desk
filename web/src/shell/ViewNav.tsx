@@ -37,7 +37,7 @@ export function ViewNav({ view, onView }: { view: View; onView: (view: View) => 
               aria-label={each.label}
               title={each.label}
               onClick={() => onView(each.value)}
-              className={`grid min-w-12 justify-items-center gap-0.5 rounded-control px-1.5 py-1.5 text-[10px] leading-none max-desk:min-w-0 max-desk:flex-1 ${selected ? 'bg-raised text-set' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
+              className={`grid min-w-12 justify-items-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 ${selected ? 'bg-raised text-set' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
             >
               {each.icon}
               <span aria-hidden="true">{each.label}</span>

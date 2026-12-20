@@ -5,7 +5,6 @@ import { dateFormat } from '../format.ts';
 import { LoadState, Segmented, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
-import { VOICE_KEY } from '../voice/use-voice.ts';
 
 const WRITTEN = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 export const NOTE_KIND: Record<CoachingKind, string> = translated({ weekly: msg('Analyse de la semaine'), note: msg('Note'), conversation: msg('Conversation') });
@@ -52,7 +51,7 @@ export function JournalView({ onSymbol }: { onSymbol: (symbol: string) => void }
     <div className="min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
       <div className="mx-auto max-w-4xl">
         <ViewHeader title={t('Journal de Hermes')}>
-          {t('Ce que Hermes écrit pour toi, les plus récentes d’abord : son analyse de chaque semaine, les notes de vos conversations au desk ({key}) quand tu les lui demandes, et ses autres notes. Une note sur un titre ouvre son graphique.', { key: VOICE_KEY })}
+          {t('Ce que Hermes écrit pour toi, les plus récentes d’abord ; une note sur un titre ouvre son graphique.')}
         </ViewHeader>
         <Segmented label={t('Notes montrées')} options={FILTERS} value={filter} onChange={setFilter} size="sm" className="mb-5 w-[26rem] max-desk:w-full" />
         {notes.length === 0 ? (

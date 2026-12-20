@@ -119,7 +119,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
       )
       .finally(() => setBusy(false));
   };
-  const header = <ViewHeader title={t('Trades')}>{t('Chaque trade relevé chez IBKR, passé ici ou ailleurs, et ceux dont l’entrée attend encore.')}</ViewHeader>;
+  const header = <ViewHeader title={t('Trades')}>{t('Tes trades relevés chez IBKR, ceux qui attendent leur entrée compris.')}</ViewHeader>;
   if (trades.length === 0 && pending.length === 0) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-6 desk:px-8">
