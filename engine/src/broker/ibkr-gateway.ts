@@ -27,6 +27,7 @@ import { sessionAt, sessionHoursOf, type TradingHours } from './trading-hours.ts
 import type { PlanLevel, WatchItem, Company } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type SingleOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder } from './gateway.ts';
 import { FOLDS, foldBars, isFolded, onFoldedBar, type FoldedPeriod } from './quarters.ts';
+import { liveWithoutBadPrints, withoutBadPrints } from './bad-prints.ts';
 import { CANCELLED_STATUSES, INACTIVE_STATUS,
   LATEST_DURATION,
   PAGE_DURATION,
@@ -208,6 +209,8 @@ const whatFor = (contract: Contract) => (contract.conId !== undefined ? learnedW
 // first request: IBKR serves an account's history requests one after another, a slow stock's (NOV at Xetra, seconds
 // each) piling up behind each other, and one given up after its timeout still answered.
 const pendingHistory = new WeakMap<IBApiNext, Map<string, ReturnType<typeof askHistory>>>();
+// The bars a live crypto bar is read against: enough for the usual range around it.
+const LIVE_CONTEXT = 40;
 function historicalData(ib: IBApiNext, contract: Contract, end: string | undefined, duration: string, size: BarSizeSetting, useRth: number) {
   const key = [contract.conId ?? contract.symbol, contract.exchange, end, duration, size, useRth].join('|');
   const pending = pendingHistory.get(ib) ?? new Map<string, ReturnType<typeof askHistory>>();
@@ -692,10 +695,28 @@ export class IbkrGateway implements BrokerGateway {
       if (isEndOfHistory(failure)) return [];
       throw describeIbkrFailure(failure);
     });
-    return raw.flatMap((entry) => {
+    const bars = raw.flatMap((entry) => {
       const bar = toBar(entry);
       return bar && (to === undefined || isBefore(bar, to, period)) ? [bar] : [];
     });
+    return isCrypto(tracked.contract) ? withoutBadPrints(bars) : bars;
+  }
+
+  // A cryptocurrency's bar in progress, its lone wicks brought back against the bars before it (`bad-prints.ts`); any
+  // other instrument's as it comes.
+  #liveClean(contract: Contract, symbol: string, period: Period, session: ChartSession): (bar: Bar) => Bar {
+    if (!isCrypto(contract)) return (bar) => bar;
+    let before: Bar[] = [];
+    let current: Bar | null = null;
+    void this.bars(symbol, period, undefined, session).then(
+      (bars) => (before = bars),
+      () => undefined,
+    );
+    return (bar) => {
+      if (current && bar.time > current.time) before = [...before.filter((each) => each.time < current!.time), current].slice(-LIVE_CONTEXT);
+      current = bar;
+      return liveWithoutBadPrints(before.filter((each) => each.time < bar.time), bar);
+    };
   }
 
   // IBKR's live updates are of all hours (the library asks them so): a regular chart takes them as they come.
@@ -703,6 +724,7 @@ export class IbkrGateway implements BrokerGateway {
     if (isFolded(period)) return onFoldedBar(this, symbol, period, listener, session);
     const tracked = this.#tracked.get(symbol);
     if (!tracked) return () => {};
+    const clean = this.#liveClean(tracked.contract, symbol, period, session);
     if (tracked.instrument.quotes === 'realtime') {
       // IBKR's live bars come from every hour whatever the history asked: on the regular session, the ones outside it
       // are dropped, as the history leaves them out; the quote carries the price traded then.
@@ -712,7 +734,7 @@ export class IbkrGateway implements BrokerGateway {
         const bar = toBar(entry);
         if (!bar) return;
         if (session === 'regular' && isStock(tracked.contract) && tracked.hours && sessionAt(tracked.hours, bar.time) !== null && sessionAt(tracked.hours, bar.time) !== 'regular') return;
-        listener(bar);
+        listener(clean(bar));
       });
       return () => subscription.unsubscribe();
     }
@@ -723,7 +745,7 @@ export class IbkrGateway implements BrokerGateway {
       ).catch(() => []);
       const last = latest.at(-1);
       const bar = last && toBar(last);
-      if (bar) listener(bar);
+      if (bar) listener(clean(bar));
     };
     const timer = setInterval(poll, DELAYED_POLL_MS);
     return () => clearInterval(timer);
