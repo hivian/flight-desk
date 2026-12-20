@@ -1,5 +1,7 @@
-import type { CoachingKind, CoachingNote, ReviewVerdict, TradeReview } from '../../../shared/schemas.ts';
+import { z } from 'zod';
+import type { CoachingKind, CoachingNote, JournalRead, ReviewVerdict, TradeReview } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
+import { deskSetting } from '../db/desk-setting.ts';
 
 export type CoachingStore = ReturnType<typeof createCoachingStore>;
 
@@ -15,6 +17,14 @@ export function createCoachingStore(db: Db) {
   const selectNotes = db.prepare<[number], CoachingNote>(
     'SELECT id, kind, body, written_at AS writtenAt, symbol FROM coaching_note ORDER BY written_at DESC, id DESC LIMIT ?',
   );
+  const countAfter = db.prepare<[number], { n: number }>('SELECT count(*) AS n FROM coaching_note WHERE id > ?');
+  const newestId = db.prepare<[], { id: number }>('SELECT coalesce(max(id), 0) AS id FROM coaching_note');
+  // The newest note the trader has seen, in this account's journal as its notes are.
+  const seen = deskSetting(db, 'journal_seen', z.number().int().nonnegative());
+  const read = (): JournalRead => {
+    const id = seen.read() ?? 0;
+    return { seen: id, unread: countAfter.get(id)!.n };
+  };
   return {
     // False when the trade already has its verdict.
     recordReview: (tradeId: string, verdict: ReviewVerdict, reasons: string, at: number, brokenRules: readonly string[] = [], mistakes: readonly string[] = []): boolean =>
@@ -26,6 +36,12 @@ export function createCoachingStore(db: Db) {
     // `symbol`: the stock the note is about, when it is about one.
     recordNote: (kind: CoachingKind, body: string, at: number, symbol: string | null = null): number => Number(insertNote.run(kind, body, at, symbol).lastInsertRowid),
     notes: (limit: number): CoachingNote[] => selectNotes.all(limit),
-    // Newest first, written from `from` up to `to`.
+    read,
+    // Read up to the note `id`: never back, as a page left open on an older list would take it, nor past the newest note.
+    see(id: number): JournalRead {
+      const upTo = Math.min(id, newestId.get()!.id);
+      if (upTo > (seen.read() ?? 0)) seen.write(upTo);
+      return read();
+    },
   };
 }

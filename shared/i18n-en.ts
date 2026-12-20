@@ -2194,4 +2194,10 @@ export const EN: Record<string, string | Plural> = {
   '(du cours, depuis le stop)': '(from the price, starting at the stop)',
   '(l’entrée ; le stop et l’objectif restent jusqu’à annulation)': '(the entry; the stop and the target stay until cancelled)',
   'Ordre simple, pour la journée.': 'Single order, for the day.',
+
+  // Hermes' journal: the notes not read yet, and the notice of one just kept (journal/, shell/ViewNav.tsx, shell/AlertStack.tsx)
+  Nouveau: 'New',
+  'Journal, {count} note non lue': { one: 'Journal, {count} unread note', other: 'Journal, {count} unread notes' },
+  'Hermes : {kind}': 'Hermes: {kind}',
+  'Hermes : {kind} sur {symbol}': 'Hermes: {kind} on {symbol}',
 };

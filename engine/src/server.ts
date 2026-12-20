@@ -268,7 +268,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
   registerPrefRoutes(app, desk);
   registerTradeRoutes(app, desk);
   const accountFeed = registerTradingRoutes(app, { ...desk, quotes, maxOrderValue, accountWatchers, accountChanged });
-  registerCoachingRoutes(app, desk);
+  const journalReadFeed = registerCoachingRoutes(app, desk);
   registerHermesRoutes(app, desk);
   registerAccountHistoryRoutes(app, desk.accountHistory);
   registerLabRoutes(app, desk);
@@ -288,7 +288,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
   // One stream a page for the account, the quotes, the news and the bars of the chart on screen: each a stream of its own,
   // a page held four of the six connections a browser keeps to the desk, and a second tab waited for one, stuck on its
   // loading.
-  const feeds = [accountFeed, quotesFeed, newsLiveFeed(news), ...(pushes ? [pushes] : [])];
+  const feeds = [accountFeed, quotesFeed, journalReadFeed, newsLiveFeed(news), ...(pushes ? [pushes] : [])];
   app.get(API.liveStream, (request, reply) =>
     streamEvents(request, reply, (send) => {
       const bars = barsLiveFeed(desk.gateway, request.query);

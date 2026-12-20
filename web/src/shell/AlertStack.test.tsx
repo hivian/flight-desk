@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STREAM_EVENT } from '../../../shared/api.ts';
-import type { DeskAlert, PriceAlert } from '../../../shared/schemas.ts';
+import type { CoachingNote, DeskAlert, PriceAlert } from '../../../shared/schemas.ts';
 import type * as Api from '../api.ts';
 import { AlertStack } from './AlertStack.tsx';
 
@@ -31,7 +31,7 @@ afterEach(() => {
 describe('the alerts on screen', () => {
   it('shows each alert until closed, newest first, with a sound', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
-    render(<AlertStack />);
+    render(<AlertStack onNote={() => {}} />);
     emit(STREAM_EVENT.alert, MARGIN);
     emit(STREAM_EVENT.priceAlert, PRICE);
     const cards = screen.getAllByRole('alert');
@@ -49,9 +49,23 @@ describe('the alerts on screen', () => {
   it('stays silent when the sound is unticked', async () => {
     localStorage.setItem('flight-desk:notifications', JSON.stringify({ alertSound: false }));
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
-    render(<AlertStack />);
+    render(<AlertStack onNote={() => {}} />);
     emit(STREAM_EVENT.alert, MARGIN);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     expect(streamed.chimes).toEqual([]);
+  });
+
+  it('tells a note Hermes keeps by its kind and stock, without a sound, and opens it in the journal', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
+    const onNote = vi.fn();
+    render(<AlertStack onNote={onNote} />);
+    const note: CoachingNote = { id: 9, kind: 'signal', body: '## **Signal du jour, 21 décembre 2026**\nSYM : un rapport battu.', writtenAt: 3, symbol: 'SYM' };
+    emit(STREAM_EVENT.note, note);
+    emit(STREAM_EVENT.note, { id: 10, kind: 'weekly', body: 'Semaine propre.', writtenAt: 4, symbol: null } satisfies CoachingNote);
+    expect(screen.getAllByRole('status').map((card) => card.textContent)).toEqual(['Hermes : Revue de la semaineSemaine propre.×', 'Hermes : Signal du jour sur SYMSignal du jour, 21 décembre 2026×']);
+    expect(streamed.chimes).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^Hermes : Signal du jour sur SYM/ }));
+    expect(onNote).toHaveBeenCalledWith(note);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
   });
 });

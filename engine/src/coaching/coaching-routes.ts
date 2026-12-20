@@ -1,18 +1,28 @@
 import type { FastifyInstance } from 'fastify';
 import { RULE_STATUS_COPY } from '../../../shared/copy.ts';
-import { RuleDecision, RuleInput } from '../../../shared/schemas.ts';
-import { API } from '../../../shared/api.ts';
+import { JournalSeen, RuleDecision, RuleInput } from '../../../shared/schemas.ts';
+import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { Desk } from '../desk.ts';
-import { parsed } from '../http.ts';
+import { createPushFeed, parsed, type LiveFeed } from '../http.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const NOTES_SHOWN = 50;
 
 type CoachingDeps = Pick<Desk, 'coaching' | 'rules' | 'now'>;
 
-// Hermes' notes and the rules of process.
-export function registerCoachingRoutes(app: FastifyInstance, { coaching, rules, now }: CoachingDeps): void {
+// Hermes' notes and the rules of process. The feed returned tells every page how far the journal is read, so the
+// computer and the phone count the same notes unread.
+export function registerCoachingRoutes(app: FastifyInstance, { coaching, rules, now }: CoachingDeps): LiveFeed {
+  const readFeed = createPushFeed();
   app.get(API.coaching, async () => coaching.notes(NOTES_SHOWN));
+  app.get(API.journalRead, async () => coaching.read());
+  app.put(API.journalRead, async (request, reply) => {
+    const body = parsed(JournalSeen, request.body, reply);
+    if (!body) return reply;
+    const read = coaching.see(body.seen);
+    readFeed.push(STREAM_EVENT.journalRead, read);
+    return read;
+  });
 
   // The rules of process: the trader writes their own, adopts or rejects Hermes' proposals, retires an adopted one.
   app.get(API.rules, async () => rules.all());
@@ -30,4 +40,5 @@ export function registerCoachingRoutes(app: FastifyInstance, { coaching, rules, 
     if (result.kind === 'refused') return reply.code(409).send({ error: t('Une règle {status} ne peut plus changer ainsi.', { status: RULE_STATUS_COPY[result.from] }) });
     return rules.all();
   });
+  return readFeed.feed;
 }
