@@ -191,8 +191,9 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
 - **Human speed, not tick speed.** IBKR sends sampled quotes, a few a second, not every trade, and paces history
   requests. Built for planned trades, not scalping.
 - **One session per login.** TWS or the mobile app on the same login takes the data away; a login dedicated to the API
-  avoids it, but IBKR bills market data per login: that one needs its own subscriptions. The live gateway asks you to
-  log in again after its daily restart.
+  avoids it, but IBKR bills market data per login: that one needs its own subscriptions. The live gateway restarts
+  each day without asking you anything; you log in again when IBKR ends the session itself: its weekly expiry, and
+  some early-morning resets of its European servers.
 - **Stocks and Bitcoin, in euros, dollars and Hong Kong dollars.** An account whose base currency is another one is not
   supported yet; stocks priced in other currencies are charted, not traded.
 - **Hermes costs what Claude costs.** Every analysis, conversation and scheduled job is billed by Anthropic to your key:
