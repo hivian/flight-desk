@@ -13,8 +13,9 @@ const BARS = 28;
 
 // The spoken conversation, a lamp at the top right of the page, clear of the ticket and of the price axis: the sound heard or said as bars of gold, what Hermes is
 // doing, the key that closes it. Under it, the trader's last words as Hermes heard them, and a card for each thing he
-// did on the desk: an order prepared waits in the ticket, lit until it is surely seen. Nothing of it is kept.
-export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoice> }) {
+// did on the desk: an order prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal.
+// Nothing of it is kept.
+export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
 
@@ -70,6 +71,11 @@ export function VoiceBar({ voice }: { voice: ReturnType<typeof useVoice> }) {
             <li key={card.id} data-tone={card.tone} className="hermes-voice-card pointer-events-auto flex max-w-full items-center gap-2 rounded-control border px-3 py-1 text-2xs">
               <span aria-hidden="true">{card.tone === 'prepared' ? '◆' : '✓'}</span>
               <span className="min-w-0">{card.text}</span>
+              {card.open && onOpen && (
+                <button type="button" onClick={() => onOpen(card.open!)} className="font-bold underline underline-offset-2 hover:no-underline">
+                  {t('Ouvrir le journal')}
+                </button>
+              )}
             </li>
           ))}
         </ul>

@@ -55,7 +55,7 @@ export type VoiceIndicator = keyof typeof VOICE_INDICATORS;
 export const VoiceIndicator = z.enum(Object.keys(VOICE_INDICATORS) as [VoiceIndicator, ...VoiceIndicator[]]);
 
 // The desk's pages, as the page names them (web/src/shell/views.ts).
-export const DESK_VIEWS = ['chart', 'trades', 'analysis', 'lab', 'limits', 'settings'] as const;
+export const DESK_VIEWS = ['chart', 'trades', 'analysis', 'journal', 'lab', 'limits', 'settings'] as const;
 
 export const DeskCommand = z.discriminatedUnion('kind', [
   // A stock, a unit of time, a page or a watchlist brought to the screen.
@@ -76,6 +76,7 @@ export type DeskCommand = z.infer<typeof DeskCommand>;
 export const VoiceEvent = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('heard'), session: z.string(), text: z.string() }),
   z.object({ kind: z.literal('command'), session: z.string(), command: DeskCommand, text: z.string() }),
-  z.object({ kind: z.literal('done'), session: z.string(), text: z.string() }),
+  // `open`: the page what was done leads to (a note kept: the journal).
+  z.object({ kind: z.literal('done'), session: z.string(), text: z.string(), open: z.enum(['journal']).optional() }),
 ]);
 export type VoiceEvent = z.infer<typeof VoiceEvent>;

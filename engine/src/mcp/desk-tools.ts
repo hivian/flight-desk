@@ -51,6 +51,8 @@ export type DeskReader = {
   watchlists: () => Watchlist[];
   // Discreet mode, the trader's choice: the account read as proportions, never an amount nor a quantity.
   discreet: () => boolean;
+  // What was done, told to the page talking with Hermes, if one is; `open` names the page it leads to.
+  told?: (text: string, open?: 'journal') => void;
   now: () => number;
 };
 
@@ -277,10 +279,14 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
     'record_coaching_note',
     {
-      description: `Keep a weekly note or a coaching note in the desk, where the trader reads them all in the Hermes section. Kinds: ${COACHING_KINDS.join(', ')}. A weekly note reads the week's trades with list_trades (their decisions, verdicts, R and P&L day by day, as the calendar shows them) and get_trade for the ones that matter, then the rules (list_rules). A conversation note is asked aloud at the desk: the gist of the spoken conversation in the messages, or what the trader asked to keep of it, in a few lines, shown in its own section. In French.`,
+      description: `Keep a note in the trader's journal (the desk's Journal page), where he reads them all, newest first. Give symbol when the note is about one stock (a conversation at the desk on a chart: its symbol; a stock of the weekly dossier): it then also shows in your window on that stock's chart. A note is written text in the journal; something placed on the chart is an annotation (draw_on_chart). Kinds: ${COACHING_KINDS.join(', ')}. A weekly note reads the week's trades with list_trades (their decisions, verdicts, R and P&L day by day, as the calendar shows them) and get_trade for the ones that matter, then the rules (list_rules). A conversation note is asked aloud at the desk: the gist of the spoken conversation in the messages, or what the trader asked to keep of it, in a few lines. In French.`,
       inputSchema: CoachingNoteInput.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
-    async ({ kind, body }) => readable({ recorded: true, id: desk.coaching.recordNote(kind, body, desk.now()) }),
+    async ({ kind, body, symbol }) => {
+      const id = desk.coaching.recordNote(kind, body, desk.now(), symbol ?? null);
+      desk.told?.(symbol ? t('Note sur {symbol} gardée dans ton journal.', { symbol }) : t('Note gardée dans ton journal.'), 'journal');
+      return readable({ recorded: true, id });
+    },
   );
 }

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { VOICE_INDICATORS } from '../../../shared/desk-voice.ts';
 import { setLanguage } from '../../../shared/i18n.ts';
@@ -28,6 +28,13 @@ describe('the voice bar', () => {
       ['done', '✓NVDA · 15m'],
       ['prepared', '◆Achat 69 NVDA à 112, stop 108, objectif 125 : vérifie le ticket et envoie.'],
     ]);
+  });
+
+  it('opens the journal from the card of a note Hermes kept', () => {
+    const onOpen = vi.fn();
+    render(<VoiceBar voice={voiceWith({ cards: [{ id: 0, text: 'Note sur BTC.USD gardée dans ton journal.', tone: 'done', open: 'journal' }] })} onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir le journal' }));
+    expect(onOpen).toHaveBeenCalledWith('journal');
   });
 
   it('quotes the words heard the English way in English', () => {

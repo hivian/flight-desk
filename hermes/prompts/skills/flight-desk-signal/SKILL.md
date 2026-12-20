@@ -55,7 +55,7 @@ Not delivered, even as support:
 3. **Screen cheaply.** For each name, `get_market_context` (relative strength against the index and the sector ETF over 20, 60, 120 sessions, implied volatility and its rank, the move priced through the next report, the market's regime) and `get_bars` daily, 260 bars, from which you measure the day's range and volume against the year. `get_news` on the names, 72 hours. Keep the two or three names where something breaks from the norm.
 4. **Deepen.** On those: `get_indicators` (RVOL, RS, ATR, the averages), `get_fundamentals` and `get_company` (reports, surprises, dividends, the next report date), `get_bars` weekly for the longer trend. Look for the second, independent source. Drop the candidate that has only one.
 5. **Choose one.** The strongest break, measured, with the clearest test, on a position before a watched name. If none passes the bar, say so.
-6. **Record it.** `record_coaching_note` with kind `note`, the body starting with « Signal du jour » and the date, the whole message below: it is the track record the next runs read.
+6. **Record it.** `record_coaching_note` with kind `note`, `symbol` the stock when the signal names one, the body starting with « Signal du jour » and the date, the whole message below: it is the track record the next runs read.
 7. **Deliver** the message.
 
 ## The message

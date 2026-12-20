@@ -64,7 +64,8 @@ answers in it, and the text-to-speech voice should speak it.
 
 The page sends each sentence as 16 kHz audio once you stop speaking; the engine transcribes it, sends it to Hermes'
 `desk` profile (Sonnet) with the chart in view, and streams the spoken answer back. Nothing is written down unless you
-ask Hermes to note the conversation: it then appears in Analysis › Conversations.
+ask Hermes to note the conversation: the note goes to the Journal page, with the stock you talked about, and shows in
+Hermes' window on that stock's chart.
 
 While you talk, Hermes drives the desk through the engine's MCP tools: `show_on_desk` (a stock, a unit of time, a page,
 a watchlist), `set_indicators`, `draw_on_chart`, `set_price_alert`, `request_analysis` (the answer comes in his window),

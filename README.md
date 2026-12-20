@@ -43,7 +43,7 @@ Tell him how you feel about the market. He reads the chart and you, the experien
 bias you may not see (the fear of missing out, the urge to win a loss back), and he pushes back when you are about to rush.
 
 Ask, and he drives the desk: brings up a stock or a watchlist, adds an indicator, draws a level, sets an alert, runs a
-full analysis, or prepares an order in the ticket, sized by your risk. He never sends it: you do. Talk over him and he
+full analysis, keeps a note of the conversation in your journal, or prepares an order in the ticket, sized by your risk. He never sends it: you do. Talk over him and he
 stops at once to hear you out.
 
 > **You** (NVDA, 15 min): *I feel it's about to bounce. I don't want to miss it.*<br>
@@ -165,7 +165,9 @@ Manual steps, environment variables, the Flex history and the gateways are in [d
 **Hermes** (optional, on Claude, through [Hermes Agent](https://github.com/NousResearch/hermes-agent) and MCP)
 - **Analyses**: standard, Elliott wave or fundamental (with the Eulerpool key), levels and scenarios drawn on the chart, a plan loaded into the ticket; every
   call scored 5 and 20 days later.
-- **Coaching**: a verdict on each trade, a weekly review, the observation month report.
+- **Coaching**: a verdict on each trade, and his journal, one page of everything he writes for you: the weekly review,
+  the notes of your conversations at the desk, the observation month report. A note about a stock also shows in his
+  window on its chart.
 - **Lab**: trades alone from $10,000 on the real daily history of forty US stocks, never at the broker, revises its
   strategy, then replays a year out of sample.
 - **Never sends an order**: by voice Hermes prepares one in the ticket; it leaves only when you confirm it.

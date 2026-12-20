@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Account, FortuneoReport } from '../../../shared/schemas.ts';
 import { AccountNow } from './AccountNow.tsx';
 import { StatementsView } from './StatementsView.tsx';
-import { HermesNotesView } from './HermesNotesView.tsx';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const plain = (text: string | null) => (text ?? '').replace(/\s/g, ' ');
@@ -74,17 +73,6 @@ describe('analysis views', () => {
     // The desk's figure first.
     const text = document.body.textContent!;
     expect(text.indexOf('Réalisé du jour')).toBeLessThan(text.indexOf('Réalisé IBKR'));
-  });
-
-  it("lists Hermes' notes, newest first, and says when there is none", async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json([{ id: 2, kind: 'weekly', body: 'Semaine propre.', writtenAt: Date.UTC(2026, 10, 9, 18) }, { id: 1, kind: 'note', body: 'Trop de trades le vendredi.', writtenAt: Date.UTC(2026, 10, 6, 18) }])));
-    render(<HermesNotesView />);
-    await screen.findByText('Semaine propre.');
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([expect.stringMatching(/^Analyse de la semaine/), expect.stringMatching(/^Note/)]);
-    cleanup();
-    vi.stubGlobal('fetch', vi.fn(async () => json([])));
-    render(<HermesNotesView />);
-    await screen.findByText(/Pas encore de note/);
   });
 
   it('imports a Fortuneo statement, shows what it says, and takes it out', async () => {

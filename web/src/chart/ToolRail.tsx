@@ -67,7 +67,7 @@ const TOOL_GROUPS: Group[] = translated([
     id: 'notes',
     label: msg('Annotations'),
     tools: [
-      { name: 'simpleAnnotation', label: msg('Note'), icon: <path d="M4 3h10v8H9l-3 3v-3H4z" /> },
+      { name: 'simpleAnnotation', label: msg('Annotation'), icon: <path d="M4 3h10v8H9l-3 3v-3H4z" /> },
       { name: 'simpleTag', label: msg('Étiquette de prix'), icon: <path d="M2 9l4-4h10v8H6z" /> },
     ],
   },
