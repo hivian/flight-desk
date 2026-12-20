@@ -20,6 +20,8 @@ export const K_PERIOD: Record<Period, KPeriod> = {
   '2W': { span: 2, type: 'week' },
   '1M': { span: 1, type: 'month' },
   '3M': { span: 3, type: 'month' },
+  '6M': { span: 6, type: 'month' },
+  '1Y': { span: 1, type: 'year' },
 };
 
 const NO_ANSWER = 'Impossible de charger les bougies : le moteur ne répond pas.';

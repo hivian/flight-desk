@@ -26,7 +26,7 @@ import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIE
 import { sessionAt, sessionHoursOf, type TradingHours } from './trading-hours.ts';
 import type { PlanLevel, WatchItem, Company } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type SingleOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder } from './gateway.ts';
-import { FOLDS, foldBars, onFoldedBar, type FoldedPeriod } from './quarters.ts';
+import { FOLDS, foldBars, isFolded, onFoldedBar, type FoldedPeriod } from './quarters.ts';
 import { CANCELLED_STATUSES, INACTIVE_STATUS,
   LATEST_DURATION,
   PAGE_DURATION,
@@ -160,7 +160,7 @@ const within = <T>(request: Promise<T>, ms: number): Promise<T> =>
 // from its registry, so ask the API for a fresh stream. The pause keeps a refused bar stream within IBKR's pacing limits.
 const resilient = <T>(open: () => Observable<T>): Observable<T> => defer(open).pipe(retry({ delay: RESUBSCRIBE_MS }));
 
-// No quarter at IBKR: it is made of months (`quarters.ts`).
+// No quarter, half-year, year nor fortnight at IBKR: they are made of months or weeks (`quarters.ts`).
 const BAR_SIZE: Record<Exclude<Period, FoldedPeriod>, BarSizeSetting> = {
   '1m': BarSizeSetting.MINUTES_ONE,
   '2m': BarSizeSetting.MINUTES_TWO,
@@ -676,7 +676,7 @@ export class IbkrGateway implements BrokerGateway {
   }
 
   async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {
-    if (period === '3M' || period === '2W') {
+    if (isFolded(period)) {
       const { base, groupOf } = FOLDS[period];
       const folded = foldBars(await this.bars(symbol, base, to, session), period);
       return to === undefined ? folded : folded.filter((bar) => groupOf(bar.time) < groupOf(to));
@@ -700,7 +700,7 @@ export class IbkrGateway implements BrokerGateway {
 
   // IBKR's live updates are of all hours (the library asks them so): a regular chart takes them as they come.
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session: ChartSession = 'regular'): () => void {
-    if (period === '3M' || period === '2W') return onFoldedBar(this, symbol, period, listener, session);
+    if (isFolded(period)) return onFoldedBar(this, symbol, period, listener, session);
     const tracked = this.#tracked.get(symbol);
     if (!tracked) return () => {};
     if (tracked.instrument.quotes === 'realtime') {

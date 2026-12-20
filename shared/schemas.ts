@@ -4,7 +4,7 @@ import { LANGUAGES, msg, t } from './i18n.ts';
 const SIDES = ['LONG', 'SHORT'] as const;
 // STPLMT: a stop that places a limit once triggered, the one stop IBKR fills outside regular hours.
 const ORDER_TYPES = ['LMT', 'STP', 'MKT', 'STPLMT'] as const;
-export const PERIODS = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h', '1D', '1W', '2W', '1M', '3M'] as const;
+export const PERIODS = ['1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h', '1D', '1W', '2W', '1M', '3M', '6M', '1Y'] as const;
 export const PLAN_LEVELS = ['target', 'entry', 'stop'] as const;
 export const DRAWING_TOOLS = [
   'segment',

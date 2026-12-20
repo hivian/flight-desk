@@ -12,6 +12,19 @@ describe('quarters', () => {
     ]);
   });
 
+  it('folds the months into calendar half-years and years', () => {
+    const months = Array.from({ length: 14 }, (_, m) => month(m, 100 + m, 110 + m, 90 + m, 105 + m));
+    expect(foldBars(months, '6M').map((bar) => [new Date(bar.time).toISOString().slice(0, 7), bar.open, bar.high, bar.low, bar.close, bar.volume])).toEqual([
+      ['2026-01', 100, 115, 90, 110, 60],
+      ['2026-07', 106, 121, 96, 116, 60],
+      ['2027-01', 112, 123, 102, 118, 20],
+    ]);
+    expect(foldBars(months, '1Y').map((bar) => [new Date(bar.time).toISOString().slice(0, 7), bar.open, bar.close, bar.volume])).toEqual([
+      ['2026-01', 100, 116, 120],
+      ['2027-01', 112, 118, 20],
+    ]);
+  });
+
   it('folds the weeks two by two, pairs counted from a fixed Monday, whatever day IBKR stamps a week with', () => {
     const week = (day: number, close: number): Bar => ({ time: Date.UTC(2026, 10, day, 12), open: close - 1, high: close + 1, low: close - 2, close, volume: 10 });
     // Fridays 6, 13, 20 and Monday 23 November 2026: the weeks of the 9th and the 16th make one fortnight.
