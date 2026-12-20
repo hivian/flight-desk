@@ -14,9 +14,11 @@ describe('fill notice', () => {
   });
 
   it('says a price alert reached, in amber: its level, the quote that reached it and its note', () => {
-    const alert = { id: 'a', symbol: 'AIR', currency: 'EUR', price: 150, direction: 'below', note: null, repeat: false, createdAt: 1, triggeredAt: 2, triggeredPrice: 149.95 } as const;
+    const alert = { id: 'a', symbol: 'AIR', currency: 'EUR', price: 150, direction: 'below', note: null, repeat: false, closeUnit: null, createdAt: 1, triggeredAt: 2, triggeredPrice: 149.95 } as const;
     expect(priceAlertNotice(alert)).toMatchObject({ tone: 'warning' });
     expect(priceAlertNotice(alert).text.replace(/\s/g, ' ')).toBe('AIR : alerte 150,00 € déclenchée à 149,95 €.');
     expect(priceAlertNotice({ ...alert, note: 'Support du mois' }).text).toMatch(/149,95\s€\. Support du mois$/);
+    // Reached by a bar's close: the close and its unit.
+    expect(priceAlertNotice({ ...alert, closeUnit: '1D' }).text.replace(/\s/g, ' ')).toBe('AIR : alerte 150,00 € déclenchée, clôture 1 jour à 149,95 €.');
   });
 });

@@ -1,7 +1,7 @@
 import { formatCount, formatQuote } from './format.ts';
 import { msg, t, translated } from './i18n.ts';
 import type { MarketRefusal, PlanIssue } from './risk.ts';
-import { foreignListing, indexTicker, isMetal, type LimitKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice } from './schemas.ts';
+import { foreignListing, indexTicker, isMetal, type CloseUnit, type LimitKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice } from './schemas.ts';
 
 // The desk's words, in French here and read in its language (translated tables, t() sentences): the trading vocabulary
 // kept the same everywhere, on the page, in the engine's refusals and in the alerts to Hermes.
@@ -28,6 +28,17 @@ export const MODE_COPY = translated<Record<AccountChoice, { account: string; mon
   paper: { account: msg('Compte démo'), money: msg('argent fictif') },
   live: { account: msg('Compte réel'), money: msg('argent réel') },
   sim: { account: msg('Simulation'), money: msg('prix et exécutions simulés') },
+});
+
+// The unit of a price alert that waits for a bar's close: « clôture 1 h ».
+export const CLOSE_UNIT_COPY = translated<Record<CloseUnit, string>>({
+  '5m': msg('5 min'),
+  '15m': msg('15 min'),
+  '30m': msg('30 min'),
+  '1h': msg('1 h'),
+  '2h': msg('2 h'),
+  '4h': msg('4 h'),
+  '1D': msg('1 jour'),
 });
 
 export const QUOTES_COPY = translated<Record<Quotes, string | null>>({

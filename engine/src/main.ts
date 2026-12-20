@@ -35,7 +35,7 @@ import { analysisBrief, analysisToDiscord, analysisToPhone } from './analysis/an
 import { homeAssistantNotifier } from './monitor/home-assistant.ts';
 import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.ts';
 import { mailNotifier } from './monitor/mail.ts';
-import { createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
+import { createCloseWatch, createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
 import { createNewsFeed, createSwitchableNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
@@ -62,6 +62,8 @@ const ANALYSIS_SWEEP_MS = MINUTE_MS;
 // A price alert reached is sent to Hermes within this, and tried again for a day while its route fails.
 const PRICE_ALERT_SEND_MS = 5_000;
 const PRICE_ALERT_RETRY_MS = DAY_MS;
+// A close alert is judged within this of its bar's close (of the closing auction's wait, for the bell's bar).
+const CLOSE_ALERT_MS = MINUTE_MS;
 // IBKR's Flex statements are built after each close: a few passes a day catch the new one.
 const FLEX_SYNC_MS = FLEX_SYNC_HOURS * HOUR_MS;
 // How often a sync is considered: due every FLEX_SYNC_HOURS, at once after a failure.
@@ -394,6 +396,11 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // Hermes' alert route within seconds.
   const stopAlerts = gateway.onQuote((quote) => {
     for (const alert of desk.priceAlerts.reachedBy(quote, Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
+  });
+  // The alerts on a bar's close, judged on the chart's bars once one may have closed, told as the others are.
+  const closeWatch = createCloseWatch(desk.priceAlerts, gateway);
+  void every('broker', CLOSE_ALERT_MS, 'Alertes à la clôture non vérifiées', async () => {
+    for (const alert of await closeWatch(Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
   });
   void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D'), async () => (await gateway.benchmarkBars?.()) ?? []));
   // A request Hermes never answers is given up after a while and told to the pages, which would wait for ever.

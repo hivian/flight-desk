@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OpenPosition, WorkingOrder } from '../../../shared/schemas.ts';
+import type { OpenPosition, PriceAlert, WorkingOrder } from '../../../shared/schemas.ts';
 import { accountLines, orderPreview, positionPnlLabel } from './account-lines.ts';
 
 const longAapl: OpenPosition = { symbol: 'AAPL', currency: 'USD', qty: 20, avgCost: 182.4, marketPrice: 185, tracked: true };
@@ -82,15 +82,19 @@ describe('accountLines', () => {
   });
 
   it("draws the chart's price alerts, each dragged to move it, and leaves the other stocks' ones", () => {
-    const alert = (id: string, symbol: string, price: number) => ({ id, symbol, currency: 'USD', price, direction: 'above', note: null, repeat: false, createdAt: 1, triggeredAt: null, triggeredPrice: null }) as const;
+    const alert = (id: string, symbol: string, price: number, closeUnit: PriceAlert['closeUnit'] = null): PriceAlert => ({ id, symbol, currency: 'USD', price, direction: 'above', note: null, repeat: false, closeUnit, createdAt: 1, triggeredAt: null, triggeredPrice: null });
     const drawn = accountLines({
       symbol: 'AAPL',
       account: { positions: [], orders: [], fxToBase: { EUR: 1, USD: 0.9, HKD: 0.11 }, baseCurrency: 'EUR' },
       lastPrice: 185,
       tickOf: () => 0.01,
-      alerts: [alert('a', 'AAPL', 190.5), alert('b', 'MSFT', 400)],
+      alerts: [alert('a', 'AAPL', 190.5), alert('b', 'MSFT', 400), alert('c', 'AAPL', 192, '1h')],
     });
-    expect(drawn).toEqual([{ id: 'alert-a', kind: 'alert', price: 190.5, priceText: '190,50', label: 'Alerte', pnl: null, orderId: null, editable: true, drafted: false, closable: false, preview: null, alertId: 'a' }]);
+    expect(drawn).toEqual([
+      { id: 'alert-a', kind: 'alert', price: 190.5, priceText: '190,50', label: 'Alerte', pnl: null, orderId: null, editable: true, drafted: false, closable: false, preview: null, alertId: 'a' },
+      // One on a bar's close says its unit.
+      expect.objectContaining({ id: 'alert-c', label: 'Alerte, clôture 1 h' }),
+    ]);
   });
 });
 

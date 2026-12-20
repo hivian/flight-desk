@@ -1,20 +1,23 @@
 import { t } from '../../../shared/i18n.ts';
 import { useState } from 'react';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
-import { PRICE_ALERT_NOTE_MAX, type PriceAlert } from '../../../shared/schemas.ts';
+import { CLOSE_UNIT_COPY } from '../../../shared/copy.ts';
+import { CLOSE_UNITS, CloseUnit, PRICE_ALERT_NOTE_MAX, type PriceAlert } from '../../../shared/schemas.ts';
 import { formatPrice, parseDecimal } from '../format.ts';
 import { Dialog } from '../ui.tsx';
+import type { AlertSettings } from '../use-price-alerts.ts';
 
 type Props = {
   alert: PriceAlert | null;
   tickOf: TickRule;
-  onSave: (price: number, settings: { note: string; repeat: boolean }) => void;
+  onSave: (price: number, settings: AlertSettings) => void;
   onRemove: () => void;
   onClose: () => void;
 };
 
-// A price alert, opened by a double click on its line: its price, its note told with it to Hermes, and what a crossing
-// does to it (gone, or triggered again at each one); or the alert removed.
+// A price alert, opened by a double click on its line: its price, its note told with it to Hermes, what reaches it (a
+// touch, or a bar of a unit closing beyond it), and what a crossing does to it (gone, or triggered again at each one);
+// or the alert removed.
 export function AlertEdit({ alert, ...props }: Props) {
   return (
     <Dialog open={alert !== null} label={t('Alerte de prix')} onClose={props.onClose} movable className="mt-[18vh] w-[min(400px,calc(100vw-32px))]">
@@ -27,6 +30,7 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
   const [priceText, setPriceText] = useState(formatPrice(alert.price, tickOf));
   const [note, setNote] = useState(alert.note ?? '');
   const [repeat, setRepeat] = useState(alert.repeat);
+  const [closeUnit, setCloseUnit] = useState(alert.closeUnit);
   const typed = parseDecimal(priceText);
   const price = typed !== null && typed > 0 ? snapToTick(typed, tickOf) : null;
   return (
@@ -34,7 +38,7 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
       onSubmit={(event) => {
         event.preventDefault();
         if (price === null) return;
-        onSave(price, { note, repeat });
+        onSave(price, { note, repeat, closeUnit });
         onClose();
       }}
       className="grid gap-4 p-4"
@@ -49,6 +53,17 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
           <span className="text-ink-2">{t('Message')}</span>
           <input maxLength={PRICE_ALERT_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('Facultatif')} className="field px-2 py-1" />
         </label>
+        <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
+          <span className="text-ink-2">{t('Condition')}</span>
+          <select value={closeUnit ?? ''} onChange={(event) => setCloseUnit(CloseUnit.safeParse(event.target.value).data ?? null)} className="field px-2 py-1">
+            <option value="">{t('Au franchissement')}</option>
+            {CLOSE_UNITS.map((unit) => (
+              <option key={unit} value={unit}>
+                {t('À la clôture {unit}', { unit: CLOSE_UNIT_COPY[unit] })}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <fieldset className="grid gap-1.5">
         <legend className="mb-1.5 text-ink-2">{t('Déclenchement')}</legend>
@@ -61,7 +76,7 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
             {option.label}
           </label>
         ))}
-        {repeat && <p className="text-2xs text-muted">{t('Intervalle minimal : 15 min.')}</p>}
+        {repeat && closeUnit === null && <p className="text-2xs text-muted">{t('Intervalle minimal : 15 min.')}</p>}
       </fieldset>
       <div className="flex justify-end gap-2">
         <button

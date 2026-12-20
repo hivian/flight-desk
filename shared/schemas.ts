@@ -240,8 +240,14 @@ export type FillEvent = { at: number; symbol: string; currency: Currency; action
 // average price.
 export type TradeFill = Pick<FillEvent, 'at' | 'action' | 'qty' | 'price'>;
 
+// The units a price alert may wait for a bar's close in, instead of a touch: the intraday ones a level is read on, and
+// the day. Weeks and months are left out: IBKR stamps their bars with their last day.
+export const CLOSE_UNITS = ['5m', '15m', '30m', '1h', '2h', '4h', '1D'] as const satisfies readonly Period[];
+export const CloseUnit = z.enum(CLOSE_UNITS);
+export type CloseUnit = z.infer<typeof CloseUnit>;
+
 // A price alert, waiting for the price to reach it from the side it was set on, then said once with its note: on the
-// page and to Hermes. triggeredAt and triggeredPrice: the quote that reached it.
+// page and to Hermes. triggeredAt and triggeredPrice: the quote that reached it, or the close.
 export type PriceAlert = {
   id: string;
   symbol: string;
@@ -251,6 +257,8 @@ export type PriceAlert = {
   note: string | null;
   // Triggered again at each crossing, the price crossing back, instead of once then gone.
   repeat: boolean;
+  // Reached by a bar of this unit closing beyond the price, the regular session's, not by a quote: null for a touch.
+  closeUnit: CloseUnit | null;
   createdAt: number;
   triggeredAt: number | null;
   triggeredPrice: number | null;
@@ -495,9 +503,9 @@ export type FortuneoReport = {
 export type FortuneoImport = { added: boolean; report: FortuneoReport };
 
 // An alert posed or changed: its price, and the last one the chart shows, which tells the side the price must reach it
-// from; a change may set its note too, an empty one taking it off.
+// from; a change may set its note too, an empty one taking it off. closeUnit: null for a touch, left out to keep it.
 export const PRICE_ALERT_NOTE_MAX = 200;
-const AlertPrices = { price: z.number().positive(), lastPrice: z.number().positive() };
+const AlertPrices = { price: z.number().positive(), lastPrice: z.number().positive(), closeUnit: CloseUnit.nullable().optional() };
 export const PriceAlertInput = z.object({ symbol: Ticker, ...AlertPrices });
 export const PriceAlertChange = z.object({
   ...AlertPrices,

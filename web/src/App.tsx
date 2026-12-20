@@ -535,7 +535,7 @@ export function App() {
           onIndicatorAction={indicatorPrefs.onLegendAction}
           onIndicatorsClear={indicatorPrefs.clearIndicators}
           alerts={priceAlerts.alerts}
-          onAlertAdd={(price) => lastPrice !== null && void priceAlerts.add(instrument.symbol, price, lastPrice).catch(alertRefused)}
+          onAlertAdd={(price, closeUnit) => lastPrice !== null && void priceAlerts.add(instrument.symbol, price, lastPrice, closeUnit).catch(alertRefused)}
           onAlertChange={(id, price, settings) => lastPrice !== null && void priceAlerts.change(id, price, lastPrice, settings).catch(alertRefused)}
           onAlertRemove={(id) => void priceAlerts.remove(id).catch(alertRefused)}
           onLastPrice={onLastPrice}

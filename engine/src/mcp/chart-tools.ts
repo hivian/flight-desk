@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { PRICE_ALERT_NOTE_MAX, Ticker, type Instrument } from '../../../shared/schemas.ts';
+import { CloseUnit, PRICE_ALERT_NOTE_MAX, Ticker, type Instrument } from '../../../shared/schemas.ts';
+import { CLOSE_UNIT_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { createDrawingStore } from '../drawings/drawing-store.ts';
 import type { PriceAlertStore } from '../monitor/price-alerts.ts';
@@ -68,7 +69,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
   server.registerTool(
     'list_price_alerts',
     {
-      description: 'The price alerts waiting, on every stock: the price, the side it is reached from (above: a rise to it; below: a fall), the note.',
+      description: 'The price alerts waiting, on every stock: the price, the side it is reached from (above: a rise to it; below: a fall), the note, and closeUnit, the unit whose bar must close beyond the price (null: a touch).',
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -79,19 +80,20 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
     'set_price_alert',
     {
       description:
-        'Poses a price alert on a stock the desk follows: reached, it is said on the page, and to the trader through the alert route when one is set. The side comes from the last price: set above it, the alert waits for a rise; below, for a fall. A note says why it was posed.',
-      inputSchema: { symbol: Ticker, price: z.number().positive(), note: z.string().trim().max(PRICE_ALERT_NOTE_MAX).optional() },
+        "Poses a price alert on a stock the desk follows: reached, it is said on the page, and to the trader through the alert route when one is set. The side comes from the last price: set above it, the alert waits for a rise; below, for a fall. Without closeUnit, the first quote at the price reaches it, a wick through it too; with closeUnit (5m, 15m, 30m, 1h, 2h, 4h, 1D), only a bar of that unit closing beyond the price does, the regular session's (a daily close is the session's close, the extended hours apart): what « a close above 115 » means. A note says why it was posed.",
+      inputSchema: { symbol: Ticker, price: z.number().positive(), closeUnit: CloseUnit.optional(), note: z.string().trim().max(PRICE_ALERT_NOTE_MAX).optional() },
       annotations: WRITE_ONCE,
     },
-    async ({ symbol, price, note }) => {
+    async ({ symbol, price, closeUnit, note }) => {
       const stock = desk.instruments().find((instrument) => instrument.symbol === symbol);
       if (!stock) return refusal(t("{symbol} n'est pas suivie : ajoute-la à une watchlist.", { symbol }));
       const lastPrice = await desk.lastPrice(symbol);
       if (lastPrice === null) return refusal(t('Pas de cours connu sur {symbol} : le sens de l’alerte ne peut pas être fixé.', { symbol }));
-      const alert = desk.priceAlerts.add({ symbol: stock.symbol, currency: stock.currency, primaryExchange: stock.exchange }, price, lastPrice, desk.now());
-      if (note) desk.priceAlerts.change(alert.id, price, lastPrice, { note });
+      const at = desk.now();
+      const alert = desk.priceAlerts.add({ symbol: stock.symbol, currency: stock.currency, primaryExchange: stock.exchange }, price, lastPrice, at, closeUnit ?? null);
+      if (note) desk.priceAlerts.change(alert.id, price, lastPrice, at, { note });
       desk.onPriceAlerts(symbol);
-      desk.told?.(t('Alerte posée sur {symbol} à {price}.', { symbol, price }));
+      desk.told?.(closeUnit ? t('Alerte à la clôture {unit} posée sur {symbol} à {price}.', { unit: CLOSE_UNIT_COPY[closeUnit], symbol, price }) : t('Alerte posée sur {symbol} à {price}.', { symbol, price }));
       return readable({ ...alert, note: note || null, lastPrice });
     },
   );

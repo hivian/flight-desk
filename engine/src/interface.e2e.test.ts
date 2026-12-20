@@ -1360,7 +1360,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await notice.getAttribute('class')).toContain('border-critical');
   });
 
-  it('poses a price alert from the chart menu, moves it on its line, notes it in its window, says it reached in amber, and removes it with its button', async () => {
+  it('poses a price alert from the chart menu, moves it on its line, notes it and sets it on a close in its window, says it reached in amber, and removes it with its button', async () => {
     const pushes = createPushFeed();
     await restart({ pushes: pushes.feed });
     await open();
@@ -1387,8 +1387,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const settings = page.getByRole('dialog', { name: 'Alerte de prix' });
     await settings.getByLabel('Message').fill('Cassure du range');
     await settings.getByLabel('À chaque franchissement').check();
+    // Reached by a bar's close, not a touch.
+    await settings.getByLabel('Condition').selectOption({ label: 'À la clôture 1 h' });
     await settings.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect.poll(async () => (await alerts())[0]).toMatchObject({ note: 'Cassure du range', repeat: true });
+    await expect.poll(async () => (await alerts())[0]).toMatchObject({ note: 'Cassure du range', repeat: true, closeUnit: '1h' });
     // Reached: a card at the top right, in amber, until closed.
     const notice = page.getByRole('alert').filter({ hasText: `${symbol} : alerte` });
     const reached = { ...posed!, triggeredAt: Date.now(), triggeredPrice: posed!.price };
