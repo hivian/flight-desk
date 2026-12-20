@@ -1370,11 +1370,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await settings.getByLabel('À chaque franchissement').check();
     await settings.getByRole('button', { name: 'Enregistrer' }).click();
     await expect.poll(async () => (await alerts())[0]).toMatchObject({ note: 'Cassure du range', repeat: true });
-    // Reached: told at the foot of the screen, in amber.
-    const notice = page.getByRole('status').filter({ hasText: `${symbol} : alerte` });
+    // Reached: a card at the top right, in amber, until closed.
+    const notice = page.getByRole('alert').filter({ hasText: `${symbol} : alerte` });
     const reached = { ...posed!, triggeredAt: Date.now(), triggeredPrice: posed!.price };
     await expect.poll(async () => (pushes.push(STREAM_EVENT.priceAlert, reached), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
     expect(await notice.getAttribute('class')).toContain('border-warning');
+    await notice.getByRole('button', { name: 'Fermer l’alerte' }).click();
+    await expect.poll(() => notice.count()).toBe(0);
     // Its button, at the line's right end, removes it.
     const LABEL_INSET = 8;
     await page.mouse.click(pane!.left + pane!.width - LABEL_INSET - 12, y - 40);

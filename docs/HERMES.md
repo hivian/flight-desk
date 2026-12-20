@@ -30,7 +30,7 @@ Through MCP, read only: the bars of any stock the desk follows on any timeframe,
 
 Four webhook routes (alerts, observation review, chart analyses, the lab) and one MCP connection are set in the Settings view (the cog icon), without restarting the desk. `./setup.sh` fills them in for the included instance; the steps below are for doing it by hand or for another Hermes.
 
-1. **Alerts**. Route `flight-desk` in direct delivery (no model). Enter its address and secret in Settings. A test alert button is available. This route also carries the price alerts set on the chart, each sent once when the price is reached.
+1. **Alerts**. The desk shows every alert itself, on screen with a sound (Settings › Notifications), and mails it when an SMTP account is set there. This route adds Discord: `flight-desk` in direct delivery (no model). Enter its address and secret in Settings. A test alert button is available. This route also carries the price alerts set on the chart, each sent once when the price is reached.
 2. **MCP**. In Settings, open the connection on the gateway of the Hermes Docker network (`172.30.0.1` for the included instance), port 8652, and generate a token. On the Hermes side, the token goes in `/opt/data/.env` as `FLIGHT_DESK_MCP_TOKEN`, and `config.yaml` declares the server:
    ```yaml
    mcp_servers:

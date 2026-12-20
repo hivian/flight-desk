@@ -7,7 +7,7 @@ import { openDatabase } from '../db/database.ts';
 import { createAlertLog } from './alert-log.ts';
 import type { Alert } from './alerts.ts';
 import { hermesNotifier } from './hermes.ts';
-import { createMonitor, deliver } from './monitor.ts';
+import { CHANNEL_PREFIX, createMonitor, deliver } from './monitor.ts';
 
 const HOUR_MS = 60 * 60_000;
 // A Tuesday morning, local time.
@@ -36,9 +36,7 @@ function monitorAt(start: number) {
   const delivered: Alert[] = [];
   const check = createMonitor({
     read: () => ({ account: current, limits: DEFAULT_LIMIT_CONFIG.limits }),
-    notify: async (alert) => {
-      delivered.push(alert);
-    },
+    channels: () => [{ prefix: '', notify: async (alert) => void delivered.push(alert) }],
     log: createAlertLog(openDatabase(':memory:')),
     now: () => clock,
   });
@@ -64,18 +62,32 @@ describe('monitor', () => {
     expect(monitor.delivered.map((a) => a.key)).toEqual(['margin-low', 'margin-low']);
   });
 
-  it('tries again at the next pass when Hermes did not take the alert', async () => {
+  it('shows each alert on the page, sends it to Hermes and mail, and tries again on the one channel that failed', async () => {
     const log = createAlertLog(openDatabase(':memory:'));
-    const failing = createMonitor({
+    const page: Alert[] = [];
+    let hermesDown = true;
+    const monitor = createMonitor({
       read: () => ({ account: account({ marginCushion: 0.18 }), limits: DEFAULT_LIMIT_CONFIG.limits }),
-      notify: async () => {
-        throw new Error('Hermes a répondu 502');
-      },
+      channels: () => [
+        { prefix: CHANNEL_PREFIX.page, notify: async (alert) => void page.push(alert) },
+        {
+          prefix: CHANNEL_PREFIX.hermes,
+          notify: async () => {
+            if (hermesDown) throw new Error('Hermes a répondu 502');
+          },
+        },
+        { prefix: CHANNEL_PREFIX.mail, notify: async () => undefined },
+      ],
       log,
-      now: () => TUESDAY,
+      now: () => TUESDAY + (hermesDown ? 0 : 10 * 60_000),
     });
-    expect(await failing()).toEqual([]);
-    expect(log.lastDelivered('margin-low')).toBeNull();
+    expect((await monitor()).map((a) => a.key)).toEqual(['margin-low', 'mail:margin-low']);
+    expect(log.lastDelivered('hermes:margin-low')).toBeNull();
+    hermesDown = false;
+    expect((await monitor()).map((a) => a.key)).toEqual(['hermes:margin-low']);
+    expect(page).toHaveLength(1);
+    // What the trader received, once, whatever the channels.
+    expect(log.deliveredSince(0).map((a) => a.message)).toHaveLength(1);
   });
 
 });

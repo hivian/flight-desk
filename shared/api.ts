@@ -43,6 +43,9 @@ export const API = {
   hermesSettings: '/api/settings/hermes',
   // The optional data sources' keys (Alpaca, Eulerpool): GET their state, PUT a change; the keys never come back.
   dataSettings: '/api/settings/data',
+  // The SMTP account the alerts are mailed with: GET, PUT, DELETE; POST …/test sends a mail to try it.
+  mailSettings: '/api/settings/mail',
+  mailTest: '/api/settings/mail/test',
   // The desk run whole by Docker Compose: the IBKR login and Hermes' keys, given in the page (GET their state, PUT a change).
   stackSettings: '/api/settings/stack',
   stackIbkr: '/api/settings/stack/ibkr',
@@ -63,4 +66,4 @@ export const API = {
 } as const;
 // Path of the MCP endpoint on its own listener, which Hermes' config names.
 export const MCP_PATH = '/mcp';
-export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice' } as const;
+export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', alert: 'alert', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice' } as const;

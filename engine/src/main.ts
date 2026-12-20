@@ -6,7 +6,7 @@ import { messageOf } from '../../shared/errors.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
-import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, type AccountChoice } from '../../shared/schemas.ts';
+import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, type AccountChoice, type DeskAlert } from '../../shared/schemas.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { FakeGateway } from './broker/fake-gateway.ts';
 import { createDockerApi } from './broker/docker-api.ts';
@@ -33,11 +33,13 @@ import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, st
 import { hermesNotifier } from './monitor/hermes.ts';
 import { analysisBrief, analysisToDiscord, analysisToPhone } from './analysis/analysis-notice.ts';
 import { homeAssistantNotifier } from './monitor/home-assistant.ts';
-import { createMonitor, deliver, ONCE } from './monitor/monitor.ts';
-import { createPriceAlertStore, tellPriceAlerts } from './monitor/price-alerts.ts';
+import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.ts';
+import { mailNotifier } from './monitor/mail.ts';
+import { createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
 import { createNewsFeed, createSwitchableNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
+import { createMailSettings } from './settings/mail-settings.ts';
 import { controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
@@ -99,6 +101,8 @@ const NO_STOCKS: ReadonlySet<string> = new Set();
 let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
 // The optional sources' keys, from .env or given in the page: read at each use, so that a key given takes effect at once.
 const dataKeys = createDataKeys(join(dirname(config.authPath), 'data-keys.json'), { alpaca: config.alpaca, eulerpool: config.eulerpoolKey });
+// The SMTP account the alerts are mailed with, given in the page.
+const mail = createMailSettings(join(dirname(config.authPath), 'mail.json'));
 // Alpaca's headlines for the news tab, the same whatever the account: one stream for the engine's whole run, made again
 // when its keys change.
 const news = createSwitchableNews(() => {
@@ -280,6 +284,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     auth,
     broker: config.broker,
     dataSources: { keys: dataKeys, remakeNews: news.remake },
+    mail: { settings: mail, notifier: mailNotifier },
     pushes: pushes.feed,
     gatewayScreen: config.gatewayScreen,
     accountSwitch: { switchTo: session.switchTo, logout: session.logout, state: session.state },
@@ -362,17 +367,23 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       }),
     );
   };
+  // The account watched always: each alert on the pages at once, with a sound; to Discord through Hermes' alert route
+  // and by mail too, when they are set.
   const check = createMonitor({
     read: () => ({ account: account(), limits: limits.current().limits, events: heldEvents() }),
-    notify: (alert) => {
+    channels: () => {
       const target = hermes.alertTarget();
-      if (!target) throw new Error('Route des alertes coupée');
-      return hermesNotifier(target)(alert);
+      const mailAccount = mail.account();
+      return [
+        { prefix: CHANNEL_PREFIX.page, notify: async (alert) => pushes.push(STREAM_EVENT.alert, { ...alert, at: Date.now() } satisfies DeskAlert) },
+        ...(target ? [{ prefix: CHANNEL_PREFIX.hermes, notify: hermesNotifier(target) }] : []),
+        ...(mailAccount ? [{ prefix: CHANNEL_PREFIX.mail, notify: mailNotifier(mailAccount) }] : []),
+      ];
     },
     log: alertLog,
     now: Date.now,
   });
-  void every('broker', MONITOR_MS, 'Surveillance interrompue', () => (hermes.alertTarget() ? check() : undefined));
+  void every('broker', MONITOR_MS, 'Surveillance interrompue', check);
   if (mode === 'live') void every('broker', SNAPSHOT_MS, 'Instantané du compte réel non enregistré', snapshotLive);
 
   // Each quote checked against the price alerts waiting on its stock: one reached is told to the pages at once, and to
@@ -393,6 +404,11 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     const target = hermes.alertTarget();
     const at = Date.now();
     return target ? tellPriceAlerts(desk.priceAlerts, hermesNotifier(target), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
+  });
+  void every('broker', PRICE_ALERT_SEND_MS, 'Alerte de prix non envoyée par mail', () => {
+    const mailAccount = mail.account();
+    const at = Date.now();
+    return mailAccount ? mailPriceAlerts(desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
 
   // The account's value day by day, once the Flex query is set in the Réglages view: every six hours, again after a

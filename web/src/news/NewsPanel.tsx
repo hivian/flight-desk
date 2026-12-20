@@ -8,6 +8,7 @@ import { Annunciator } from '../shell/Brand.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
 import { storiesOf } from './similar-headlines.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
+import { ring } from '../chime.ts';
 
 // Each category its series colour, in the palette's order: the mark beside the headline, never the text.
 const CATEGORY: Record<NewsCategory, { label: string; color: string }> = translated({
@@ -54,24 +55,6 @@ const readAlerts = () => {
   }
 };
 
-// Two short tones, as a trading floor's squawk box: A5 then E6, a fifth apart, each a tenth of a second.
-const TONE = { frequenciesHz: [880, 1320], ringGapS: 0.28, toneGapS: 0.09, attackS: 0.01, decayS: 0.12, lengthS: 0.13, peakGain: 0.18, silence: 0.0001 };
-function ring(audio: AudioContext, count: number) {
-  for (let n = 0; n < count; n++) {
-    TONE.frequenciesHz.forEach((frequency, i) => {
-      const start = audio.currentTime + n * TONE.ringGapS + i * TONE.toneGapS;
-      const tone = audio.createOscillator();
-      const gain = audio.createGain();
-      tone.frequency.value = frequency;
-      gain.gain.setValueAtTime(0, start);
-      gain.gain.linearRampToValueAtTime(TONE.peakGain, start + TONE.attackS);
-      gain.gain.exponentialRampToValueAtTime(TONE.silence, start + TONE.decayS);
-      tone.connect(gain).connect(audio.destination);
-      tone.start(start);
-      tone.stop(start + TONE.lengthS);
-    });
-  }
-}
 
 function notify(item: NewsItem) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
