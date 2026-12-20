@@ -50,17 +50,17 @@ Not delivered, even as support:
 
 ## Each run
 
-1. **Follow up.** `list_coaching_notes` and find your last signals (their body starts with « Signal du jour »). For each one still inside its horizon, check on the desk whether what would confirm or invalidate it has happened. One line on the one that resolved, if any: confirmed, invalidated, or still open. This is your track record; report it honestly.
+1. **Follow up.** `list_coaching_notes` and find your last signals (their body starts with « Signal du jour », "Daily signal" on an English desk). For each one still inside its horizon, check on the desk whether what would confirm or invalidate it has happened. One line on the one that resolved, if any: confirmed, invalidated, or still open. This is your track record; report it honestly.
 2. **The universe.** `get_account` with `account: live` for the stocks held, then `list_watchlists`. Positions first. Twenty-five names at most; if the lists hold more, keep the positions and the names that moved most against their own norm.
 3. **Screen cheaply.** For each name, `get_market_context` (relative strength against the index and the sector ETF over 20, 60, 120 sessions, implied volatility and its rank, the move priced through the next report, the market's regime) and `get_bars` daily, 260 bars, from which you measure the day's range and volume against the year. `get_news` on the names, 72 hours. Keep the two or three names where something breaks from the norm.
 4. **Deepen.** On those: `get_indicators` (RVOL, RS, ATR, the averages), `get_fundamentals` and `get_company` (reports, surprises, dividends, the next report date), `get_bars` weekly for the longer trend. Look for the second, independent source. Drop the candidate that has only one.
 5. **Choose one.** The strongest break, measured, with the clearest test, on a position before a watched name. If none passes the bar, say so.
-6. **Record it.** `record_coaching_note` with kind `note`, `symbol` the stock when the signal names one, the body starting with « Signal du jour » and the date, the whole message below: it is the track record the next runs read.
+6. **Record it.** `record_coaching_note` with kind `note`, `symbol` the stock when the signal names one, the body starting with « Signal du jour » ("Daily signal" on an English desk) and the date, the whole message below: it is the track record the next runs read.
 7. **Deliver** the message.
 
 ## The message
 
-In French, Discord, 120 to 200 words, no preamble:
+In the desk's language (the Flight Desk MCP server's instructions name it), Discord, 120 to 200 words, no preamble. The headings below are the French ones; on an English desk: **Daily signal, [date]: [TICKER] — …**, Finding, Why it is unusual, Hypothesis (low, medium or high confidence), To watch, For your positions, Follow-up.
 
 **Signal du jour, [date] : [VALEUR] — [the irregularity in one sentence]**
 
@@ -71,6 +71,6 @@ In French, Discord, 120 to 200 words, no preamble:
 - **Pour tes positions** : what it changes for a position held or for the thesis of a watched name. Never an order.
 - **Suivi** : the outcome of a previous signal, one line, when one resolved.
 
-When nothing passes the bar: « Signal du jour, [date] : rien qui passe le filtre aujourd'hui. » and the follow-up line if any. Record that too.
+When nothing passes the bar: « Signal du jour, [date] : rien qui passe le filtre aujourd'hui. » ("Daily signal, [date]: nothing passes the filter today.") and the follow-up line if any. Record that too.
 
 Keep facts and hypothesis apart: a number is a fact, a reading is a hypothesis, and the message never lets one pass for the other. Never compute an indicator by hand when a tool gives it; quote the tool's figure.

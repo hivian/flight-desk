@@ -9,6 +9,7 @@ import { airbusOrder, SIMULATED_NOW } from '../test-fixtures.ts';
 import { canonicalOrder } from '../trading/decision-store.ts';
 import { OrderRequest } from '../../../shared/schemas.ts';
 import { MCP_PATH } from '../../../shared/api.ts';
+import { setLanguage } from '../../../shared/i18n.ts';
 import { createJournalReader } from '../trades/journal-reader.ts';
 
 const HOST = '127.0.0.1';
@@ -47,6 +48,23 @@ async function connected(): Promise<Client> {
 const json = (result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as unknown;
 
 describe('MCP listener for Hermes', () => {
+  it("tells Hermes the desk's language at each session, the one he writes to the trader in", async () => {
+    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const french = await connected();
+    expect(french.getInstructions()).toContain('The desk is in French');
+    await french.close();
+    setLanguage('en');
+    try {
+      const english = await connected();
+      expect(english.getInstructions()).toContain('The desk is in English');
+      await english.close();
+    } finally {
+      setLanguage('fr');
+    }
+  });
+
   it('serves the desk to a token holder, offers no order tool, and takes one verdict per trade', async () => {
     desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     // A trade of the desk: its opening fill carries the order's reference, the decision behind it.

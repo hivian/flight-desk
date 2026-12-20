@@ -1,6 +1,6 @@
-description: Tours du labo Flight Desk, où Hermes trade seul sur l'historique réel
+description: The lab's turns, where Hermes trades alone on the real history
 deliver: log
 skills: flight-desk-trader
 profile: trader
 
-Flight Desk Labo : {message}
+Flight Desk lab: {message}

@@ -3,4 +3,4 @@ schedule: 0 18 * * 0
 skill: flight-desk-analyst
 deliver: discord
 
-Dossier hebdomadaire Flight Desk : suis la compétence flight-desk-analyst, section Dossier. Compte réel seulement (get_account et list_trades avec account: live, lus dans son journal si le poste est sur un autre compte) : une note par titre détenu, en ordre ou tradé dans la semaine avec record_coaching_note (kind note), sans niveaux de prix, sans R ni mention du risque, sans échéances d'options, puis le message récapitulatif avec le contexte (semaine du marché, sentiment, dernières news) et l'agenda.
+Flight Desk weekly dossier: follow the flight-desk-analyst skill, Dossier section. The real account only (get_account and list_trades with account: live, read from its journal when the desk is on another account): one note per stock held, in an order or traded during the week, with record_coaching_note (kind note, symbol the stock), with no price level, no R nor mention of risk, no option expiry; then the summary message with the context (the market's week, sentiment, latest news) and the agenda. In the desk's language.

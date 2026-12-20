@@ -138,8 +138,11 @@ ensure_profile() {
   [ -n "$reasoning" ] && hermes -p "$name" config set agent.reasoning_effort "$reasoning" --force >/dev/null
   # The profile's own voice: prompts/profiles/<name>.md as its SOUL.md, the identity Hermes puts first in its system prompt
   # (there is no config key for it: `agent.system_prompt` is saved and never read, 6 Dec. 2026). Written again at each run.
-  if [ -f "prompts/profiles/$name.md" ]; then
-    in_hermes -c 'f=/opt/data/profiles/$1/SOUL.md; o=$(stat -c %u:%g "$(dirname "$f")"); cat > "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"' sh "$name" < "prompts/profiles/$name.md"
+  # Your own version of it, <name>.local.md (never committed: your house, your wording), wins over the project's.
+  soul="prompts/profiles/$name.md"
+  [ -f "prompts/profiles/$name.local.md" ] && soul="prompts/profiles/$name.local.md"
+  if [ -f "$soul" ]; then
+    in_hermes -c 'f=/opt/data/profiles/$1/SOUL.md; o=$(stat -c %u:%g "$(dirname "$f")"); cat > "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"' sh "$name" < "$soul"
     hermes -p "$name" config unset agent.system_prompt >/dev/null 2>&1 || true
   fi
   # The route file's `api_key_env`: the profile answers OpenAI-format chats too, at /p/<name>/v1/chat/completions on the
