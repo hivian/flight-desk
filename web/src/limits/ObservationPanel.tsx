@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
 import { LIMIT_COPY } from '../../../shared/copy.ts';
-import { DAY_LOCK, OBSERVATION_DAYS, type Currency, type ObservationReport, type ObservationState } from '../../../shared/schemas.ts';
+import { DAY_LOCK, OBSERVATION_DAYS, type ListingCurrency, type ObservationReport, type ObservationState } from '../../../shared/schemas.ts';
 import { WEEK_DAYS } from '../../../shared/time.ts';
 import { deleteJson, postJson } from '../api.ts';
 import { NO_VALUE, DAY_MONTH, formatCount, formatPct, formatR, LIMIT_FORMAT } from '../format.ts';
@@ -22,7 +22,7 @@ function Figure({ label, value, detail }: { label: string; value: ReactNode; det
   );
 }
 
-function Report({ report, currency }: { report: ObservationReport; currency: Currency }) {
+function Report({ report, currency }: { report: ObservationReport; currency: ListingCurrency }) {
   const { trades } = report;
   return (
     <div className="grid gap-4">
@@ -83,7 +83,7 @@ function Report({ report, currency }: { report: ObservationReport; currency: Cur
 
 // The month of observation, at the head of the limits: started by the trader, it lets every order past the limits and
 // notes each breach; at its end Hermes is asked for an assessment and the rules it would set.
-export function ObservationPanel({ currency }: { currency: Currency }) {
+export function ObservationPanel({ currency }: { currency: ListingCurrency }) {
   const { data: state, error, set, fail } = useEngineData<ObservationState>(API.observation);
   const [days, setDays] = useState<number>(OBSERVATION_DAYS.default);
   const [busy, setBusy] = useState(false);

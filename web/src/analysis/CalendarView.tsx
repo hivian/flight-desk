@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Currency } from '../../../shared/schemas.ts';
+import type { ListingCurrency } from '../../../shared/schemas.ts';
 import { formatR, dateFormat, SIDE_TAG, signClass, DATE_TIME } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { useTrades } from '../trades/use-trades.ts';
@@ -17,7 +17,7 @@ const nav = 'grid size-7 place-items-center rounded-control border border-rule t
 
 const wash = (pnl: number) => (pnl > 0 ? 'bg-good/10' : pnl < 0 ? 'bg-critical/10' : 'bg-raised');
 
-function Figures({ total, currency, strong }: { total: Total; currency: Currency; strong?: boolean }) {
+function Figures({ total, currency, strong }: { total: Total; currency: ListingCurrency; strong?: boolean }) {
   return (
     <>
       <span className={`tabular-nums ${strong ? 'font-bold' : ''} ${signClass(total.pnl)}`}>
@@ -31,7 +31,7 @@ function Figures({ total, currency, strong }: { total: Total; currency: Currency
   );
 }
 
-type DayProps = { day: CalendarDay; today: boolean; future: boolean; selected: boolean; currency: Currency; onSelect: () => void };
+type DayProps = { day: CalendarDay; today: boolean; future: boolean; selected: boolean; currency: ListingCurrency; onSelect: () => void };
 
 function DayCell({ day, today, future, selected, currency, onSelect }: DayProps) {
   const { total } = day;
@@ -61,7 +61,7 @@ function DayCell({ day, today, future, selected, currency, onSelect }: DayProps)
 
 // The P&L of each trading day, a block of the performance page: closed trades by the desk's day they closed, the
 // week's total at the end of each row, the month's by its name.
-export function CalendarBlock({ baseCurrency }: { baseCurrency: Currency }) {
+export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency }) {
   const { trades, error } = useTrades();
   const [month, setMonth] = useState<Month>(() => monthOf(Date.now()));
   const [selected, setSelected] = useState<string | null>(null);

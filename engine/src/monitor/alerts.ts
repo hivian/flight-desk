@@ -1,6 +1,6 @@
 import { formatMoney, formatPct, formatQuote } from '../../../shared/format.ts';
 import { locale, msg, t } from '../../../shared/i18n.ts';
-import type { Account, Currency, Limits } from '../../../shared/schemas.ts';
+import type { Account, Limits, ListingCurrency } from '../../../shared/schemas.ts';
 import { surprisePct } from '../../../shared/earnings.ts';
 import { daysUntil, deskTimeZone } from '../../../shared/time.ts';
 import type { CompanyEvents } from '../fundamentals/company.ts';
@@ -26,7 +26,7 @@ const WHEN = [msg('aujourd’hui'), msg('demain'), msg('dans 2 jours')];
 const surprise = (value: number) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, signDisplay: 'always' }).format(value);
 
 const pct = (value: number, signed = false) => formatPct(value, 1, signed);
-const money = (value: number, currency: Currency) => formatMoney(value, currency, true);
+const money = (value: number, currency: ListingCurrency) => formatMoney(value, currency, true);
 const price = formatQuote;
 // Discord shows the first line in bold, as Hermes' verdicts do: what happened, then the detail.
 export const titled = (title: string, ...lines: string[]) => [`**${title}**`, ...lines].join('\n');

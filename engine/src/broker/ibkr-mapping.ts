@@ -1,5 +1,6 @@
 import { closesPosition } from '../../../shared/orders.ts';
-import { isCurrency, type Bar, type Currency, type Period, type PlanLevel, type WorkingOrder } from '../../../shared/schemas.ts';
+import { fxRate } from '../../../shared/risk.ts';
+import { isCurrency, listingSymbol, type Bar, type FxRates, type Period, type PlanLevel, type WorkingOrder } from '../../../shared/schemas.ts';
 import type { AccountPositionsUpdate, OpenOrder, Position } from '@stoqey/ib';
 import { pad, DAY_MS, deskDay, deskMonday, WEEK_DAYS, zonedTime } from '../../../shared/time.ts';
 import { brokerExecution, type BrokerExecution } from './gateway.ts';
@@ -109,13 +110,14 @@ export function isBefore(bar: Bar, to: number, period: Period): boolean {
   return bar.time < to;
 }
 
-export type HeldPosition = { conId: number; symbol: string; qty: number; avgCost: number; currency: Currency };
+// currency: the desk's price unit (GBX for a London stock in pence), empty while unknown.
+export type HeldPosition = { conId: number; symbol: string; qty: number; avgCost: number; currency: string };
 
 // What the positions stand to lose down to their stops, in % of the account. `stops` are the live ones (activeStops).
 export function openRiskPct(
   positions: readonly Pick<HeldPosition, 'symbol' | 'qty' | 'avgCost' | 'currency'>[],
   stops: readonly Pick<WorkingOrder, 'symbol' | 'action' | 'price' | 'qty'>[],
-  fxToBase: Record<Currency, number>,
+  fxToBase: FxRates,
   nav: number,
 ): number {
   let risk = 0;
@@ -129,7 +131,7 @@ export function openRiskPct(
     const prices = covering.map((s) => s.price ?? Number.NaN);
     const worstStop = long ? Math.min(...prices) : Math.max(...prices);
     const lossPerShare = long ? position.avgCost - worstStop : worstStop - position.avgCost;
-    risk += Math.abs(position.qty) * Math.max(0, lossPerShare) * fxToBase[position.currency];
+    risk += Math.abs(position.qty) * Math.max(0, lossPerShare) * fxRate(fxToBase, position.currency);
   }
   return (risk / nav) * 100;
 }
@@ -193,7 +195,7 @@ export const isDead = (open: Pick<OpenOrder, 'orderState'>) => DEAD_STATUSES.has
 // protection, nor silence the alert for a position without one.
 export function rawOrdersOf(open: readonly OpenOrder[], symbolOf: (conId: number) => string | undefined): RawOrder[] {
   return open.flatMap((o) => {
-    const symbol = (o.contract.conId && symbolOf(o.contract.conId)) || o.contract.symbol;
+    const symbol = (o.contract.conId && symbolOf(o.contract.conId)) || (o.contract.symbol && o.contract.currency ? listingSymbol(o.contract.symbol, o.contract.currency) : o.contract.symbol);
     const action = String(o.order.action);
     if (isDead(o) || !o.contract.conId || !symbol || (action !== 'BUY' && action !== 'SELL')) return [];
     return [
@@ -258,12 +260,12 @@ type RawCommission = { execId?: string; commission?: number; currency?: string }
 
 const EXECUTION_SIDE: Record<string, BrokerExecution['side']> = { BOT: 'BUY', SLD: 'SELL' };
 
-// Fills of stocks in EUR or USD only. A fill whose exchange rate is not known yet waits for the next reading:
-// executions are written once and never corrected.
+// Fills of stocks in the currencies the desk trades only. A fill whose exchange rate is not known yet waits for the next
+// reading: executions are written once and never corrected.
 export function toExecutions(
   raw: readonly RawExecution[],
   commissions: readonly RawCommission[],
-  fxToBase: Record<Currency, number>,
+  fxToBase: FxRates,
 ): BrokerExecution[] {
   return raw.flatMap((e) => {
     const report = commissions.find((c) => c.execId === e.execId);
@@ -277,8 +279,8 @@ export function toExecutions(
       qty: e.shares ?? 0,
       price: e.price ?? 0,
       executedAt: e.time === undefined ? null : executionTime(e.time),
-      fxToBase: isCurrency(e.currency) ? fxToBase[e.currency] : Number.NaN,
-      commission: report && isCurrency(report.currency) ? (report.commission ?? Number.NaN) * fxToBase[report.currency] : null,
+      fxToBase: fxRate(fxToBase, e.currency ?? ''),
+      commission: report ? (report.commission ?? Number.NaN) * fxRate(fxToBase, report.currency ?? '') : null,
       stock: e.secType === 'STK',
     });
   });

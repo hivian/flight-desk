@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useIncognito } from '../incognito.ts';
 import type { Chart as KChart, Overlay } from 'klinecharts';
 import { tickRule, type Plan, type Sizing } from '../../../shared/risk.ts';
-import type { Currency, Instrument, PlanLevel, OrderType, Period } from '../../../shared/schemas.ts';
+import type { ListingCurrency, Instrument, PlanLevel, OrderType, Period } from '../../../shared/schemas.ts';
 import { volatilityNow } from './custom-indicators.ts';
 import type { PlanInfo } from './chart-prefs.ts';
 import type { Tokens } from '../tokens.ts';
@@ -28,7 +28,7 @@ type PlanOverlayOptions = {
   onMoveStart: (before: Plan) => void;
   // The figures shown on its box; the account's currency, of its amounts.
   info: PlanInfo;
-  currency: Currency;
+  currency: ListingCurrency;
   // The plan's order type and the last price: at the market, the figures are measured from the last price.
   orderType: OrderType;
   lastPrice: number | null;

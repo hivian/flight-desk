@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Currency, TradeSummary } from '../../../shared/schemas.ts';
+import type { ListingCurrency, TradeSummary } from '../../../shared/schemas.ts';
 import { copyImage, downloadImage } from '../chart/snapshot.ts';
 import { Dialog } from '../ui.tsx';
 import { cardFigures, cardName, drawCard, type CardOptions } from './trade-card.ts';
@@ -7,7 +7,7 @@ import { t } from '../../../shared/i18n.ts';
 
 // A closed trade's picture, seen before it is kept: the result's amount shown or not (it says the size of the account),
 // the R shown or not, then saved as a PNG or copied to paste in a message.
-export function TradeCardDialog({ trade, currency, onClose }: { trade: TradeSummary | null; currency: Currency; onClose: () => void }) {
+export function TradeCardDialog({ trade, currency, onClose }: { trade: TradeSummary | null; currency: ListingCurrency; onClose: () => void }) {
   const [options, setOptions] = useState<CardOptions>({ amount: false, r: true });
   const [card, setCard] = useState<{ blob: Blob; url: string } | null>(null);
   const [told, setTold] = useState<string | null>(null);

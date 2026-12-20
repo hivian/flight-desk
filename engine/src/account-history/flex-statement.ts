@@ -1,4 +1,4 @@
-import type { AccountDay } from '../../../shared/schemas.ts';
+import { listingSymbol, type AccountDay } from '../../../shared/schemas.ts';
 import { brokerExecution, type BrokerExecution } from '../broker/gateway.ts';
 import { zonedTime } from '../../../shared/time.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -76,25 +76,34 @@ export function readStatement(xml: string, unknownType: (type: string) => void =
     .sort((a, b) => a.day.localeCompare(b.day));
 }
 
+// A London trade priced in pence: its proceeds, in pounds, a hundredth of its shares times its price.
+const PENCE = 100;
+const inPence = (t: Record<string, string>, qty: number, price: number) => t.currency === 'GBP' && Math.abs(Number(t.proceeds)) * (PENCE / 2) < qty * price;
+
 // The account's fills, from the Trades section at the Execution level: the same ones the engine records from the
-// broker's day, under the same execution ids, so each is kept once. Shares only, as for the live fills.
+// broker's day, under the same execution ids, so each is kept once. Shares only, as for the live fills, named and
+// priced as the desk names and prices them (VOD.GBP, in pence). ponytail: a London stock the statement prices in
+// pounds stays in pounds, its fills before the desk's not matched with the desk's own in pence.
 export function readExecutions(xml: string): BrokerExecution[] {
   return rows(xml, 'Trade').flatMap((t) => {
     const [date, time] = (t.dateTime ?? '').split(';');
     const fx = Number(t.fxRateToBase);
+    const qty = Math.abs(Number(t.quantity));
+    const price = Number(t.tradePrice);
+    const pence = inPence(t, qty, price);
     // IBKR writes the commission as a negative amount, in the trade's currency or the base one.
     const fee = Math.abs(Number(t.ibCommission));
     return brokerExecution({
       execId: t.ibExecID,
       permId: Number(t.ibOrderID) || 0,
       orderRef: t.orderReference,
-      symbol: t.symbol,
-      currency: t.currency,
+      symbol: t.symbol && t.currency ? listingSymbol(t.symbol, t.currency) : t.symbol,
+      currency: pence ? 'GBX' : t.currency,
       side: t.buySell === 'BUY' || t.buySell === 'SELL' ? t.buySell : null,
-      qty: Math.abs(Number(t.quantity)),
-      price: Number(t.tradePrice),
+      qty,
+      price,
       executedAt: /^\d{8}$/.test(date ?? '') && /^\d{6}$/.test(time ?? '') ? flexTime(date!, time!) : null,
-      fxToBase: fx,
+      fxToBase: pence ? fx / PENCE : fx,
       commission: Number.isFinite(fee) ? fee * (t.ibCommissionCurrency === t.currency ? fx : 1) : null,
       stock: t.levelOfDetail === 'EXECUTION' && t.assetCategory === 'STK',
     });

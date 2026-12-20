@@ -310,7 +310,7 @@ describe('workingOrders, at its edges', () => {
 
   it('keeps the currency it knows and the outside-hours flag, nothing of a currency it does not trade', () => {
     expect(workingOrders([order({ currency: 'USD', outsideRth: true })], [longAapl], DESK)[0]).toMatchObject({ currency: 'USD', outsideRth: true });
-    const plain = workingOrders([order({ currency: 'GBP', outsideRth: false })], [longAapl], DESK)[0]!;
+    const plain = workingOrders([order({ currency: 'SGD', outsideRth: false })], [longAapl], DESK)[0]!;
     expect(plain).not.toHaveProperty('currency');
     expect(plain).not.toHaveProperty('outsideRth');
   });

@@ -21,8 +21,12 @@ const sign = (signed: boolean): Intl.NumberFormatOptions['signDisplay'] => (sign
 export const formatFixed = (value: number, decimals: number) =>
   format(value, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 
-export const formatMoney = (value: number, currency: ListingCurrency, signed = false) =>
-  format(value, { style: 'currency', currency, maximumFractionDigits: 0, signDisplay: sign(signed) });
+// An amount in pence is said in pounds; a price in pence stays in pence (72,50 GBX), as London quotes it.
+const PENCE = 100;
+export const formatMoney = (value: number, currency: ListingCurrency, signed = false): string =>
+  currency === 'GBX'
+    ? formatMoney(value / PENCE, 'GBP', signed)
+    : format(value, { style: 'currency', currency, maximumFractionDigits: 0, signDisplay: sign(signed) });
 
 export const formatPct = (value: number, digits = 1, signed = false) =>
   `${format(value, { maximumFractionDigits: digits, signDisplay: sign(signed) })} %`;
@@ -43,6 +47,6 @@ export const formatRatio = (value: number) => format(value, { maximumFractionDig
 // A quote as IBKR gives it, up to four decimals.
 // A price in a sentence: two decimals as the axis and the ticket show it; the tick's finer grid is theirs.
 export const formatQuote = (value: number) => format(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-// A price to the cent in its currency (152,40 €, 160,48 $): the money formats above round to the unit.
-// Any listing's currency (HKD for a stock charted only): Intl knows them all.
-export const formatUnitPrice = (value: number, currency: ListingCurrency) => format(value, { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// A price to the cent in its currency (152,40 €, 160,48 $, 2 345 ¥ without cents): the money formats above round to
+// the unit. Any listing's currency (SGD for a stock charted only): Intl knows them all.
+export const formatUnitPrice = (value: number, currency: ListingCurrency) => format(value, { style: 'currency', currency, maximumFractionDigits: 2 });

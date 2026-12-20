@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { Account, Currency, StatementBroker } from '../../../shared/schemas.ts';
+import type { Account, ListingCurrency, StatementBroker } from '../../../shared/schemas.ts';
 import { Segmented } from '../ui.tsx';
 import { StatementsView } from './StatementsView.tsx';
 import { PerformanceView } from './PerformanceView.tsx';
@@ -18,7 +18,7 @@ const BROKERS: { value: StatementBroker; label: string }[] = [
 // How the trading goes: the performance page (the account, the period's result and statistics, the P&L day by day,
 // the years), and apart, the accounts read from other brokers' statements (the PEA at Fortuneo, the account at DeGiro).
 // What Hermes writes of it is in the journal (JournalView).
-export function AnalysisView({ baseCurrency, account }: { baseCurrency: Currency; account: Account | null }) {
+export function AnalysisView({ baseCurrency, account }: { baseCurrency: ListingCurrency; account: Account | null }) {
   const [section, setSection] = useState<Section>('performance');
   const [broker, setBroker] = useState<StatementBroker>('fortuneo');
   return (

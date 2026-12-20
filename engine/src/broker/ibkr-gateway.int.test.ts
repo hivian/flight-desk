@@ -1,6 +1,7 @@
 import { ConnectionState, SecType, type Contract, type ContractDetails, type IBApiNext, type OpenOrder, type Order, type Position } from '@stoqey/ib';
 import { BehaviorSubject, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it } from 'vitest';
+import { positionPnl, quantityFor, sizingFor } from '../../../shared/risk.ts';
 import { OrderRefused } from './gateway.ts';
 import { IbkrGateway } from './ibkr-gateway.ts';
 
@@ -28,6 +29,9 @@ const detailsOf = (contract: Contract, longName: string) => ({ ...AIR_DETAILS, c
 const BTC_US = detailsOf({ conId: 541686651, symbol: 'BTC', secType: SecType.CRYPTO, exchange: 'ZEROHASH', currency: 'USD' }, 'Bitcoin cryptocurrency');
 const BTC_EU = detailsOf({ conId: 829325320, symbol: 'BTC', secType: SecType.CRYPTO, exchange: 'ZEROHASHE', currency: 'USD' }, 'Bitcoin cryptocurrency');
 const GOLD = detailsOf({ conId: 69067924, symbol: 'XAUUSD', secType: SecType.CMDTY, exchange: 'SMART', currency: 'USD' }, 'London Gold');
+// Vodafone in London: a contract in pounds, its prices in pence (IBKR's price magnifier).
+const VOD: Contract = { conId: 102, symbol: 'VOD', secType: SecType.STK, currency: 'GBP', primaryExch: 'LSE', exchange: 'SMART' };
+const VOD_DETAILS = { ...AIR_DETAILS, contract: VOD, longName: 'VODAFONE GROUP PLC', validExchanges: 'SMART,LSE', priceMagnifier: 100, secIdList: [] } as unknown as ContractDetails;
 const bar = (day: number, close: number) => ({ time: String(Math.floor(Date.UTC(2026, 10, day, 16) / 1000)), open: close, high: close + 1, low: close - 1, close, volume: 1000 });
 const ticks = (entries: [number, number][]) => ({ all: new Map(entries.map(([tick, value]) => [tick, { value }])) });
 
@@ -57,6 +61,8 @@ class FakeIb {
   // The searches asked, and the bars: of which contract, of what (trades, the middle of bid and ask), at which hours.
   searched: string[] = [];
   history: { conId?: number; what: string; useRth: number }[] = [];
+  // The forex venue's pairs, as IBKR lists them (EUR.GBP, not GBP.EUR): any other is unknown to it.
+  fx: Record<string, number> = {};
   disconnected = false;
 
   // As the real one, the states come after the call returns: the gateway is listening by then.
@@ -102,7 +108,7 @@ class FakeIb {
       },
     });
   getPositions = () => this.positions;
-  getPnLSingle = () => of({ marketValue: 1530, position: 10 });
+  getPnLSingle = (_account: string, _model: string, conId: number) => of(conId === VOD.conId ? { marketValue: 1250, position: 1000 } : { marketValue: 1530, position: 10 });
   getContractDetails = async (query: Contract & { secIdType?: string; secId?: string }) => {
     if (query.secIdType === 'ISIN') {
       if (query.secId !== 'NL0000235190') throw Object.assign(new Error('No security definition'), { code: 200 });
@@ -111,10 +117,16 @@ class FakeIb {
     if (query.secType === SecType.CONTFUT) return [];
     if (query.secType === SecType.CRYPTO) return query.symbol === 'BTC' ? [BTC_US, BTC_EU] : [];
     if (query.secType === SecType.CMDTY) return query.symbol === 'XAUUSD' ? [GOLD] : [];
+    if (query.symbol === 'VOD' || query.conId === VOD.conId) return [VOD_DETAILS];
     return query.symbol === 'AIR' || query.conId === AIR.conId ? [AIR_DETAILS] : [];
   };
   getMarketRule = async () => [{ lowEdge: 0, increment: 0.02 }];
   getHistoricalData = async (contract: Contract, end: string | undefined, _duration?: string, _size?: string, what?: string, useRth?: number) => {
+    if (contract.secType === SecType.CASH) {
+      const rate = this.fx[`${contract.symbol}.${contract.currency}`];
+      if (rate === undefined || what !== 'MIDPOINT') throw Object.assign(new Error('No security definition has been found for the request'), { code: 200 });
+      return [bar(13, rate)].map((b) => ({ ...b, close: rate }));
+    }
     this.history.push({ conId: contract.conId, what: String(what), useRth: Number(useRth) });
     if (contract.conId === BTC_EU.contract.conId && what !== 'AGGTRADES') throw { error: new Error('Expected what to show is AGGTRADES, please use that instead of TRADES.') };
     if (contract.conId === GOLD.contract.conId && what === 'AGGTRADES') throw { error: new Error('Expected what to show is MIDPOINT, please use that instead of AGGTRADES.') };
@@ -222,6 +234,50 @@ describe('IBKR gateway', () => {
     expect(gateway.accountId()).toBe(ACCOUNT);
   });
 
+  it('takes the account in whatever currency IBKR keeps it, its rates to it, and asks the forex venue a rate its ledger lacks', async () => {
+    const ib = new FakeIb();
+    ib.getAccountSummary = () => of({ all: new Map([[ACCOUNT, new Map([['NetLiquidation', new Map([['GBP', { value: '80000' }]])]])]]) });
+    ib.getAccountUpdates = () => of({ all: { value: new Map([[ACCOUNT, new Map([['ExchangeRate', new Map([['GBP', { value: '1' }], ['EUR', { value: '0.86' }]])]])]]) } });
+    // Francs the account never held: IBKR lists GBP.CHF, the rate is its inverse.
+    ib.fx = { 'GBP.CHF': 1.12 };
+    const { gateway } = await open(ib);
+    await settle();
+    const account = gateway.account();
+    expect(account).toMatchObject({ baseCurrency: 'GBP', nav: 80000 });
+    expect(account.fxToBase).toMatchObject({ GBP: 1, EUR: 0.86, GBX: 0.01 });
+    expect(account.fxToBase.CHF).toBeCloseTo(1 / 1.12);
+    // No pair at the venue, no rate: a size in Australian dollars fails closed.
+    expect(account.fxToBase.AUD).toBeUndefined();
+
+    // A base the desk trades no stock in is still the account's.
+    const singapore = new FakeIb();
+    singapore.getAccountSummary = () => of({ all: new Map([[ACCOUNT, new Map([['NetLiquidation', new Map([['SGD', { value: '150000' }]])]])]]) });
+    const { gateway: other } = await open(singapore);
+    expect(other.account()).toMatchObject({ baseCurrency: 'SGD', nav: 150000 });
+  });
+
+  it('prices a London stock in pence: followed, sized, held and filled in GBX, a hundredth of the pound', async () => {
+    const ib = new FakeIb();
+    ib.getAccountUpdates = () => of({ all: { value: new Map([[ACCOUNT, new Map([['ExchangeRate', new Map([['EUR', { value: '1' }], ['GBP', { value: '1.16' }]])]])]]) } });
+    const { gateway } = await open(ib);
+    const vod = await gateway.follow({ symbol: 'VOD.GBP', currency: 'GBP', primaryExchange: 'LSE' });
+    expect(vod).toMatchObject({ symbol: 'VOD.GBP', currency: 'GBX', exchange: 'LSE' });
+    const account = gateway.account();
+    expect(account.fxToBase.GBX).toBeCloseTo(0.0116);
+    // 0.5 % of 100 000 € over a 6 p stop (0.0696 €): 7 183 shares, not 71.
+    expect(quantityFor({ side: 'LONG', entry: 120, stop: 114, target: 132 }, sizingFor(account, vod, 0.5))).toBe(7183);
+    // IBKR gives the position's cost and value in pounds: the desk's are in pence, as its quotes.
+    ib.positions.next({ all: new Map([[ACCOUNT, [{ account: ACCOUNT, contract: VOD, pos: 1000, avgCost: 1.2 } as Position]]]) });
+    await settle();
+    expect(gateway.account().positions).toEqual([{ symbol: 'VOD.GBP', currency: 'GBX', qty: 1000, avgCost: 120, marketPrice: 125, tracked: true }]);
+    expect(positionPnl(gateway.account().positions[0]!, 125, gateway.account().fxToBase).amount).toBeCloseTo(58); // £50 at 1.16
+    // Its fill comes in pence: worth 1 200 £, 1 392 €.
+    ib.executions = [{ contract: VOD, execution: { execId: 'v1', permId: 8, orderRef: 'ref-v', side: 'BOT', shares: 1000, price: 120, time: '20261119-10:00:00' } }];
+    const [fill] = await gateway.executions();
+    expect(fill).toMatchObject({ symbol: 'VOD.GBP', currency: 'GBX', qty: 1000, price: 120 });
+    expect(fill!.qty * fill!.price * fill!.fxToBase).toBeCloseTo(1392);
+  });
+
   it('refuses a session managing several accounts or none, and a gateway nobody is logged into', async () => {
     const several = new FakeIb();
     several.accounts = [ACCOUNT, 'DU7654321'];
@@ -294,25 +350,35 @@ describe('IBKR gateway', () => {
     expect(await gateway.searchSymbols('air')).toEqual([
       { symbol: 'SX5E.IND', name: 'Euro Stoxx 50 (indice)', currency: 'EUR', exchange: 'EUREX' },
       { symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF' },
-      // In pounds: charted only, under its currency.
+      // In pounds: traded, under its currency, as any listing outside the euro, the dollar and the Hong Kong dollar.
       { symbol: 'AIRX.GBP', name: 'AIRX', currency: 'GBP', exchange: 'LSE' },
     ]);
     expect(await gateway.searchSymbols('nl0000235190')).toEqual([{ symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF' }]);
     expect(await gateway.searchSymbols('US0000000000')).toEqual([]);
 
-    // A code found only in another currency: its home listing, charted only under its currency, then the company's
-    // listings in EUR and USD by its name; none of IBKR's listings that do not trade.
+    // A code found only in a currency the desk does not trade: its home listing, charted only under its currency, then
+    // the company's listings in the ones it trades by its name; none of IBKR's listings that do not trade.
     ib.searched = [];
-    ib.matches = [{ contract: { symbol: '7203', secType: SecType.STK, currency: 'JPY', primaryExch: 'TSEJ', description: 'TOYOTA MOTOR CORP' } }];
+    ib.matches = [{ contract: { symbol: 'D05', secType: SecType.STK, currency: 'SGD', primaryExch: 'SGX', description: 'DBS GROUP HOLDINGS LTD' } }];
     const byName = [
-      { contract: { symbol: 'TM', secType: SecType.STK, currency: 'USD', primaryExch: 'NYSE', description: 'TOYOTA MOTOR CORP -SPON ADR' } },
-      { contract: { symbol: 'TOM', secType: SecType.STK, currency: 'EUR', primaryExch: 'FWB', description: 'TOYOTA MOTOR CORP' } },
-      { contract: { symbol: 'TM.TEN', secType: SecType.STK, currency: 'USD', primaryExch: 'CORPACT', description: 'TOYOTA MOTOR CORP -SPON ADR - TENDER' } },
+      { contract: { symbol: 'DBSDY', secType: SecType.STK, currency: 'USD', primaryExch: 'PINK', description: 'DBS GROUP HOLDINGS LTD-ADR' } },
+      { contract: { symbol: 'DEV', secType: SecType.STK, currency: 'EUR', primaryExch: 'FWB', description: 'DBS GROUP HOLDINGS LTD' } },
+      { contract: { symbol: 'DBS.TEN', secType: SecType.STK, currency: 'USD', primaryExch: 'CORPACT', description: 'DBS GROUP HOLDINGS LTD - TENDER' } },
     ];
     const lookup = ib.getMatchingSymbols;
-    ib.getMatchingSymbols = async (query: string) => (query === 'TOYOTA MOTOR CORP' ? (ib.searched.push(query), byName) : lookup(query));
-    expect((await gateway.searchSymbols('7203')).map((m) => `${m.symbol} ${m.exchange}`)).toEqual(['7203.JPY TSEJ', 'TM NYSE', 'TOM FWB']);
-    expect(ib.searched).toEqual(['7203', 'TOYOTA MOTOR CORP']);
+    ib.getMatchingSymbols = async (query: string) => (query === 'DBS GROUP HOLDINGS LTD' ? (ib.searched.push(query), byName) : lookup(query));
+    expect((await gateway.searchSymbols('D05')).map((m) => `${m.symbol} ${m.exchange}`)).toEqual(['D05.SGD SGX', 'DBSDY PINK', 'DEV FWB']);
+    expect(ib.searched).toEqual(['D05', 'DBS GROUP HOLDINGS LTD']);
+    // The yen is traded: 7203 is Toyota itself, under its currency, London's dotted tickers too; no other listing
+    // looked for.
+    ib.searched = [];
+    ib.matches = [
+      { contract: { symbol: '7203', secType: SecType.STK, currency: 'JPY', primaryExch: 'TSEJ', description: 'TOYOTA MOTOR CORP' } },
+      { contract: { symbol: 'BP.', secType: SecType.STK, currency: 'GBP', primaryExch: 'LSE', description: 'BP PLC' } },
+      { contract: { symbol: 'X/Y', secType: SecType.STK, currency: 'CHF', primaryExch: 'EBS', description: 'NOT READ BACK' } },
+    ];
+    expect((await gateway.searchSymbols('7203')).map((m) => `${m.symbol} ${m.exchange}`)).toEqual(['7203.JPY TSEJ', 'BP..GBP LSE']);
+    expect(ib.searched).toEqual(['7203']);
     // Hong Kong's dollar is traded: 1810 is Xiaomi itself, no other listing looked for.
     ib.searched = [];
     ib.matches = [{ contract: { symbol: '1810', secType: SecType.STK, currency: 'HKD', primaryExch: 'SEHK', description: 'XIAOMI CORP-CLASS B' } }];

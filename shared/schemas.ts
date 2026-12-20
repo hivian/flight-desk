@@ -73,16 +73,22 @@ const Qty = z.number().int().positive({ error: () => t('Il faut au moins une act
 // its own journal). The simulation trades as a paper account: its orders carry `paper`.
 export const ACCOUNT_CHOICES = ['paper', 'live', 'sim'] as const;
 export type AccountChoice = (typeof ACCOUNT_CHOICES)[number];
-// The currencies the desk trades in; a stock in another is charted only (`foreignListing`).
-export const CURRENCIES = ['EUR', 'USD', 'HKD'] as const;
+// The currencies the desk trades in; a stock in another is charted only (`foreignListing`). GBX is the penny: London
+// quotes its stocks in pence, IBKR naming their contract in pounds (ibkr-gateway.ts, `track`).
+export const CURRENCIES = ['EUR', 'USD', 'HKD', 'GBP', 'GBX', 'CHF', 'CAD', 'SEK', 'DKK', 'NOK', 'AUD', 'JPY'] as const;
 // The base currency assumed before the broker says: an account in euros.
 export const DEFAULT_CURRENCY: Currency = 'EUR';
 const CurrencySchema = z.enum(CURRENCIES);
 export type Currency = (typeof CURRENCIES)[number];
 export const isCurrency = (value: unknown): value is Currency => CURRENCIES.includes(value as Currency);
-// The currency a listing quotes in: one the desk trades in, or another (HKD, JPY, GBP) for a stock charted only.
+// Any currency code: a listing's, one the desk trades in or another (SGD, ZAR) for a stock charted only, or the
+// account's base, whichever IBKR keeps it in.
 export type ListingCurrency = Currency | (string & {});
-const ListingCurrencySchema = z.string().regex(/^[A-Z]{3}$/, { error: () => t('Devise inconnue.') });
+const CURRENCY_CODE = /^[A-Z]{3}$/;
+export const isCurrencyCode = (value: unknown): value is ListingCurrency => typeof value === 'string' && CURRENCY_CODE.test(value);
+const ListingCurrencySchema = z.string().regex(CURRENCY_CODE, { error: () => t('Devise inconnue.') });
+// Each traded currency's rate to the base one, absent or NaN until known.
+export type FxRates = Partial<Record<Currency, number>>;
 export type Quotes = 'realtime' | 'delayed' | 'simulated';
 export type PlanLevel = (typeof PLAN_LEVELS)[number];
 
@@ -128,18 +134,24 @@ export const cryptoSymbol = (ticker: string) => `${ticker}.USD`;
 export const cryptoTicker = (symbol: string) => CRYPTO.exec(symbol)?.[1] ?? null;
 const METAL = /^X(?:AU|AG|PT|PD)(?:USD|EUR)$/;
 export const isMetal = (symbol: string) => METAL.test(symbol);
-// A stock quoted in a currency the desk does not trade in, its currency after its ticker (1810.HKD, Xiaomi in Hong Kong):
-// charted only, its own market's prices rather than a thin listing in euros or dollars elsewhere.
-const FOREIGN = /^([A-Z0-9]+)\.([A-Z]{3})$/;
-export const foreignSymbol = (ticker: string, currency: string) => `${ticker}.${currency}`;
+// A stock quoted outside the euro, the dollar and the Hong Kong dollar carries its currency after its ticker (VOD.GBP,
+// BP..GBP, 7203.JPY): SHOP in Toronto is not SHOP in New York. Traded when the desk trades its currency, charted only
+// otherwise, its own market's prices rather than a thin listing in euros or dollars elsewhere.
+const PLAIN_TICKER: ReadonlySet<string> = new Set(['EUR', 'USD', 'HKD']);
+const FOREIGN = /^([A-Z0-9][A-Z0-9. ]*)\.([A-Z]{3})$/;
+export const listingSymbol = (ticker: string, currency: string) => (PLAIN_TICKER.has(currency) ? ticker : `${ticker}.${currency}`);
 export const foreignListing = (symbol: string): { ticker: string; currency: string } | null => {
   const match = FOREIGN.exec(symbol);
-  return match && !isCurrency(match[2]) && match[2] !== 'IND' ? { ticker: match[1]!, currency: match[2]! } : null;
+  return match && !PLAIN_TICKER.has(match[2]!) && match[2] !== 'IND' ? { ticker: match[1]!, currency: match[2]! } : null;
 };
 // What is followed on the chart only, never ordered: a continuous future, a cash index, a cryptocurrency, a metal.
 export const isCryptoSymbol = (symbol: string) => cryptoTicker(symbol) !== null;
-// A cryptocurrency trades, in fractions, under IBKR's own rules (shared/copy.ts CRYPTO_RULES); the others are charted only.
-export const chartOnly = (symbol: string) => continuousRoot(symbol) !== null || indexTicker(symbol) !== null || isMetal(symbol) || foreignListing(symbol) !== null;
+// A cryptocurrency trades, in fractions, under IBKR's own rules (shared/copy.ts CRYPTO_RULES); the others are charted
+// only, as a stock in a currency the desk does not trade.
+export const chartOnly = (symbol: string) => {
+  const foreign = foreignListing(symbol);
+  return continuousRoot(symbol) !== null || indexTicker(symbol) !== null || isMetal(symbol) || (foreign !== null && !isCurrency(foreign.currency));
+};
 
 // The US stock exchanges, as IBKR names a listing's primary one: their stocks trade before the open and after the close.
 const US_STOCK_EXCHANGES: ReadonlySet<string> = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS', 'IEX', 'NYSE AMERICAN']);
@@ -195,7 +207,7 @@ export type WorkingOrder = {
   price: number | null;
   // How an entry fills, when IBKR says it in the desk's terms: a stop entry moved past the market would fill at once.
   orderType?: OrderType;
-  // Its contract's currency, when EUR or USD: an entry on a stock the desk does not follow is measured all the same.
+  // Its contract's currency, when the desk trades it: an entry on a stock the desk does not follow is measured all the same.
   currency?: Currency;
   qty: number;
   // Sent by this desk: IBKR lets a client cancel or change only its own orders.
@@ -212,7 +224,8 @@ export type BrokerAccount = {
   mode: TradingMode;
   // Linked to the broker's servers; while false every figure is the last one received.
   connected: boolean;
-  baseCurrency: Currency;
+  // Whichever IBKR keeps the account in: the desk trades from any.
+  baseCurrency: ListingCurrency;
   nav: number;
   grossPositionValue: number;
   dayPnl: number;
@@ -222,7 +235,7 @@ export type BrokerAccount = {
   balances?: AccountBalances;
   // The cash in each currency held, absent until IBKR has listed it.
   cashByCurrency?: CurrencyCash[];
-  fxToBase: Record<Currency, number>;
+  fxToBase: FxRates;
   positions: OpenPosition[];
   // False until IBKR has listed them, after each reconnection too: until then no position is not « none held ».
   positionsKnown?: boolean;
@@ -311,7 +324,7 @@ export const AccountWire = z.object({
   mode: TradingMode,
   simulated: z.boolean().optional(),
   connected: z.boolean(),
-  baseCurrency: CurrencySchema,
+  baseCurrency: ListingCurrencySchema,
   nav: Measure,
   grossPositionValue: Measure,
   dayPnl: Measure,
@@ -319,7 +332,7 @@ export const AccountWire = z.object({
   marginCushion: Measure,
   balances: Balances.optional(),
   cashByCurrency: z.array(z.object({ currency: z.string(), amount: z.number(), base: Measure })).optional(),
-  fxToBase: z.object({ EUR: Measure, USD: Measure, HKD: Measure }),
+  fxToBase: z.partialRecord(CurrencySchema, Measure),
   positions: z.array(
     z.object({
       symbol: z.string(),

@@ -1,4 +1,4 @@
-import type { Account, Currency } from '../../../shared/schemas.ts';
+import type { Account, ListingCurrency } from '../../../shared/schemas.ts';
 import type { ReactNode } from 'react';
 import { formatFixed, formatMoney, formatPct, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
@@ -37,7 +37,7 @@ const CUSHION_LOOK = [
 ];
 
 // What stands between the account and IBKR's forced liquidation: the amount, and the cushion as a gauge.
-function LiquidationMeter({ excess, cushion, currency }: { excess: number | undefined; cushion: number; currency: Currency }) {
+function LiquidationMeter({ excess, cushion, currency }: { excess: number | undefined; cushion: number; currency: ListingCurrency }) {
   const known = Number.isFinite(cushion);
   const share = known ? Math.min(1, Math.max(0, cushion)) : 0;
   const look = CUSHION_LOOK.find((l) => share < l.below)!;

@@ -1,7 +1,7 @@
 import { LAB_DEFAULTS, type LabOrder, type LabPosition } from '../../../shared/lab.ts';
 import { applyFill, legAction, type Held, type OrderAction } from '../../../shared/orders.ts';
-import { roundToTick } from '../../../shared/risk.ts';
-import type { Bar, Currency } from '../../../shared/schemas.ts';
+import { fxRate, roundToTick } from '../../../shared/risk.ts';
+import type { Bar, FxRates } from '../../../shared/schemas.ts';
 
 // The lab's ledger, pure: what one daily bar does to a stock's working orders, and what a fill does to the cash and
 // the shares held. Nothing here knows a broker.
@@ -96,6 +96,6 @@ export function settle(cash: number, held: Held, fill: { action: OrderAction; qt
 }
 
 // The cash and the positions at their last prices, in the base currency; a short counts against.
-export function navOf(cash: number, positions: readonly Pick<LabPosition, 'symbol' | 'qty' | 'currency'>[], lastPrice: (symbol: string) => number | null, fxToBase: Record<Currency, number>): number {
-  return positions.reduce((total, p) => total + p.qty * (lastPrice(p.symbol) ?? 0) * fxToBase[p.currency], cash);
+export function navOf(cash: number, positions: readonly Pick<LabPosition, 'symbol' | 'qty' | 'currency'>[], lastPrice: (symbol: string) => number | null, fxToBase: FxRates): number {
+  return positions.reduce((total, p) => total + p.qty * (lastPrice(p.symbol) ?? 0) * fxRate(fxToBase, p.currency), cash);
 }

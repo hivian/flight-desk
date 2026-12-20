@@ -57,7 +57,7 @@ export type DeskReader = {
 };
 
 const MONEY_NOTE =
-  `Prices are in the stock's own currency; pnl and commissions in the account's base currency (baseCurrency), a USD trade converted at its fills' exchange rate, so pnl is not (exit − entry) × qty in dollars. r is pnl over the risk to the planned stop, both in the base currency. Times are ${deskTimeZone}.`;
+  `Prices are in the stock's own currency, a London stock's in pence (currency GBX, a hundredth of a pound); pnl and commissions in the account's base currency (baseCurrency), a USD trade converted at its fills' exchange rate, so pnl is not (exit − entry) × qty in dollars. r is pnl over the risk to the planned stop, both in the base currency. Times are ${deskTimeZone}.`;
 
 // The live journal, or the refusal to give when the desk has none open.
 const liveJournalOr = (desk: DeskReader): JournalReader | { error: ReturnType<typeof refusal> } => desk.liveJournal ?? { error: refusal(t('Le journal du compte réel n’est pas ouvert sur ce poste.')) };

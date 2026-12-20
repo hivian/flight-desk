@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { LAB_DEFAULTS, type BacktestResult, type LabOrder } from '../../../shared/lab.ts';
 import { curveSharpe, maxDrawdownOf, statsOf, versusBenchmark, type Closed } from '../../../shared/performance.ts';
-import { roundToTick } from '../../../shared/risk.ts';
-import { Side, Ticker, type Bar, type Currency, type LimitConfig } from '../../../shared/schemas.ts';
+import { fxRate, roundToTick } from '../../../shared/risk.ts';
+import { Side, Ticker, type Bar, type Currency, type FxRates, type LimitConfig } from '../../../shared/schemas.ts';
 import { addDays, deskDay } from '../../../shared/time.ts';
 import { commissionOf, fillsOnBar } from './ledger.ts';
 import { checkKinds, evaluator, kindOf, parseExpr, type Expr } from './rule-expr.ts';
@@ -40,7 +40,7 @@ export type BacktestData = {
   from: number;
   to: number;
   capital: number;
-  fxToBase: Record<Currency, number>;
+  fxToBase: FxRates;
   limits: LimitConfig;
 };
 type BacktestTrade = { symbol: string; side: 'LONG' | 'SHORT'; opened: string; closed: string; entry: number; exit: number; r: number | null; how: 'stop' | 'target' | 'exit' | 'time' | 'end' };
@@ -109,7 +109,7 @@ export function runBacktest(input: BacktestInput, data: BacktestData): BacktestO
   let signals = 0;
   let seq = 0;
 
-  const fx = (currency: Currency) => data.fxToBase[currency];
+  const fx = (currency: Currency) => fxRate(data.fxToBase, currency);
   const lastClose = (symbol: string, time: number): number | null => {
     const book = books.get(symbol)!;
     let i = book.index.get(time);

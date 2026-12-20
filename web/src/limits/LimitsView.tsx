@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { LIMIT_COPY } from '../../../shared/copy.ts';
-import { DAY_LOCK, FLOOR_LIMITS, LIMIT_KINDS, type Currency, type LimitChangeKind, type LimitChangeRecord, type LimitConfig } from '../../../shared/schemas.ts';
+import { DAY_LOCK, FLOOR_LIMITS, LIMIT_KINDS, type ListingCurrency, type LimitChangeKind, type LimitChangeRecord, type LimitConfig } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { errorText, getJson, putJson } from '../api.ts';
 import { DATE_TIME, LIMIT_FORMAT, parseDecimal } from '../format.ts';
@@ -71,7 +71,7 @@ function LimitEditor({ kind, next, onSaved, onClose }: { kind: LimitChangeKind; 
   );
 }
 
-export function LimitsView({ config, onChanged, currency }: { config: LimitConfig; onChanged: (config: LimitConfig) => void; currency: Currency }) {
+export function LimitsView({ config, onChanged, currency }: { config: LimitConfig; onChanged: (config: LimitConfig) => void; currency: ListingCurrency }) {
   const [editing, setEditing] = useState<LimitChangeKind | null>(null);
   // Each limit changed: the observation's report read again, the change among its own.
   const [changes, setChanges] = useState(0);

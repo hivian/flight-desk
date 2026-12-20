@@ -44,7 +44,7 @@ describe('the other refusals', () => {
     expect(chartOnlyMessage('SPX.IND')).toBe('SPX.IND est un indice : il se suit sur le graphique, aucun ordre ne part dessus.');
     expect(chartOnlyMessage('XAUUSD')).toBe('XAUUSD est un métal au comptant : il se suit sur le graphique, aucun ordre ne part dessus.');
     expect(chartOnlyMessage('XAGEUR')).toMatch(/métal au comptant/);
-    expect(chartOnlyMessage('7203.JPY')).toBe('7203.JPY est coté en JPY : il se suit sur le graphique, aucun ordre ne part dessus.');
+    expect(chartOnlyMessage('D05.SGD')).toBe('D05.SGD est coté en SGD, une devise que le poste ne trade pas : il se suit sur le graphique, aucun ordre ne part dessus.');
     expect(chartOnlyMessage('ES')).toBe('ES est un future continu : il se suit sur le graphique, aucun ordre ne part dessus.');
     // A listing in a currency the desk trades is no foreign listing: the future's wording stands in.
     expect(chartOnlyMessage('1810.USD')).toMatch(/future continu/);

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { distancePct, sizePlan, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
-import type { Currency, Side } from '../../../shared/schemas.ts';
+import type { ListingCurrency, Side } from '../../../shared/schemas.ts';
 import { formatPct } from '../format.ts';
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { PriceField } from '../ticket/PriceField.tsx';
@@ -24,7 +24,7 @@ type Props = {
   plan: Plan | null;
   sizing: Sizing | null;
   tickOf: TickRule;
-  currency: Currency;
+  currency: ListingCurrency;
   // An order sending: the plan is shown, not changed.
   locked: boolean;
   onPlanChange: (plan: Plan) => void;

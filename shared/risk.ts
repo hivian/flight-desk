@@ -1,5 +1,5 @@
 import { FLOOR_LIMITS, isCurrency, LIMIT_KINDS } from './schemas.ts';
-import type { Account, Check, CheckState, Currency, Instrument, LimitConfig, LimitKind, OpenPosition, OrderType, PlanLevel, PriceIncrement, Side, WorkingOrder } from './schemas.ts';
+import type { Account, Check, CheckState, Currency, FxRates, Instrument, LimitConfig, LimitKind, OpenPosition, OrderType, PlanLevel, PriceIncrement, Side, WorkingOrder } from './schemas.ts';
 
 export type Plan = { side: Side } & Record<PlanLevel, number>;
 
@@ -110,8 +110,14 @@ export function flipSide(plan: Plan, side: Side, fallback: PlanDistance, tickOf:
   return planIssue(mirrored) === null ? mirrored : planAt(plan.entry, side, fallback, tickOf);
 }
 
-// The rate of a listing's currency to the base one; none for a stock in another currency, charted only.
-export const fxRate = (fxToBase: Account['fxToBase'], currency: Instrument['currency']) => (isCurrency(currency) ? fxToBase[currency] : Number.NaN);
+// The rate of a listing's currency to the base one; none for a stock in another currency, charted only, nor before
+// IBKR has given it.
+export const fxRate = (fxToBase: FxRates, currency: string) => (isCurrency(currency) ? fxToBase[currency] : undefined) ?? Number.NaN;
+// The rates to another currency of the same set: to the euro from an account kept in pounds.
+export const rebased = (fxToBase: FxRates, to: Currency): FxRates => {
+  const unit = fxRate(fxToBase, to);
+  return Object.fromEntries(Object.entries(fxToBase).map(([currency, rate]) => [currency, rate / unit]));
+};
 
 export const sizingFor = (
   account: Pick<Account, 'nav' | 'fxToBase'>,
@@ -162,11 +168,11 @@ export function sizePlan(plan: Plan, sizing: Sizing): Exposure | null {
 export function positionPnl(
   position: Pick<OpenPosition, 'qty' | 'avgCost' | 'currency'>,
   price: number,
-  fxToBase: Record<Currency, number>,
+  fxToBase: FxRates,
 ) {
   const perShare = price - position.avgCost;
   return {
-    amount: perShare * position.qty * fxToBase[position.currency],
+    amount: perShare * position.qty * fxRate(fxToBase, position.currency),
     pct: (perShare / position.avgCost) * 100 * Math.sign(position.qty),
   };
 }

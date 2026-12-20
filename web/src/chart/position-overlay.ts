@@ -1,7 +1,7 @@
 import { registerOverlay, type OverlayFigure, type Point } from 'klinecharts';
 import { LEVEL_COPY, planIssueMessage, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { distancePct, planIssue, sizePlan, snapToTick, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
-import type { Currency, PlanLevel, Side, OrderType } from '../../../shared/schemas.ts';
+import type { ListingCurrency, PlanLevel, Side, OrderType } from '../../../shared/schemas.ts';
 import { formatFixed, formatMoney, formatPct, formatPrice, formatR } from '../format.ts';
 import { LEVEL_STYLE, levelTagColors } from '../plan-levels.ts';
 import { withAlpha, type Tokens } from '../tokens.ts';
@@ -24,7 +24,7 @@ export type PositionData = {
   tickOf: TickRule;
   tokens: Tokens;
   info: PlanInfo;
-  currency: Currency;
+  currency: ListingCurrency;
   orderType: OrderType;
   lastPrice: number | null;
   figures: boolean;

@@ -22,7 +22,7 @@ import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { messageOf } from '../../../shared/errors.ts';
 import { brokerFuture, continuousName, futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, tickAt } from '../../../shared/risk.ts';
-import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, foreignListing, foreignSymbol, indexSymbol, indexTicker, isCurrency, isIsin, isMetal, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Instrument, type OpenPosition, type OrderType, type Period, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession } from '../../../shared/schemas.ts';
+import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, DEFAULT_CURRENCY, foreignListing, indexSymbol, indexTicker, isCurrency, isCurrencyCode, isIsin, isMetal, listingSymbol, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Currency, type FxRates, type Instrument, type OpenPosition, type OrderType, type Period, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession } from '../../../shared/schemas.ts';
 import { sessionAt, sessionHoursOf, type TradingHours } from './trading-hours.ts';
 import type { PlanLevel, WatchItem, Company } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type SingleOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder } from './gateway.ts';
@@ -121,6 +121,12 @@ const BASE_TOTAL = 'BASE';
 const SMART_ROUTING = 'SMART';
 // The Hong Kong dollar's peg to the US dollar: the middle of its band.
 const HKD_PER_USD = 7.8;
+// London quotes its stocks in pence: IBKR names their contract in pounds with this price magnifier, and gives their
+// quotes, bars, ticks, orders and fills in pence, their average cost and value in pounds.
+const PENCE = 100;
+// A rate the ledger lacks (a currency the account never held) is asked of IBKR's forex venue, again after an hour.
+const FX_VENUE = 'IDEALPRO';
+const ASKED_RATE_MS = 60 * 60_000;
 // IBKR's own listings of a stock that do not trade: a corporate action's (an exchange offer, a conversion), a valuation.
 const NOT_TRADED = new Set(['CORPACT', 'VALUE']);
 // IBKR answers one search of symbols a second: the second one waits.
@@ -279,7 +285,7 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
   const [detail] = root ? standardContracts(details) : crypto ? [details.find((d) => d.contract.exchange === query.primaryExch) ?? details[0]] : details;
   const found = detail?.contract;
   if (!detail || !found?.conId || !found.symbol || !found.currency || (!foreign && !isCurrency(found.currency))) {
-    throw new Error(`Contrat introuvable ou hors EUR/USD : ${query.symbol ?? query.conId}`);
+    throw new Error(`Contrat introuvable ou dans une devise que le poste ne trade pas : ${query.symbol ?? query.conId}`);
   }
   const exchange = (root || index || crypto ? found.exchange : metal ? SMART_ROUTING : found.primaryExch) ?? query.primaryExch ?? SMART_ROUTING;
   const routed = detail.validExchanges?.split(',').includes(SMART_ROUTING) ?? true;
@@ -299,6 +305,8 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
   const rules = detail.marketRuleIds?.split(',') ?? [];
   const ruleId = rules[exchanges.indexOf(exchange)] ?? rules[0];
   const tickBands = ruleId ? await ib.getMarketRule(Number(ruleId)) : [];
+  // A London stock quoted in pence is priced in GBX throughout the desk: its sizing and its P&L at a hundredth of a pound.
+  const currency = isStock(contract) && found.currency === 'GBP' && detail.priceMagnifier === PENCE ? 'GBX' : found.currency;
   const lastClose = await historicalData(ib, contract, undefined, LATEST_DURATION['1D'], BAR_SIZE['1D'], sessionOf(contract))
     .then((bars) => bars.at(-1)?.close)
     .catch(() => undefined);
@@ -307,9 +315,9 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
     quoteContract,
     hours: hoursOf(detail),
     instrument: {
-      symbol: root ? continuousSymbol(root) : index ? indexSymbol(found.symbol) : crypto ? cryptoSymbol(found.symbol) : foreign ? foreignSymbol(found.symbol, found.currency) : found.symbol,
+      symbol: root ? continuousSymbol(root) : index ? indexSymbol(found.symbol) : crypto ? cryptoSymbol(found.symbol) : metal ? found.symbol : listingSymbol(found.symbol, found.currency),
       name: root ? continuousName(root, detail.longName ?? found.symbol) : `${(detail.longName ?? found.symbol).trim()}${index ? ' (indice)' : ''}`,
-      currency: found.currency,
+      currency,
       // A cryptocurrency or a metal keeps the venue its list names: the same stock, added again, is no other listing.
       exchange: crypto || metal ? (query.primaryExch ?? exchange) : exchange,
       isin: detail.secIdList?.find((id) => id.tag === 'ISIN')?.value ?? null,
@@ -333,6 +341,10 @@ async function inTurn<T, R>(items: readonly T[], size: number, run: (item: T) =>
 }
 
 const contractOf = (item: WatchItem): Contract => ({ symbol: item.symbol, currency: item.currency, primaryExch: item.primaryExchange });
+// A contract as the desk names its stock (VOD.GBP), followed or not.
+const deskSymbol = ({ symbol, currency }: Pick<Contract, 'symbol' | 'currency'>) => (symbol && currency ? listingSymbol(symbol, currency) : symbol);
+// An amount per share IBKR gives in pounds (a position's cost, its value), in pence for a stock quoted in them.
+const inUnit = (value: number, currency: string) => (currency === 'GBX' ? value * PENCE : value);
 
 // failFast: a gateway logged in by hand (the live one) that closes the socket has nobody logged in, and that answer is
 // final; one that logs itself in (paper) may still be starting, and the connection is tried again until the timeout.
@@ -362,6 +374,10 @@ export class IbkrGateway implements BrokerGateway {
   #ordersAt = 0;
   #notices: BrokerNotice[] = [];
   #noticed = new Set<string>();
+  // The base currency once IBKR has said it, the rates its ledger gives, and those asked of its forex venue by pair.
+  #baseKnown = false;
+  #ledgerRates: FxRates = {};
+  #askedRates = new Map<string, { at: number; rate: number }>();
   // Each stock's market context, kept CONTEXT_TTL_MS: five requests to the broker each time.
   #contexts = new Map<string, { at: number; value: Promise<MarketContext | null> }>();
   #cancelling = new Set<number>();
@@ -388,13 +404,13 @@ export class IbkrGateway implements BrokerGateway {
     this.#summary = {
       mode: accountId.startsWith(PAPER_ACCOUNT_PREFIX) ? 'paper' : 'live',
       connected: true,
-      baseCurrency: 'EUR',
+      baseCurrency: DEFAULT_CURRENCY,
       nav: Number.NaN,
       grossPositionValue: Number.NaN,
       dayPnl: Number.NaN,
       marginCushion: Number.NaN,
       balances: UNKNOWN_BALANCES,
-      fxToBase: { EUR: Number.NaN, USD: Number.NaN, HKD: Number.NaN },
+      fxToBase: {},
     };
   }
 
@@ -470,17 +486,20 @@ export class IbkrGateway implements BrokerGateway {
       Promise.all([query, ...(metalCode ? [metalCode] : [])].map((q) => this.#whileConnected(() => this.#ib.getMatchingSymbols(q), BROKER_ANSWER_MS))).then((lists) => lists.flat()),
     ]);
     const found = [...matched, ...(await this.#listedElsewhere(matched))];
-    // A stock in another currency, charted only under its currency (1810.HKD): once per company, at the listing IBKR
-    // gives first, its home market's.
+    // A stock in a currency the desk does not trade, charted only under its currency (D05.SGD): once per company, at the
+    // listing IBKR gives first, its home market's.
     const companies = new Set<string>();
     const stocks = found.flatMap(({ contract }) => {
       const { symbol, currency, primaryExch, description } = contract ?? {};
       if (!contract || !isStock(contract) || !symbol || !currency || !primaryExch || NOT_TRADED.has(primaryExch)) return [];
-      if (isCurrency(currency)) return [{ symbol, name: description ?? symbol, currency, exchange: primaryExch }];
+      const listing = { symbol: listingSymbol(symbol, currency), name: description ?? symbol, currency, exchange: primaryExch };
+      // A ticker its currency's suffix would not read back (a slash, a lowercase letter): the desk could not follow it.
+      if (listing.symbol !== symbol && !foreignListing(listing.symbol)) return [];
+      if (isCurrency(currency)) return [listing];
       const company = companyOf(description ?? symbol);
-      if (companies.has(company) || !/^[A-Z0-9]+$/.test(symbol)) return [];
+      if (companies.has(company)) return [];
       companies.add(company);
-      return [{ symbol: foreignSymbol(symbol, currency), name: description ?? symbol, currency, exchange: primaryExch }];
+      return [listing];
     });
     // A cash index comes with its exchange as a stock's primary one (CBOE for SPX, NASDAQ for NDX, EUREX for DAX), or in
     // the exchange field; charted only, as a continuous future.
@@ -502,8 +521,9 @@ export class IbkrGateway implements BrokerGateway {
     return all.filter((match, i) => all.findIndex((m) => m.symbol === match.symbol && m.exchange === match.exchange) === i);
   }
 
-  // A search that finds stocks in other currencies only (1810, Xiaomi in Hong Kong dollars): the first company's listings
-  // in EUR or USD too, an ADR among them, searched by its name. Once, IBKR answering one search a second.
+  // A search that finds stocks in currencies the desk does not trade only (D05, DBS in Singapore dollars): the first
+  // company's listings in the ones it trades too, an ADR among them, searched by its name. Once, IBKR answering one
+  // search a second.
   async #listedElsewhere(found: readonly ContractDescription[]): Promise<ContractDescription[]> {
     if (found.some(({ contract }) => contract && isStock(contract) && isCurrency(contract.currency))) return [];
     const foreign = found.find(({ contract }) => contract && isStock(contract) && contract.description)?.contract;
@@ -513,8 +533,8 @@ export class IbkrGateway implements BrokerGateway {
     return this.#whileConnected(() => this.#ib.getMatchingSymbols(company), BROKER_ANSWER_MS).catch(() => []);
   }
 
-  // The stock an ISIN names, once per listing in EUR or USD under its primary exchange (IBKR lists every venue of
-  // each). An ISIN IBKR does not know is no failure: nothing found.
+  // The stock an ISIN names, once per listing in a currency the desk trades under its primary exchange (IBKR lists every
+  // venue of each). An ISIN IBKR does not know is no failure: nothing found.
   async #byIsin(isin: string): Promise<SymbolMatch[]> {
     const details = await this.#whileConnected(() => this.#ib.getContractDetails({ secIdType: 'ISIN', secId: isin, secType: SecType.STK }), BROKER_ANSWER_MS).catch(
       (failure: unknown) => {
@@ -527,7 +547,7 @@ export class IbkrGateway implements BrokerGateway {
       const { symbol, currency, primaryExch } = contract;
       if (!symbol || !primaryExch || !isCurrency(currency)) continue;
       const key = `${symbol}|${primaryExch}|${currency}`;
-      if (!listings.has(key)) listings.set(key, { symbol, name: longName ?? symbol, currency, exchange: primaryExch });
+      if (!listings.has(key)) listings.set(key, { symbol: listingSymbol(symbol, currency), name: longName ?? symbol, currency, exchange: primaryExch });
     }
     return [...listings.values()];
   }
@@ -771,7 +791,14 @@ export class IbkrGateway implements BrokerGateway {
       this.#whileConnected(() => this.#ib.getExecutionDetails(filter), BROKER_ANSWER_MS),
       this.#whileConnected(() => this.#ib.getCommissionReport(filter), BROKER_ANSWER_MS),
     ]);
-    const raw = details.map(({ contract, execution }) => ({ ...execution, secType: String(contract.secType), symbol: contract.symbol, currency: contract.currency }));
+    // A London fill in pence waits until its stock is followed (#unitOf). ponytail: one bought and sold elsewhere (TWS)
+    // on a stock never followed stays out; the Flex statement brings it in.
+    const raw = details.map(({ contract, execution }) => ({
+      ...execution,
+      secType: String(contract.secType),
+      symbol: deskSymbol(contract),
+      currency: this.#unitOf(contract),
+    }));
     return toExecutions(raw, commissions, this.#summary.fxToBase);
   }
 
@@ -1334,12 +1361,16 @@ export class IbkrGateway implements BrokerGateway {
       const figure = (tag: string) => Number(tags?.get(tag)?.values().next().value?.value ?? Number.NaN);
       const balances = { ...this.#summary.balances };
       for (const [key, tag] of Object.entries(BALANCE_TAG) as [keyof typeof BALANCE_TAG, string][]) balances[key] = figure(tag);
+      // Whatever currency IBKR keeps the account in is taken as it is: its figures are in it.
+      if (isCurrencyCode(baseCurrency)) this.#baseKnown = true;
+      const base = isCurrencyCode(baseCurrency) ? baseCurrency : this.#summary.baseCurrency;
       update({
-        ...(isCurrency(baseCurrency) ? { baseCurrency } : {}),
+        baseCurrency: base,
         nav: Number(netLiquidation?.[1].value ?? Number.NaN),
         grossPositionValue: figure(TAG.grossPositionValue),
         marginCushion: figure(TAG.cushion),
         balances,
+        fxToBase: this.#rates(base),
       });
     });
     follow(resilient(() => this.#ib.getPnL(this.#accountId)), (pnl) =>
@@ -1351,14 +1382,10 @@ export class IbkrGateway implements BrokerGateway {
     follow(resilient(() => this.#ib.getAccountUpdates(this.#accountId)), (accountUpdate) => {
       const values = accountUpdate.all.value?.get(this.#accountId);
       const rates = EXCHANGE_RATE_KEYS.map((key) => values?.get(key)).find(Boolean);
-      const fxToBase = { ...this.#summary.fxToBase };
       for (const currency of CURRENCIES) {
-        const rate = rates?.get(currency)?.value;
-        if (rate !== undefined) fxToBase[currency] = Number(rate);
+        const rate = Number(rates?.get(currency)?.value);
+        if (rate > 0) this.#ledgerRates[currency] = rate;
       }
-      // An account that never held Hong Kong dollars (the paper one) gets no rate for them: the dollar's, through the
-      // peg. ponytail: 7.80 in a band of 7.75 to 7.85, 0.6 % at worst on a size; ask IDEALPRO's EUR.HKD if it matters.
-      if (!(fxToBase.HKD > 0) && fxToBase.USD > 0) fxToBase.HKD = fxToBase.USD / HKD_PER_USD;
       // The cash of each currency held, the base's first: TotalCashValue adds them up, and a loan in dollars hides
       // behind euros deposited and not converted, its interest running.
       const cash = CASH_BALANCE_KEYS.map((key) => values?.get(key)).find(Boolean);
@@ -1367,7 +1394,7 @@ export class IbkrGateway implements BrokerGateway {
         .map(([currency, { value }]) => ({ currency, amount: Number(value), base: Number(value) * Number(rates?.get(currency)?.value ?? Number.NaN) }))
         .filter(({ amount }) => Number.isFinite(amount) && amount !== 0)
         .sort((a, b) => Number(b.currency === this.#summary.baseCurrency) - Number(a.currency === this.#summary.baseCurrency) || a.currency.localeCompare(b.currency));
-      update({ fxToBase, ...(cash ? { cashByCurrency } : {}) });
+      update({ fxToBase: this.#rates(this.#summary.baseCurrency), ...(cash ? { cashByCurrency } : {}) });
     });
     // A fill changes the positions and the orders at once, but only the positions come as a stream: the orders are read
     // again before the account is told, or a position just opened would show without the stop its fill set working,
@@ -1383,6 +1410,54 @@ export class IbkrGateway implements BrokerGateway {
     await this.#refreshOrders();
     this.#ordersPoll = setInterval(() => void this.#refreshOrders(), ORDERS_POLL_MS).unref();
     await firstValueFrom(summaries.pipe(filter((s) => s.all.has(this.#accountId)), take(1), timeout(CONNECT_TIMEOUT_MS)));
+  }
+
+  // Each traded currency's rate to the base: its ledger's, else the forex venue's once the base is known; the base itself
+  // at 1, the penny a hundredth of the pound.
+  #rates(base: string): FxRates {
+    const rates: FxRates = {};
+    for (const currency of CURRENCIES) {
+      const rate = !this.#baseKnown ? this.#ledgerRates[currency] : currency === base ? 1 : (this.#ledgerRates[currency] ?? this.#askedRate(currency, base));
+      if (rate !== undefined && rate > 0) rates[currency] = rate;
+    }
+    // An account that never held Hong Kong dollars (the paper one) gets no rate for them: the dollar's, through the
+    // peg, until the forex venue answers. ponytail: 7.80 in a band of 7.75 to 7.85, 0.6 % at worst on a size.
+    if (!(rates.HKD! > 0) && rates.USD! > 0) rates.HKD = rates.USD! / HKD_PER_USD;
+    if (rates.GBP! > 0) rates.GBX = rates.GBP! / PENCE;
+    return rates;
+  }
+
+  // A currency the account never held has no rate in its ledger (the paper account holds euros alone): the forex
+  // venue's last daily midpoint, asked again after an hour, the last answer kept meanwhile.
+  #askedRate(currency: Currency, base: string): number | undefined {
+    if (currency === 'GBX') return undefined;
+    const pair = `${currency}.${base}`;
+    const kept = this.#askedRates.get(pair);
+    if (!kept || Date.now() - kept.at > ASKED_RATE_MS) {
+      this.#askedRates.set(pair, { at: Date.now(), rate: kept?.rate ?? Number.NaN });
+      void this.#askRate(currency, base).then((rate) => {
+        if (!(rate > 0) || base !== this.#summary.baseCurrency) return;
+        this.#askedRates.set(pair, { at: Date.now(), rate });
+        this.#summary = { ...this.#summary, fxToBase: this.#rates(base) };
+        this.#emit();
+      });
+    }
+    return kept?.rate;
+  }
+
+  // IBKR lists each pair one way only (EUR.GBP, not GBP.EUR): the other way's rate is its inverse. Asked straight, not
+  // through historicalData: its sharing goes by symbol, and EUR.GBP and EUR.CHF have the same.
+  async #askRate(currency: string, base: string): Promise<number> {
+    const midpoint = (symbol: string, quote: string) =>
+      this.#whileConnected(
+        () => this.#ib.getHistoricalData({ symbol, currency: quote, secType: SecType.CASH, exchange: FX_VENUE }, undefined, LAST_SESSIONS, BarSizeSetting.DAYS_ONE, WhatToShow.MIDPOINT, ALL_HOURS, DATES_AS_EPOCH),
+        HISTORY_TIMEOUT_MS,
+      ).then(
+        (bars) => Number(bars.at(-1)?.close),
+        () => Number.NaN,
+      );
+    const direct = await midpoint(currency, base);
+    return direct > 0 ? direct : 1 / (await midpoint(base, currency));
   }
 
   // Portfolio prices from account updates lag by minutes; the per-position P&L stream ticks about every second.
@@ -1410,27 +1485,37 @@ export class IbkrGateway implements BrokerGateway {
     return [...this.#tracked.values()].find((t) => t.contract.conId === conId)?.instrument.symbol;
   }
 
-  // Stocks alone: a future's or an option's cost carries its multiplier, and would distort the open risk.
+  // The currency the desk prices a contract in: a London stock quoted in pence (GBX), as its details say once it is
+  // followed. One in pounds not followed yet has none until it is: a held stock is followed within seconds.
+  #unitOf(contract: Pick<Contract, 'conId' | 'currency'>): string | undefined {
+    const tracked = [...this.#tracked.values()].find((t) => t.contract.conId === contract.conId);
+    return tracked?.instrument.currency ?? (contract.currency === 'GBP' ? undefined : contract.currency);
+  }
+
+  // Stocks alone: a future's or an option's cost carries its multiplier, and would distort the open risk. One whose
+  // unit is not known yet counts without a cost: its risk is unknown, not none.
   #heldPositions(): HeldPosition[] {
-    return this.#positions.flatMap((p) =>
-      p.contract.conId && isStock(p.contract) && isCurrency(p.contract.currency)
-        ? [{ conId: p.contract.conId, symbol: this.#symbolOf(p.contract.conId) ?? p.contract.symbol ?? '', qty: p.pos, avgCost: p.avgCost ?? Number.NaN, currency: p.contract.currency }]
-        : [],
-    );
+    return this.#positions.flatMap((p) => {
+      const unit = this.#unitOf(p.contract);
+      if (!p.contract.conId || !isStock(p.contract) || (unit !== undefined && !isCurrency(unit))) return [];
+      const avgCost = unit === undefined ? Number.NaN : inUnit(p.avgCost ?? Number.NaN, unit);
+      return [{ conId: p.contract.conId, symbol: this.#symbolOf(p.contract.conId) ?? deskSymbol(p.contract) ?? '', qty: p.pos, avgCost, currency: unit ?? '' }];
+    });
   }
 
   #openPositions(): OpenPosition[] {
     return this.#positions.flatMap((p) => {
-      const { conId, symbol, currency } = p.contract;
+      const { conId, symbol } = p.contract;
+      const currency = this.#unitOf(p.contract);
       if (!conId || !symbol || p.pos === 0 || !isStock(p.contract) || !isCurrency(currency)) return [];
       const tracked = this.#symbolOf(conId);
       return [
         {
-          symbol: tracked ?? symbol,
+          symbol: tracked ?? deskSymbol(p.contract) ?? symbol,
           currency,
           qty: p.pos,
-          avgCost: p.avgCost ?? Number.NaN,
-          marketPrice: this.#marketPrices.get(conId) ?? Number.NaN,
+          avgCost: inUnit(p.avgCost ?? Number.NaN, currency),
+          marketPrice: inUnit(this.#marketPrices.get(conId) ?? Number.NaN, currency),
           tracked: tracked !== undefined,
         },
       ];
@@ -1438,7 +1523,7 @@ export class IbkrGateway implements BrokerGateway {
   }
 
   #rawOrders(): RawOrder[] {
-    return rawOrdersOf(this.#openOrders, (conId) => this.#symbolOf(conId));
+    return rawOrdersOf(this.#openOrders, (conId) => this.#symbolOf(conId)).map((order) => ({ ...order, currency: this.#unitOf(order) }));
   }
 
 }

@@ -102,4 +102,19 @@ describe('readExecutions', () => {
       },
     ]);
   });
+
+  it('names a stock as the desk does, and reads a London price in pence by its proceeds in pounds', () => {
+    const london = `<Trades>
+<Trade assetCategory="STK" symbol="VOD" currency="GBP" fxRateToBase="1.16" buySell="BUY" quantity="1000" tradePrice="120" proceeds="-1200" dateTime="20261105;103015" ibCommission="-3" ibCommissionCurrency="GBP" ibExecID="v.1" ibOrderID="113" levelOfDetail="EXECUTION" />
+<Trade assetCategory="STK" symbol="CSPX" currency="GBP" fxRateToBase="1.16" buySell="BUY" quantity="10" tradePrice="520" proceeds="-5200" dateTime="20261105;103015" ibCommission="-3" ibCommissionCurrency="GBP" ibExecID="v.2" ibOrderID="114" levelOfDetail="EXECUTION" />
+<Trade assetCategory="STK" symbol="NESN" currency="CHF" fxRateToBase="1.06" buySell="SELL" quantity="-5" tradePrice="80" proceeds="400" dateTime="20261105;103015" ibCommission="-5" ibCommissionCurrency="CHF" ibExecID="v.3" ibOrderID="115" levelOfDetail="EXECUTION" />
+</Trades>`;
+    expect(readExecutions(london).map(({ symbol, currency, price, fxToBase, commission }) => ({ symbol, currency, price, fxToBase, commission }))).toEqual([
+      // 1 000 shares at 120 p: 1 200 £, 1 392 €; its commission in pounds.
+      { symbol: 'VOD.GBP', currency: 'GBX', price: 120, fxToBase: expect.closeTo(0.0116), commission: expect.closeTo(3.48) },
+      // A London listing priced in pounds stays in pounds.
+      { symbol: 'CSPX.GBP', currency: 'GBP', price: 520, fxToBase: 1.16, commission: expect.closeTo(3.48) },
+      { symbol: 'NESN.CHF', currency: 'CHF', price: 80, fxToBase: 1.06, commission: expect.closeTo(5.3) },
+    ]);
+  });
 });

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { LIMIT_COPY, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { distancePct, type Exposure, type Plan } from '../../../shared/risk.ts';
-import type { AccountChoice, Currency, LimitKind, OrderType } from '../../../shared/schemas.ts';
+import type { AccountChoice, ListingCurrency, LimitKind, OrderType } from '../../../shared/schemas.ts';
 import { formatPct } from '../format.ts';
 import { Dialog } from '../ui.tsx';
 import { ExposureLines, Line, type LocalCurrency } from './ExposureLines.tsx';
@@ -21,7 +21,7 @@ type Props = {
   orderType: OrderType;
   exposure: Exposure;
   mode: AccountChoice;
-  currency: Currency;
+  currency: ListingCurrency;
   local?: LocalCurrency;
   breached: LimitKind[];
   priceText: (price: number) => string;
