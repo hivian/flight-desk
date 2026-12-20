@@ -17,6 +17,15 @@ const cell = 'px-3 py-2 text-right tabular-nums';
 // Every column shrinks to its content; the last one, empty, takes what is left.
 const narrow = 'w-px px-3 py-2 font-normal';
 const quiet = 'text-muted';
+// How the trades are ordered: the latest event first (its close, else its open), or by stock, result or R.
+type Order = 'recent' | 'symbol' | 'pnl' | 'r';
+const latest = (trade: TradeSummary) => trade.closedAt ?? trade.openedAt;
+const ORDERS: Record<Order, (a: TradeSummary, b: TradeSummary) => number> = {
+  recent: (a, b) => latest(b) - latest(a),
+  symbol: (a, b) => a.symbol.localeCompare(b.symbol) || latest(b) - latest(a),
+  pnl: (a, b) => (b.pnl ?? -Infinity) - (a.pnl ?? -Infinity),
+  r: (a, b) => (b.r ?? -Infinity) - (a.r ?? -Infinity),
+};
 
 function Pnl({ trade, currency }: { trade: TradeSummary; currency: Currency }) {
   // Open, the closing column says so.
@@ -60,7 +69,8 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
         )}
       </td>
       {[0, 1, 2, 3].map((i) => (
-        <td key={i} className={`${cell} ${i === 1 ? '' : 'max-desk:hidden'}`}>
+        // Exit, P&L, fees, R: the P&L and the R stay on a phone, as in the trades' rows.
+        <td key={i} className={`${cell} ${i === 1 || i === 3 ? '' : 'max-desk:hidden'}`}>
           <span className={quiet}>—</span>
         </td>
       ))}
@@ -103,6 +113,8 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
   const [asking, setAsking] = useState<WorkingOrder | null>(null);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null);
+  const [order, setOrder] = useState<Order>('recent');
+  const [stock, setStock] = useState('');
   if (!trades) return <LoadState error={error} waiting={t('Chargement des trades…')} />;
   const pending = (account?.orders ?? []).filter((order) => order.role === 'entry');
   const tickOf = (symbol: string) => {
@@ -130,13 +142,31 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
   }
   return (
     <div className="min-h-0 overflow-auto px-4 py-6 desk:px-8">
-      <div className="mx-auto max-w-4xl">
+      {/* The table takes the width it needs: ten columns, read side by side. */}
+      <div className="mx-auto max-w-6xl">
         {header}
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs">
+          <select aria-label={t('Valeur')} value={stock} onChange={(event) => setStock(event.target.value)} className="field py-1 text-2xs">
+            <option value="">{t('Toutes les valeurs')}</option>
+            {[...new Set(trades.map((trade) => trade.symbol))].sort().map((symbol) => (
+              <option key={symbol} value={symbol}>
+                {symbol}
+              </option>
+            ))}
+          </select>
+          <select aria-label={t('Trier par')} value={order} onChange={(event) => setOrder(event.target.value as Order)} className="field py-1 text-2xs">
+            <option value="recent">{t('Les plus récents')}</option>
+            <option value="symbol">{t('Valeur')}</option>
+            <option value="pnl">P&L</option>
+            <option value="r">R</option>
+          </select>
+        </div>
+        <div className="overflow-x-auto">
         <table className="w-full border-collapse whitespace-nowrap max-desk:text-2xs max-desk:[&_td]:px-2 max-desk:[&_th]:px-2">
           <thead className="sticky top-0 bg-night text-2xs text-muted">
             <tr className="border-b border-rule">
               <th className={`${narrow} pl-0 text-left`}>{t('Ouverture')}</th>
-              {/* On a phone the close, the exit, the fees and the R give way: the trade's open, stock, side, size, entry and P&L stay. */}
+              {/* On a phone the close, the entry, the exit and the fees give way: the trade's open, stock, side, size, P&L and R stay. */}
               <th className={`${narrow} text-left max-desk:hidden`}>{t('Fermeture')}</th>
               <th className={`${narrow} text-left`}>{t('Valeur')}</th>
               <th className={`${narrow} text-left`}>{t('Sens')}</th>
@@ -147,7 +177,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
               <th className={`${narrow} text-right max-desk:hidden`} title={t('Commissions IBKR de toutes ses exécutions, déjà déduites du P&L')}>
                 {t('Frais')}
               </th>
-              <th className={`${narrow} text-right max-desk:hidden`}>R</th>
+              <th className={`${narrow} text-right`}>R</th>
               <th className="py-2" />
             </tr>
           </thead>
@@ -156,7 +186,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
               <PendingRow key={order.id} order={order} tickOf={tickOf(order.symbol)} busy={busy} onCancel={setAsking} />
             ))}
             {/* The latest event first, its close or else its open: a trade just closed comes up to the top. */}
-            {trades.toSorted((a, b) => (b.closedAt ?? b.openedAt) - (a.closedAt ?? a.openedAt)).map((trade) => {
+            {trades.filter((trade) => stock === '' || trade.symbol === stock).toSorted(ORDERS[order]).map((trade) => {
               const open = trade.closedAt === null;
               return (
                 <tr key={trade.id} className={`border-b border-rule ${open ? 'bg-set/10' : ''}`}>
@@ -183,7 +213,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
                   <td className={`${cell} text-ink-2 max-desk:hidden`}>
                     <Money value={trade.commissions} currency={baseCurrency} />
                   </td>
-                  <td className={`${cell} max-desk:hidden`}>{trade.r === null ? <span className={quiet}>—</span> : formatR(trade.r, true)}</td>
+                  <td className={cell}>{trade.r === null ? <span className={quiet}>—</span> : formatR(trade.r, true)}</td>
                   <td className="w-full py-1 pl-3">
                     {/* A closed trade with its entry known: its picture, seen before it is saved or copied. */}
                     {cardFigures(trade, baseCurrency, { amount: false, r: false }) && (
@@ -200,6 +230,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
             })}
           </tbody>
         </table>
+        </div>
         {outcome && (
           <p role="status" className={`mt-3 text-2xs ${outcome.ok ? 'text-good-ink' : 'text-critical-ink'}`}>
             {outcome.message}

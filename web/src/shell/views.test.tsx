@@ -112,7 +112,7 @@ describe('views', () => {
     });
     vi.stubGlobal('fetch', vi.fn(async () => json([trade('open', null), trade('closed', 1_700_000_100_000), trade('before', null)])));
     render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
-    await screen.findByText('AIR');
+    await screen.findByRole('cell', { name: 'AIR' });
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
     // Closed after the others opened: it comes first, a trade just closed is not left down the list.
@@ -120,6 +120,12 @@ describe('views', () => {
     expect(rows[0]!.className).not.toContain('bg-set/10');
     expect(rows[1]!.className).toContain('bg-set/10');
     expect(screen.getByText('avant relevé')).toBeTruthy();
+    // One stock alone, then by result: the open trades (no P&L yet) after the closed one.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: 'AIR' } });
+    expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([expect.stringContaining('AIR')]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Trier par' }), { target: { value: 'pnl' } });
+    expect(screen.getAllByRole('row')[1]!.textContent).toContain('TTE');
     // Nothing unfolds under a row: the one button is the closed trade's picture, which the open ones have not.
     expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Image du trade TTE']);
     fireEvent.click(screen.getByRole('button', { name: 'Image du trade TTE' }));

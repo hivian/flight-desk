@@ -215,8 +215,8 @@ export function TopBar(props: Props) {
         </button>
       </div>
       <div className="ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 max-desk:order-4 max-desk:ml-0 max-desk:w-full max-desk:flex-nowrap max-desk:overflow-x-auto max-desk:[scrollbar-width:none]">
-        {/* Under 1360 px the clocks give way too: the bar keeps to one row on a laptop, the account strip stays. */}
-        <div className="hidden min-[1360px]:contents">
+        {/* Under 1600 px the clocks give way: the bar keeps to one row on a laptop, the account strip leads it. */}
+        <div className="hidden min-[1600px]:contents">
           <Clocks />
           <Divider />
         </div>

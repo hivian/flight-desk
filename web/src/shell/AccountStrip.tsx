@@ -8,7 +8,8 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid leading-tight">
       <span className="text-2xs text-muted">{label}</span>
-      <span className="tabular-nums">{children}</span>
+      {/* The figure leads, its label stays quiet above it (Refactoring UI: labels support the data). */}
+      <span className="text-sm font-bold tabular-nums">{children}</span>
     </div>
   );
 }
