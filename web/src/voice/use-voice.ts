@@ -15,7 +15,8 @@ import { BARGE_IN_FRAMES, sentenceFinder, toSpeechRate } from './speech.ts';
 export const VOICE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘E' : 'Ctrl+E';
 export type VoiceState = 'off' | 'opening' | 'listening' | 'thinking' | 'speaking';
 // A card under the bar: something done on the desk (done), or an order prepared that waits for the trader (prepared).
-export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared' };
+// `open`: the page what was done leads to (a note kept: the journal), opened from the card.
+export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; open?: 'journal' };
 export type VoiceView = { symbol: string; period: Period; visible: { from: number; to: number } | null; indicators: string[] };
 
 const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
@@ -58,9 +59,9 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
     commandNow.current = onCommand;
   });
 
-  const card = (text: string, tone: VoiceCard['tone']) => {
+  const card = (text: string, tone: VoiceCard['tone'], open?: VoiceCard['open']) => {
     const id = nextCard.current++;
-    setCards((shown) => [...shown, { id, text, tone }].slice(-MAX_CARDS));
+    setCards((shown) => [...shown, { id, text, tone, ...(open ? { open } : {}) }].slice(-MAX_CARDS));
     setTimeout(() => setCards((shown) => shown.filter((each) => each.id !== id)), CARD_MS[tone]);
   };
   // The turn's news on the live stream, kept to this page's conversation: another tab's is not ours.
@@ -72,7 +73,7 @@ export function useVoice(view: () => VoiceView, onCommand: (command: DeskCommand
       if (!event.success || event.data.session !== live.current?.session) return;
       const news = event.data;
       if (news.kind === 'heard') return setHeard(news.text);
-      if (news.kind === 'done') return card(news.text, 'done');
+      if (news.kind === 'done') return card(news.text, 'done', news.open);
       commandNow.current(news.command);
       card(news.text, PREPARING.has(news.command.kind) ? 'prepared' : 'done');
     });

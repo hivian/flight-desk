@@ -21,6 +21,7 @@ import { LimitsView } from './limits/LimitsView.tsx';
 import { NewsPanel, NewsTabLabel, useNews } from './news/NewsPanel.tsx';
 import { SettingsView } from './settings/SettingsView.tsx';
 import { LabView } from './lab/LabView.tsx';
+import { JournalView } from './journal/JournalView.tsx';
 import { Ticket } from './ticket/Ticket.tsx';
 import { useSimpleOrder } from './ticket/use-simple-order.ts';
 import { isSimple, useOrderSubmission } from './ticket/use-order-submission.ts';
@@ -369,6 +370,17 @@ export function App() {
       label: t('Performance'),
       content: () => <AnalysisView baseCurrency={baseCurrency} account={account} />,
     },
+    journal: {
+      label: t('Journal'),
+      content: () => (
+        <JournalView
+          onSymbol={(stock) => {
+            pickSymbol(stock);
+            setView('chart');
+          }}
+        />
+      ),
+    },
     lab: {
       label: t('Labo'),
       content: () => (
@@ -470,7 +482,7 @@ export function App() {
 
       {other && (
         <section aria-label={other.label} className="relative col-span-2 flex min-h-0 flex-col max-desk:col-span-1">
-          <VoiceBar voice={voice} />
+          <VoiceBar voice={voice} onOpen={setView} />
           {other.content()}
         </section>
       )}
@@ -479,7 +491,7 @@ export function App() {
       {/* On a phone the chart takes most of the screen and the page scrolls to the column under it; the other views run as
           long as they are. */}
       <main className={view === 'chart' ? 'relative min-h-0 min-w-0 max-desk:h-[70vh]' : 'hidden'}>
-        {view === 'chart' && <VoiceBar voice={voice} />}
+        {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
         <FirstSteps
           steps={firstSteps}
           account={account ? accountChoice(account) : null}

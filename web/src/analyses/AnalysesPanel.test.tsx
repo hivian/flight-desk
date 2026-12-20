@@ -37,6 +37,21 @@ const done: ChartAnalysis = {
 describe('AnalysesPanel', () => {
   afterEach(() => cleanup());
 
+  it("shows Hermes' notes on the stock, folded above the conversation, and none of the others", async () => {
+    const notes = [
+      { id: 2, kind: 'conversation', body: 'SPCX, 1D : on attend la clôture.', writtenAt: Date.UTC(2026, 11, 20, 11), symbol: 'SPCX' },
+      { id: 1, kind: 'note', body: 'BTC.USD : rien à faire.', writtenAt: Date.UTC(2026, 11, 19, 11), symbol: 'BTC.USD' },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/api/coaching') ? new Response(JSON.stringify(notes), { headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 }))));
+    try {
+      render(<AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />);
+      expect((await screen.findByText('Notes de Hermes sur SPCX (1)')).closest('details')!.textContent).toContain('SPCX, 1D : on attend la clôture.');
+      expect(screen.queryByText('BTC.USD : rien à faire.')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sends the question, shows what is pending, and Hermes’ answer with its indicators and drawings', () => {
     const onAsk = vi.fn();
     const onRemove = vi.fn();

@@ -21,8 +21,8 @@ export function createDeskVoice(push: (event: VoiceEvent) => void) {
       return true;
     },
     // What Hermes did through the desk's other tools (an alert posed, a level drawn, an analysis asked), told to the page.
-    did(text: string) {
-      if (talking !== null) push({ kind: 'done', session: talking, text });
+    did(text: string, open?: 'journal') {
+      if (talking !== null) push({ kind: 'done', session: talking, text, ...(open ? { open } : {}) });
     },
   };
 }

@@ -107,7 +107,7 @@ export function ObservationPanel({ currency }: { currency: Currency }) {
             {active
               ? t("Jusqu'au {until}, aucune limite ne bloque d'ordre : chaque dépassement est noté avec sa décision.", { until: DAY_MONTH.format(active.until) })
               : last
-                ? t("Observation du {since} au {until}. Hermes reçoit la demande de bilan par la route « Bilan d'observation » (Réglages) et l'écrit dans l'onglet Hermes de l'Analyse, avec les limites et les règles qu'il fixerait.", { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
+                ? t("Observation du {since} au {until}. Hermes reçoit la demande de bilan par la route « Bilan d'observation » (Réglages) et l'écrit dans son journal, avec les limites et les règles qu'il fixerait.", { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
                 : t("Un temps où les limites ne bloquent rien : chaque ordre est mesuré et noté. À la fin, Hermes en tire un bilan psychologique et technique, et les limites et règles qu'il fixerait.")}
           </p>
         </div>

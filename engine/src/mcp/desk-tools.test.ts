@@ -286,10 +286,18 @@ describe('the rules and the notes', () => {
     fakeDesk().rejects('propose_rule', { text: 'x', reason: 'why not' });
   });
 
+  it('keeps a conversation note with its stock, and tells the page talking with Hermes where it went', async () => {
+    const told = vi.fn();
+    const { call, recordNote } = fakeDesk({ told });
+    await call('record_coaching_note', { kind: 'conversation', body: 'BTC.USD, 1W : neutre, on attend.', symbol: 'btc.usd' });
+    expect(recordNote).toHaveBeenCalledWith('conversation', 'BTC.USD, 1W : neutre, on attend.', NOW, 'BTC.USD');
+    expect(told).toHaveBeenCalledWith('Note sur BTC.USD gardée dans ton journal.', 'journal');
+  });
+
   it('keeps a coaching note of a known kind at the desk’s clock', async () => {
     const { call, recordNote, rejects } = fakeDesk();
     expect(await call('record_coaching_note', { kind: 'weekly', body: 'Semaine calme, deux trades tenus.' })).toEqual({ recorded: true, id: 7 });
-    expect(recordNote).toHaveBeenCalledWith('weekly', 'Semaine calme, deux trades tenus.', NOW);
+    expect(recordNote).toHaveBeenCalledWith('weekly', 'Semaine calme, deux trades tenus.', NOW, null);
     rejects('record_coaching_note', { kind: 'daily', body: 'Semaine calme.' });
     rejects('record_coaching_note', { kind: 'note', body: '' });
   });

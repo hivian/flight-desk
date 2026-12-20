@@ -755,10 +755,12 @@ export const RuleDecision = z.object({ status: z.enum(['adopted', 'rejected', 'r
 export type RuleDecision = z.infer<typeof RuleDecision>;
 
 export type CoachingKind = (typeof COACHING_KINDS)[number];
-export type CoachingNote = { id: number; kind: CoachingKind; body: string; writtenAt: number };
+// `symbol`: the stock the note is about, when it is about one (a conversation at the desk on a chart, a stock of the dossier).
+export type CoachingNote = { id: number; kind: CoachingKind; body: string; writtenAt: number; symbol: string | null };
 export const CoachingNoteInput = z.object({
   kind: z.enum(COACHING_KINDS),
   body: z.string().trim().min(TEXT_LENGTH.min).max(COACHING_LENGTH_MAX),
+  symbol: Ticker.transform((symbol) => symbol.toUpperCase()).optional(),
 });
 
 // The MCP listener Hermes connects to, and Hermes' four webhook routes: the alerts, the trades to classify, the chart

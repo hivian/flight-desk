@@ -33,7 +33,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
   server.registerTool(
     'draw_on_chart',
     {
-      description: `Draws on a stock's chart, outside an analysis, what the trader asks for: a level (horizontalStraightLine, or priceLine with its price written), a line between two points (segment, rayLine, straightLine), a zone (rect), a note (simpleAnnotation). The drawings show at once and stay as the trader's own: moved or removed on the chart, or by erase_drawings. ${DRAWINGS_DESCRIPTION}`,
+      description: `Draws on a stock's chart, outside an analysis, what the trader asks for: a level (horizontalStraightLine, or priceLine with its price written), a line between two points (segment, rayLine, straightLine), a zone (rect), an annotation (simpleAnnotation: text placed on the chart; a written note goes to record_coaching_note). The drawings show at once and stay as the trader's own: moved or removed on the chart, or by erase_drawings. ${DRAWINGS_DESCRIPTION}`,
       inputSchema: { symbol: Ticker, drawings: z.array(DrawingInput).min(1).max(MAX_DRAWINGS) },
       annotations: WRITE_ONCE,
     },

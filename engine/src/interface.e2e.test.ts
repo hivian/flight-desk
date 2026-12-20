@@ -675,6 +675,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await page.getByRole('img', { name: /^Résultat cumulé : \+38 € après 1 trade$/ }).count()).toBe(1);
   });
 
+  it("keeps Hermes' notes in the journal, a note on a stock opening its chart", async () => {
+    db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('conversation', 'MC, 1D : on attend la clôture au-dessus de 720.', Date.now(), 'MC');
+    await open();
+    await page.getByRole('radio', { name: 'Journal' }).click();
+    await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
+    await page.getByText('MC, 1D : on attend la clôture au-dessus de 720.').waitFor();
+    await page.getByRole('button', { name: 'MC', exact: true }).click();
+    expect(await page.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('true');
+  });
+
   it('starts the month of observation from the limits, then stops it', async () => {
     await open();
     await page.getByRole('radio', { name: 'Règles' }).click();

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis } from '../../../shared/schemas.ts';
+import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis, type CoachingNote } from '../../../shared/schemas.ts';
 import { BIAS_CLASS, Markdown } from '../Markdown.tsx';
 import { Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
@@ -12,6 +12,8 @@ import { locale } from '../../../shared/i18n.ts';
 import { getJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
+import { useEngineData } from '../use-engine.ts';
+import { NoteEntry } from '../journal/JournalView.tsx';
 
 // A move after an analysis, signed its bias' way: +3,2 %.
 const movePercent = (move: number) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, signDisplay: 'always' }).format(move)} %`;
@@ -207,6 +209,23 @@ const waitedFor = (ms: number) => {
   return t('Hermes analyse depuis {count} minute : plus long que d’habitude. Annule et relance si rien ne vient.', { count: minutes });
 };
 
+// Hermes' notes about the stock on the chart (a conversation at the desk on it, its line of the weekly dossier), folded
+// above the conversation; all his notes are in the journal.
+function StockNotes({ symbol }: { symbol: string }) {
+  const notes = useEngineData<CoachingNote[]>(API.coaching).data?.filter((note) => note.symbol === symbol) ?? [];
+  if (notes.length === 0) return null;
+  return (
+    <details className="border-b border-rule px-3 py-1.5 text-2xs">
+      <summary className="cursor-pointer text-ink-2 hover:text-ink">{t('Notes de Hermes sur {symbol} ({count})', { symbol, count: notes.length })}</summary>
+      <ol className="mt-2 grid max-h-56 gap-4 overflow-y-auto pb-2">
+        {notes.map((note) => (
+          <NoteEntry key={note.id} note={note} />
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, error, asking, onAsk, shownId, onClear, onRemove, onShow, onPlan }: Props) {
   // The clock of the waits, once a half-minute.
   const [now, setNow] = useState(() => Date.now());
@@ -277,6 +296,8 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           )}
         </div>
       )}
+      {/* Mounted with the window: the notes read again each time it opens. */}
+      {!hidden && <StockNotes symbol={symbol} />}
       <ol ref={thread} aria-label={t('Analyses de {symbol}', { symbol })} className="min-h-0 flex-1 overflow-y-auto">
         {list?.length === 0 && (
           <li className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-2xs text-muted">

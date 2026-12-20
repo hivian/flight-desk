@@ -14,6 +14,7 @@ const VIEWS: { value: NavView; label: string; icon: ReactNode }[] = translated([
   { value: 'chart', label: msg('Graphique'), icon: icon(<path d="M5 3v14M5 6h-1.5v6H5M10 2v16M10 5H8.5v8H10M15 4v12M15 7h-1.5v5H15" />) },
   { value: 'trades', label: msg('Trades'), icon: icon(<path d="M3 5h14M3 10h14M3 15h9" />) },
   { value: 'analysis', label: msg('Performance'), icon: icon(<path d="M3 17h14M5 14V9M9 14V4M13 14v-6M17 14v-3" />) },
+  { value: 'journal', label: msg('Journal'), icon: icon(<path d="M5 2.5h9.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5M5 2.5v15M5 2.5H4M5 17.5H4M8 6.5h5M8 9.5h5M8 12.5h3" />) },
   { value: 'lab', label: msg('Labo'), icon: icon(<path d="M8 2h4M9 2v5l-4.5 8a1.5 1.5 0 0 0 1.3 2.3h8.4a1.5 1.5 0 0 0 1.3-2.3L11 7V2M6.5 13h7" />) },
   { value: 'limits', label: msg('Règles'), icon: icon(<path d="M10 2l6 2.5v5c0 4-2.7 6.7-6 8.5-3.3-1.8-6-4.5-6-8.5v-5z M7.5 10l2 2 3.5-4" />) },
 ]);

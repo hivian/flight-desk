@@ -168,6 +168,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       marketContext: async (symbol) => (gateway.marketContext ? gateway.marketContext(symbol, await company(symbol).catch(() => null)) : null),
       watchlists: () => watchlists.all(),
       discreet: () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false,
+      told: voice?.did,
       now,
     },
     analysis: { analyses, drawings, drawingSets, requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind), waveReference: () => waveReference, news, bars: (symbol, period) => gateway.bars(symbol, period), fundamentals, company, fearGreed, onAnswer: onAnalysis, now, ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request), told: voice?.did },

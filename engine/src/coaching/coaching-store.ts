@@ -11,9 +11,9 @@ export function createCoachingStore(db: Db) {
   const selectReview = db.prepare<[string], Omit<TradeReview, 'brokenRules'> & { brokenRules: string }>(
     'SELECT verdict, reasons, reviewed_at AS reviewedAt, broken_rules AS brokenRules FROM trade_review WHERE trade_id = ?',
   );
-  const insertNote = db.prepare('INSERT INTO coaching_note (kind, body, written_at) VALUES (?, ?, ?)');
+  const insertNote = db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)');
   const selectNotes = db.prepare<[number], CoachingNote>(
-    'SELECT id, kind, body, written_at AS writtenAt FROM coaching_note ORDER BY written_at DESC, id DESC LIMIT ?',
+    'SELECT id, kind, body, written_at AS writtenAt, symbol FROM coaching_note ORDER BY written_at DESC, id DESC LIMIT ?',
   );
   return {
     // False when the trade already has its verdict.
@@ -23,7 +23,8 @@ export function createCoachingStore(db: Db) {
       const row = selectReview.get(tradeId);
       return row && { ...row, brokenRules: JSON.parse(row.brokenRules) as string[] };
     },
-    recordNote: (kind: CoachingKind, body: string, at: number): number => Number(insertNote.run(kind, body, at).lastInsertRowid),
+    // `symbol`: the stock the note is about, when it is about one.
+    recordNote: (kind: CoachingKind, body: string, at: number, symbol: string | null = null): number => Number(insertNote.run(kind, body, at, symbol).lastInsertRowid),
     notes: (limit: number): CoachingNote[] => selectNotes.all(limit),
     // Newest first, written from `from` up to `to`.
   };

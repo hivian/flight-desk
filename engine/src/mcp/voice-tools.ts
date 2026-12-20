@@ -25,11 +25,12 @@ export type VoiceDesk = {
 // The tools change the screen, never the account: the same call twice shows the same thing.
 const ON_SCREEN = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 // The pages as the trader names them, to the page's own names.
-const PAGES = { chart: 'chart', trades: 'trades', performance: 'analysis', lab: 'lab', rules: 'limits', settings: 'settings' } as const;
+const PAGES = { chart: 'chart', trades: 'trades', performance: 'analysis', journal: 'journal', lab: 'lab', rules: 'limits', settings: 'settings' } as const;
 const PAGE_LABEL = translated<Record<keyof typeof PAGES, string>>({
   chart: msg('Graphique'),
   trades: msg('Trades'),
   performance: msg('Performance'),
+  journal: msg('Journal'),
   lab: msg('Labo'),
   rules: msg('Règles'),
   settings: msg('Réglages'),
@@ -65,7 +66,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
     'show_on_desk',
     {
       description:
-        "During a voice conversation at the desk, brings to the trader's screen what they ask: a stock the desk follows (its chart), a unit of time, a page (chart, trades, performance, lab, rules, settings) or a watchlist by its name. Several at once in one call: « open Nvidia in 15 minutes » is symbol and period.",
+        "During a voice conversation at the desk, brings to the trader's screen what they ask: a stock the desk follows (its chart), a unit of time, a page (chart, trades, performance, journal, lab, rules, settings) or a watchlist by its name. Several at once in one call: « open Nvidia in 15 minutes » is symbol and period.",
       inputSchema: {
         symbol: Ticker.optional(),
         period: Period.optional(),

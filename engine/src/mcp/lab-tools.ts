@@ -407,7 +407,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_get_drawings',
     {
-      description: "Your drawings on a stock's lab chart (levels, lines, zones, notes): id, tool, points (Paris time, price), text, look, pane. Build on them, do not redraw them; lab_draw removes the stale ones.",
+      description: "Your drawings on a stock's lab chart (levels, lines, zones, annotations): id, tool, points (Paris time, price), text, look, pane. Build on them, do not redraw them; lab_draw removes the stale ones.",
       inputSchema: { run_id: z.string(), symbol: z.string() },
       annotations: READ_ONLY,
     },

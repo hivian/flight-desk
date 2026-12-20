@@ -524,7 +524,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_drawings',
     {
       description:
-        "The drawings on a stock's chart (levels, trend lines, zones, Fibonacci, Elliott waves, notes): tool, points (time in Paris, price), text, look, pane, and who drew it: the trader, or you (hermes) in an analysis of the conversation.",
+        "The drawings on a stock's chart (levels, trend lines, zones, Fibonacci, Elliott waves, annotations): tool, points (time in Paris, price), text, look, pane, and who drew it: the trader, or you (hermes) in an analysis of the conversation.",
       inputSchema: { symbol: z.string() },
       annotations: READ_ONLY,
     },
