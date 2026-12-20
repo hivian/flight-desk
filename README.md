@@ -28,7 +28,7 @@ Chart, plan, order and journal on one screen, wired to your own IBKR account,<br
 
 <p align="center">
   <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a close above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min 30)</a> · simulated broker, seeded data, the voice scene replayed</sub>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min 45)</a> · simulated broker, seeded data, the voice scene replayed</sub>
 </p>
 
 Most platforms make it easy to click *Buy*. Flight Desk makes it easy to trade **the way you planned to**: the plan is
