@@ -343,6 +343,8 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const benchmarkPct = run.benchmarkNav == null ? null : (run.benchmarkNav / run.capital - 1) * 100;
   const symbol = picked ?? candidates[0] ?? null;
   const limits: Limits = run.limits.limits;
+  // At its cap a run plays no turn: Lire and Un tour wait for the cap to be raised, right where it is said.
+  const capped = run.status !== 'done' && run.turns >= run.maxTurns;
 
   return (
     <div className="grid gap-2">
@@ -355,10 +357,10 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </span>
         <span className="text-2xs text-ink-2">{t('Horloge au {day}, tour {n} sur {max}.', { day: DAY.format(realTime(run, run.clock)), n: run.turns, max: run.maxTurns })}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <button type="button" disabled={acting || run.status === 'done' || playing} onClick={() => act('play')} className="btn btn-primary text-2xs">
+          <button type="button" disabled={acting || run.status === 'done' || playing || capped} onClick={() => act('play')} className="btn btn-primary text-2xs">
             {t('Lire')}
           </button>
-          <button type="button" disabled={acting || run.status === 'done' || playing} onClick={() => act('step')} className="btn btn-secondary text-2xs">
+          <button type="button" disabled={acting || run.status === 'done' || playing || capped} onClick={() => act('step')} className="btn btn-secondary text-2xs">
             {t('Un tour')}
           </button>
           <button type="button" disabled={acting || !playing} onClick={() => act('pause')} className="btn btn-secondary text-2xs">
@@ -375,7 +377,19 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         {!run.companyEvents && ` ${t('Sans dividendes ni blocage avant les résultats : run créé avant leur récolte.')}`}
         {perTurn !== null && <span title={t('Les séances passées du départ du run à l’horloge, une par bougie du run, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
       </p>
-      {(run.notice || failure) && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}
+      {(run.notice || failure) && !capped && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}
+      {capped && (
+        <div role="status" className="flex flex-wrap items-center gap-2 text-2xs text-warning">
+          <span>{failure ?? t('Plafond de {count} tours atteint : relève-le pour continuer.', { count: run.maxTurns })}</span>
+          <label className="flex items-center gap-2 text-ink-2">
+            {t('Plafond de tours')}
+            <input type="number" min={run.turns + 1} step="1" value={maxTurns ?? String(run.maxTurns)} onChange={(e) => setMaxTurns(e.target.value)} className="field w-20 px-2 py-1 text-2xs tabular-nums" />
+          </label>
+          <button type="button" disabled={maxTurns === null || Number(maxTurns) <= run.turns} onClick={saveCap} className="btn btn-secondary text-2xs">
+            {t('Relever le plafond')}
+          </button>
+        </div>
+      )}
       {reviewDue && <p role="status" className="text-2xs text-warning">{t('Revue exigée : Hermes doit relire ses statistiques et écrire une revue (ou une nouvelle version) avant tout nouvel ordre.')}</p>}
       {run.endTime !== null && <p className="text-2xs text-ink-2">{t('Dernier jour du run : {day}.', { day: DAY.format(realTime(run, run.endTime)) })}</p>}
       {run.blind && <p className="text-2xs text-ink-2">{t('Run aveugle : la page montre les vraies dates, et la vraie valeur entre parenthèses, pour toi seul ; Hermes voit des alias et des dates décalées de 56 ans. Les prix restent ceux du run, ramenés à 100 au départ : pas les cours réels.')}</p>}
