@@ -28,7 +28,6 @@ done <<'LIST'
 11-limites-mois-observation observation-month
 13-alerte-prix price-alert
 14-arbre-des-objets object-tree
-15-bitcoin bitcoin
 16-mantra mantra
 17-analyse-ia ai-analysis
 18-labo lab

@@ -31,8 +31,9 @@ describe('the generated market\'s calendar', () => {
       expect(bars.filter((bar) => weekday(bar.time, zone) >= 5 || minutes(bar.time, zone) < from || minutes(bar.time, zone) >= to), `${symbol} ${period}`).toEqual([]);
       return bars;
     };
-    const us = within('AAPL', '1h', 'America/New_York', 4 * 60, 20 * 60);
-    expect(minutes(us.at(-1)!.time, 'America/New_York')).toBe(19 * 60);
+    // On the clock, the regular session's: its first hour stamped 9:00, its last 15:00.
+    const us = within('AAPL', '1h', 'America/New_York', 9 * 60, 16 * 60);
+    expect(minutes(us.at(-1)!.time, 'America/New_York')).toBe(15 * 60);
     within('AIR', '5m', 'Europe/Paris', 9 * 60, 17 * 60 + 30);
     within('SPX.IND', '15m', 'America/New_York', 9 * 60 + 30, 16 * 60);
     const future = within('ES1!', '1h', 'America/Chicago', 0, 24 * 60);
@@ -43,8 +44,8 @@ describe('the generated market\'s calendar', () => {
 
   it('trades a cryptocurrency all week, and gives a closed market\'s last session as its latest bar', () => {
     expect(generatedBars('BTC.USD', '1D', NOW).at(-1)!.time).toBe(Date.UTC(2026, 11, 20));
-    // Sunday noon: Friday's last minute of after-hours (19:59 in New York); Thursday 18:00 in Paris: Airbus's 17:29.
-    expect(barTimes('AAPL', '1m', NOW, 1)).toEqual([Date.UTC(2026, 11, 19, 0, 59)]);
+    // Sunday noon: Friday's last minute of the session (15:59 in New York); Thursday 18:00 in Paris: Airbus's 17:29.
+    expect(barTimes('AAPL', '1m', NOW, 1)).toEqual([Date.UTC(2026, 11, 18, 20, 59)]);
     expect(barTimes('AIR', '1m', Date.UTC(2026, 11, 18, 17, 0), 1)).toEqual([Date.UTC(2026, 11, 18, 16, 29)]);
   });
 });

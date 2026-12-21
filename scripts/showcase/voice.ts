@@ -7,7 +7,7 @@ import { t } from '../../shared/i18n.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { returningTrader } from '../../engine/src/browser-fixtures.ts';
-import { IbkrDouble } from '../../engine/src/testing/ibkr-double.ts';
+import { fakeSimulation } from '../../engine/src/testing/fake-alpaca.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';
@@ -18,11 +18,12 @@ import { registerVoiceTools } from '../../engine/src/mcp/voice-tools.ts';
 import { buildServer } from '../../engine/src/server.ts';
 import { createDeskVoice } from '../../engine/src/voice/desk-voice.ts';
 import { FIRST_LIST } from '../../engine/src/watchlist/watchlists-store.ts';
-import { caption, endCard, launch, say, SHOWCASE_LANG, toMp4, VIEWPORT } from './capture.ts';
+import { caption, endCard, labelDemoPrices, launch, say, SHOWCASE_LANG, toMp4, VIEWPORT } from './capture.ts';
+import { SHOWCASE_LIST } from './seed.ts';
 
 // The desk driven by voice, as a silent film and a picture: the bar listens, shows the words heard, Hermes thinks, then
 // answers aloud while he works the desk, his words in subtitles; the analysis he launches lands minutes later, on the
-// chart and in his window. A replay on a desk of its own (simulated broker): the words heard, his tools and his
+// chart and in his window. A replay on a desk of its own (the Simulation on generated prices): the words heard, his tools and his
 // analysis are given here, as the engine and Hermes would give them in a real turn, and both voices are stand-in sounds
 // for the bars to draw. npm run showcase shoots it with the pictures; on its own: npm run showcase:voice [folder].
 // Needs the page built (npm run build).
@@ -141,13 +142,14 @@ export async function voiceFilm(
 ): Promise<{ file: string; start: number; scene: number; marks: { said: number; answered: number }[]; landed: number }> {
   if (!existsSync(join(WEB_ROOT, 'index.html'))) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
   mkdirSync(out, { recursive: true });
-  // The simulated broker the demo engine runs on: its quotes move, the watchlist's with them.
-  const broker = new IbkrDouble();
+  // The Simulation the demo engine runs on, on the fake Alpaca's generated prices: its quotes move, the watchlist's with
+  // them.
+  const { broker } = await fakeSimulation({ follow: SHOWCASE_LIST, tradeEveryMs: 1000 });
   const pushes = createPushFeed();
   const voice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
   const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { voice });
-  // The first watchlist, as a simulated desk starts with it: the broker's own stocks.
-  desk.watchlists.seed(FIRST_LIST, broker.instruments().map((i) => ({ symbol: i.symbol, currency: i.currency, primaryExchange: i.exchange })));
+  // The demo's first watchlist.
+  desk.watchlists.seed(FIRST_LIST, SHOWCASE_LIST);
   const app = buildServer({ ...desk, allowedHosts: new Set(['127.0.0.1']), logger: false, webRoot: WEB_ROOT, pushes: pushes.feed });
   const url = await app.listen({ host: '127.0.0.1', port: 0 });
   const lastBar = (await broker.bars('NVDA', '15m')).at(-1)!;
@@ -219,6 +221,7 @@ export async function voiceFilm(
     const marks: { said: number; answered: number }[] = [];
     page.on('pageerror', (failure) => console.error('Erreur de la page :', failure.message));
     await returningTrader(page);
+    await labelDemoPrices(page);
     await page.addInitScript(
       ([themeKey, languageKey, lang, rate]) => {
         localStorage.setItem(themeKey, 'dark');
@@ -322,6 +325,7 @@ export async function voiceFilm(
   } finally {
     await context.close();
     await app.close();
+    broker.close();
   }
 }
 

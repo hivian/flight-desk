@@ -24,8 +24,8 @@ setLanguage(SHOWCASE_LANG);
 // The demo's own words (drawings, alerts), not the desk's: in the showcase's language too.
 export const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
 
-// The showcase's pictures, shot on the demo engine (simulated broker, seeded trades), in the light theme.
-// Never confirms an order: the recap is shown, then left.
+// The showcase's pictures, shot on the demo engine (the Simulation on the fake Alpaca's generated prices, seeded
+// trades), in the light theme. Never confirms an order: the recap is shown, then left.
 
 // The throwaway engine's password: the login screen opens the gallery.
 export const DEMO_PASSWORD = 'poste-demo';
@@ -52,6 +52,29 @@ const KDJ = { ...line('KDJ', [9, 3, 3], ['series-5', 'series-1', 'series-4']), l
 // Narrow, so that it leaves the last candles readable.
 const PROFILE = line('VRVP', [32, 70, 16], ['series-5', 'series-5', 'series-1']);
 
+// The demo's prices are generated, never Alpaca's: where the desk names their source (the quote tag by the stock, the
+// account's annunciator), the pictures and the film say demo prices instead, so that none passes for a real quote.
+const DEMO_LABELS: Record<string, string> = {
+  [t('Différé 15 min')]: say('Cours de démo', 'Demo prices'),
+  [t('différé 15 min')]: say('cours de démo', 'demo prices'),
+};
+export const labelDemoPrices = (page: Page) =>
+  page.addInitScript((labels: Record<string, string>) => {
+    const relabel = (root: Node) => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const label = labels[node.nodeValue?.trim() ?? ''];
+        if (label !== undefined) node.nodeValue = label;
+      }
+    };
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        if (change.type === 'characterData') relabel(change.target.parentNode ?? change.target);
+        for (const node of change.addedNodes) relabel(node);
+      }
+    }).observe(document, { subtree: true, childList: true, characterData: true });
+  }, DEMO_LABELS);
+
 // `atGate` runs on the login screen, before the password is typed and the desk opened.
 // `mantra`: the morning mantra left to show (its day's reading not marked done in the browser), for its own picture.
 async function open(browser: Browser, url: string, indicators: Setting[], options: { scale?: number; mantra?: boolean; atGate?: (page: Page) => Promise<void> } = {}) {
@@ -72,6 +95,7 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
   await context.clearCookies();
   const page = await context.newPage();
   page.on('pageerror', (failure) => console.error('Erreur de la page :', failure.message));
+  await labelDemoPrices(page);
   await page.addInitScript(
     ([prefs, chartKey, themeKey, theme, mantraKey, mantraRead, languageKey, lang]) => {
       if (sessionStorage.getItem('seeded')) return;
@@ -213,7 +237,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await breathe(page);
     await openWatchlist(page);
     await shot(page, '04-oscillateurs');
-    // IBKR's scanner in the list's place: the day's largest rises in the US.
+    // The scanner in the list's place: Alpaca's movers, the day's largest rises in the US.
     await page.getByRole('button', { name: t('Changer de watchlist') }).click();
     await page.getByRole('menuitemradio', { name: new RegExp(`^${t('Scanner')}`) }).click();
     const found = page.getByRole('list', { name: t('Résultats du scan') });
@@ -243,7 +267,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     }
     await nav(page, 'Trades');
     await heading(page, 'Trades');
-    await page.getByRole('row').filter({ hasText: 'MC' }).first().waitFor();
+    await page.getByRole('row').filter({ hasText: 'MSFT' }).first().waitFor();
     await shot(page, '07-trades');
     await startObservation(page);
     // The month's own section, as its link in the page's row brings it: what it measures, and Hermes' review at the end.
@@ -272,22 +296,6 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     // Only once an hourly bar closes past it, not on a touch.
     await dialog.getByLabel(t('Condition')).selectOption('1h');
     await shot(page, '13-alerte-prix');
-    await context.close();
-  }
-  {
-    // Bitcoin at the ticket: bought at the market for an amount, no stop to tick.
-    const { page, context } = await open(browser, url, [MA, VOLUME_BARS], { scale: STILL_SCALE });
-    await breathe(page);
-    await page.keyboard.type('BTC');
-    await page.getByRole('option', { name: /Bitcoin/ }).click();
-    await page.getByRole('button', { name: new RegExp(`${VALUE_LABEL.source}BTC\\.USD`) }).waitFor();
-    await page.getByRole('button', { name: t('Achat'), exact: true }).click();
-    const ticket = page.getByRole('radiogroup', { name: t("Type d'ordre") });
-    await ticket.waitFor();
-    await ticket.getByRole('radio', { name: t('Marché') }).click();
-    await page.getByLabel(t('Montant ({currency})', { currency: 'USD' })).fill('100');
-    await page.getByText(new RegExp(t('≈ {qty} {unit} au dernier cours', { qty: '.+', unit: 'BTC' }))).waitFor();
-    await shot(page, '15-bitcoin');
     await context.close();
   }
   {
@@ -378,7 +386,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
         for (const symbol of symbols) {
           const bars = (await fetch(`/api/bars?symbol=${symbol}&period=1D`).then((r) => r.json())) as { close: number }[];
           const last = bars.at(-1)!.close;
-          // Whole prices: on the tick of every stock of the simulated broker.
+          // Whole prices: on every US stock's tick.
           const price = (share: number) => Math.round(last * share);
           const order = { kind: 'bracket', clientOrderId: crypto.randomUUID(), mode: 'paper', symbol, side: 'LONG', orderType: 'LMT', entry: price(0.97), stop: price(0.95), target: price(1.03), qty: 1 };
           const placed = await fetch('/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
@@ -387,7 +395,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
         const lock = await fetch('/api/limits', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'DAY_LOCK', value: 1, reason }) });
         return lock.ok ? null : await lock.text();
       },
-      [['AAPL', 'MSFT', 'NVDA', 'TTE', 'AIR'].filter((symbol) => symbol !== shown).slice(0, DEFAULT_LIMIT_CONFIG.limits.TRADES_PER_DAY), say('Quatre trades par jour, pas un de plus', 'Four trades a day, not one more')] as const,
+      [['AAPL', 'MSFT', 'NVDA', 'AMZN', 'META'].filter((symbol) => symbol !== shown).slice(0, DEFAULT_LIMIT_CONFIG.limits.TRADES_PER_DAY), say('Quatre trades par jour, pas un de plus', 'Four trades a day, not one more')] as const,
     );
     if (sent) throw new Error(`Verrou du jour : ${sent}`);
     await page.reload({ waitUntil: 'networkidle' });

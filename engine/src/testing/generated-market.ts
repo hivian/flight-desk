@@ -105,12 +105,12 @@ function gaussian(next: () => number): number {
   return Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
 }
 
-// When a symbol's market trades, in its exchange's zone and in minutes of the day: a stock's regular and extended
-// hours, a future's Globex day without its hour's pause, an index's regular session; on weekdays, but a cryptocurrency
-// all week round. ponytail: no holidays, and a future's Sunday-evening open left out; add them if a chart needs them.
+// When a symbol's market trades, in its exchange's zone and in minutes of the day: a stock's regular hours, a future's
+// Globex day without its hour's pause, an index's regular session; on weekdays, but a cryptocurrency all week round. ponytail: no holidays, and a future's Sunday-evening open left out; add them if a chart needs them.
 type Calendar = { zone: string; from: number; to: number; pause?: [number, number]; weekends?: boolean };
 const CALENDARS = {
-  US: { zone: 'America/New_York', from: 4 * 60, to: 20 * 60 },
+  // The regular session only: every unit's last bar ends on the stock's price, as the chart's regular hours show it.
+  US: { zone: 'America/New_York', from: 9 * 60 + 30, to: 16 * 60 },
   PARIS: { zone: 'Europe/Paris', from: 9 * 60, to: 17 * 60 + 30 },
   CME: { zone: 'America/Chicago', from: 0, to: 24 * 60, pause: [16 * 60, 17 * 60] },
   INDEX: { zone: 'America/New_York', from: 9 * 60 + 30, to: 16 * 60 },
@@ -132,7 +132,7 @@ const trades = (calendar: Calendar, weekday: number) => calendar.weekends === tr
 
 // The open times of a symbol's last `count` bars up to `now`, oldest first, on its market's calendar: a daily bar at
 // midnight UTC of its session's date (as IBKR stamps them), a week's on its Monday, a month's on its first session; an
-// intraday bar within the day's hours, from their start.
+// intraday bar on the clock (an hour's at 9:00, 10:00…), each one that overlaps the day's hours.
 export function barTimes(symbol: string, period: Period, now: number, count: number): number[] {
   const calendar: Calendar = CALENDARS[tradedOf(symbol).market];
   const times: number[] = [];
@@ -166,7 +166,7 @@ export function barTimes(symbol: string, period: Period, now: number, count: num
       if (!trades(calendar, day.weekday)) continue;
       // No session crosses a change of hour (they happen on Sundays at night): the day's midnight and its minutes.
       const midnight = zonedTime(calendar.zone, day.year, day.month, day.day);
-      for (let minute = calendar.to - ((calendar.to - calendar.from) % step || step); minute >= calendar.from && times.length < count; minute -= step) {
+      for (let minute = Math.floor((calendar.to - 1) / step) * step; minute + step > calendar.from && times.length < count; minute -= step) {
         const [pauseFrom, pauseTo] = calendar.pause ?? [0, 0];
         if (minute < pauseTo && minute + step > pauseFrom) continue;
         const time = midnight + minute * MINUTE_MS;
