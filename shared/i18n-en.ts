@@ -2423,7 +2423,6 @@ export const EN: Record<string, string | Plural> = {
   'Ouvrir un compte gratuit': 'Open a free account',
   'Aucun compte ouvert : choisis-en un dans ce menu.': 'No account open: pick one in this menu.',
   'Aucun compte': 'No account',
-  'différé 15 min': '15 min delayed',
   'flux coupé': 'stream cut',
   'clés Alpaca gratuites requises': 'needs free Alpaca keys',
   'Alpaca': 'Alpaca',
