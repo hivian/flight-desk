@@ -1702,6 +1702,7 @@ export const EN: Record<string, string | Plural> = {
   'Nouveau run': 'New run',
   Nom: 'Name',
   'Plafond de tours': 'Cap of turns',
+  'Relever le plafond': 'Raise the cap',
   'Premier jour': 'First day',
   'Les limites sont celles du poste : Hermes ne peut pas les changer, un ordre qui les dépasse est refusé.': 'The limits are the desk’s: Hermes cannot change them, an order past them is refused.',
   'Créer le run': 'Create the run',

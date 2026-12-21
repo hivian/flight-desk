@@ -164,6 +164,39 @@ describe('the lab view', () => {
     expect(document.body.textContent).not.toMatch(/20[78]\d/);
   });
 
+  it('at its cap, keeps Lire and Un tour off and raises the cap right there', async () => {
+    const capped: LabRun = { ...RUN, turns: 150, maxTurns: 150, notice: 'Plafond de 150 tours atteint : relève-le pour continuer.' };
+    const sent: unknown[] = [];
+    engine(
+      (url) => (url === `${API.lab}/harvest` ? json(HARVEST) : undefined),
+      (url) => (url === `${API.lab}/runs` ? json([capped]) : undefined),
+      (url, init) => {
+        if (url !== `${API.lab}/runs/run-1`) return undefined;
+        if (init?.method === 'PATCH') {
+          sent.push(JSON.parse(init.body as string));
+          return json({ ...capped, maxTurns: 300 });
+        }
+        return json({ ...STATE, run: capped });
+      },
+      (url) => (url.endsWith('/proof') ? json(null) : undefined),
+      (url) => (url.startsWith(`${API.lab}/runs/`) ? json([]) : undefined),
+      (url) => (url === `${API.lab}/symbols` ? json([]) : undefined),
+      (url) => (url.startsWith(`${API.lab}/proposals`) ? json([]) : undefined),
+      (url) => (url.endsWith('/api/prefs/lab-turn-cost') ? json(0.6) : undefined),
+    );
+    render(<LabView onProposal={vi.fn()} />);
+    const play = await screen.findByRole('button', { name: 'Lire' });
+    expect((play as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Un tour' }) as HTMLButtonElement).disabled).toBe(true);
+    const raise = screen.getByRole('button', { name: 'Relever le plafond' }) as HTMLButtonElement;
+    expect(raise.disabled).toBe(true);
+    const field = raise.parentElement!.querySelector('input')!;
+    fireEvent.change(field, { target: { value: '300' } });
+    expect(raise.disabled).toBe(false);
+    fireEvent.click(raise);
+    await waitFor(() => expect(sent).toEqual([{ maxTurns: 300 }]));
+  });
+
   it('offers to harvest again from Alpaca, said and confirmed first', async () => {
     const asked = engine(
       (url) => (url === `${API.lab}/harvest` ? json({ ...HARVEST, source: 'alpaca' }) : undefined),
