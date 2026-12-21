@@ -154,7 +154,8 @@ export function App() {
 
   const instrument = instruments.find((i) => i.symbol === symbol) ?? instruments[0];
   // The stock's profile and events, from the engine's weekly copy: none without Eulerpool's key.
-  const company = useEngineData<Company>(`${API.company}?symbol=${encodeURIComponent(instrument?.symbol ?? '')}`).data;
+  const companyData = useEngineData<Company>(`${API.company}?symbol=${encodeURIComponent(instrument?.symbol ?? '')}`);
+  const company = companyData.data;
   const sizing = useMemo(() => {
     if (!account || !instrument) return null;
     const byRisk = sizingFor(account, instrument, riskPct);
@@ -440,6 +441,7 @@ export function App() {
         account={account}
         locked={locked}
         company={company}
+        companyMissing={account?.simulated ? companyData.error : null}
         onSearch={(query) => setSearch({ query, mode: 'open' })}
         periods={{
           period: prefs.period,

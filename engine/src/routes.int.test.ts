@@ -14,6 +14,8 @@ import { createDesk } from './desk.ts';
 import type { Statements } from './fundamentals/eulerpool.ts';
 import { createFundamentalsStore, NO_KEY } from './fundamentals/fundamentals-store.ts';
 import { createCompanyStore } from './fundamentals/company.ts';
+import { createUsIsins } from './fundamentals/us-isins.ts';
+import { fakeSimulation } from './testing/fake-alpaca.ts';
 import { buildServer } from './server.ts';
 import { cookieValue, createDeskAuth, SESSION_COOKIE, setDeskPassword } from './settings/desk-auth.ts';
 import { SIMULATED_NOW } from './test-fixtures.ts';
@@ -63,6 +65,23 @@ describe('fundamentals and company of the chart', () => {
     // In another currency than the chart's: the P/E keeps the quarter's own.
     const usd = serve({ fundamentals: createFundamentalsStore(tempDir('fundamentals-'), 'k', { fetch: async () => statements('USD'), now: () => SIMULATED_NOW }) });
     expect((await usd.inject(`${API.fundamentals}?symbol=AIR`)).json()).toMatchObject({ chartPriced: false });
+  });
+
+  it('find a Simulation stock’s ISIN for its company, and say when the Simulation has none', async () => {
+    const isins = createUsIsins({ file: join(tempDir('isins-'), 'us-isins.json'), key: () => 'k', fetcher: (async () => Response.json({ results: [] })) as unknown as typeof fetch, log: () => undefined });
+    const stock = (symbol: string) => ({ symbol, currency: 'USD', primaryExchange: 'NASDAQ' }) as const;
+    const { broker } = await fakeSimulation({ now: () => SIMULATED_NOW, follow: [stock('AAPL'), stock('XYZW')], isins });
+    const asked: string[] = [];
+    const companies = createCompanyStore(tempDir('company-'), 'k', { fetch: async (_key, isin) => (asked.push(isin), company), now: () => SIMULATED_NOW });
+    const app = buildServer({ ...createDesk(openDatabase(':memory:'), broker, () => SIMULATED_NOW), company: companies, allowedHosts: new Set(['localhost']), logger: false });
+    // Apple's from the lab's list; the other stock searched for, found nowhere.
+    expect((await app.inject(`${API.company}?symbol=AAPL`)).statusCode).toBe(200);
+    expect(asked).toEqual(['US0378331005']);
+    const missing = await app.inject(`${API.company}?symbol=XYZW`);
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json<{ error: string }>().error).toMatch(/^Non disponible en Simulation pour XYZW/);
+    await app.close();
+    broker.close();
   });
 
   it('refuse a stock without ISIN, a bad query, and say why when Eulerpool fails', async () => {

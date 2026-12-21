@@ -6,6 +6,7 @@ import type { ScanCode, ScanMarket, ScanRow, Bar, BrokerAccount, Instrument, Ord
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from './gateway.ts';
 import { openRiskPct } from './ibkr-mapping.ts';
 import { t } from '../../../shared/i18n.ts';
+import type { UsIsins } from '../fundamentals/us-isins.ts';
 import { formatMoney } from '../../../shared/format.ts';
 
 // The Simulation's broker: its orders matched on the real US market's last prices (Alpaca, 15 minutes late), its fills
@@ -19,8 +20,9 @@ type SimOrder = WorkingOrder & { price: number };
 export type SimBook = { orders: SimOrder[]; entryTypes: [string, OrderType][]; refs: [string, string][]; placed: [string, PlacedOrder][] };
 export type SimBookStore = { read: () => SimBook | null; write: (book: SimBook) => void };
 export type SimMarket = Pick<AlpacaMarket, 'instruments' | 'follow' | 'followAll' | 'unfollow' | 'search' | 'scan' | 'bars' | 'onBar' | 'quote' | 'onQuote' | 'onState' | 'quoteOnly' | 'state' | 'close'>;
-// journal: its fills kept from before, rebuilt on the account; book: its working orders.
-type Options = { market: SimMarket; now?: () => number; journal?: readonly BrokerExecution[]; book?: SimBookStore };
+// journal: its fills kept from before, rebuilt on the account; book: its working orders; isins: the ISINs its stocks'
+// reports and statements are asked by, Alpaca naming none.
+type Options = { market: SimMarket; now?: () => number; journal?: readonly BrokerExecution[]; book?: SimBookStore; isins?: UsIsins };
 
 // The account starts with this cash, in dollars: the market it trades is American.
 export const SIM_CASH_USD = 50_000;
@@ -66,10 +68,12 @@ export class SimulatedBroker implements BrokerGateway {
   #realized = 0;
   #idPrefix: string;
   #book: SimBookStore | null;
+  #isins: UsIsins | null;
   #written = '';
 
-  constructor({ market, now = Date.now, journal = [], book }: Options) {
+  constructor({ market, now = Date.now, journal = [], book, isins }: Options) {
     this.#now = now;
+    this.#isins = isins ?? null;
     this.#market = market;
     const kept = book?.read();
     this.#book = book ?? null;
@@ -92,7 +96,12 @@ export class SimulatedBroker implements BrokerGateway {
   }
 
   instruments(): Instrument[] {
-    return this.#market.instruments();
+    const isins = this.#isins;
+    return isins ? this.#market.instruments().map((i) => ({ ...i, isin: i.isin ?? isins.known(i.symbol) })) : this.#market.instruments();
+  }
+
+  async isinFor(symbol: string): Promise<string | null> {
+    return this.#isins?.resolve(symbol) ?? null;
   }
 
   async searchSymbols(query: string): Promise<SymbolMatch[]> {

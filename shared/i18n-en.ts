@@ -2462,4 +2462,7 @@ export const EN: Record<string, string | Plural> = {
   '{what} demande un cours, et la Simulation n\'en a pas pour ce titre (Alpaca ne cote que les actions américaines) : l\'ordre n\'est pas parti.': '{what} needs a price, and the Simulation has none for this stock (Alpaca quotes US stocks only): the order was not sent.',
   'La Simulation a refusé l\'ordre ({reason}) : il n\'est pas parti.': 'The Simulation refused the order ({reason}): it was not sent.',
   '{cushion} : à zéro, la Simulation refuse les ordres qui ajoutent du risque, sans rien vendre d’elle-même.': '{cushion}: at zero, the Simulation refuses the orders that add risk, without selling anything of itself.',
+  'Non disponible en Simulation pour {symbol} : Eulerpool demande son ISIN, que ni la liste du labo ni sa recherche ne donnent.': 'Not available in the Simulation for {symbol}: Eulerpool needs its ISIN, which neither the lab list nor its search gives.',
+  'Eulerpool refuse sa recherche ({status}) avec cette clé : les ISIN des actions hors de la liste du labo ne sont plus cherchés jusqu’au redémarrage.': 'Eulerpool refuses its search ({status}) with this key: the ISINs of stocks outside the lab list are no longer searched until the restart.',
+  'Résultats : non disponible en Simulation': 'Reports: not available in the Simulation',
 };
