@@ -6,6 +6,7 @@ import type { ScanCode, ScanMarket, ScanRow, Bar, BrokerAccount, Instrument, Ord
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from './gateway.ts';
 import { openRiskPct } from './ibkr-mapping.ts';
 import { t } from '../../../shared/i18n.ts';
+import { formatMoney } from '../../../shared/format.ts';
 
 // The Simulation's broker: its orders matched on the real US market's last prices (Alpaca, 15 minutes late), its fills
 // kept in its journal, its cash and positions rebuilt from them. Read-only on Alpaca: nothing goes to its trading API.
@@ -25,6 +26,13 @@ type Options = { market: SimMarket; now?: () => number; journal?: readonly Broke
 export const SIM_CASH_USD = 50_000;
 // Alpaca's prices are in cents.
 const MIN_TICK = 0.01;
+// A margin account under Reg T, as IBKR applies it to stocks: half of a position's value to open it (initial margin,
+// two dollars of stock for one of equity), a quarter of a long's value to keep it, 30 % of a short's (maintenance).
+// ponytail: no forced liquidation past the maintenance, no interest on the loan nor fee to borrow shares, no 4× day
+// trading power; add them if the Simulation is to teach them.
+const INITIAL_MARGIN = 0.5;
+const MAINTENANCE = { long: 0.25, short: 0.3 };
+const maintenanceOf = (qty: number, value: number) => (qty > 0 ? MAINTENANCE.long : MAINTENANCE.short) * Math.abs(value);
 
 const buys = (order: Pick<SimOrder, 'action'>) => order.action === 'BUY';
 // Where an order fills against the last price, by its type: a limit at its price or better once reached, a stop or a
@@ -162,6 +170,7 @@ export class SimulatedBroker implements BrokerGateway {
   }
 
   async placeBracket(order: BracketOrder): Promise<PlacedOrder> {
+    if (!this.#placed.has(order.ref)) this.#checkMargin(order.symbol, order.side === 'LONG' ? 'BUY' : 'SELL', order.qty, order.orderType === 'MKT' ? null : order.entry);
     const [placed, fresh] = this.#placedUnder(order.ref, order.symbol);
     if (!fresh) return placed;
     const [open, close] = order.side === 'LONG' ? (['BUY', 'SELL'] as const) : (['SELL', 'BUY'] as const);
@@ -188,6 +197,7 @@ export class SimulatedBroker implements BrokerGateway {
   }
 
   async placeSingle(order: SingleOrder): Promise<PlacedOrder> {
+    if (!this.#placed.has(order.ref)) this.#checkMargin(order.symbol, order.action, order.qty, order.price);
     const [placed, fresh] = this.#placedUnder(order.ref, order.symbol);
     if (!fresh) return placed;
     const role = roleOf(this.#positions.get(order.symbol)?.qty ?? 0, order.action, order.orderType);
@@ -259,6 +269,29 @@ export class SimulatedBroker implements BrokerGateway {
   async changeOrderQty(id: string, qty: number): Promise<void> {
     this.#ownOrder(id).qty = qty;
     this.#emitAccount();
+  }
+
+  // Reg T's check as an order comes in, as IBKR makes it: the initial margin of what the account would hold, this order
+  // and the desk's other entries waiting filled, within its value. An order that only takes a position down goes
+  // whatever the margin, a maintenance breached included; one that adds to it waits for the margin to allow it.
+  // ponytail: checked when placed, not again as it fills.
+  #checkMargin(symbol: string, action: 'BUY' | 'SELL', qty: number, price: number | null): void {
+    // No price, no order at all: #placedUnder says so.
+    if (this.lastPrice(symbol) === undefined) return;
+    const signed = (side: 'BUY' | 'SELL', size: number) => (side === 'BUY' ? size : -size);
+    const held = this.#positions.get(symbol)?.qty ?? 0;
+    const after = held + signed(action, qty);
+    if (held > 0 ? after >= 0 && after < held : held < 0 ? after <= 0 && after > held : false) return;
+    const holding = new Map([...this.#positions].map(([s, p]) => [s, { qty: p.qty, price: this.lastPrice(s) ?? Number.NaN }]));
+    const add = (s: string, side: 'BUY' | 'SELL', size: number, at: number) => {
+      const was = holding.get(s);
+      holding.set(s, { qty: (was?.qty ?? 0) + signed(side, size), price: was?.price ?? at });
+    };
+    for (const entry of this.#orders.filter((o) => o.ownedByDesk && o.role === 'entry')) add(entry.symbol, entry.action, entry.qty, entry.price);
+    add(symbol, action, qty, price ?? this.lastPrice(symbol) ?? Number.NaN);
+    const margin = INITIAL_MARGIN * [...holding.values()].reduce((sum, p) => sum + Math.abs(p.qty * p.price), 0);
+    const { nav } = this.account();
+    if (!(margin <= nav)) throw new OrderRefused(t('la valeur nette de {nav} ne couvre pas la marge initiale de {margin} qu’il demanderait', { nav: formatMoney(nav, 'USD'), margin: formatMoney(margin, 'USD') }));
   }
 
   #ownOrder(id: string): WorkingOrder {
@@ -380,12 +413,18 @@ export class SimulatedBroker implements BrokerGateway {
     if (concerned) this.#emitAccount();
   }
 
-  // The account from its cash and its positions at their last price (unknown while one has none).
-  // ponytail: a cash account without margin; its day P&L is the desk's own, counted on the value (day-pnl.ts).
+  // The account from its cash and its positions at their last price (unknown while one has none), its margin under
+  // Reg T: the cushion is what is left over the maintenance, in part of the value, as IBKR counts it.
+  // ponytail: its day P&L is the desk's own, counted on the value (day-pnl.ts).
   #accountOf(positions: BrokerAccount['positions'], orders: BrokerAccount['orders']): BrokerAccount {
     const fxToBase = { USD: 1 };
     const value = positions.reduce((sum, p) => sum + p.qty * p.marketPrice, 0);
     const nav = this.#cash + value;
+    const gross = positions.reduce((sum, p) => sum + Math.abs(p.qty * p.marketPrice), 0);
+    const initMargin = INITIAL_MARGIN * gross;
+    const maintMargin = positions.reduce((sum, p) => sum + maintenanceOf(p.qty, p.qty * p.marketPrice), 0);
+    const availableFunds = nav - initMargin;
+    const excessLiquidity = nav - maintMargin;
     const unrealizedPnl = positions.reduce((sum, p) => sum + p.qty * (p.marketPrice - p.avgCost), 0);
     return {
       mode: 'paper',
@@ -393,11 +432,11 @@ export class SimulatedBroker implements BrokerGateway {
       connected: true,
       baseCurrency: 'USD',
       nav,
-      grossPositionValue: positions.reduce((sum, p) => sum + Math.abs(p.qty * p.marketPrice), 0),
+      grossPositionValue: gross,
       dayPnl: 0,
       openRiskPct: openRiskPct(positions, activeStops(orders), fxToBase, nav),
-      marginCushion: 1,
-      balances: { cash: this.#cash, buyingPower: this.#cash, availableFunds: this.#cash, excessLiquidity: nav, initMargin: 0, maintMargin: 0, unrealizedPnl, realizedPnl: this.#realized, accruedCash: 0 },
+      marginCushion: excessLiquidity / nav,
+      balances: { cash: this.#cash, buyingPower: Math.max(0, availableFunds) / INITIAL_MARGIN, availableFunds, excessLiquidity, initMargin, maintMargin, unrealizedPnl, realizedPnl: this.#realized, accruedCash: 0 },
       cashByCurrency: [{ currency: 'USD', amount: this.#cash, base: this.#cash }],
       fxToBase,
       positions,

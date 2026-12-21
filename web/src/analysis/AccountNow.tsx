@@ -58,7 +58,7 @@ function LiquidationMeter({ excess, cushion, currency, simulated }: { excess: nu
         <span className={`block h-full rounded-full ${look.bar}`} style={{ width: `${share * 100}%` }} />
       </div>
       <span className="text-2xs text-ink-2">
-        {simulated ? t('{cushion} : la Simulation ne vend rien d’elle-même.', { cushion: said }) : t('{cushion} : à zéro, IBKR vend des positions de lui-même.', { cushion: said })}
+        {simulated ? t('{cushion} : à zéro, la Simulation refuse les ordres qui ajoutent du risque, sans rien vendre d’elle-même.', { cushion: said }) : t('{cushion} : à zéro, IBKR vend des positions de lui-même.', { cushion: said })}
       </span>
     </div>
   );
@@ -92,7 +92,7 @@ export function AccountNow({ account, now = Date.now() }: { account: Account; no
       }))
     : [];
   return (
-    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={account.simulated ? t('Les chiffres de la Simulation en direct, quelle que soit la période choisie plus bas.') : t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
+    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={account.simulated ? t('Les chiffres de la Simulation en direct, quelle que soit la période choisie plus bas. Sa marge est celle d’IBKR sur les actions (Reg T) : la moitié d’une position pour l’ouvrir, un quart d’un achat et 30 % d’une vente à découvert pour la garder. Sans intérêts ni frais d’emprunt de titres, sans le levier ×4 du day trading, et sans liquidation forcée : passé la marge de maintenance, elle refuse tout ordre qui ajoute du risque.') : t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
       <div className="grid gap-6 desk:grid-cols-2">
         <div className="grid content-start gap-0.5">
           <span className="text-2xs text-muted">{t('Valeur nette de liquidation')}</span>
