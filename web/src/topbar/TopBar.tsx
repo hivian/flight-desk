@@ -62,6 +62,8 @@ type Props = {
   onView: (view: View) => void;
   instrument: Instrument;
   company: Company | null;
+  // On the Simulation, why the company's reports are not there: said in their place rather than left out.
+  companyMissing?: string | null;
   account: Account | null;
   locked: boolean;
   // Opens the symbol search, with what was typed on the chart.
@@ -160,6 +162,11 @@ export function TopBar(props: Props) {
           <div className="desk:contents max-desk:hidden">
             <CompanyMenu company={props.company} today={deskDay(Date.now())} />
           </div>
+        )}
+        {!props.company && props.companyMissing && (
+          <span title={props.companyMissing} className="text-2xs whitespace-nowrap text-muted max-desk:hidden">
+            {t('Résultats : non disponible en Simulation')}
+          </span>
         )}
         <div className="desk:contents max-desk:hidden">
           <ContextMenu symbol={instrument.symbol} />

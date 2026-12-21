@@ -29,6 +29,7 @@ import { buildAccountlessServer, buildServer } from './server.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
 import { createLogoStore } from './watchlist/logos.ts';
 import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
+import { createUsIsins } from './fundamentals/us-isins.ts';
 import { NO_KEY } from './fundamentals/isin-cache.ts';
 import { createFearGreed } from './sentiment/fear-greed.ts';
 import { awaitsOutcome, companyEvents, createCompanyStore, type CompanyEvents } from './fundamentals/company.ts';
@@ -138,6 +139,8 @@ const news = createSwitchableNews(() => {
 });
 const logos = createLogoStore(join(dirname(config.dbPath), 'logos'));
 const fundamentals = createFundamentalsStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
+// The Simulation's ISINs for Eulerpool, Alpaca naming none: kept beside its copies, a stock searched once ever.
+const usIsins = createUsIsins({ file: join(dirname(config.dbPath), 'fundamentals', 'us-isins.json'), key: dataKeys.eulerpool, log: (line) => console.warn(line) });
 const company = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
 // The lab's: every report and dividend since the history's start, where the desk keeps two years.
 const companyHistory = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool, { history: true });
@@ -217,7 +220,7 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
       const market = createAlpacaMarket({ ...alpaca, ...alpacaAt, now: Date.now, log: (line) => console.warn(`Alpaca : ${line}`), nameOf });
       // Its working orders kept in its journal's settings, beside the fills.
       const book = deskSetting(db, SIM_BOOK_KEY, z.custom<SimBook>((value) => typeof value === 'object' && value !== null && Array.isArray((value as SimBook).orders)));
-      const gateway = new SimulatedBroker({ market, journal: createExecutionStore(db).all(), book });
+      const gateway = new SimulatedBroker({ market, journal: createExecutionStore(db).all(), book, isins: usIsins });
       // Alpaca failing leaves them unavailable for now, asked again each minute: never a reason not to open.
       try {
         await market.followAll([...watchlists.followed(), ...followed]);
@@ -268,17 +271,19 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   const inFlight = new Set<Promise<void>>();
   // A company by its symbol, for Hermes: none for a stock without an ISIN; without the key, or when Eulerpool fails or
   // does not know the stock, why.
+  const isinOf = async (symbol: string) => gateway.instruments().find((i) => i.symbol === symbol)?.isin ?? (await gateway.isinFor?.(symbol)) ?? null;
   const companyOf = async (symbol: string) => {
     if (!company.configured) throw new Error(t(NO_KEY));
-    const isin = gateway.instruments().find((i) => i.symbol === symbol)?.isin;
+    const isin = await isinOf(symbol);
     return isin ? company.get(isin) : null;
   };
   // `chartPriced`, as the chart's route says it: the stock's own closes price the ratios.
   const fundamentalsOf = async (symbol: string) => {
     if (!fundamentals.configured) throw new Error(t(NO_KEY));
     const instrument = gateway.instruments().find((i) => i.symbol === symbol);
-    if (!instrument?.isin) return null;
-    const found = await fundamentals.get(instrument.isin);
+    const isin = instrument ? await isinOf(symbol) : null;
+    if (!instrument || !isin) return null;
+    const found = await fundamentals.get(isin);
     return { ...found, chartPriced: found.currency === instrument.currency };
   };
   // The crypto Fear & Greed Index, for the chart and Hermes alike.

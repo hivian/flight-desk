@@ -7,6 +7,7 @@ import { MINUTE_MS, zonedTime } from '../../../shared/time.ts';
 import { createAlpacaMarket } from '../broker/alpaca-market.ts';
 import type { BrokerExecution } from '../broker/gateway.ts';
 import { SimulatedBroker } from '../broker/simulated-broker.ts';
+import type { UsIsins } from '../fundamentals/us-isins.ts';
 import { generatedBars, priceOf, quoteWalk, US_SYMBOLS } from './generated-market.ts';
 
 // Alpaca's market data as the desk reads it, for the tests and the showcase: its REST (snapshots, bars, auctions, the
@@ -176,12 +177,12 @@ function fakeAlpacaMarket({ now = Date.now, tradeEveryMs = 0 }: Options & { trad
 
 // The Simulation as the engine opens it, on the fake Alpaca in memory: the trader's `follow` read first, its `journal`
 // of fills giving its positions and cash, the stocks named as the engine names them. `alpaca.trade` moves a price.
-export async function fakeSimulation({ now = Date.now, follow = [], journal = [], tradeEveryMs = 0 }: Options & { follow?: WatchItem[]; journal?: BrokerExecution[]; tradeEveryMs?: number } = {}) {
+export async function fakeSimulation({ now = Date.now, follow = [], journal = [], tradeEveryMs = 0, isins }: Options & { follow?: WatchItem[]; journal?: BrokerExecution[]; tradeEveryMs?: number; isins?: UsIsins } = {}) {
   const alpaca = fakeAlpacaMarket({ now, tradeEveryMs });
   const nameOf = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol)?.name ?? null;
   const market = createAlpacaMarket({ key: 'key', secret: 'secret', now, log: () => undefined, fetcher: alpaca.fetcher, connect: alpaca.connect, nameOf });
   await market.followAll(follow);
-  return { broker: new SimulatedBroker({ market, now, journal }), alpaca };
+  return { broker: new SimulatedBroker({ market, now, journal, ...(isins ? { isins } : {}) }), alpaca };
 }
 
 export type FakeAlpaca = { url: string; close: () => Promise<void> };
