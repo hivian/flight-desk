@@ -58,7 +58,7 @@ const PROFILE = line('VRVP', [32, 70, 16], ['series-5', 'series-5', 'series-1'])
 const DEMO_LABELS: Record<string, string> = {
   [t('Différé 15 min')]: say('Cours de démo', 'Demo prices'),
   [t('différé 15 min')]: say('cours de démo', 'demo prices'),
-  [t('Résultats : non disponible en Simulation')]: say('Pas de résultats', 'No reports'),
+  [t('Résultats : n. d.')]: say('Pas de résultats', 'No reports'),
 };
 export const labelDemoPrices = (page: Page) =>
   page.addInitScript((labels: Record<string, string>) => {
