@@ -84,19 +84,19 @@ export function planAt(price: number, side: Side, distance: PlanDistance, tickOf
   };
 }
 
-// A new plan fits the prices on screen, as TradingView's position tool: stop and target at these shares of the visible
-// range, each kept inside the room left on its side of the price, so that posing it never rescales the chart.
-const NEW_PLAN_IN_VIEW = { stop: 0.12, target: 0.28, room: 0.85 };
+// A new plan fits the prices on screen, as TradingView's position tool: stop and target at these shares of the pane's
+// height, in the default plan's proportions (1.5 % against 3.5 %). When the room on one side of the price is short, the
+// two shrink together, so that the box stays on screen without its reward growing over its risk.
+const NEW_PLAN_IN_VIEW = { stop: 0.085, target: 0.2, room: 0.85 };
 export function distanceInView(span: readonly [number, number] | null, price: number, side: Side): PlanDistance | null {
   if (!span || price <= 0) return null;
   const height = span[1] - span[0];
   const above = Math.max(span[1] - price, 0) * NEW_PLAN_IN_VIEW.room;
   const below = Math.max(price - span[0], 0) * NEW_PLAN_IN_VIEW.room;
   const [targetRoom, stopRoom] = side === 'LONG' ? [above, below] : [below, above];
-  const stop = Math.min(NEW_PLAN_IN_VIEW.stop * height, stopRoom);
-  // With the price against an edge, the target still lies beyond the stop's distance.
-  const target = Math.max(Math.min(NEW_PLAN_IN_VIEW.target * height, targetRoom), stop);
-  return stop > 0 ? { stopPct: (stop / price) * 100, targetPct: (target / price) * 100 } : null;
+  const [stop, target] = [NEW_PLAN_IN_VIEW.stop * height, NEW_PLAN_IN_VIEW.target * height];
+  const fit = Math.min(1, stopRoom / stop, targetRoom / target);
+  return fit > 0 ? { stopPct: ((stop * fit) / price) * 100, targetPct: ((target * fit) / price) * 100 } : null;
 }
 
 export function flipSide(plan: Plan, side: Side, fallback: PlanDistance, tickOf: TickRule): Plan {
