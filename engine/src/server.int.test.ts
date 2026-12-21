@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { type Bar, type OrderPlaced, type OrderRequest, type AccountHistory, type FlexStatus, type SymbolMatch, type TradeSummary, type TradeFill, type TradingRule, type WatchlistsState, type Drawing, type DrawingSet } from '../../shared/schemas.ts';
-import { API } from '../../shared/api.ts';
+import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { IbkrDouble } from './testing/ibkr-double.ts';
 import type { BrokerExecution, BrokerGateway } from './broker/gateway.ts';
 import { DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
@@ -43,6 +43,17 @@ describe('closing', () => {
     expect(stream.status).toBe(200);
     const closed = await Promise.race([app.close().then(() => 'closed'), new Promise((resolve) => setTimeout(resolve, 2000, 'stuck'))]);
     expect(closed).toBe('closed');
+  });
+});
+
+describe('live stream', () => {
+  it('says at once that the engine is there, for the page to notice its silence', async () => {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as { port: number };
+    const stream = (await fetch(`http://localhost:${port}${API.liveStream}`)).body!.getReader();
+    let told = '';
+    while (!told.includes(`event: ${STREAM_EVENT.beat}\n`)) told += new TextDecoder().decode((await stream.read()).value);
+    await stream.cancel();
   });
 });
 

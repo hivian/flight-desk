@@ -15,8 +15,16 @@ export default defineConfig({
     port: 5180,
     strictPort: true,
     allowedHosts: engine.extraAllowedHosts,
-    // ws: IB Gateway's window comes through a websocket of the API.
-    proxy: { '/api': { target: `http://${engine.host}:${engine.port}`, ws: true } },
+    proxy: {
+      '/api': {
+        target: `http://${engine.host}:${engine.port}`,
+        // IB Gateway's window comes through a websocket of the API.
+        ws: true,
+        // An answer the engine cuts short is cut on the page too: Vite leaves it open, the page then takes an engine
+        // that stopped for a quiet one.
+        configure: (proxy) => void proxy.on('proxyRes', (answer, _request, response) => answer.on('close', () => answer.complete || response.destroy())),
+      },
+    },
   },
   build: { outDir: '../dist/web', emptyOutDir: true },
   // The desk in Paris: its zone is TZ's (shared/time.ts), the e2e browser's too (browser-fixtures.ts).

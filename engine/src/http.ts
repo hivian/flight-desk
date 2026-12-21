@@ -1,5 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
+import { BEAT_MS, STREAM_EVENT } from '../../shared/api.ts';
 import { firstIssueMessage, type ApiErrorBody } from '../../shared/schemas.ts';
 import { msg, t } from '../../shared/i18n.ts';
 
@@ -32,7 +33,7 @@ export function createPushFeed() {
   };
 }
 
-// A stream of server-sent events, open until the page closes it.
+// A stream of server-sent events, open until the page closes it, with a beat for the page to know it still lives.
 export function streamEvents(request: FastifyRequest, reply: FastifyReply, subscribe: (send: (event: string, data: unknown) => void) => () => void) {
   reply.hijack();
   reply.raw.writeHead(200, {
@@ -40,7 +41,14 @@ export function streamEvents(request: FastifyRequest, reply: FastifyReply, subsc
     'cache-control': 'no-cache',
     connection: 'keep-alive',
   });
-  const unsubscribe = subscribe((event, data) => reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
-  request.raw.on('close', unsubscribe);
+  const send = (event: string, data: unknown) => void reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const unsubscribe = subscribe(send);
+  const beat = () => send(STREAM_EVENT.beat, null);
+  beat();
+  const beats = setInterval(beat, BEAT_MS);
+  request.raw.on('close', () => {
+    clearInterval(beats);
+    unsubscribe();
+  });
 }
 
