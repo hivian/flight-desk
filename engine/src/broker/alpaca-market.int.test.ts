@@ -94,14 +94,15 @@ describe('Alpaca market data', () => {
     try {
       stream.want(['AAPL', 'MSFT', 'NVDA']);
       await vi.waitFor(() => expect(stream.streamed()).toEqual(['AAPL', 'MSFT']));
-      expect(heard[0]).toEqual(['auth k', 'subscribe AAPL,MSFT']);
+      await vi.waitFor(() => expect(heard[0]).toEqual(['auth k', 'subscribe AAPL,MSFT']));
       expect(stream.state()).toEqual({ state: 'live', problem: null });
 
       sockets[0]!.close();
       await vi.waitFor(() => expect(stream.state().state).toBe('offline'));
       expect(stream.streamed()).toEqual([]);
       await vi.waitFor(() => expect(stream.streamed()).toEqual(['AAPL', 'MSFT']), { timeout: 3000 });
-      expect(heard[1]).toEqual(['auth k', 'subscribe AAPL,MSFT']);
+      // The stream counts a symbol as streamed once it sends the subscription, so the server may not have read it yet.
+      await vi.waitFor(() => expect(heard[1]).toEqual(['auth k', 'subscribe AAPL,MSFT']));
       // Live, cut, live again: the second time says it came back.
       expect(states.filter((s) => s)).toEqual([true]);
 
