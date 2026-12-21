@@ -2438,7 +2438,8 @@ export const EN: Record<string, string | Plural> = {
   // The account's broker named in the order messages: IBKR, or the Simulation.
   'dans la Simulation': 'in the Simulation',
   'chez IBKR': 'at IBKR',
-  'Les chiffres de la Simulation en direct, quelle que soit la période choisie plus bas.': 'The Simulation\'s figures live, whatever the period chosen below.',
+  'Les chiffres de la Simulation en direct, quelle que soit la période choisie plus bas. Sa marge est celle d’IBKR sur les actions (Reg T) : la moitié d’une position pour l’ouvrir, un quart d’un achat et 30 % d’une vente à découvert pour la garder. Sans intérêts ni frais d’emprunt de titres, sans le levier ×4 du day trading, et sans liquidation forcée : passé la marge de maintenance, elle refuse tout ordre qui ajoute du risque.': 'The Simulation\'s figures live, whatever the period chosen below. Its margin is IBKR\'s on stocks (Reg T): half of a position to open it, a quarter of a long and 30 % of a short to keep it. No interest nor stock borrow fees, no 4× day-trading leverage, and no forced liquidation: past the maintenance margin, it refuses every order that adds risk.',
+  'la valeur nette de {nav} ne couvre pas la marge initiale de {margin} qu’il demanderait': 'the net liquidation value of {nav} does not cover the initial margin of {margin} it would require',
   'Réalisé': 'Realized',
   'Fusionner en un {order} de {qty} ?': 'Merge into one {order} of {qty}?',
   '{order} {symbol} de {from} + {lower} de {into} : un seul ordre de {qty} actions {price}.': '{order} {symbol} of {from} + {lower} of {into}: one order of {qty} shares {price}.',
@@ -2462,5 +2463,5 @@ export const EN: Record<string, string | Plural> = {
   'Le screener d’Alpaca : des valeurs hors de tes listes': 'Alpaca\'s screener: stocks outside your lists',
   '{what} demande un cours, et la Simulation n\'en a pas pour ce titre (Alpaca ne cote que les actions américaines) : l\'ordre n\'est pas parti.': '{what} needs a price, and the Simulation has none for this stock (Alpaca quotes US stocks only): the order was not sent.',
   'La Simulation a refusé l\'ordre ({reason}) : il n\'est pas parti.': 'The Simulation refused the order ({reason}): it was not sent.',
-  '{cushion} : la Simulation ne vend rien d’elle-même.': '{cushion}: the Simulation sells nothing of itself.',
+  '{cushion} : à zéro, la Simulation refuse les ordres qui ajoutent du risque, sans rien vendre d’elle-même.': '{cushion}: at zero, the Simulation refuses the orders that add risk, without selling anything of itself.',
 };
