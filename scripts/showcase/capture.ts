@@ -246,6 +246,9 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await page.getByRole('row').filter({ hasText: 'MC' }).first().waitFor();
     await shot(page, '07-trades');
     await startObservation(page);
+    // The month's own section, as its link in the page's row brings it: what it measures, and Hermes' review at the end.
+    await page.getByRole('navigation', { name: t('Parties de la page') }).getByRole('link', { name: t("Mois d'observation") }).click();
+    await page.waitForTimeout(CHART_SETTLE_MS * 2);
     await shot(page, '11-limites-mois-observation');
     await page.getByRole('button', { name: t("Arrêter l'observation") }).click();
     await context.close();
@@ -333,6 +336,8 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await page.getByRole('button', { name: t('Demander à Hermes') }).click();
     await page.getByText(t('Niveaux'), { exact: true }).waitFor();
     await page.waitForTimeout(CHART_SETTLE_MS);
+    // His notes on the stock come in after the window scrolled to its end, and push it under the question field.
+    await page.getByRole('button', { name: t('Faire un plan') }).last().scrollIntoViewIfNeeded();
     await shot(page, '17-analyse-ia');
     await context.close();
   }
@@ -342,8 +347,13 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await nav(page, 'Labo');
     await page.getByRole('radio', { name: new RegExp(LAB_RUN_NAME) }).click();
     await heading(page, LAB_RUN_NAME);
-    // The run's own page at the top of the screen: its figures, its curves and its chart in view.
-    await page.getByRole('heading', { name: LAB_RUN_NAME }).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // The run's own page at the top of the screen: its figures, its curves and its chart in view. Its scroller alone:
+    // scrollIntoView would also move the frame above it, the top bar going off the screen.
+    await page.getByRole('heading', { name: LAB_RUN_NAME }).evaluate((el) => {
+      let box = el.parentElement!;
+      while (!/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement!;
+      box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    });
     await page.waitForTimeout(CHART_SETTLE_MS * 2);
     await shot(page, '18-labo');
     await context.close();

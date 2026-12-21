@@ -268,6 +268,8 @@ export async function voiceFilm(
     await page.keyboard.press('ControlOrMeta+e');
     const status = page.locator('[role=status][data-session]');
     for (const [i, each] of turns.entries()) {
+      // The turn ends on the key (the voice's default): after Hermes answers, the bar waits for it to listen again.
+      if (i > 0) await page.keyboard.press('ControlOrMeta+e');
       await status.getByText(t('Hermes écoute')).waitFor();
       await page.waitForTimeout(800);
       const said = takes?.[i]?.said ?? { samples: voiceLike(each.speech, MIC_RATE, 150), rate: MIC_RATE };
@@ -276,9 +278,12 @@ export async function voiceFilm(
         ([samples, at]) => (window as unknown as { speak: (s: number[], r: number) => Promise<void> }).speak(samples, at),
         [[...said.samples], said.rate] as [number[], number],
       );
+      // The microphone's last block in, then the key sends the sentence.
+      await page.waitForTimeout(300);
+      await page.keyboard.press('ControlOrMeta+e');
       await status.getByText(t('Hermes parle')).waitFor({ timeout: 15_000 });
       await each.act(page);
-      await status.getByText(t('Hermes écoute')).waitFor({ timeout: 15_000 });
+      await status.getByText(t('Hermes attend')).waitFor({ timeout: 15_000 });
       await show(page, null);
       voice.end(session);
     }
