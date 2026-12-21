@@ -100,6 +100,11 @@
 
 :root {
   color-scheme: dark;
+  /* On a phone, the row of views at the foot of the screen, over its home indicator: what floats sits above it. */
+  --foot: 0px;
+  @variant max-desk {
+    --foot: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* Light: the flight deck by day, a misty sky blue-grey. Darker than the near-white it replaced (it glared), with more life
@@ -165,7 +170,15 @@
     height: 100%;
   }
 
+  /* An app's screen, not a page: no bounce, no pull to refresh, nothing scrolls but the lists inside it. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+
   body {
+    overscroll-behavior: none;
     background: var(--color-night);
     color: var(--color-ink);
     font-family: var(--font-sans);
@@ -417,6 +430,10 @@
   .desk-dialog {
     border-radius: var(--radius-window);
   }
+  /* Under a phone's notch, never behind it. */
+  .desk-dialog:modal {
+    top: env(safe-area-inset-top, 0px);
+  }
   /* A movable dialog is caught by its title or its handle bar: the move cursor there alone. */
   .desk-dialog[data-movable] :is(h2, [data-handle]) {
     cursor: move;
@@ -571,5 +588,42 @@
       animation: none;
       background: var(--color-raised);
     }
+  }
+}
+
+/* Under a finger: controls at least 44 px high, no wait for a double tap, no text selected by a long press on a button.
+   Out of the layers, over the sizes the components give themselves for a mouse. */
+@media (pointer: coarse) {
+  button,
+  a,
+  summary,
+  label,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+  button,
+  [role='button'] {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .btn,
+  .field:not(textarea),
+  .touch,
+  label:has(> input:is([type='checkbox'], [type='radio'])) {
+    min-height: 44px;
+  }
+  .touch {
+    min-width: 44px;
+  }
+  /* Under 16 px, iOS zooms the page into the field and leaves it there. */
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  input:is([type='checkbox'], [type='radio']) {
+    width: 20px;
+    height: 20px;
   }
 }

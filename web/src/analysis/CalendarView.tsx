@@ -13,7 +13,7 @@ const DAY_TITLE = dateFormat({ timeZone: 'UTC', weekday: 'long', day: 'numeric',
 const WEEKDAYS = [msg('Lun'), msg('Mar'), msg('Mer'), msg('Jeu'), msg('Ven')].slice(0, TRADING_DAYS);
 // A column per trading day, then the week's total.
 const columns = { className: 'grid gap-1.5', style: { gridTemplateColumns: `repeat(${TRADING_DAYS}, minmax(0, 1fr)) minmax(0, 0.9fr)` } };
-const nav = 'grid size-7 place-items-center rounded-control border border-rule text-ink-2 hover:border-set hover:text-ink';
+const nav = 'touch grid size-7 place-items-center rounded-control border border-rule text-ink-2 hover:border-set hover:text-ink';
 
 const wash = (pnl: number) => (pnl > 0 ? 'bg-good/10' : pnl < 0 ? 'bg-critical/10' : 'bg-raised');
 

@@ -37,7 +37,8 @@ export function Segmented<T extends string | number>({
           (event.currentTarget.children[(index + step + options.length) % options.length] as HTMLElement | undefined)?.focus();
         }
       }}
-      className={`flex overflow-hidden rounded-control border border-rule bg-track ${className}`}
+      // More options than a phone is wide: the track scrolls sideways, none of them crushed.
+      className={`flex overflow-hidden rounded-control border border-rule bg-track max-desk:overflow-x-auto max-desk:[scrollbar-width:none] ${className}`}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -51,7 +52,7 @@ export function Segmented<T extends string | number>({
             title={option.title}
             onClick={() => onChange(option.value)}
             className={[
-              'flex-1 border-l border-rule whitespace-nowrap tabular-nums first:border-l-0',
+              'touch flex-1 border-l border-rule max-desk:flex-[1_0_auto] whitespace-nowrap tabular-nums first:border-l-0',
               size === 'sm' ? 'px-2 py-0.5 text-2xs' : 'px-2.5 py-1',
               selected
                 ? 'bg-selected text-on-selected shadow-selected'
@@ -227,7 +228,7 @@ export function Menu({ id, label, button, className = toolClass, children }: { i
 }
 
 export const toolClass =
-  'flex h-7 items-center gap-1.5 rounded-control px-2 text-ink-2 hover:bg-raised hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent';
+  'touch flex h-7 items-center justify-center gap-1.5 rounded-control px-2 text-ink-2 hover:bg-raised hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent';
 
 type NameDialogProps = {
   open: boolean;

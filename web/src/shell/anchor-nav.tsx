@@ -34,7 +34,7 @@ export function AnchorNav({ anchors, scroller }: { anchors: readonly { id: strin
             event.preventDefault();
             glideTo(scroller.current, target, row.current?.offsetHeight ?? 0);
           }}
-          className="rounded-control px-2 py-1 text-2xs text-ink-2 hover:bg-raised hover:text-ink"
+          className="touch content-center rounded-control px-2 py-1 text-2xs text-ink-2 hover:bg-raised hover:text-ink"
         >
           {a.label}
         </a>

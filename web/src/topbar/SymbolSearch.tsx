@@ -174,14 +174,15 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[22px] leading-8 font-bold tracking-wide text-ink uppercase placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-muted placeholder:normal-case focus:outline-none"
         />
-        <kbd className="rounded-control border border-rule px-1.5 text-2xs text-muted">{t('Échap')}</kbd>
+        <kbd className="pointer-coarse:hidden rounded-control border border-rule px-1.5 text-2xs text-muted">{t('Échap')}</kbd>
       </div>
       <ul id={LIST_ID} role="listbox" aria-label={t('Valeurs')} className="min-h-0 flex-1 overflow-y-auto pb-2">
         {section(t('Mes positions'), held)}
         {section(t('Suivies'), watched)}
         {section(t('Autres valeurs'), others)}
       </ul>
-      <div className="border-t border-rule px-4 py-2 text-2xs text-muted">
+      {/* The keys to choose with say nothing to a finger. */}
+      <div className="border-t border-rule px-4 py-2 text-2xs text-muted pointer-coarse:has-[[data-keys]]:hidden">
         {error ? (
           <p role="alert" className="text-critical-ink">
             {error}
@@ -193,7 +194,7 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
         ) : rows.length === 0 ? (
           <p>{t('Aucune valeur pour « {query} ». Essaie le ticker exact, ou le nom de la société.', { query: query.trim() })}</p>
         ) : (
-          <p>
+          <p data-keys>
             {mode === 'add'
               ? t("↑ ↓ pour choisir, Entrée pour l'ajouter à « {list} ».", { list: listName })
               : t('↑ ↓ pour choisir, Entrée pour ouvrir. Une valeur trouvée chez le courtier rejoint « {list} ».', { list: listName })}
@@ -228,7 +229,7 @@ function ResultRow({ id, row, active, current, account, busy, adding, onHover, o
       aria-selected={active}
       onMouseMove={onHover}
       onClick={onChoose}
-      className={`group grid cursor-pointer grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] items-baseline gap-x-3 border-l-2 px-4 py-1.5 ${
+      className={`touch group grid cursor-pointer content-center grid-cols-[4.5rem_minmax(0,1fr)_auto_auto] items-baseline gap-x-3 border-l-2 px-4 py-1.5 ${
         current ? 'border-set' : 'border-transparent'
       } ${active ? 'bg-raised' : ''}`}
     >
@@ -237,7 +238,7 @@ function ResultRow({ id, row, active, current, account, busy, adding, onHover, o
       <span className="text-right text-2xs whitespace-nowrap text-muted">
         {item.exchange} {item.currency}
       </span>
-      <span className="flex min-w-20 items-baseline justify-end gap-2 text-2xs whitespace-nowrap tabular-nums">
+      <span className="flex min-w-20 max-desk:min-w-0 items-baseline justify-end gap-2 text-2xs whitespace-nowrap tabular-nums">
         {busy && <span className="text-ink-2">{t('Ajout…')}</span>}
         {adding && !busy && <span className="text-set opacity-0 group-aria-selected:opacity-100">{t('Ajouter')}</span>}
         {position && (

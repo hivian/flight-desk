@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { View } from './views.ts';
+import { Menu } from '../ui.tsx';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
 type NavView = Exclude<View, 'settings'>;
@@ -20,15 +21,39 @@ const VIEWS: { value: NavView; label: string; icon: ReactNode }[] = translated([
   { value: 'limits', label: msg('Règles'), icon: icon(<path d="M10 2l6 2.5v5c0 4-2.7 6.7-6 8.5-3.3-1.8-6-4.5-6-8.5v-5z M7.5 10l2 2 3.5-4" />) },
 ]);
 
+// The phone's own two: the lists, which stand beside the chart on the desk, and what is read there less often.
+const LISTS_ICON = icon(<path d="M3 5h9M3 10h9M3 15h9M15.5 4v5M13.5 7l2 2 2-2" />);
+const MORE_ICON = icon(<path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.5" />);
+const SETTINGS_ICON = icon(<path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" />);
+const MORE: readonly View[] = ['analysis', 'limits', 'lab', 'settings'];
+const MORE_MENU = 'more-views';
+
+const item = 'touch grid min-w-12 justify-items-center content-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 max-desk:px-0.5 max-desk:text-2xs';
+const look = (selected: boolean) => (selected ? 'bg-raised text-set max-desk:bg-transparent' : 'text-ink-2 hover:bg-raised hover:text-ink');
+
+type Props = {
+  view: View;
+  onView: (view: View) => void;
+  unread?: number;
+  // On a phone, the lists' column in the chart's place.
+  lists: boolean;
+  onLists: () => void;
+};
+
 // The desk's views, a column of icons down the left of every one of them, as an app's activity bar: the bar at the top
 // keeps its room for the chart's tools; the column takes the width of its longest label, the same for every button.
-// On a phone, a row under the bar. The journal counts the notes of Hermes not read yet, in his gold as his bubble does.
-export function ViewNav({ view, onView, unread = 0 }: { view: View; onView: (view: View) => void; unread?: number }) {
+// On a phone, a row at the foot of the screen, under the thumb: the lists, the chart, the trades and the journal, the
+// others behind « Plus ». The journal counts the notes of Hermes not read yet, in his gold as his bubble does.
+export function ViewNav({ view, onView, unread = 0, lists, onLists }: Props) {
   return (
-    <nav aria-label={t('Vues')} className="flex flex-col items-stretch gap-1 border-r border-rule bg-panel px-1 py-2 max-desk:flex-row max-desk:items-stretch max-desk:border-r-0 max-desk:border-b max-desk:py-1">
+    <nav aria-label={t('Vues')} className="flex flex-col items-stretch gap-1 border-r border-rule bg-panel px-1 py-2 max-desk:row-start-3 max-desk:h-(--foot) max-desk:flex-row max-desk:gap-0 max-desk:border-t max-desk:border-r-0 max-desk:py-0 max-desk:pb-[env(safe-area-inset-bottom,0px)]">
       <div role="radiogroup" aria-label={t('Vue')} className="contents">
+        <button type="button" role="radio" aria-checked={lists} onClick={onLists} className={`${item} ${look(lists)} desk:hidden`}>
+          {LISTS_ICON}
+          <span>{t('Valeurs')}</span>
+        </button>
         {VIEWS.map((each) => {
-          const selected = each.value === view;
+          const selected = each.value === view && !lists;
           const count = each.value === 'journal' ? unread : 0;
           const label = count > 0 ? t('Journal, {count} note non lue', { count }) : each.label;
           return (
@@ -40,7 +65,7 @@ export function ViewNav({ view, onView, unread = 0 }: { view: View; onView: (vie
               aria-label={label}
               title={label}
               onClick={() => onView(each.value)}
-              className={`grid min-w-12 justify-items-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 ${selected ? 'bg-raised text-set' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
+              className={`${item} ${look(selected)} ${MORE.includes(each.value) ? 'max-desk:hidden' : ''}`}
             >
               <span className="relative">
                 {each.icon}
@@ -54,6 +79,26 @@ export function ViewNav({ view, onView, unread = 0 }: { view: View; onView: (vie
             </button>
           );
         })}
+      </div>
+      <div className="flex flex-1 desk:hidden">
+        <Menu
+          id={MORE_MENU}
+          label={t('Plus')}
+          className={`${item} ${look(MORE.includes(view))}`}
+          button={
+            <>
+              {MORE_ICON}
+              <span>{t('Plus')}</span>
+            </>
+          }
+        >
+          {MORE.map((each) => (
+            <button key={each} type="button" popoverTarget={MORE_MENU} popoverTargetAction="hide" onClick={() => onView(each)} className={`touch flex w-full items-center gap-3 rounded-control px-3 text-left ${look(each === view)}`}>
+              {VIEWS.find(({ value }) => value === each)?.icon ?? SETTINGS_ICON}
+              {VIEWS.find(({ value }) => value === each)?.label ?? t('Réglages')}
+            </button>
+          ))}
+        </Menu>
       </div>
     </nav>
   );

@@ -76,7 +76,7 @@ export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void })
   }, []);
   if (cards.length === 0) return null;
   return (
-    <div className="fixed right-4 top-14 z-50 grid w-80 gap-2">
+    <div className="fixed right-4 top-14 z-50 grid w-80 gap-2 max-desk:top-[calc(env(safe-area-inset-top,0px)+8px)] max-desk:left-4 max-desk:w-auto">
       {cards.map(({ note, ...card }) =>
         note ? (
           <section key={card.id} role="status" className={`flex items-start gap-1 rounded-control border bg-panel p-1.5 text-left shadow-dialog ${BORDER[card.tone]}`}>

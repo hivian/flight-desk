@@ -94,7 +94,7 @@ export function TradesBlock({ run, trades, sessions }: { run: LabRun; trades: La
       {!trades || trades.length === 0 ? (
         <p className="text-ink-2">{t('Aucun trade pour l’instant.')}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full text-2xs tabular-nums">
             <thead className="text-left text-muted">
               <tr>
@@ -172,7 +172,7 @@ const ChartIcon = () => (
 // A trade in full: its plan, its management, its exit and its result, then the trade on its chart.
 function TradeDialog({ run, trade, tab, onTab, onClose, sessions }: { run: LabRun; trade: LabTrade | null; tab: Tab; onTab: (tab: Tab) => void; onClose: () => void; sessions: SessionCounter }) {
   return (
-    <Dialog open={trade !== null} label={trade ? t('Trade {symbol}', { symbol: shownSymbol(trade.symbol) }) : t('Trade')} onClose={onClose} className="mt-[4vh] max-h-[92vh] w-[min(1100px,calc(100vw-16px))] overflow-y-auto">
+    <Dialog open={trade !== null} label={trade ? t('Trade {symbol}', { symbol: shownSymbol(trade.symbol) }) : t('Trade')} onClose={onClose} className="mt-[4vh] max-h-[92vh] max-desk:max-h-[calc(92dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-[min(1100px,calc(100vw-16px))] overflow-y-auto">
       {trade && (
         <div className="grid gap-5 p-4 sm:p-6">
           <header className="grid gap-3">

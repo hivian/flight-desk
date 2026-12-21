@@ -557,7 +557,7 @@ export function LabView({ onProposal }: { onProposal: (proposal: ProposalToOpen)
   // The lab's money is a simulation: shown in full whatever the incognito mode.
   return (
     <SimulatedAmounts>
-      <div className="min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
+      <div className="relative min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
         <div className="mx-auto max-w-5xl">
           <ViewHeader title={t('Labo')}>{t('Hermes trade seul sur l’historique réel, dans tes limites, sans jamais toucher ton courtier.')}</ViewHeader>
           <HarvestBlock />
@@ -572,7 +572,7 @@ export function LabView({ onProposal }: { onProposal: (proposal: ProposalToOpen)
                     role="radio"
                     aria-checked={current?.id === run.id}
                     onClick={() => setSelected(run.id)}
-                    className={`rounded-control border px-3 py-1.5 text-left text-2xs ${current?.id === run.id ? 'border-set bg-raised text-ink' : 'border-rule text-ink-2 hover:border-set'}`}
+                    className={`touch rounded-control border px-3 py-1.5 text-left text-2xs ${current?.id === run.id ? 'border-set bg-raised text-ink' : 'border-rule text-ink-2 hover:border-set'}`}
                   >
                     <span className="font-bold">{run.name}</span> · {STATUS[run.status]} · {DAY.format(realTime(run, run.clock))} · <Money value={run.nav} currency={run.baseCurrency} />
                   </button>

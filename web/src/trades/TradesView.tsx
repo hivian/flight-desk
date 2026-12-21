@@ -228,7 +228,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
     );
   }
   return (
-    <div className="min-h-0 overflow-auto px-4 py-6 desk:px-8">
+    <div className="relative min-h-0 overflow-auto px-4 py-6 desk:px-8">
       {/* The table takes the width it needs: fourteen columns, read side by side. */}
       <div className="mx-auto max-w-7xl">
         {header}

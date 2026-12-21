@@ -117,7 +117,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
         <button
           type="button"
           onClick={() => onPick(symbol)}
-          className={`${columns} w-full px-3 py-1.5 text-left hover:bg-raised`}
+          className={`${columns} touch w-full content-center px-3 py-1.5 text-left hover:bg-raised`}
         >
           <span className="flex min-w-0 items-center gap-1.5">
             <StockLogo symbol={symbol} exchange={instrument?.exchange ?? ''} />
@@ -235,7 +235,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
             type="button"
             onClick={onAdd}
             title={t('Ajouter une valeur à cette watchlist')}
-            className="ml-auto flex h-7 items-center gap-1 rounded-control px-2 text-ink-2 hover:bg-raised hover:text-ink"
+            className="touch ml-auto flex h-7 items-center gap-1 rounded-control px-2 text-ink-2 hover:bg-raised hover:text-ink"
           >
             <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
               <path d="M6 1v10M1 6h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
@@ -276,7 +276,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
           {list.rows.length === 0 ? (
             <p className="px-4 py-6 text-ink-2">{t('Watchlist vide : ajoute une valeur, ou tape son nom sur le graphique.')}</p>
           ) : (
-            <ul aria-label={t('Valeurs de {list}', { list: list.name })} className="min-h-0 overflow-y-auto">
+            <ul aria-label={t('Valeurs de {list}', { list: list.name })} className="min-h-0 overflow-y-auto max-desk:pb-20">
               {list.rows.map((row, index) => {
                 if (row.kind === 'section') {
                   return (
@@ -427,7 +427,7 @@ function ScannerList({ lists, list, instruments, current, onPick }: { lists: Wat
       ) : answer.rows.length === 0 ? (
         <p className="px-4 py-6 text-ink-2">{t('Aucune valeur pour ce scan.')}</p>
       ) : (
-        <ul aria-label={t('Résultats du scan')} className="min-h-0 overflow-y-auto">
+        <ul aria-label={t('Résultats du scan')} className="min-h-0 overflow-y-auto max-desk:pb-20">
           {answer.rows.map((row) => (
             <li key={row.symbol} className={`relative border-b border-l-2 border-b-rule ${row.symbol === current ? 'border-l-set bg-raised' : 'border-l-transparent'}`}>
               <button type="button" onClick={() => open(row)} title={t('Ouvrir le graphique de {symbol}', { symbol: row.symbol })} className={`${scanColumns} w-full py-1.5 pr-8 pl-3 text-left hover:bg-raised`}>

@@ -25,7 +25,7 @@ export const Tile = ({ delta, ...figure }: { label: string; value: ReactNode; hi
 export function Block({ id, title, lead, controls, children }: { id: string; title: string; lead: string; controls?: ReactNode; children: ReactNode }) {
   return (
     // Reached from the page's row of anchors: it stops under that sticky row, not behind it.
-    <section aria-labelledby={id} className="grid scroll-mt-12 gap-5 py-8 first:pt-4">
+    <section aria-labelledby={id} className="grid scroll-mt-12 grid-cols-1 gap-5 py-8 first:pt-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div className="grid gap-0.5">
           <h2 id={id} className="text-base font-bold text-ink">

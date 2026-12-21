@@ -63,22 +63,22 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
   // over that button and the bubble.
   const place =
     state === 'off'
-      ? 'right-4 bottom-20 w-[calc(var(--aside)-32px)] max-desk:bottom-36 max-desk:w-[calc(100vw-32px)]'
-      : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:bottom-20 max-desk:w-[calc(100vw-96px)]';
+      ? 'right-4 bottom-20 w-[calc(var(--aside)-32px)] max-desk:bottom-[calc(var(--foot)+72px)] max-desk:w-[calc(100vw-32px)]'
+      : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:bottom-[calc(var(--foot)+16px)] max-desk:w-[calc(100vw-96px)]';
   return (
-    <div className={`pointer-events-none fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
+    <div className={`pointer-events-none visible fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
       <div className="flex w-fit max-w-full flex-col-reverse gap-1.5">
         {/* As wide as what it says: the state, its buttons, and under them the meter at its own size. */}
         <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex min-h-12 max-w-full flex-col justify-center gap-y-1 rounded-[24px] border px-4 py-1.5 text-xs">
           <div className="flex items-center gap-x-2">
             <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
             {state !== 'opening' && state !== 'off' && (
-              <button type="button" onClick={voice.talk} className="flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
+              <button type="button" onClick={voice.talk} className="touch flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
                 {TALK_LABEL[state]}
                 <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
               </button>
             )}
-            <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
+            <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
               ×
             </button>
           </div>
@@ -121,7 +121,7 @@ export function VoiceButton({ voice }: { voice: Pick<ReturnType<typeof useVoice>
       type="button"
       onClick={voice.talk}
       title={voice.error ?? t('{key} : parler à Hermes de vive voix', { key: VOICE_KEY })}
-      className="hermes-voice fixed right-20 bottom-4 z-40 flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:bottom-20"
+      className="hermes-voice fixed right-20 bottom-4 z-40 flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:bottom-[calc(var(--foot)+16px)]"
     >
       <Caduceus size={16} />
       {t('Parler à Hermes')}
