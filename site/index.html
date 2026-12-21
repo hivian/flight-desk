@@ -385,7 +385,7 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 
   <section id="try" aria-labelledby="try-title">
     <h2 id="try-title">Try it in two minutes</h2>
-    <p class="intro">No IBKR account needed: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. A short setup creates your account and sets the broker, your risk limits and the optional data keys; then a <em>First steps</em> guide on the chart walks you through your first trade.</p>
+    <p class="intro">No IBKR account needed: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. A short setup creates your account and sets the broker, your risk limits and the optional data keys.</p>
     <div class="bezel code"><pre><code>docker run -d --name flight-desk -p 127.0.0.1:8650:8650 \
   -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk</code></pre></div>
     <p class="after">Then open <strong>http://localhost:8650</strong>. For your real IBKR accounts and the AI assistant, clone the repository and run <code>docker compose up -d</code>, on macOS, Windows or Linux: <a href="https://github.com/hivian/flight-desk#install">install guide</a>.</p>

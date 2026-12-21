@@ -88,8 +88,6 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
   await context.request.post(api('session'), { data: { password: DEMO_PASSWORD } });
   await context.request.put(api('prefs/chart'), { data: { version: CHART_PREFS_VERSION, period: '15m', indicators } });
   await context.request.put(api('prefs/language'), { data: JSON.stringify(SHOWCASE_LANG), headers: { 'content-type': 'application/json' } });
-  // A desk long in use: no guide of the first steps over the chart.
-  await context.request.put(api('prefs/first-steps'), { data: { done: [], hidden: true } });
   // Off until written: the example, for the mantra's own picture.
   await context.request.put(api('prefs/mantra'), { data: JSON.stringify(options.mantra ? exampleMantra() : ''), headers: { 'content-type': 'application/json' } });
   await context.clearCookies();

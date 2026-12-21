@@ -9,7 +9,7 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { API } from '../../shared/api.ts';
 import { DOCKER_HOST_IP, type Bar } from '../../shared/schemas.ts';
-import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
+import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { startFakeAlpaca, type FakeAlpaca } from './testing/fake-alpaca.ts';
 
 // A price alert from end to end, to the real Hermes: the engine started as the service starts it, on the Simulation
@@ -122,7 +122,7 @@ describe.skipIf(!route)('a price alert reached, sent by the desk to the real Her
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, ...TRADER_BROWSER });
     const [name, value] = cookie.split('=') as [string, string];
     await page.context().addCookies([{ name, value, url: BASE }]);
-    await returningTrader(page);
+    await mantraRead(page);
     await page.goto(BASE);
     await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
 

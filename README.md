@@ -48,8 +48,7 @@ docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app
 ```
 
 Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then takes
-Alpaca's keys (optional, also in Settings › Data later), picks the broker, your risk limits and the other data keys. The *First steps* guide on the chart then walks you through
-opening a stock, planning a trade, sending it and setting your limits.
+Alpaca's keys (optional, also in Settings › Data later), picks the broker, your risk limits and the other data keys.
 
 ## Install
 

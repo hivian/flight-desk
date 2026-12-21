@@ -528,7 +528,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
     <Panel step="ready">
       <Plate
         title={session?.name ? t('C’est prêt, {name}.', { name: session.name }) : t('C’est prêt.')}
-        lead={t('Le guide Premiers pas t’attend sur le graphique : ouvrir une valeur, préparer un trade, l’envoyer, fixer tes limites. Tout se change ensuite dans Réglages.')}
+        lead={t('Tout se change ensuite dans Réglages.')}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
