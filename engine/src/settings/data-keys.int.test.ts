@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { checkAlpacaKeys } from '../broker/alpaca-market.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { createSwitchableNews, type NewsFeed } from '../news/news-feed.ts';
@@ -18,7 +19,7 @@ const fileIn = () => join(mkdtempSync(join(tmpdir(), 'data-keys-')), 'data-keys.
 const feedOf = (key: string, closed: string[]) =>
   ({ state: () => ({ state: 'live', problem: null, items: [] }), refill: async () => undefined, watch: () => () => true, close: () => closed.push(key) }) as unknown as NewsFeed;
 
-function desk({ env = { alpaca: null, eulerpool: null } }: { env?: Parameters<typeof createDataKeys>[1] } = {}) {
+function desk({ env = { alpaca: null, eulerpool: null }, alpacaAnswers }: { env?: Parameters<typeof createDataKeys>[1]; alpacaAnswers?: (url: string, headers: Record<string, string>) => Response } = {}) {
   const file = fileIn();
   const keys = createDataKeys(file, env);
   const closed: string[] = [];
@@ -32,7 +33,11 @@ function desk({ env = { alpaca: null, eulerpool: null } }: { env?: Parameters<ty
     allowedHosts: new Set(['localhost']),
     logger: false,
     news,
-    dataSources: { keys, remakeNews: news.remake },
+    dataSources: {
+      keys,
+      remakeNews: news.remake,
+      ...(alpacaAnswers && { checkAlpaca: (given: { key: string; secret: string }) => checkAlpacaKeys(given, async (url, init) => alpacaAnswers((url as URL).href, init?.headers as Record<string, string>)) }),
+    },
   });
   return { app, file, keys, made, closed };
 }
@@ -53,6 +58,27 @@ describe('the optional data sources given in the page', () => {
     // Kept for the next start, readable by the owner alone.
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ alpaca: ALPACA, eulerpool: EULERPOOL });
     expect(statSync(file).mode & 0o777).toBe(0o600);
+    await app.close();
+  });
+
+  it('tries Alpaca\'s keys on its market data before keeping them, and keeps none it refuses', async () => {
+    const asked: string[] = [];
+    const { app, keys } = desk({
+      alpacaAnswers: (url, headers) => {
+        asked.push(url);
+        return new Response('{}', { status: headers['APCA-API-SECRET-KEY'] === ALPACA.secret ? 200 : 401 });
+      },
+    });
+    const refused = await app.inject({ method: 'PUT', url: API.dataSettings, payload: { alpaca: { key: ALPACA.key, secret: 'wrongwrongwrong1' } } });
+    expect(refused.statusCode).toBe(422);
+    expect(refused.json()).toEqual({ error: 'Alpaca refuse ces clés : vérifie l’identifiant (Key ID) et la clé secrète.' });
+    expect(refused.body).not.toContain('wrongwrongwrong1');
+    expect(keys.alpaca()).toBeNull();
+    const taken = await app.inject({ method: 'PUT', url: API.dataSettings, payload: { alpaca: ALPACA } });
+    expect(taken.json()).toMatchObject({ news: { configured: true } });
+    expect(keys.alpaca()).toEqual(ALPACA);
+    // A snapshot of the market data each time, nothing that trades.
+    expect(asked).toEqual(Array(2).fill('https://data.alpaca.markets/v2/stocks/snapshots?symbols=SPY&feed=delayed_sip'));
     await app.close();
   });
 

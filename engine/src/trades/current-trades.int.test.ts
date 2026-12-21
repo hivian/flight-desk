@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { seedDemo } from '../../../scripts/showcase/seed.ts';
-import { FakeGateway, POSITIONS } from '../broker/fake-gateway.ts';
+import { FakeGateway, POSITIONS } from '../testing/fake-gateway.ts';
 import { createCoachingStore } from '../coaching/coaching-store.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDecisionStore } from '../trading/decision-store.ts';

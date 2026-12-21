@@ -30,7 +30,7 @@ say "Prerequisites"
 command -v node >/dev/null || { echo "Node 24 is needed: nvm install 24 && nvm alias default 24" >&2; exit 1; }
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' || { echo "Node 24 or later is needed (found $(node -v))." >&2; exit 1; }
 docker_ok=false
-if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then docker_ok=true; else echo "Docker with its compose plugin is missing: IB Gateway and Hermes will not run; the simulated broker still does."; fi
+if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then docker_ok=true; else echo "Docker with its compose plugin is missing: IB Gateway and Hermes will not run; the Simulation still does, with Alpaca's free keys."; fi
 echo "node $(node -v), docker: $docker_ok"
 
 say "Dependencies"
@@ -42,15 +42,14 @@ if [ -f .env ]; then
 else
   cp .env.template .env
   chmod 600 .env
-  broker=$(ask "Broker: ibkr (IB Gateway) or fake (simulated)? [ibkr]" ibkr)
-  set_var .env DESK_BROKER "$broker"
-  [ "$broker" = ibkr ] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
-  echo ".env written; the optional keys (Alpaca news, Eulerpool fundamentals) go in the page, Settings › Data, or in .env."
+  [[ $(ask "IB Gateway for your IBKR paper and live accounts? [Y/n]" y) =~ ^[yYoO] ]] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
+  echo ".env written; the optional keys (Alpaca: the Simulation and the news; Eulerpool: fundamentals) go in the page, Settings › Data, or in .env."
 fi
-broker=$(sed -n 's/^DESK_BROKER=//p' .env)
-broker=${broker:-fake}
+# IB Gateway wanted: its window's password file is set.
+gateway=false
+grep -q '^IBKR_VNC_PASSWORD_FILE=.' .env && gateway=true
 
-if [ "$broker" = ibkr ] && $docker_ok; then
+if $gateway && $docker_ok; then
   say "IB Gateway (paper and live)"
   mkdir -p gateway/secrets
   chmod 700 gateway/secrets
@@ -141,7 +140,7 @@ if [ -f data/desk-auth.json ]; then
   echo "Log in with the desk's password (npm run set-password to change it)."
 else
   # The first to open a desk without its account creates it: open it before exposing it to anyone else.
-  echo "Open it now to create the desk's account; it then walks you through the broker, your risk limits and the data keys."
+  echo "Open it now to create the desk's account; it then walks you through Alpaca's keys, the broker, your risk limits and the data keys."
 fi
 echo "The live account opens from the account menu (top right): log in to IBKR in the gateway window, then confirm on"
 echo "IBKR Mobile."

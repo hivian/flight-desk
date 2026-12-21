@@ -7,7 +7,7 @@ import { t } from '../../shared/i18n.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { returningTrader } from '../../engine/src/browser-fixtures.ts';
-import { FakeGateway } from '../../engine/src/broker/fake-gateway.ts';
+import { FakeGateway } from '../../engine/src/testing/fake-gateway.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';

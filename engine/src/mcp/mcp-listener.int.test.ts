@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BrokerExecution } from '../broker/gateway.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk, type Desk } from '../desk.ts';
 import { airbusOrder, SIMULATED_NOW } from '../test-fixtures.ts';

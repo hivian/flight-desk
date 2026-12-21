@@ -6,9 +6,9 @@ import { errorText, getJson, putJson } from '../api.ts';
 import { useEngineData } from '../use-engine.ts';
 
 // What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
-const NEWS = {
-  adds: msg('L’onglet News (les titres Benzinga filtrés sur tes positions et tes listes), les vrais cours US pour la Simulation et l’historique du labo sans passerelle.'),
-  free: msg('Gratuit : actions US seulement, cours différés de 15 min, 30 valeurs en direct, 200 requêtes par minute.'),
+const ALPACA = {
+  adds: msg('La Simulation : un compte d’entraînement sur les vrais cours des actions US, différés de 15 min. Aussi l’historique du labo sans passerelle, et l’onglet News (les titres Benzinga de tes positions et de tes listes).'),
+  free: msg('Un compte Alpaca gratuit suffit : actions US seulement, 30 valeurs en direct, 200 requêtes par minute. Les clés restent sur le moteur du poste, jamais dans le navigateur.'),
   where: 'https://alpaca.markets',
 };
 const FUNDAMENTALS = {
@@ -30,9 +30,10 @@ export function useDataSources(): DataSourcesStatus | null {
   return status;
 }
 
-// The keys of the optional data sources, Alpaca's (news, US market data) and Eulerpool's (fundamentals): each adds a feature, the desk
-// runs without them. Entered here, kept by the engine and taken at once; never shown again.
-export function DataSourcesForm() {
+// The keys of the optional data sources, Alpaca's (the Simulation, the lab's history, the news) and Eulerpool's
+// (fundamentals): each adds a feature, the desk runs without them. Entered here, kept by the engine and taken at once
+// (Alpaca's once tried on its market data); never shown again. only: one of the two, where a page asks for it alone.
+export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
   const { data: status, error, set, fail } = useEngineData<DataSourcesStatus>(API.dataSettings);
   const send = (change: DataKeysChange) =>
     putJson<DataSourcesStatus>(API.dataSettings, change).then(
@@ -45,34 +46,39 @@ export function DataSourcesForm() {
   if (error) return <p className="text-sm text-critical-ink">{error}</p>;
   if (!status) return <p className="text-sm text-muted">{t('Chargement…')}</p>;
   return (
-    <div className="grid gap-4 desk:grid-cols-2">
-      <Source
-        title={t('News (Alpaca)')}
-        adds={t(NEWS.adds)}
-        free={t(NEWS.free)}
-        where={NEWS.where}
-        configured={status.news.configured}
-        state={status.news.configured ? newsState(status.news) : null}
-        fields={[
-          { name: 'key', label: t('Identifiant de clé (Key ID)') },
-          { name: 'secret', label: t('Clé secrète (Secret Key)') },
-        ]}
-        onSave={(values) => send({ alpaca: { key: values.key!, secret: values.secret! } })}
-        onRemove={() => send({ alpaca: null })}
-        onFail={fail}
-      />
-      <Source
-        title={t('Fondamentaux (Eulerpool)')}
-        adds={t(FUNDAMENTALS.adds)}
-        free={t(FUNDAMENTALS.free)}
-        where={FUNDAMENTALS.where}
-        configured={status.fundamentals.configured}
-        state={null}
-        fields={[{ name: 'key', label: t('Clé d’API') }]}
-        onSave={(values) => send({ eulerpool: values.key! })}
-        onRemove={() => send({ eulerpool: null })}
-        onFail={fail}
-      />
+    <div className={`grid gap-4 ${only ? '' : 'desk:grid-cols-2'}`}>
+      {only !== 'eulerpool' && (
+        <Source
+          title={t('Alpaca : cours US et news')}
+          adds={t(ALPACA.adds)}
+          free={t(ALPACA.free)}
+          where={ALPACA.where}
+          whereLabel={t('Ouvrir un compte gratuit')}
+          configured={status.news.configured}
+          state={status.news.configured ? newsState(status.news) : null}
+          fields={[
+            { name: 'key', label: t('Identifiant de clé (Key ID)') },
+            { name: 'secret', label: t('Clé secrète (Secret Key)') },
+          ]}
+          onSave={(values) => send({ alpaca: { key: values.key!, secret: values.secret! } })}
+          onRemove={() => send({ alpaca: null })}
+          onFail={fail}
+        />
+      )}
+      {only !== 'alpaca' && (
+        <Source
+          title={t('Fondamentaux (Eulerpool)')}
+          adds={t(FUNDAMENTALS.adds)}
+          free={t(FUNDAMENTALS.free)}
+          where={FUNDAMENTALS.where}
+          configured={status.fundamentals.configured}
+          state={null}
+          fields={[{ name: 'key', label: t('Clé d’API') }]}
+          onSave={(values) => send({ eulerpool: values.key! })}
+          onRemove={() => send({ eulerpool: null })}
+          onFail={fail}
+        />
+      )}
     </div>
   );
 }

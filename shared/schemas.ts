@@ -80,8 +80,8 @@ export const TradingMode = z.enum(['paper', 'live']);
 export type TradingMode = z.infer<typeof TradingMode>;
 // Whole shares, at least one.
 const Qty = z.number().int().positive({ error: () => t('Il faut au moins une action.') });
-// The account the desk opens: IBKR's paper or live one, or the simulation (a simulated broker, its prices and fills,
-// its own journal). The simulation trades as a paper account: its orders carry `paper`.
+// The account the desk opens: IBKR's paper or live one, or the Simulation (a simulated broker on the real US prices of
+// Alpaca, its own fills and journal). The Simulation trades as a paper account: its orders carry `paper`.
 export const ACCOUNT_CHOICES = ['paper', 'live', 'sim'] as const;
 export type AccountChoice = (typeof ACCOUNT_CHOICES)[number];
 // The currencies the desk trades in; a stock in another is charted only (`foreignListing`). GBX is the penny: London
@@ -100,8 +100,8 @@ export const isCurrencyCode = (value: unknown): value is ListingCurrency => type
 const ListingCurrencySchema = z.string().regex(CURRENCY_CODE, { error: () => t('Devise inconnue.') });
 // Each traded currency's rate to the base one, absent or NaN until known.
 export type FxRates = Partial<Record<Currency, number>>;
-// alpaca: real prices 15 minutes late, the Simulation's market on real prices (its fills go on them); unavailable: a
-// stock that market does not price (outside the US), listed without any price.
+// alpaca: real prices 15 minutes late, the Simulation's market (its fills go on them); unavailable: a stock that market
+// does not price (outside the US), listed without any price.
 export type Quotes = 'realtime' | 'delayed' | 'simulated' | 'alpaca' | 'unavailable';
 export type PlanLevel = (typeof PLAN_LEVELS)[number];
 
@@ -192,7 +192,7 @@ export type WatchlistsState = { watchlists: Watchlist[]; instruments: Instrument
 const QUOTE_SESSIONS = ['regular', 'pre', 'post', 'overnight'] as const;
 export type QuoteSession = (typeof QUOTE_SESSIONS)[number];
 // The last price with its session, and the previous session's close, for the day's change.
-// polled: read again each minute over REST, past the stream's limit (the Simulation on real prices).
+// polled: read again each minute over REST, past the stream's limit (the Simulation).
 export type Quote = { symbol: string; last: number; previousClose: number | null; session: QuoteSession; polled?: true };
 
 export type Bar = {
@@ -262,7 +262,7 @@ export type BrokerAccount = {
   positionsKnown?: boolean;
   // The simulation's account, not IBKR's.
   simulated?: boolean;
-  // The market data source of a simulation on real prices; absent on simulated prices and at IBKR.
+  // The Simulation's market data source; absent at IBKR.
   feed?: MarketFeed;
   orders: WorkingOrder[];
   // What IBKR did to the desk's orders on its own (a stop cancelled, an entry refused late, a stop cut down to the
@@ -270,10 +270,7 @@ export type BrokerAccount = {
   notices?: BrokerNotice[];
 };
 export type BrokerNotice = { at: number; message: string };
-// The Simulation's prices: its own random walk, or the real US market from Alpaca (keys set in Réglages › Données).
-export const SIM_PRICES = ['simulated', 'alpaca'] as const;
-export type SimPrices = (typeof SIM_PRICES)[number];
-// Alpaca's stream as the Simulation on real prices holds it: its state, the stocks it streams (up to the plan's limit)
+// Alpaca's stream as the Simulation holds it: its state, the stocks it streams (up to the plan's limit)
 // and those read again each minute over REST.
 const MarketFeedSchema = z.object({
   source: z.literal('alpaca'),
@@ -883,34 +880,31 @@ export type JournalRead = { seen: number; unread: number };
 export type McpStatus = { state: 'off' | 'listening' | 'error'; error: string | null; lastCallAt: number | null };
 export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boolean };
 // Switching the account the desk trades: the live one asks for an explicit yes.
-// prices: the Simulation's, when it is the one picked.
-export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional(), prices: z.enum(SIM_PRICES).optional() });
+export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional() });
 // The account a desk is on, as the trader picks it.
 export const accountChoice = (account: Pick<BrokerAccount, 'mode' | 'simulated'>): AccountChoice => (account.simulated ? 'sim' : account.mode);
 export type AccountSwitch = z.infer<typeof AccountSwitch>;
 
 // Whether the desk asks for its password, and whether this browser holds a session.
-// mode: the account the desk trades, told to a browser with a session only.
+// mode: the account the desk trades, told to a browser with a session only; null while none is open (no IBKR gateway
+// answering, no Alpaca keys for the Simulation).
 // switching: the account being opened, which the page waits on after a switch; failure: why the last one picked did not.
 // setup: on a desk without its account yet, whether the browser may create it and until when (null: no window).
-// name and broker once signed in: the trader's first name, and the broker the engine runs on (fake: simulated only).
+// name once signed in: the trader's first name.
 export type SessionState = {
   required: boolean;
   authenticated: boolean;
   // A desk without its account yet: the page creates it.
   setup?: boolean;
   name?: string | null;
-  broker?: DeskBroker;
-  mode?: AccountChoice;
+  mode?: AccountChoice | null;
   switching?: AccountChoice | null;
   failure?: string | null;
   // The desk's zone (TZ or the machine's): its days and hours, which the page counts in too.
   timeZone?: string;
-  // Alpaca's keys set: the Simulation may run on the real US prices.
-  realPrices?: boolean;
+  // Alpaca's keys set: the Simulation can open.
+  alpacaKeys?: boolean;
 };
-const DESK_BROKERS = ['fake', 'ibkr'] as const;
-export type DeskBroker = (typeof DESK_BROKERS)[number];
 export const LoginRequest = z.object({ password: z.string().min(1).max(200) });
 // The desk's account created from the browser: a first name, and a password long enough not to be guessed.
 export const SetupRequest = z.object({

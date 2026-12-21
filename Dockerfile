@@ -1,5 +1,5 @@
-# Flight Desk in one container: the engine serving the built page. On the simulated broker by default, to try the desk
-# without an IBKR account; DESK_BROKER=ibkr with IBKR_HOST pointing at an IB Gateway for the real thing.
+# Flight Desk in one container: the engine serving the built page. To try the desk without an IBKR account, the page
+# takes Alpaca's free keys for the Simulation; IBKR_HOST pointing at an IB Gateway for the real thing.
 #   docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 # The full image: python and a compiler, for SQLite's native module when no prebuilt one matches.
 FROM node:24-bookworm AS build
@@ -12,7 +12,7 @@ RUN npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production ENGINE_HOST=0.0.0.0 ENGINE_PORT=8650 DESK_BROKER=fake
+ENV NODE_ENV=production ENGINE_HOST=0.0.0.0 ENGINE_PORT=8650
 COPY --from=build --chown=node:node /app/package.json ./
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/shared ./shared

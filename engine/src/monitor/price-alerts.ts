@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { formatUnitPrice } from '../../../shared/format.ts';
-import { HOUR_MS, MINUTE_MS } from '../../../shared/time.ts';
+import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../../shared/time.ts';
 import type { Bar, CloseUnit, PriceAlert, Quote, WatchItem } from '../../../shared/schemas.ts';
 import { CLOSE_UNIT_COPY } from '../../../shared/copy.ts';
-import { periodMs } from '../broker/demo-bars.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import { regularEnd, type TradingHours } from '../broker/trading-hours.ts';
 import type { Db } from '../db/database.ts';
@@ -140,13 +139,14 @@ type ClosedBar = { close: number; end: number };
 // The bar the bell ends is read this long after it: the closing auction's price lands in it then (Euronext and Xetra
 // uncross a few minutes after their close). ponytail: one wait for every exchange; per exchange if 10 min is too late.
 const CLOSING_AUCTION_MS = 10 * MINUTE_MS;
+const UNIT_MS: Record<CloseUnit, number> = { '5m': 5 * MINUTE_MS, '15m': 15 * MINUTE_MS, '30m': 30 * MINUTE_MS, '1h': HOUR_MS, '2h': 2 * HOUR_MS, '4h': 4 * HOUR_MS, '1D': DAY_MS };
 
 // A unit's bars of the regular session, as the chart reads them: the ones closed by `at`, and when one may close next.
 // A bar ends at its unit's end, at the next bar's start, or at the session's end when that comes first, a daily bar's
 // always: its close is the session's, the extended hours apart. The next read: the earliest end still to come, or the
 // unit's next boundary (an hour at most) when none is under way, for a bar that has not started yet.
 function closesOf(bars: readonly Bar[], unit: CloseUnit, hours: TradingHours | null, at: number): { closed: ClosedBar[]; next: number } {
-  const unitMs = periodMs(unit);
+  const unitMs = UNIT_MS[unit];
   const step = Math.min(unitMs, HOUR_MS);
   let next = Math.floor(at / step) * step + step;
   const closed = bars.flatMap((bar, i) => {

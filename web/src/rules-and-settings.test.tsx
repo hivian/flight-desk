@@ -268,18 +268,21 @@ describe('rules and settings', () => {
 
   it('goes to the real account in one click, and says when an account is refused', async () => {
     const bodies: unknown[] = [];
-    const asked = engine((_url, init) => {
+    const asked = engine((url, init) => {
+      // Alpaca's keys set: the Simulation is asked for, not its keys.
+      if (url === API.dataSettings) return json({ news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: false } });
       bodies.push(JSON.parse(init?.body as string));
       return json({ error: 'Simulation indisponible.' }, 409);
     });
     render(<AccountSwitcher mode="paper" connected />);
+    await waitFor(() => expect(asked).toContain(`GET ${API.dataSettings}`));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Compte réel/, hidden: true }));
     await waitFor(() => expect(bodies).toEqual([{ mode: 'live', confirmLive: true }]));
     asked.length = 0;
     // Another account than the one in use, refused: said, the desk stays where it was.
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
+    await waitFor(() => expect(asked).toEqual([`POST ${API.accountSwitch}`]));
     await screen.findByText('Simulation indisponible.');
-    expect(asked).toEqual([`POST ${API.accountSwitch}`]);
   });
 
   it('opens the account in use again from the caution of a cut link', async () => {

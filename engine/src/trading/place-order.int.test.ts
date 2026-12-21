@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderRequest, type LimitConfig } from '../../../shared/schemas.ts';
 import type { BracketOrder, BrokerGateway } from '../broker/gateway.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { OrderRefused } from '../broker/gateway.ts';
 import { DEFAULT_LIMIT_CONFIG } from './limit-store.ts';
 import { openDatabase } from '../db/database.ts';

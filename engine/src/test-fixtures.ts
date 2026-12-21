@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrokerAccount } from '../../shared/schemas.ts';
-import { FakeGateway } from './broker/fake-gateway.ts';
+import { FakeGateway } from './testing/fake-gateway.ts';
 import type { BracketOrder, BrokerGateway, PlacedOrder, SingleOrder } from './broker/gateway.ts';
 import type { Db } from './db/database.ts';
 import { createDesk } from './desk.ts';

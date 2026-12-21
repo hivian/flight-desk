@@ -40,14 +40,15 @@ Every feature, the screens and how it all fits together are on the [website](htt
 
 ## Try it in two minutes
 
-No IBKR account needed: the image starts on a **simulated broker** with live-looking quotes, fills and an account.
+No IBKR account needed: the **Simulation** trades play money on real US stock prices, delayed 15 minutes. It needs a
+free [Alpaca](https://alpaca.markets) account's keys, which the setup asks for (and keeps on the engine, never in the browser).
 
 ```bash
 docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 ```
 
-Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then picks the
-broker, your risk limits and the optional data keys. The *First steps* guide on the chart then walks you through
+Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then takes
+Alpaca's keys (optional, also in Settings › Data later), picks the broker, your risk limits and the other data keys. The *First steps* guide on the chart then walks you through
 opening a stock, planning a trade, sending it and setting your limits.
 
 ## Install
@@ -96,7 +97,7 @@ Issues and pull requests are welcome: start with [CONTRIBUTING.md](./CONTRIBUTIN
 
 Flight Desk is a tool, not advice: trading involves the risk of losing money, and you are responsible for every order
 you send. The software is provided **as is, without warranty** (see the licence). Not affiliated with, endorsed by or
-sponsored by Interactive Brokers or TradingView. Try it on the simulated broker and a paper account first.
+sponsored by Interactive Brokers or TradingView. Try it on the Simulation and a paper account first.
 
 ## Licence
 

@@ -1,28 +1,31 @@
 import { messageOf } from '../../shared/errors.ts';
 import type { AccountChoice } from '../../shared/schemas.ts';
 import { msg, t } from '../../shared/i18n.ts';
+import { MODE_COPY } from '../../shared/copy.ts';
 
 // The account a desk can be opened on but whose broker waits for the trader's own login (the live gateway, logged in
 // by hand): the page shows the login window rather than the message alone.
 export class NeedsLogin extends Error {}
 
 // An account opened and serving: `stop` closes it all, `dropBroker` only its broker connection and what needs it;
-// `connected` says whether its broker answers.
-export type Running = { mode: AccountChoice; stop: () => Promise<void>; dropBroker: () => void; connected: () => boolean };
+// `connected` says whether its broker answers. Mode null: the desk serving its page with no account open.
+export type Running = { mode: AccountChoice | null; stop: () => Promise<void>; dropBroker: () => void; connected: () => boolean };
 
 type Deps<P extends { mode: AccountChoice }> = {
   // Opens an account's database and broker connection, checked; `discard` closes them when the account never starts.
   prepare: (mode: AccountChoice) => Promise<P>;
   start: (prepared: P) => Promise<Running>;
+  // The page served with no account open, when none opens at the start.
+  idle: () => Promise<Running>;
   discard: (prepared: P) => void;
-  // Closes the IBKR session of an account's gateway; null when the broker has none to close (the simulated one).
+  // Closes the IBKR session of an account's gateway (the Simulation has none); null in tests without IBKR.
   closeSession: ((mode: AccountChoice) => Promise<void>) | null;
   remember: (mode: AccountChoice) => void;
   // Time for the answer to a switch request to leave before the server it came through closes.
   swapDelayMs: number;
   // How long a switch request, and the start, wait for the account to open. IBKR cut from its servers, a connection
   // takes minutes (each stock of the lists waits for its answer): the request answers « switching » and the page waits
-  // on the session state (Cloudflare cut it after 100 s, a 524); the start opens the simulation instead.
+  // on the session state (Cloudflare cut it after 100 s, a 524); the start tries the next account instead.
   answerWithinMs: number;
   log: (failure: unknown, message: string) => void;
 };
@@ -35,8 +38,9 @@ export type SwitchState = { switching: AccountChoice | null; failure: string | n
 const SWITCHING = msg('Changement de compte déjà en cours.');
 const NO_SESSION = msg('Aucune session IBKR à fermer.');
 
-// At start, the accounts tried in turn before the simulation, which needs no broker and always opens.
-const START_ORDER: Record<AccountChoice, AccountChoice[]> = { live: ['live', 'paper'], paper: ['paper'], sim: [] };
+// At start, the accounts tried in turn: the one chosen, paper, then the Simulation (which needs Alpaca's keys). None
+// opening, the desk serves its page with no account, for the trader to open one.
+const START_ORDER: Record<AccountChoice, AccountChoice[]> = { live: ['live', 'paper', 'sim'], paper: ['paper', 'sim'], sim: ['sim', 'paper'] };
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const failureOf = (failure: unknown) => ({ error: messageOf(failure), ...(failure instanceof NeedsLogin ? { needsLogin: true } : {}) });
@@ -44,7 +48,7 @@ const failureOf = (failure: unknown) => ({ error: messageOf(failure), ...(failur
 // The one account the desk trades at a time. The target account is opened and checked first; the current one closes
 // only once it is, so a failed switch leaves the desk where it was. A logout closes the IBKR session and leaves the desk
 // on the account without broker until an account is picked again. The desk is never left with no account to pick:
-// another one can be picked while one opens, and the start falls back to the simulation.
+// another one can be picked while one opens, and a start where none opens serves the page all the same.
 export function createAccountSession<P extends { mode: AccountChoice }>(deps: Deps<P>) {
   let running: Running | null = null;
   let loggedOut = false;
@@ -99,7 +103,7 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   }
 
   // The swap itself, after the answer left. Should the new account fail to start, the desk falls back to paper rather
-  // than staying without a server, and to the simulation if paper does not open either.
+  // than staying without a server, then to the Simulation, then to no account.
   async function swap(prepared: P): Promise<void> {
     const previous = running?.mode ?? null;
     try {
@@ -124,9 +128,10 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     }
   }
 
-  // At start: the account asked for, the paper one if that one does not open, the simulation if paper does not either,
-  // or not within answerWithinMs. What opens too late is closed on arrival, unless the trader has picked it meanwhile.
+  // At start: the account asked for, then the others in START_ORDER, each given answerWithinMs; none opening, the page
+  // alone, saying why. What opens too late is closed on arrival, unless the trader has picked it meanwhile.
   async function open(asked: AccountChoice): Promise<void> {
+    const causes: string[] = [];
     for (const mode of START_ORDER[asked]) {
       const prepared = await new Promise<P | null>((resolve) => {
         let settled = false;
@@ -136,7 +141,10 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
             return;
           }
           settled = true;
-          if (!value) deps.log(cause, `Compte ${mode} non ouvert au démarrage`);
+          if (!value) {
+            deps.log(cause, `Compte ${mode} non ouvert au démarrage`);
+            causes.push(`${MODE_COPY[mode].account} : ${messageOf(cause)}`);
+          }
           resolve(value);
         };
         wanted = { mode, take: settle };
@@ -146,14 +154,14 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
       wanted = null;
       if (prepared) return begin(prepared);
     }
-    await begin(await deps.prepare('sim'));
+    failure = causes.join('\n');
+    running = await deps.idle();
   }
 
-  // again: the account in use opened anew all the same (the Simulation on other prices).
-  async function switchTo(mode: AccountChoice, again = false): Promise<SwitchResult> {
+  async function switchTo(mode: AccountChoice): Promise<SwitchResult> {
     if (swapping) return { error: t(SWITCHING), busy: true };
-    if (wanted?.mode === mode && !again) return { switching: mode };
-    if (running?.mode === mode && !loggedOut && !again) {
+    if (wanted?.mode === mode) return { switching: mode };
+    if (running?.mode === mode && !loggedOut) {
       // Back to the account in use: what opens for another one is closed on arrival.
       if (running.connected()) {
         wanted = null;
@@ -161,8 +169,8 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
       }
       // Cut off from IBKR, as a gateway stuck after a failed daily restart: its session is closed as on a logout, for
       // Docker to start it again at its login window, and the switch goes on as after one. Without a session to close
-      // (the simulated broker), the account is opened anew.
-      if (deps.closeSession) {
+      // (the Simulation), the account is opened anew.
+      if (deps.closeSession && mode !== 'sim') {
         const closed = await logout();
         if ('error' in closed) return closed;
       }
@@ -181,7 +189,7 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
 
   async function logout(): Promise<LogoutResult> {
     const current = running;
-    if (!deps.closeSession || !current || loggedOut || swapping) return { error: t(NO_SESSION) };
+    if (!deps.closeSession || !current?.mode || loggedOut || swapping) return { error: t(NO_SESSION) };
     try {
       await deps.closeSession(current.mode);
     } catch (failure) {

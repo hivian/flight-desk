@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -20,7 +20,9 @@ describe('set-hermes', () => {
       execFileSync(process.execPath, ['--experimental-strip-types', 'engine/src/set-hermes.ts', ...args], { env, input, cwd: join(import.meta.dirname, '../..'), stdio: ['pipe', 'pipe', 'pipe'] }).toString();
     const out = run('a-token', '--mcp-host', '172.30.0.1', '--alerts', 'http://127.0.0.1:8645/webhooks/flight-desk', 'alert-secret', '--reviews', 'http://127.0.0.1:8645/webhooks/flight-desk-coach', 'review-secret');
     expect(out).toContain('token set');
-    for (const name of ['demo', 'live', 'sim']) {
+    // The Simulation's journal is the one beside DESK_SIM_DB_PATH, `-alpaca` added: the file itself is no longer opened.
+    expect(existsSync(join(dir, 'sim.db'))).toBe(false);
+    for (const name of ['demo', 'live', 'sim-alpaca']) {
       const hermes = createHermesSettings(openDatabase(join(dir, `${name}.db`)), Date.now);
       const stored = hermes.current();
       expect(stored.mcp).toMatchObject({ enabled: true, host: '172.30.0.1', port: 8652 });

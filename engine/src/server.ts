@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type DeskBroker, type SessionState, accountChoice, type AccountChoice, type SimPrices } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -31,6 +31,7 @@ import type { CompanyStore } from './fundamentals/company.ts';
 import type { FearGreedSource } from './sentiment/fear-greed.ts';
 import { registerHermesRoutes } from './settings/hermes-routes.ts';
 import { registerPrefRoutes } from './settings/pref-routes.ts';
+import type { PrefStore } from './settings/pref-store.ts';
 import { registerTradeRoutes } from './trades/trade-routes.ts';
 import { registerVoiceRoutes, type VoiceConfig } from './voice/voice-routes.ts';
 import type { DeskVoice } from './voice/desk-voice.ts';
@@ -42,16 +43,16 @@ import { DAY_MS, deskTimeZone } from '../../shared/time.ts';
 // A stock's logo rarely changes: a week in the browser's cache.
 const LOGO_CACHE_S = (7 * DAY_MS) / 1000;
 
-type ServerOptions = Desk & {
+// What the desk serves with an account open or none: who may call it, the session, the settings kept apart from any
+// account, the account switch, the page.
+type ShellOptions = {
   allowedHosts: ReadonlySet<string>;
   // The desk's account; without it every route is open, as in the tests. The engine always passes it: while the
   // account does not exist, every route but the session's and the setup's is shut.
   auth?: DeskAuth;
-  // The broker the engine runs on: the simulated one alone (fake), or IBKR's gateways.
-  broker?: DeskBroker;
   // The optional data sources' keys given in the page, and the news feed made again when Alpaca's change; absent in
-  // the tests of the other routes.
-  dataSources?: { keys: DataKeys; remakeNews: () => void } | null;
+  // the tests of the other routes. checkAlpaca: Alpaca's keys tried on its market data before they are kept.
+  dataSources?: { keys: DataKeys; remakeNews: () => void; checkAlpaca?: (keys: { key: string; secret: string }) => Promise<void> } | null;
   // The SMTP account the alerts are mailed with, given in the page, and how a mail is sent; absent in the tests of the
   // other routes.
   mail?: { settings: MailSettings; notifier: (account: MailSettingsChange) => Notify } | null;
@@ -62,11 +63,17 @@ type ServerOptions = Desk & {
   // The most one order may commit (DESK_MAX_ORDER_VALUE); unset, no cap.
   maxOrderValue?: number | null;
   // Switches the account the desk trades, or closes its IBKR session; absent in the tests.
-  accountSwitch?: { switchTo: (mode: AccountChoice, prices?: SimPrices) => Promise<SwitchResult>; logout: () => Promise<LogoutResult>; state: () => SwitchState };
+  accountSwitch?: { switchTo: (mode: AccountChoice) => Promise<SwitchResult>; logout: () => Promise<LogoutResult>; state: () => SwitchState };
   // Alpaca's headlines for the news tab; absent without Alpaca keys and in the tests.
   news?: NewsFeed | null;
   // Companies' logos for the lists, kept on disk; absent in the tests, the lists then show initials.
   logos?: LogoStore | null;
+  logger?: boolean;
+  webRoot?: string;
+};
+
+type ServerOptions = Desk &
+  ShellOptions & {
   // The stocks' fundamentals for the chart; absent in the tests and without Eulerpool's key.
   fundamentals?: FundamentalsStore | null;
   company?: CompanyStore | null;
@@ -78,8 +85,6 @@ type ServerOptions = Desk & {
   voice?: VoiceConfig | null;
   // The page talking with Hermes, told what he hears and does; none in the tests of the other routes.
   deskVoice?: DeskVoice | null;
-  logger?: boolean;
-  webRoot?: string;
 };
 
 const SCREEN_NEEDS_PASSWORD = msg('Pose d’abord le mot de passe du poste (npm run set-password) : la fenêtre IB Gateway ne s’ouvre pas sans.');
@@ -107,8 +112,9 @@ const hostnameOf = (url: string) => {
   }
 };
 
-// The desk's API and its page: who may call it (origin, password, session), then each part's routes.
-export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker = 'fake', dataSources = null, mail = null, stack = null, gatewayScreen, accountSwitch, maxOrderValue = null, news = null, logos = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, ...desk }: ServerOptions) {
+// Who may call the desk (origin, password, session), and what it serves whether an account is open or not; `mode`, the
+// account open, null while none is.
+function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, stack = null, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -149,7 +155,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     return {
       required: auth !== undefined,
       authenticated,
-      ...(authenticated ? { name: auth?.name() ?? null, broker, mode: accountChoice(desk.gateway.account()), timeZone: deskTimeZone, realPrices: dataSources?.keys.alpaca() != null, ...accountSwitch?.state() } : {}),
+      ...(authenticated ? { name: auth?.name() ?? null, mode: mode(), timeZone: deskTimeZone, alpacaKeys: dataSources?.keys.alpaca() != null, ...accountSwitch?.state() } : {}),
     };
   });
   // The optional data sources: their state, and their keys given or taken off; the news feed made again at once, the
@@ -160,6 +166,14 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     app.put(API.dataSettings, async (request, reply) => {
       const body = DataKeysChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      // Alpaca's keys tried first, read-only: a key refused is never kept.
+      if (body.data.alpaca && dataSources.checkAlpaca) {
+        try {
+          await dataSources.checkAlpaca(body.data.alpaca);
+        } catch (failure) {
+          return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
+        }
+      }
       if (dataSources.keys.change(body.data).news) dataSources.remakeNews();
       return status();
     });
@@ -238,6 +252,58 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     return reply.code(status).send({ error: status < 500 ? t(INVALID_REQUEST) : t(INTERNAL_ERROR) } satisfies ApiErrorBody);
   });
 
+  // Live trading asks for an explicit yes in the request itself, not only in the page.
+  app.post(API.accountSwitch, async (request, reply) => {
+    const body = AccountSwitch.safeParse(request.body);
+    if (!body.success || !accountSwitch) return reply.code(400).send({ error: t(INVALID_REQUEST) });
+    if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: t('Le compte réel demande une confirmation explicite.') });
+    const result = await accountSwitch.switchTo(body.data.mode);
+    return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
+  });
+  app.post(API.accountLogout, async (_request, reply) => {
+    if (!accountSwitch) return reply.code(409).send({ error: t(NO_SESSION) });
+    const result = await accountSwitch.logout();
+    return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
+  });
+  if (gatewayScreen) app.register((scope) => registerGatewayScreen(scope, gatewayScreen));
+  // An SVG logo is a document: served from the desk's origin, it may run nothing, alone or opened by its address.
+  app.get<{ Params: { symbol: string }; Querystring: { exchange?: string } }>(`${API.logos}/:symbol`, async (request, reply) => {
+    const logo = logos && (await logos(request.params.symbol, request.query.exchange ?? ''));
+    if (!logo) return reply.code(404).send({ error: t('Pas de logo.') });
+    return reply
+      .header('content-type', logo.type)
+      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .header('x-content-type-options', 'nosniff')
+      .header('cache-control', `private, max-age=${LOGO_CACHE_S}`)
+      .send(logo.body);
+  });
+  return app;
+}
+
+// The page, its routes unknown to the API answered as such.
+function servePage(app: ReturnType<typeof shell>, webRoot: string | undefined) {
+  if (webRoot && existsSync(webRoot)) {
+    app.register(fastifyStatic, { root: webRoot });
+    app.setNotFoundHandler((request, reply) =>
+      request.url.startsWith(API_PREFIX) ? reply.code(404).send({ error: t('Route inconnue.') }) : reply.sendFile('index.html'),
+    );
+  } else if (webRoot) {
+    app.log.warn(`Interface non servie : ${webRoot} introuvable (lancer npm run build).`);
+  }
+}
+
+// The desk with no account open (no keys for the Simulation, no IBKR gateway answering): the page, its settings kept
+// apart from any account, and the account switch, for the trader to open one.
+export function buildAccountlessServer({ prefs, now, ...options }: ShellOptions & { prefs: PrefStore; now: () => number }) {
+  const app = shell(options, () => null);
+  registerPrefRoutes(app, { prefs, now });
+  servePage(app, options.webRoot);
+  return app;
+}
+
+// The desk's API and its page, on the account open: the shell, then each part's routes.
+export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, stack, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
+  const app = shell({ allowedHosts, auth, dataSources, mail, stack, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
   const quotes = createQuoteFeed(desk.gateway);
   const interest = createQuoteInterest(desk.gateway, {
     alerted: () => desk.priceAlerts.followed().map((item) => item.symbol),
@@ -273,17 +339,6 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
   registerAccountHistoryRoutes(app, desk.accountHistory);
   registerLabRoutes(app, desk);
   registerVoiceRoutes(app, { voice, screen: desk.screen, now: desk.now, deskVoice });
-  // An SVG logo is a document: served from the desk's origin, it may run nothing, alone or opened by its address.
-  app.get<{ Params: { symbol: string }; Querystring: { exchange?: string } }>(`${API.logos}/:symbol`, async (request, reply) => {
-    const logo = logos && (await logos(request.params.symbol, request.query.exchange ?? ''));
-    if (!logo) return reply.code(404).send({ error: t('Pas de logo.') });
-    return reply
-      .header('content-type', logo.type)
-      .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
-      .header('x-content-type-options', 'nosniff')
-      .header('cache-control', `private, max-age=${LOGO_CACHE_S}`)
-      .send(logo.body);
-  });
 
   // One stream a page for the account, the quotes, the news and the bars of the chart on screen: each a stream of its own,
   // a page held four of the six connections a browser keeps to the desk, and a second tab waited for one, stuck on its
@@ -302,29 +357,6 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     }),
   );
 
-  // Live trading asks for an explicit yes in the request itself, not only in the page.
-  app.post(API.accountSwitch, async (request, reply) => {
-    const body = AccountSwitch.safeParse(request.body);
-    if (!body.success || !accountSwitch) return reply.code(400).send({ error: t(INVALID_REQUEST) });
-    if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: t('Le compte réel demande une confirmation explicite.') });
-    const result = await accountSwitch.switchTo(body.data.mode, body.data.prices);
-    return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
-  });
-  app.post(API.accountLogout, async (_request, reply) => {
-    if (!accountSwitch) return reply.code(409).send({ error: t(NO_SESSION) });
-    const result = await accountSwitch.logout();
-    return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
-  });
-  if (gatewayScreen) app.register((scope) => registerGatewayScreen(scope, gatewayScreen));
-
-  if (webRoot && existsSync(webRoot)) {
-    app.register(fastifyStatic, { root: webRoot });
-    app.setNotFoundHandler((request, reply) =>
-      request.url.startsWith(API_PREFIX) ? reply.code(404).send({ error: t('Route inconnue.') }) : reply.sendFile('index.html'),
-    );
-  } else if (webRoot) {
-    app.log.warn(`Interface non servie : ${webRoot} introuvable (lancer npm run build).`);
-  }
-
+  servePage(app, webRoot);
   return app;
 }
