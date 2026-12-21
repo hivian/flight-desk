@@ -309,18 +309,22 @@ describe('distanceInView', () => {
 
   it('sizes the stop and the target to the prices on screen', () => {
     const d = at(distanceInView(view, 100, 'LONG'), 100);
-    expect(d?.stop).toBeCloseTo(2.4);
-    expect(d?.target).toBeCloseTo(5.6);
+    expect(d?.stop).toBeCloseTo(1.7);
+    expect(d?.target).toBeCloseTo(4);
   });
 
-  it('keeps each level inside the room on its side, the target never closer than the stop', () => {
-    // Near the top at 108: 2 of room above, 18 below.
+  it('shrinks the stop and the target together when one side is short of room, never the risk alone', () => {
+    // Near the top at 108: 2 of room above, 18 below; 85 % of it taken.
     const long = at(distanceInView(view, 108, 'LONG'), 108);
-    expect(long?.stop).toBeCloseTo(2.4);
-    expect(long?.target).toBeCloseTo(2.4);
+    expect(long?.target).toBeCloseTo(1.7);
+    expect(long!.target / long!.stop).toBeCloseTo(4 / 1.7);
     const short = at(distanceInView(view, 108, 'SHORT'), 108);
     expect(short?.stop).toBeCloseTo(1.7);
-    expect(short?.target).toBeCloseTo(5.6);
+    expect(short?.target).toBeCloseTo(4);
+    // Near the bottom at 91: a long's stop has 0.85 below; its target keeps the proportion instead of its 4.
+    const low = at(distanceInView(view, 91, 'LONG'), 91);
+    expect(low?.stop).toBeCloseTo(0.85);
+    expect(low!.target / low!.stop).toBeCloseTo(4 / 1.7);
   });
 
   it('has nothing to propose without a view, or with the price at the edge of the stop side', () => {

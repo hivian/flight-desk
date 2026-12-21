@@ -20,9 +20,9 @@ const chartOf = (height: number | null) =>
   }) as unknown as Chart & Record<string, ReturnType<typeof vi.fn>>;
 
 describe('price axis', () => {
-  it('reads the prices shown, between its margins, none before the pane has a size', () => {
-    // 20 % from the top: 200 − 80; 10 % from the bottom: 200 − 360.
-    expect(visiblePrices(chartOf(400))).toEqual([-160, 120]);
+  it('reads the prices shown, edge to edge, none before the pane has a size', () => {
+    // The top at 200, the bottom 400 px lower.
+    expect(visiblePrices(chartOf(400))).toEqual([-200, 200]);
     expect(visiblePrices(chartOf(null))).toBeNull();
   });
 

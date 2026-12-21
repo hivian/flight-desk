@@ -20,11 +20,12 @@ export function priceAt(chart: Chart, y: number): number | null {
   return point?.value !== undefined && point.value > 0 ? point.value : null;
 }
 
-// The prices the candles' pane shows within its gaps.
+// The prices the candles' pane shows, from its bottom edge to its top one: its empty bands included, the room a new
+// plan may take beyond the candles.
 export function visiblePrices(chart: Chart): Span | null {
   const height = chart.getSize(CANDLE_PANE)?.height;
   if (!height) return null;
-  const [top, bottom] = chart.convertFromPixel([{ y: height * AXIS_GAP.top }, { y: height * (1 - AXIS_GAP.bottom) }], { paneId: CANDLE_PANE }) as Partial<Point>[];
+  const [top, bottom] = chart.convertFromPixel([{ y: 0 }, { y: height }], { paneId: CANDLE_PANE }) as Partial<Point>[];
   return top?.value !== undefined && bottom?.value !== undefined ? [bottom.value, top.value] : null;
 }
 
