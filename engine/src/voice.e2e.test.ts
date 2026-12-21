@@ -120,6 +120,9 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     await call('show_on_desk', { symbol: 'NVDA', period: '15m' });
     await call('set_indicators', { add: ['RSI'] });
     await page.getByLabel('Ce que Hermes a entendu').getByText('« Mets Nvidia en quinze minutes avec le RSI »').waitFor();
+    // As wide as the bar under it, whatever was said, never the side column's width.
+    const [words, bar] = await Promise.all([page.getByLabel('Ce que Hermes a entendu').boundingBox(), page.locator('.hermes-voice').boundingBox()]);
+    expect(words!.width).toBeCloseTo(bar!.width, 0);
     await expect.poll(() => cards().allTextContents()).toEqual(['✓NVDA · 15m', '✓+ RSI']);
     await expect.poll(stock).toBe('NVDA');
     await expect.poll(() => chart<string>('period')).toBe('15m');
