@@ -54,6 +54,17 @@ describe('the account menu', () => {
     window.removeEventListener(OPEN_SETTINGS, opened);
   });
 
+  it('names the Simulation alone while its stream runs (the quote tag tells the delay), and says when the stream is cut', async () => {
+    engine(true);
+    const feed = { source: 'alpaca' as const, state: 'live' as const, problem: null, streamed: 3, polled: 0, limit: 30 };
+    const { rerender } = render(<AccountSwitcher mode="sim" connected feed={feed} />);
+    await settle();
+    const badge = () => screen.getByRole('button', { name: /Changer de compte/ }).textContent;
+    expect(badge()).toBe('Simulation');
+    rerender(<AccountSwitcher mode="sim" connected feed={{ ...feed, state: 'offline' }} />);
+    expect(badge()).toBe('Simulationflux coupé');
+  });
+
   it('with no account open, says so and offers the three', async () => {
     engine(false);
     render(<AccountSwitcher mode={null} connected={false} />);

@@ -156,8 +156,8 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
             title={mode === null ? t('Aucun compte ouvert : choisis-en un dans ce menu.') : !connected ? t('{account} : aucune session IBKR. Reconnecte-le depuis ce menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
             {changing ? t('Changement…') : mode === null ? t('Aucun compte') : connected ? MODE_COPY[mode].account : t('Déconnecté')}
-            {/* The source where the account says its mode: real prices, how late, and a cut stream. */}
-            {!changing && feed && <span className="font-normal normal-case opacity-80">{feed.state === 'live' ? t('différé 15 min') : t('flux coupé')}</span>}
+            {/* The delay is told once, by the stock's quote tag; the account says only a cut stream. */}
+            {!changing && feed && feed.state !== 'live' && <span className="font-normal normal-case opacity-80">{t('flux coupé')}</span>}
           </Annunciator>
         }
       >
