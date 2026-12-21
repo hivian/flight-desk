@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.0](https://github.com/hivian/flight-desk/compare/v0.4.0...v0.5.0) (2026-12-21)
+
+
+### Features
+
+* one simulation on alpaca, and a desk that starts with no account ([#92](https://github.com/hivian/flight-desk/issues/92)) ([0ad0a34](https://github.com/hivian/flight-desk/commit/0ad0a34f4503c24c78ee3fe6dca80611b735d1d5))
+* the simulation finds its stocks' isins, for their reports and fundamentals ([#100](https://github.com/hivian/flight-desk/issues/100)) ([a498f61](https://github.com/hivian/flight-desk/commit/a498f61797621202296fb582b91cd33cbd3ed4f5))
+
+
+### Bug fixes
+
+* **shell:** tell the simulation's delay once, by the quote tag ([#96](https://github.com/hivian/flight-desk/issues/96)) ([137048f](https://github.com/hivian/flight-desk/commit/137048f137b7cdacb7e1d260f7706516fdadaa36))
+* the simulation is a margin account, reg t as ibkr applies it to stocks ([#98](https://github.com/hivian/flight-desk/issues/98)) ([a17b992](https://github.com/hivian/flight-desk/commit/a17b992547539b0e4dcc39ac5c6c364b2dc4381a))
+* the simulation's messages name it, a us-only first list, a cancel confirmation that stays ([#97](https://github.com/hivian/flight-desk/issues/97)) ([c635fe0](https://github.com/hivian/flight-desk/commit/c635fe0403992f3e9f7d21986ab00a1ea73ba1b8))
+
+
+### Chores
+
+* release 0.5.0 ([#102](https://github.com/hivian/flight-desk/issues/102)) ([385ff94](https://github.com/hivian/flight-desk/commit/385ff9418b865d9385ae9cbf2b429d2e9bf788c6))
+
 ## [0.4.0](https://github.com/hivian/flight-desk/compare/v0.3.0...v0.4.0) (2026-12-21)
 
 
