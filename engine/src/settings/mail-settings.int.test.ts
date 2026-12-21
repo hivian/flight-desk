@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { MailSettingsChange } from '../../../shared/schemas.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import type { Alert } from '../monitor/alerts.ts';

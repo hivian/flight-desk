@@ -2,7 +2,7 @@ import { formatCount, formatPct, formatQuote } from './format.ts';
 import { msg, t, translated } from './i18n.ts';
 import { deskTimeZone } from './time.ts';
 import type { MarketRefusal, PlanIssue } from './risk.ts';
-import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice, type SimPrices, type Tif } from './schemas.ts';
+import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice, type Tif } from './schemas.ts';
 
 // The desk's words, in French here and read in its language (translated tables, t() sentences): the trading vocabulary
 // kept the same everywhere, on the page, in the engine's refusals and in the alerts to Hermes.
@@ -28,13 +28,7 @@ export const SIDE_COPY = translated<Record<Side, { label: string; short: string;
 export const MODE_COPY = translated<Record<AccountChoice, { account: string; money: string }>>({
   paper: { account: msg('Compte démo'), money: msg('argent fictif') },
   live: { account: msg('Compte réel'), money: msg('argent réel') },
-  sim: { account: msg('Simulation'), money: msg('prix et exécutions simulés') },
-});
-
-// The Simulation's prices, in the account menu and beside its lamp.
-export const SIM_PRICES_COPY = translated<Record<SimPrices, { label: string; money: string }>>({
-  simulated: { label: msg('Simulation'), money: msg('prix et exécutions simulés') },
-  alpaca: { label: msg('Simulation sur prix réels'), money: msg('actions US, Alpaca, différé 15 min') },
+  sim: { account: msg('Simulation'), money: msg('actions US, Alpaca, différé 15 min') },
 });
 
 // The unit of a price alert that waits for a bar's close: « clôture 1 h ».
@@ -53,7 +47,7 @@ export const QUOTES_COPY = translated<Record<Quotes, string | null>>({
   delayed: msg('Cotations différées de 15 min'),
   simulated: msg('Cotations simulées'),
   alpaca: msg('Prix réels d’Alpaca (toutes les places US), différés de 15 min : la Simulation exécute tes ordres sur eux'),
-  unavailable: msg('Alpaca ne couvre que les actions américaines : aucun prix pour cette valeur dans la Simulation sur prix réels'),
+  unavailable: msg('Alpaca ne couvre que les actions américaines : aucun prix pour cette valeur dans la Simulation'),
 });
 
 export const LIMIT_COPY = translated<Record<LimitChangeKind, string>>({

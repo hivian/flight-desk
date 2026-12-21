@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
@@ -110,7 +110,7 @@ describe('the API behind the password', () => {
     const created = await create(app, { name: '  Ada ', password: PASSWORD });
     expect(created.statusCode).toBe(204);
     const cookie = cookieOf(created);
-    expect((await app.inject({ url: API.session, headers: { cookie } })).json()).toMatchObject({ required: true, authenticated: true, name: 'Ada', broker: 'fake' });
+    expect((await app.inject({ url: API.session, headers: { cookie } })).json()).toMatchObject({ required: true, authenticated: true, name: 'Ada' });
     expect((await app.inject({ url: API.instruments, headers: { cookie } })).statusCode).toBe(200);
     // Owner only, and the password kept as a hash alone.
     expect(statSync(file).mode & 0o777).toBe(0o600);

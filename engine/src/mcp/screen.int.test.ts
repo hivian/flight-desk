@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../shared/i18n.ts';
 import type { Bar, ChartSession, ChartView, Drawing, NewsItem, Period } from '../../../shared/schemas.ts';
 import { DAY_MS } from '../../../shared/time.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';

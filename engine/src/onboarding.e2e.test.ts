@@ -16,8 +16,8 @@ import { createDataKeys } from './settings/data-keys.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
 import { ScriptedBroker } from './test-fixtures.ts';
 
-// A new desk's first opening, in a real browser, on a simulated broker and with no network: the welcome, the account,
-// the broker, the limits, the optional sources, then the desk; the fundamental analysis shown without Eulerpool's key
+// A new desk's first opening, in a real browser, on the tests' broker and with no network: the welcome, the account,
+// Alpaca's keys, the broker, the limits, the optional sources, then the desk; the fundamental analysis shown without Eulerpool's key
 // and leading to it; a second browser asked for the password. Run with
 // `npm run test:e2e`; E2E_SHOTS=<folder> keeps a screenshot of each step.
 const RUN = process.env.E2E_TESTS === '1';
@@ -49,7 +49,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   const serve = async () => {
     dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
     const broker = new ScriptedBroker({ now: Date.now });
-    // The account the trader picks: the simulated broker tells it as the engine would once switched.
+    // The account the trader picks: the tests' broker tells it as the engine would once switched.
     let chosen: AccountChoice = 'paper';
     const account = broker.account.bind(broker);
     broker.account = () => ({ ...account(), simulated: chosen === 'sim' });
@@ -59,9 +59,15 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     app = buildServer({
       ...desk,
       auth: createDeskAuth(join(dir, 'desk-auth.json'), Date.now),
-      broker: 'fake',
       news,
-      dataSources: { keys, remakeNews: news.remake },
+      // Alpaca as it answers keys: the wrong secret refused.
+      dataSources: {
+        keys,
+        remakeNews: news.remake,
+        checkAlpaca: async (given) => {
+          if (given.secret !== ALPACA.secret) throw new Error('Alpaca refuse ces clés : vérifie l’identifiant (Key ID) et la clé secrète.');
+        },
+      },
       accountSwitch: {
         switchTo: async (mode) => {
           chosen = mode;
@@ -123,42 +129,55 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await shot('02-account');
     await account.getByRole('button', { name: 'Créer mon compte' }).click();
 
-    // The broker: the simulation picked; the real account left to the account menu, out of reach without IB Gateway.
+    // Alpaca's keys, optional: tried before they are kept, a wrong one said as refused, never shown again.
+    const alpaca = step('Clés Alpaca');
+    await alpaca.getByRole('button', { name: 'Plus tard' }).waitFor();
+    const keysForm = alpaca.getByRole('form', { name: 'Alpaca : cours US et news' });
+    await keysForm.getByLabel('Identifiant de clé (Key ID)').fill(ALPACA.key);
+    await keysForm.getByLabel('Clé secrète (Secret Key)').fill('wrongwrongwrong1');
+    await keysForm.getByRole('button', { name: 'Enregistrer' }).click();
+    await keysForm.getByText('Alpaca refuse ces clés').waitFor();
+    await shot('03-alpaca');
+    await keysForm.getByLabel('Clé secrète (Secret Key)').fill(ALPACA.secret);
+    await keysForm.getByRole('button', { name: 'Enregistrer' }).click();
+    await keysForm.getByText('Active').waitFor();
+    expect(await page.content()).not.toContain(ALPACA.secret);
+    // Given, nothing left to skip.
+    expect(await alpaca.getByRole('button', { name: 'Plus tard' }).count()).toBe(0);
+    await alpaca.getByRole('button', { name: 'Continuer' }).click();
+
+    // The broker: the Simulation picked, open with the keys; the real account left to the account menu.
     const broker = step('Ton courtier');
     await broker.waitFor();
     await broker.getByRole('radio', { name: /^Compte démo/, checked: true }).waitFor();
     expect(await broker.getByRole('radio', { name: /^Compte réel/ }).isDisabled()).toBe(true);
     await broker.getByRole('radio', { name: /^Simulation/ }).click();
     await broker.getByRole('radio', { name: /^Simulation/, checked: true }).waitFor();
-    await shot('03-broker');
+    await shot('04-broker');
     await broker.getByRole('button', { name: 'Continuer' }).click();
 
     // The limits: the risk of a trade brought down to 0.5 %, kept with its reason.
     const limits = step('Tes limites de risque');
     await limits.getByLabel('Risque de ce trade').fill('0,5');
-    await shot('04-limits');
+    await shot('05-limits');
     await limits.getByRole('button', { name: 'Continuer' }).click();
     const data = step('Données et Hermes');
     await data.waitFor();
     const config = (await (await page.request.get(`${url}${API.limits}`)).json()) as LimitConfig;
     expect(config.limits.TRADE_RISK_PCT).toBe(0.5);
 
-    // The sources: Alpaca's keys given, Eulerpool's left for later.
-    const news = data.getByRole('form', { name: 'News (Alpaca)' });
-    await news.getByLabel('Identifiant de clé (Key ID)').fill(ALPACA.key);
-    await news.getByLabel('Clé secrète (Secret Key)').fill(ALPACA.secret);
-    await news.getByRole('button', { name: 'Enregistrer' }).click();
-    await news.getByText('Active').waitFor();
-    expect(await page.content()).not.toContain(ALPACA.secret);
+    // The sources: Eulerpool's key left for later, Alpaca's given at its own step.
+    await data.getByRole('form', { name: 'Fondamentaux (Eulerpool)' }).waitFor();
+    expect(await data.getByRole('form', { name: 'Alpaca : cours US et news' }).count()).toBe(0);
     await data.getByText('Pas encore relié').waitFor();
-    await shot('05-data');
+    await shot('06-data');
     await data.getByRole('button', { name: 'Continuer' }).click();
 
     // The summary, then the desk.
     const ready = step('C’est prêt, Ada.');
     await ready.getByText('Simulation').waitFor();
     expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0,5 %', 'Actives', 'Désactivés']);
-    await shot('06-ready');
+    await shot('07-ready');
     const onboarding = (method: string) => page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === method);
     // The summary's own PUT (step ready) may still be on its way under load: the one awaited is the last step's.
     const done = page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === 'PUT' && (answer.request().postDataJSON() as { step?: string } | null)?.step === 'done');
@@ -172,7 +191,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.reload();
     await read;
     await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
-    await shot('07-desk');
+    await shot('08-desk');
     expect(await page.getByRole('dialog', { name: 'Mise en route du poste' }).count()).toBe(0);
 
     // The fundamental analysis without Eulerpool's key: in the menu, saying what it needs, leading to Réglages › Données.
@@ -180,12 +199,12 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.getByRole('button', { name: /Choisir ce que le bouton envoie/ }).click();
     const fundamental = page.getByRole('menuitemradio', { name: /Analyse fondamentale/ });
     await fundamental.getByText('Demande la clé Eulerpool : Réglages › Données').waitFor();
-    await shot('08-fundamental-locked');
+    await shot('09-fundamental-locked');
     await fundamental.click();
     const settings = page.getByRole('form', { name: 'Fondamentaux (Eulerpool)' });
     await settings.waitFor();
     await expect.poll(() => settings.evaluate((form) => form.getBoundingClientRect().top < window.innerHeight), { timeout: 3_000 }).toBe(true);
-    await shot('09-settings-data');
+    await shot('10-settings-data');
     await settings.getByLabel('Clé d’API').fill(EULERPOOL);
     await settings.getByRole('button', { name: 'Enregistrer' }).click();
     await settings.getByText('Active').waitFor();

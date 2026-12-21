@@ -22,11 +22,11 @@ live; the logins are asked once and kept in `gateway/secrets`), optionally start
 at the desk and connects them, builds the page and installs the engine as a user service. Run it again after a pull: it
 skips what is already done.
 
-Then open http://127.0.0.1:8650: the page creates the desk's account and walks you through the broker, your risk limits
-and the data keys. The first to open a desk without its account creates it: do so before exposing the desk beyond this
-machine. The account menu, top right, switches between Simulation (on real US prices too, with Alpaca's keys:
-[below](#alpaca-market-data)), Paper and Live (log in to IBKR in the gateway window
-and approve on IBKR Mobile). A red line runs along the top of the screen while you are on the live account. Day to day,
+Then open http://127.0.0.1:8650: the page creates the desk's account and walks you through Alpaca's keys (optional),
+the broker, your risk limits and the data keys. The first to open a desk without its account creates it: do so before
+exposing the desk beyond this machine. The account menu, top right, switches between Simulation (play money on real US
+prices delayed 15 minutes, with Alpaca's free keys: [below](#the-simulation)), Paper and Live (log in to IBKR in the
+gateway window and approve on IBKR Mobile). A red line runs along the top of the screen while you are on the live account. Day to day,
 `./desk` does the rest ([below](#day-to-day)).
 
 ## Manual installation
@@ -38,9 +38,9 @@ and approve on IBKR Mobile). A red line runs along the top of the screen while y
 2. **Dependencies and configuration**
    ```bash
    npm install
-   cp .env.template .env      # then set DESK_BROKER=ibkr, the VNC password path and the optional keys
+   cp .env.template .env      # then set the VNC password path and the optional keys
    ```
-3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then the broker, the limits and the optional data keys): the first to open a desk without its account creates it, so do it before exposing the desk beyond this machine (a tunnel, a reverse proxy). Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
+3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then Alpaca's keys, the broker, the limits and the optional data keys): the first to open a desk without its account creates it, so do it before exposing the desk beyond this machine (a tunnel, a reverse proxy). Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
    ```bash
    read -rs p && printf '%s' "$p" | npm run -s set-password; unset p
    ```
@@ -53,7 +53,10 @@ and approve on IBKR Mobile). A red line runs along the top of the screen while y
    loginctl enable-linger "$USER"     # so the service starts without an open session
    ```
 
-Without IB Gateway or an IBKR account, set `DESK_BROKER=fake` (or leave it empty) to run the desk on the simulated broker.
+Without IB Gateway or an IBKR account, give Alpaca's free keys (the setup asks for them, or Settings › Data) and the
+desk opens the Simulation. At the start the engine tries the account last chosen, then Paper, then the Simulation; when
+none opens (no gateway answering, no Alpaca keys), it still serves the page, which says why and offers the keys and the
+accounts: it never stops nor restarts in a loop.
 
 ## Opening the desk
 
@@ -162,14 +165,15 @@ The Performance view reads the daily account value and the trades from before th
 
 ## Data sources
 
-Only IBKR is needed; each other source adds a feature, with a free key, and the desk runs without it. Enter the keys
+IBKR or Alpaca is needed (Alpaca for the Simulation); each other source adds a feature, with a free key, and the desk
+runs without it. Enter the keys
 during the setup or in **Settings › Data**: they apply at once and stay on your machine (`data/data-keys.json`,
 readable by you only, never shown again). Keys still in `.env` from an older desk are taken into it at the next start.
 
 | Source | What it adds | Key | Free plan |
 |---|---|---|---|
 | [Interactive Brokers](https://www.interactivebrokers.com) | prices, bars, orders, account | your IBKR login | quotes 15 minutes late without a market data subscription |
-| [Alpaca](https://alpaca.markets) | the news tab (Benzinga headlines); real US prices for the Simulation account; the lab's daily bars without the gateway ([below](#alpaca-market-data)) | Settings › Data | US stocks only, prices 15 minutes late, 200 requests a minute, 30 symbols on one quote stream, one news stream |
+| [Alpaca](https://alpaca.markets) | the Simulation account ([below](#the-simulation)); the news tab (Benzinga headlines); the lab's daily bars without the gateway ([below](#alpaca-market-data)) | Settings › Data | US stocks only, prices 15 minutes late, 200 requests a minute, 30 symbols on one quote stream, one news stream |
 | [Eulerpool](https://eulerpool.com/developers) | Hermes' fundamental analysis, fundamentals, earnings, dividends and splits on the chart, earnings alerts | Settings › Data | 1,000 requests a month, no card: a stock costs 9 and is kept a week |
 | [Anthropic](https://console.anthropic.com) | Hermes, through your own key | in `hermes/.env` | paid per use |
 
@@ -190,29 +194,6 @@ API. Measured on 20 Dec. 2026 with a free (Basic) key:
   every minute over REST and underlined dotted in the watchlist. The stream reconnects on its own, a little later
   each time (1 s up to 30 s), and subscribes the same symbols again.
 - **History.** Daily bars from 2016-01-04 (UBER from its listing, 2019-05-10), adjusted here for splits only.
-
-**Simulation on real prices.** In the account menu, *Simulation sur prix réels* (shown once the keys are set) runs the
-simulated broker's book on Alpaca's prices: it fills your orders on them, with IBKR's fixed pricing as commission,
-from $50,000 in dollars. It has its own journal (`desk-sim-alpaca.db` beside `DESK_SIM_DB_PATH`), and works on the same
-watchlists as Paper and Live. The top bar says « Différé 15 min » and the account menu « prix réels ». A stock Alpaca
-does not price (a Paris or Hong Kong one in your lists) stays listed, marked « Indisponible », and takes no order: a
-simulated price beside real ones would be fiction. Prices and fills come from the last sales only, as the consolidated
-tape counts them: a trade whose sale conditions keep it out of the last sale (odd lot, average price, derivatively
-priced, contingent, prior reference, sold out of sequence…) moves neither the price, the fills nor the live bar, the
-list Alpaca applies to its own bars ([Stock Minute Bars](https://alpaca.markets/learn/stock-minute-bars), after the CTS
-and UTP specifications). An order trades only on a price of its session, as a broker would: a market order or a stop
-sent outside the regular hours waits for the next session and fills on its first trade (a market order sent on a
-Sunday fills at Monday's open, 15 minutes late like the rest); a limit allowing the extended hours trades before and
-after them too, on the Form T trades. The session follows [NYSE's calendar](https://www.nyse.com/markets/hours-calendars)
-through 2028: closed on its holidays, closing at 13:00 on its early closes (24 Dec. 2026). A stop limit gone through
-on a gap becomes its limit and waits there. The working orders are kept in the journal (`desk_setting`
-`sim-alpaca-book`) and come back after a restart or an account switch, with the positions; a stock held or with an
-order is followed for its price even off the lists. If Alpaca stops answering, the prices stop and the account menu
-says the stream is cut; nothing simulated fills the gap. Down or refusing the keys as the account opens, the account
-opens all the same, its stocks « Indisponible » and asked again each minute until Alpaca answers. Search finds any US ticker typed whole, in any case, a share class too
-(BRK.B), and the stocks of your lists by name; Alpaca's market data has no search by name for the others. The scanner
-offers the day's movers and most active US stocks (no 52-week scans). The plain Simulation, prices and fills
-simulated, stays as it was: `npm run showcase`, the tests and the e2e run on it.
 
 **The lab's bars.** With the keys, *Récolter l'historique* reads the daily bars from Alpaca, without the gateway and on
 any account; without them, from IBKR through the paper gateway, as before. Alpaca's bars are adjusted for splits only,
@@ -264,6 +245,35 @@ and a run reads only those known at its creation, never one harvested while it p
 (`lab_run.company_events` false) play on without them, and the Lab view says « Sans dividendes ni blocage avant les
 résultats » on them.
 
+### The Simulation
+
+*Simulation* in the account menu (« actions US, Alpaca, différé 15 min ») trades play money on Alpaca's prices: it
+fills your orders on them, with IBKR's fixed pricing as commission, from $50,000 in dollars, in a cash account. It needs
+Alpaca's free keys: without them its entry stays in the menu, says so, and opens Settings › Data; the keys are tried
+read-only on Alpaca's market data when saved, and refused keys are never kept. It has its own journal
+(`desk-sim-alpaca.db` beside `DESK_SIM_DB_PATH`), and works on the same watchlists as Paper and Live. The top bar says
+« Différé 15 min ». A stock Alpaca
+does not price (a Paris or Hong Kong one in your lists) stays listed, marked « Indisponible », and takes no order: a
+simulated price beside real ones would be fiction. Prices and fills come from the last sales only, as the consolidated
+tape counts them: a trade whose sale conditions keep it out of the last sale (odd lot, average price, derivatively
+priced, contingent, prior reference, sold out of sequence…) moves neither the price, the fills nor the live bar, the
+list Alpaca applies to its own bars ([Stock Minute Bars](https://alpaca.markets/learn/stock-minute-bars), after the CTS
+and UTP specifications). An order trades only on a price of its session, as a broker would: a market order or a stop
+sent outside the regular hours waits for the next session and fills on its first trade (a market order sent on a
+Sunday fills at Monday's open, 15 minutes late like the rest); a limit allowing the extended hours trades before and
+after them too, on the Form T trades. The session follows [NYSE's calendar](https://www.nyse.com/markets/hours-calendars)
+through 2028: closed on its holidays, closing at 13:00 on its early closes (24 Dec. 2026). A stop limit gone through
+on a gap becomes its limit and waits there. The working orders are kept in the journal (`desk_setting`
+`sim-alpaca-book`) and come back after a restart or an account switch, with the positions; a stock held or with an
+order is followed for its price even off the lists. If Alpaca stops answering, the prices stop and the account menu
+says the stream is cut; nothing simulated fills the gap. Down or refusing the keys as the account opens, the account
+opens all the same, its stocks « Indisponible » and asked again each minute until Alpaca answers. Search finds any US ticker typed whole, in any case, a share class too
+(BRK.B), and the stocks of your lists by name; Alpaca's market data has no search by name for the others. The scanner
+offers the day's movers and most active US stocks (no 52-week scans).
+
+The former Simulation on simulated prices is gone. Its journal, `data/desk-sim.db`, stays on disk untouched and is no
+longer opened by the desk.
+
 ## Commands
 
 | Command | Role |
@@ -272,9 +282,9 @@ résultats » on them.
 | `npm run web` | development interface (Vite, port 5180, reloaded on every change) |
 | `npm test` | unit and integration tests together |
 | `npm run test:unit` | unit tests (`*.test.ts`). Pure logic, no database, disk, network or broker. Engine side: risk, schemas, indicators, Fibonacci, Flex parsing, dates, alerts, order outcome messages, completeness of the English texts. Interface side: formats, preferences, API client and its stream, chart overlays and custom indicators (KLineChart is replaced by a recorder that keeps each model and calls it with chosen coordinates). Hooks and views (`*.test.tsx`) are rendered in jsdom with the engine replaced: order submission and retry, plan, single order, cancellation, preferences, watchlists, engine data, login, earnings menu, Trades, language |
-| `npm run test:integration` | integration tests (`*.int.test.ts`). The engine started as the service starts it (`main.ts`, including account switch), SQLite in memory, disk, sockets, server through `inject`, simulated broker, MCP server on a real port, the full life cycle of a trade, each route and its refusals, the IBKR gateway against a fake IB API (connection, account, quotes, search, brackets, refusals, changes, close, fills), the password script as run at the terminal |
+| `npm run test:integration` | integration tests (`*.int.test.ts`). The engine started as the service starts it (`main.ts`, including account switch), SQLite in memory, disk, sockets, server through `inject`, the tests' broker and a fake Alpaca market, MCP server on a real port, the full life cycle of a trade, each route and its refusals, the IBKR gateway against a fake IB API (connection, account, quotes, search, brackets, refusals, changes, close, fills), the password script as run at the terminal |
 | `npm run test:coverage` | coverage of the two suites above (the e2e suite is not counted) |
-| `npm run test:e2e` | builds the interface, then runs Chromium against the engine and the simulated broker, never the live account. Covers the first opening (account, broker, limits, data keys, the closed window), the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the simulated broker and the alerts route set on the paper account. One Discord message per run, skipped without a route |
+| `npm run test:e2e` | builds the interface, then runs Chromium against the engine and the tests' broker, never the live account. Covers the first opening (account, Alpaca's keys, broker, limits, data keys, the closed window), the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the Simulation (a fake Alpaca market on this machine) and the alerts route of the paper account. One Discord message per run, skipped without a route |
 | `npm run test:paper` | real orders on the IBKR paper account, far from the price and cancelled at the end. Bracket, resends, simultaneous submissions, refusals, restart |
 | `npm run test:paper-trades` | real trades of one share on the paper account, during the US session (skipped otherwise; `PAPER_TRADES_MARKET=paris` or `xetra` for a European session). Market buy closed at the target, short sale closed at the stop, a target on part of a position paired with the stop on all of it. Values are checked against IBKR fills, orders are cancelled and shares returned at the end. Their decisions are written in the paper journal at submission as desk trades, judged by Hermes like the others and marked "test" |
 | `npm run test:all` | everything above: types, tests, e2e, then the two paper suites |
@@ -292,7 +302,6 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 
 | Variable | Default | Role |
 |---|---|---|
-| `DESK_BROKER` | `fake` | `fake` (simulated broker) or `ibkr` |
 | `IBKR_HOST` / `IBKR_PORT` / `IBKR_CLIENT_ID` | `127.0.0.1` / `4002` / `1` | connection to IB Gateway |
 | `ENGINE_HOST` / `ENGINE_PORT` | `127.0.0.1` / `8650` | engine address |
 | `IBKR_LIVE_PORT` | `4001` | live account IB Gateway |
@@ -302,7 +311,7 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 | `DESK_MAX_ORDER_VALUE` | unset | cap per order, in the account currency |
 | `TZ` | the machine's zone (`Europe/Paris` in Docker Compose) | the desk's time zone, an IANA name such as `America/New_York`; an invalid one is ignored. Its days (calendar, the day's limits, alerts, the lab) and the hours in its stats and in what Hermes reads. The page shows moments on the browser's clock and counts days in this zone. Give the gateways the same (`TZ` of `gateway/.env`, which `setup.sh` writes; the root compose shares it): the engine reads their log in it |
 | `DESK_DB_PATH` | `data/desk-demo.db` | SQLite journal of the paper account (an old `data/desk.db` is renamed at startup) |
-| `DESK_SIM_DB_PATH` | `data/desk-sim.db` | SQLite journal of the Simulation account (simulated broker); the Simulation on real prices keeps its own beside it, `-alpaca` added to the name |
+| `DESK_SIM_DB_PATH` | `data/desk-sim.db` | where the Simulation's journal goes: beside it, `-alpaca` added to the name (`data/desk-sim-alpaca.db`). The file itself, the former simulated-prices journal, is no longer opened |
 | `DESK_LAB_DB_PATH` | `data/desk-lab.db` | the lab: the harvested daily bars and the runs where Hermes trades alone |
 | `DESK_LIVE_DB_PATH` / `DESK_LISTS_PATH` / `DESK_AUTH_PATH` | `data/desk-live.db` / `data/desk-lists.db` / `data/desk-auth.json` | live account journal, watchlists shared by the accounts, desk password |
 | `DESK_WEB_ROOT` | `dist/web` | interface served in production |

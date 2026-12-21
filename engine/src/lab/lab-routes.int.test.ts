@@ -4,7 +4,7 @@ import type { HarvestStatus, LabRun, LabState, LabSymbol } from '../../../shared
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { Bar, Drawing, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
@@ -55,7 +55,7 @@ describe('the lab routes', () => {
     app = buildServer({ ...createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb }), allowedHosts: new Set(['localhost']), logger: false });
     const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(refused.statusCode).toBe(409);
-    expect(refused.json<{ error: string }>().error).toMatch(/clés Alpaca/);
+    expect(refused.json<{ error: string }>().error).toMatch(/clés d’Alpaca/);
     expect((await app.inject({ method: 'POST', url: `${API.lab}/harvest`, payload: { replace: true } })).statusCode).toBe(409);
 
     await app.close();

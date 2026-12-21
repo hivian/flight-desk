@@ -5,7 +5,7 @@ import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
-import { FakeGateway } from './fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 
 const context: MarketContext = {
   symbol: 'AIR',

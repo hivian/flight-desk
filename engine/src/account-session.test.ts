@@ -21,6 +21,10 @@ function sessionOver({ refuse = new Map<AccountChoice, Error>(), failStart = new
       events.push(`start ${mode} ${id}`);
       return { mode, stop: async () => void events.push(`stop ${id}`), dropBroker: () => void events.push(`drop ${id}`), connected: () => !cutOff.has(mode) };
     },
+    idle: async (): Promise<Running> => {
+      events.push('idle');
+      return { mode: null, stop: async () => void events.push('stop idle'), dropBroker: () => undefined, connected: () => false };
+    },
     discard: ({ id }) => void events.push(`discard ${id}`),
     closeSession: async (mode) => void events.push(`close ${mode}`),
     remember: (mode) => void events.push(`remember ${mode}`),
@@ -121,6 +125,7 @@ describe('account session', () => {
     const session = createAccountSession<Prepared>({
       prepare: async (mode) => ({ mode, id: 1 }),
       start: async ({ mode }) => ({ mode, stop: async () => void events.push('stop'), dropBroker: () => undefined, connected: () => !cut }),
+      idle: async () => ({ mode: null, stop: async () => undefined, dropBroker: () => undefined, connected: () => false }),
       discard: () => undefined,
       closeSession: null,
       remember: () => undefined,
@@ -179,7 +184,7 @@ describe('account session', () => {
     expect(session.mode()).toBe('sim');
   });
 
-  it('starts on the simulation when paper does not open, or not in time, rather than stopping the engine', async () => {
+  it('starts on the Simulation when paper does not open, or not in time, rather than stopping the engine', async () => {
     const refused = sessionOver({ refuse: new Map([['paper', new Error('IB Gateway injoignable.')]]) });
     await refused.session.open('paper');
     expect(refused.session.mode()).toBe('sim');
@@ -191,6 +196,36 @@ describe('account session', () => {
     paper.open();
     await settle();
     expect(events).toEqual(['start sim 1', 'discard 2']);
+  });
+
+  it('serves the page with no account when neither paper nor the Simulation opens, then opens the one picked', async () => {
+    const refuse = new Map<AccountChoice, Error>([
+      ['paper', new Error('IB Gateway injoignable.')],
+      ['sim', new Error('Clés Alpaca absentes.')],
+    ]);
+    const { session, events } = sessionOver({ refuse });
+    await session.open('paper');
+    expect(session.mode()).toBeNull();
+    expect(session.state()).toEqual({ switching: null, failure: 'Compte démo : IB Gateway injoignable.\nSimulation : Clés Alpaca absentes.' });
+    expect(events).toEqual(['idle']);
+    // No IBKR session to close with no account open.
+    expect(await session.logout()).toEqual({ error: 'Aucune session IBKR à fermer.' });
+    // Still refused: the page says why, the desk stays without account.
+    expect(await session.switchTo('sim')).toEqual({ error: 'Clés Alpaca absentes.' });
+    expect(session.mode()).toBeNull();
+    // The keys given: the Simulation opens in its place.
+    refuse.delete('sim');
+    expect(await session.switchTo('sim')).toEqual({ switching: 'sim' });
+    await settle();
+    expect(session.mode()).toBe('sim');
+    expect(events).toEqual(['idle', 'stop idle', 'start sim 1', 'remember sim']);
+  });
+
+  it('tries paper after a Simulation chosen that no longer opens', async () => {
+    const { session, events } = sessionOver({ refuse: new Map([['sim', new Error('Clés Alpaca absentes.')]]) });
+    await session.open('sim');
+    expect(session.mode()).toBe('paper');
+    expect(events).toEqual(['start paper 1']);
   });
 
   it('stops what runs when the process stops, the broker session left for the next start', async () => {
@@ -209,6 +244,7 @@ describe('account session', () => {
     const session = createAccountSession<Prepared>({
       prepare: async (mode) => ({ mode, id: 1 }),
       start: async ({ mode }) => ({ mode, stop: async () => undefined, dropBroker, connected: () => true }),
+      idle: async () => ({ mode: null, stop: async () => undefined, dropBroker: () => undefined, connected: () => false }),
       discard: () => undefined,
       closeSession: async () => {
         throw new Error('IB Gateway ne répond pas');

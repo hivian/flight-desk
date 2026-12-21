@@ -18,11 +18,13 @@ You need Node 24 or later. Docker is only needed for IB Gateway and Hermes, not 
 ```bash
 git clone https://github.com/hivian/flight-desk.git && cd flight-desk
 npm install
-npm run engine   # engine on http://127.0.0.1:8650, simulated broker, reloads on change
+npm run engine   # engine on http://127.0.0.1:8650, reloads on change
 npm run web      # the page on http://127.0.0.1:5180, with hot reload, /api relayed to the engine
 ```
 
-The simulated broker (`DESK_BROKER=fake`, the default) gives you quotes, fills and an account without any IBKR login.
+Without any IBKR login, the Simulation gives you quotes, fills and an account on real US prices, delayed 15 minutes:
+enter a free Alpaca account's keys in the setup or in Settings › Data. The tests never reach Alpaca nor IBKR: they run
+on stand-ins under `engine/src/testing/`.
 
 ## Layout
 
@@ -32,7 +34,7 @@ a service on a Linux machine. The [architecture picture](./site/media/architectu
 ```
 shared/   contract between engine and page (zod), risk maths, texts (French source, English in i18n-en.ts)
 engine/   Fastify: routes, live stream (SSE), the trading module (the only writer at the broker),
-          SQLite journal, simulated broker and IBKR connector, MCP server for Hermes, the lab
+          SQLite journal, IBKR connector and the Simulation on Alpaca, MCP server for Hermes, the lab
 web/      React + Vite + Tailwind: chart, ticket, views
 gateway/  the two IB Gateways (Docker, IBC)        hermes/  the Hermes instance, its prompts, the speech servers
 ```
@@ -46,7 +48,7 @@ the release one included.
 npm run typecheck   # three passes: shared, engine (Node), web (browser)
 npm run lint        # oxlint with type-aware rules
 npm test            # unit, UI and integration tests
-npm run test:e2e    # Chromium against the engine and the simulated broker (npx playwright install chromium once)
+npm run test:e2e    # Chromium against the engine and the tests' broker (npx playwright install chromium once)
 ```
 
 `npm run test:paper` places real orders on an IBKR **paper** account and is never run in CI.

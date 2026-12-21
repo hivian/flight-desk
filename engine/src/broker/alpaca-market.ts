@@ -118,6 +118,18 @@ async function getJson(keys: AlpacaKeys, path: string, params: Record<string, st
   return response.json();
 }
 
+const KEYS_REFUSED = msg('Alpaca refuse ces clés : vérifie l’identifiant (Key ID) et la clé secrète.');
+
+// Keys tried before the desk keeps them: one snapshot of the market data, read-only.
+export async function checkAlpacaKeys(keys: AlpacaKeys, fetcher: Fetch = fetch): Promise<void> {
+  const url = new URL('/v2/stocks/snapshots?symbols=SPY&feed=delayed_sip', DATA_URL);
+  const response = await fetcher(url, { headers: { 'APCA-API-KEY-ID': keys.key, 'APCA-API-SECRET-KEY': keys.secret }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch((failure: unknown) => {
+    throw new Error(t('Alpaca injoignable, clés non vérifiées : {error}', { error: messageOf(failure) }));
+  });
+  if (response.status === 401 || response.status === 403) throw new Error(t(KEYS_REFUSED));
+  if (!response.ok) throw new Error(t('Alpaca a répondu {status} : clés non vérifiées, réessaie.', { status: response.status }));
+}
+
 // The New York calendar day of an instant, stamped at its midnight UTC: a daily bar's time, as IBKR's and the lab's.
 const nyDayStamp = (at: number) => {
   const { year, month, day } = zonedParts(at, ZONE);

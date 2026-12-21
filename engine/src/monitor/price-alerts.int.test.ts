@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { Bar, ChartSession, PriceAlert, Quote } from '../../../shared/schemas.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { tradingHours } from '../broker/trading-hours.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';

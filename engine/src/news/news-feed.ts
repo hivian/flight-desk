@@ -108,10 +108,10 @@ export function headlineOf(raw: unknown, now: () => number, followed: ReadonlySe
 // moment they cover from: the window's start when the page held all of it, else the oldest one it dated, or the
 // window's end when it dated none. Bounded in time: a voice turn waits for it.
 const STOCK_NEWS_TIMEOUT_MS = 3_000;
-export async function stockNews({ key, secret }: { key: string; secret: string }, symbol: string, from: number, to: number, now: () => number) {
+export async function stockNews({ key, secret }: { key: string; secret: string }, symbol: string, from: number, to: number, now: () => number, fetcher?: typeof fetch) {
   const url = new URL(NEWS_URL);
   for (const [name, value] of Object.entries({ symbols: symbol, start: new Date(from).toISOString(), end: new Date(to).toISOString(), limit: String(PAGE_SIZE), sort: 'desc' })) url.searchParams.set(name, value);
-  const response = await fetch(url, { headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret }, signal: AbortSignal.timeout(STOCK_NEWS_TIMEOUT_MS) });
+  const response = await (fetcher ?? fetch)(url, { headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret }, signal: AbortSignal.timeout(STOCK_NEWS_TIMEOUT_MS) });
   if (!response.ok) throw new Error(t('Alpaca a répondu {status}.', { status: response.status }));
   const body = (await response.json()) as { news?: unknown; next_page_token?: string | null };
   const raw = Array.isArray(body.news) ? body.news : [];
@@ -134,6 +134,8 @@ type NewsFeedOptions = {
   connect?: (url: string) => WebSocket;
   // A page of Alpaca's headlines, newest first, as its REST API lists them, and the token of the next one.
   fetchNews?: (page: string | null) => Promise<{ news: unknown[]; next: string | null }>;
+  // How Alpaca's REST API is reached: fetch, or a market of this machine's in the tests.
+  fetcher?: typeof fetch;
   // The stocks the open account holds or lists, as Benzinga names them: their headlines pass whatever their section.
   followed?: () => ReadonlySet<string>;
 };
@@ -142,7 +144,7 @@ export type NewsFeed = ReturnType<typeof createNewsFeed>;
 
 // Alpaca's news stream, held open for the engine's whole run whatever the account: authenticated, subscribed to every
 // headline, reconnected after each cut, a little later each time.
-export function createNewsFeed({ key, secret, file, now, log, connect = (url) => new WebSocket(url), fetchNews, followed = () => NONE }: NewsFeedOptions) {
+export function createNewsFeed({ key, secret, file, now, log, connect = (url) => new WebSocket(url), fetchNews, fetcher, followed = () => NONE }: NewsFeedOptions) {
   let items: NewsItem[] = [];
   try {
     items = (JSON.parse(readFileSync(file, 'utf8')) as NewsItem[]).slice(0, NEWS_KEPT);
@@ -189,7 +191,7 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
       const url = new URL(NEWS_URL);
       url.searchParams.set('limit', String(PAGE_SIZE));
       if (page) url.searchParams.set('page_token', page);
-      const response = await fetch(url, {
+      const response = await (fetcher ?? fetch)(url, {
         headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret },
         signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
       });

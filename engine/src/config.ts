@@ -1,5 +1,5 @@
 import { networkInterfaces } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
@@ -29,6 +29,8 @@ const EngineEnv = z.object({
   DESK_DB_PATH: text(fileURLToPath(new URL('data/desk-demo.db', PROJECT_ROOT))),
   DESK_MAX_ORDER_VALUE: z.preprocess(unsetWhenEmpty, z.coerce.number().positive().optional()),
   DESK_LIVE_DB_PATH: text(fileURLToPath(new URL('data/desk-live.db', PROJECT_ROOT))),
+  // The Simulation's journal is kept beside it, `-alpaca` added to its name; the file itself, the journal of the
+  // Simulation on simulated prices, is no longer opened.
   DESK_SIM_DB_PATH: text(fileURLToPath(new URL('data/desk-sim.db', PROJECT_ROOT))),
   // The lists, common to both accounts.
   DESK_LISTS_PATH: text(fileURLToPath(new URL('data/desk-lists.db', PROJECT_ROOT))),
@@ -37,7 +39,6 @@ const EngineEnv = z.object({
   DESK_AUTH_PATH: text(fileURLToPath(new URL('data/desk-auth.json', PROJECT_ROOT))),
   DESK_WEB_ROOT: text(fileURLToPath(new URL('dist/web', PROJECT_ROOT))),
   DESK_ALLOWED_HOSTS: z.preprocess(unsetWhenEmpty, z.string().default('')),
-  DESK_BROKER: z.preprocess(unsetWhenEmpty, z.enum(['fake', 'ibkr']).default('fake')),
   IBKR_HOST: text('127.0.0.1'),
   IBKR_PORT: port(4002),
   // Not 0: IBKR gives clientId 0 to the orders of TWS and the mobile, which the desk would then take for its own.
@@ -53,9 +54,11 @@ const EngineEnv = z.object({
   IBKR_LIVE_CONTAINER: text('ib-gateway-live'),
   HERMES_WEBHOOK_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
   HERMES_WEBHOOK_SECRET: z.preprocess(unsetWhenEmpty, z.string().min(16).optional()),
-  // Alpaca's news stream for the news tab; without them the tab stays off.
+  // Alpaca's keys: the Simulation's market data, the lab's history and the news tab; without them all three are off.
   ALPACA_API_KEY_ID: z.preprocess(unsetWhenEmpty, z.string().optional()),
   ALPACA_API_SECRET_KEY: z.preprocess(unsetWhenEmpty, z.string().optional()),
+  // Alpaca's market data from another address, REST and stream alike: the stand-in of the tests and the showcase.
+  ALPACA_MARKET_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
   // Eulerpool's key, for the chart's fundamentals; without it the three indicators draw nothing.
   EULERPOOL_API_KEY: z.preprocess(unsetWhenEmpty, z.string().optional()),
   HOMEASSISTANT_WEBHOOK_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
@@ -89,13 +92,14 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     dbPath: e.DESK_DB_PATH,
     authPath: e.DESK_AUTH_PATH,
     liveDbPath: e.DESK_LIVE_DB_PATH,
-    simDbPath: e.DESK_SIM_DB_PATH,
+    simDbPath: join(dirname(e.DESK_SIM_DB_PATH), `${basename(e.DESK_SIM_DB_PATH, '.db')}-alpaca.db`),
+    // DESK_BROKER, left in an older .env: no longer read (the Simulation is Alpaca's, IBKR always tried), told once.
+    leftoverBroker: env.DESK_BROKER !== undefined && env.DESK_BROKER !== '',
     listsPath: e.DESK_LISTS_PATH,
     labPath: e.DESK_LAB_DB_PATH,
     maxOrderValue: e.DESK_MAX_ORDER_VALUE ?? null,
     webRoot: e.DESK_WEB_ROOT,
     extraAllowedHosts: e.DESK_ALLOWED_HOSTS.split(',').map((host) => host.trim()).filter(Boolean),
-    broker: e.DESK_BROKER,
     ibkr: { host: e.IBKR_HOST, port: e.IBKR_PORT, liveHost: e.IBKR_LIVE_HOST ?? e.IBKR_HOST, livePort: e.IBKR_LIVE_PORT, clientId: e.IBKR_CLIENT_ID },
     ibcCommands: { host: e.IBKR_HOST, paper: e.IBKR_COMMAND_PORT },
     // The live gateway's window; its password made by the desk when Docker Compose runs it all.
@@ -103,6 +107,7 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     liveContainer: e.IBKR_LIVE_CONTAINER,
     // Read once, into the Réglages view, when the desk has no alert route yet; the view holds it from then on.
     alpaca: e.ALPACA_API_KEY_ID && e.ALPACA_API_SECRET_KEY ? { key: e.ALPACA_API_KEY_ID, secret: e.ALPACA_API_SECRET_KEY } : null,
+    alpacaMarketUrl: e.ALPACA_MARKET_URL ?? null,
     eulerpoolKey: e.EULERPOOL_API_KEY ?? null,
     alertRouteToImport: e.HERMES_WEBHOOK_URL && e.HERMES_WEBHOOK_SECRET ? { url: e.HERMES_WEBHOOK_URL, secret: e.HERMES_WEBHOOK_SECRET } : null,
     // A webhook of a Home Assistant automation, told each analysis just in for the phone to read aloud.

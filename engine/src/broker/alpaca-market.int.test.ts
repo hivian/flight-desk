@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bar, Quote, WatchItem } from '../../../shared/schemas.ts';
 import { alpacaDailyBars, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf } from './alpaca-market.ts';
-import { FakeGateway, REAL_SIM_CASH_USD, type SimBook } from './fake-gateway.ts';
+import { SimulatedBroker, SIM_CASH_USD, type SimBook } from './simulated-broker.ts';
 import type { BrokerExecution } from './gateway.ts';
 
 // Friday 18 Dec. 2026, 11:02 in New York: the stream's minutes are those of 10:47, the plan's 15 minutes late.
@@ -241,7 +241,7 @@ describe('Simulation on real prices', () => {
     const market = marketOn(socket, fetcher);
     // The lists shared with Paper and Live: two US stocks and a Paris one.
     await market.followAll([AAPL, MSFT, MC]);
-    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const gateway = new SimulatedBroker({ market, now });
     expect(gateway.instruments().map((i) => [i.symbol, i.quotes])).toEqual([
       ['AAPL', 'alpaca'],
       ['MSFT', 'alpaca'],
@@ -252,7 +252,7 @@ describe('Simulation on real prices', () => {
     const told: string[] = [];
     gateway.onQuote((quote) => told.push(`${quote.symbol} ${quote.last}`));
     expect(told).toEqual(['AAPL 270', 'MSFT 480']);
-    expect(gateway.account()).toMatchObject({ simulated: true, baseCurrency: 'USD', nav: REAL_SIM_CASH_USD, positions: [], feed: { source: 'alpaca', state: 'live' } });
+    expect(gateway.account()).toMatchObject({ simulated: true, baseCurrency: 'USD', nav: SIM_CASH_USD, positions: [], feed: { source: 'alpaca', state: 'live' } });
     await expect(gateway.placeSingle({ ref: 'mc', symbol: 'MC', action: 'BUY', qty: 1, orderType: 'MKT', price: null })).rejects.toThrow(/Pas de cours/);
 
     // A limit under the market waits; the real price coming through it fills it at that price, IBKR's commission on it.
@@ -263,15 +263,15 @@ describe('Simulation on real prices', () => {
     const [fill] = await gateway.executions();
     expect(fill).toMatchObject({ symbol: 'AAPL', side: 'BUY', qty: 10, price: 267.9, currency: 'USD', fxToBase: 1, commission: 1 });
     expect(gateway.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, avgCost: 267.9 }]);
-    expect(gateway.account().balances!.cash).toBeCloseTo(REAL_SIM_CASH_USD - 2679 - 1, 6);
+    expect(gateway.account().balances!.cash).toBeCloseTo(SIM_CASH_USD - 2679 - 1, 6);
     market.close();
 
     // Opened again on its journal: the same position and cash, rebuilt from the fills.
     const again = marketOn(new FakeSocket(), fetcher);
     await again.followAll([AAPL]);
-    const reopened = new FakeGateway({ fills: true, simulated: true, market: again, now, journal: [fill as BrokerExecution] });
+    const reopened = new SimulatedBroker({ market: again, now, journal: [fill as BrokerExecution] });
     expect(reopened.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, avgCost: 267.9 }]);
-    expect(reopened.account().balances!.cash).toBeCloseTo(REAL_SIM_CASH_USD - 2680, 6);
+    expect(reopened.account().balances!.cash).toBeCloseTo(SIM_CASH_USD - 2680, 6);
     again.close();
   });
 
@@ -281,7 +281,7 @@ describe('Simulation on real prices', () => {
     const { fetcher } = fakeAlpaca({ AAPL: 270 });
     const market = marketOn(socket, fetcher);
     await market.followAll([AAPL]);
-    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const gateway = new SimulatedBroker({ market, now });
     const trade = async (p: number, t: string) => {
       socket.hear({ T: 't', S: 'AAPL', p, t });
       await vi.advanceTimersByTimeAsync(500);
@@ -321,7 +321,7 @@ describe('Simulation on real prices', () => {
     const { fetcher } = fakeAlpaca({ AAPL: 270 });
     const market = marketOn(socket, fetcher);
     await market.followAll([AAPL]);
-    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const gateway = new SimulatedBroker({ market, now });
     const trade = async (p: number, t: string, c: string[], z = 'C') => {
       socket.hear({ T: 't', S: 'AAPL', p, t, c, z });
       await vi.advanceTimersByTimeAsync(500);
@@ -354,7 +354,7 @@ describe('Simulation on real prices', () => {
     const { fetcher } = fakeAlpaca({ AAPL: 270 });
     const market = marketOn(socket, fetcher);
     await market.followAll([AAPL]);
-    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const gateway = new SimulatedBroker({ market, now });
     const trade = async (p: number, t: string, c: string[] = ['@']) => {
       socket.hear({ T: 't', S: 'AAPL', p, t, c, z: 'C' });
       await vi.advanceTimersByTimeAsync(500);
@@ -385,7 +385,7 @@ describe('Simulation on real prices', () => {
     const market = marketOn(socket, fetcher);
     await market.followAll([AAPL, NVDA]);
     const bought = { execId: 'e1', permId: 1, orderRef: 'entry', symbol: 'AAPL', currency: 'USD', side: 'BUY', qty: 10, price: 268, executedAt: NOW, fxToBase: 1, commission: 1 } as BrokerExecution;
-    const gateway = new FakeGateway({ fills: true, simulated: true, market, now, journal: [bought], book });
+    const gateway = new SimulatedBroker({ market, now, journal: [bought], book });
     await gateway.placeSingle({ ref: 'stop', symbol: 'AAPL', action: 'SELL', qty: 10, orderType: 'STP', price: 265 });
     await gateway.placeSingle({ ref: 'nvda', symbol: 'NVDA', action: 'BUY', qty: 1, orderType: 'LMT', price: 100 });
     market.close();
@@ -393,11 +393,11 @@ describe('Simulation on real prices', () => {
     // The engine restarted, both taken off the lists since: the position from the journal, the orders from the book.
     const after = new FakeSocket();
     const again = marketOn(after, fetcher);
-    const reopened = new FakeGateway({ fills: true, simulated: true, market: again, now, journal: [bought], book });
+    const reopened = new SimulatedBroker({ market: again, now, journal: [bought], book });
     expect(reopened.account().orders.map((o) => [o.symbol, o.orderType, o.price])).toEqual([['AAPL', 'STP', 265], ['NVDA', 'LMT', 100]]);
     await vi.waitFor(() => expect(reopened.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, marketPrice: 270 }]));
     expect(reopened.instruments().map((i) => [i.symbol, i.quotes])).toEqual([['AAPL', 'alpaca'], ['NVDA', 'alpaca']]);
-    expect(reopened.account().nav).toBeCloseTo(REAL_SIM_CASH_USD - 2681 + 2700, 6);
+    expect(reopened.account().nav).toBeCloseTo(SIM_CASH_USD - 2681 + 2700, 6);
     after.hear({ T: 't', S: 'AAPL', p: 264, t: '2026-12-18T15:50:00Z', c: ['@'], z: 'C' });
     await vi.advanceTimersByTimeAsync(500);
     expect(await reopened.executions()).toMatchObject([{ side: 'BUY' }, { side: 'SELL', qty: 10, price: 264, orderRef: 'stop' }]);
@@ -418,7 +418,7 @@ describe('Simulation on real prices', () => {
       const socket = new FakeSocket();
       const market = marketOn(socket, fetcher);
       await market.followAll([AAPL, MC]);
-      const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+      const gateway = new SimulatedBroker({ market, now });
       expect(gateway.instruments().map((i) => [i.symbol, i.quotes])).toEqual([['AAPL', 'unavailable'], ['MC', 'unavailable']]);
       expect(gateway.account().feed!.problem).toMatch(failure === 'network' ? /fetch failed/ : /401/);
       await vi.advanceTimersByTimeAsync(POLL_MS);
@@ -438,7 +438,7 @@ describe('Simulation on real prices', () => {
     const { fetcher } = fakeAlpaca({ AAPL: 270 });
     const market = marketOn(socket, fetcher);
     await market.followAll([AAPL]);
-    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const gateway = new SimulatedBroker({ market, now });
     const trade = async (p: number, t: string) => {
       socket.hear({ T: 't', S: 'AAPL', p, t, c: ['@'], z: 'C' });
       await vi.advanceTimersByTimeAsync(500);

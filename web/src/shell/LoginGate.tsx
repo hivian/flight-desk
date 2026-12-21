@@ -4,7 +4,7 @@ import { type SessionState } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, SESSION_CLOSED, SESSION_LOST } from '../api.ts';
 import { Backdrop } from './Backdrop.tsx';
 import { Logo, Wordmark } from './Brand.tsx';
-import { SetupScreen } from './Onboarding.tsx';
+import { NoAccount, SetupScreen } from './Onboarding.tsx';
 import { ENGINE_RETRY_MS, engineRetrying, useRetryCountdown } from '../use-engine.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 import { setDeskTimeZone } from '../../../shared/time.ts';
@@ -64,7 +64,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  if (state && (!state.required || state.authenticated)) return children;
+  // Signed in with no account open (no IBKR gateway, no Alpaca keys): the page to open one, in the desk's place.
+  if (state && (!state.required || state.authenticated)) return state.mode === null ? <NoAccount failure={state.failure ?? null} /> : children;
   // A desk without its account yet: created here, its session opened at once.
   if (state?.setup) return <SetupScreen onCreated={() => void readSession().then(setState, () => undefined)} />;
   // The engine's answer a round trip away and nothing wrong yet: the night alone, the desk perhaps right behind it.

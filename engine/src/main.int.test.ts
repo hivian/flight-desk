@@ -1,32 +1,51 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { API } from '../../shared/api.ts';
+import type { Instrument, SessionState } from '../../shared/schemas.ts';
+import { startFakeAlpaca, type FakeAlpaca } from './testing/fake-alpaca.ts';
 
-// The engine as the service starts it (node engine/src/main.ts), on the simulated broker and in a folder of its own:
-// what its wiring opens, serves and switches, from outside, as the page sees it.
+// The engine as the service starts it (node engine/src/main.ts), in a folder of its own, no IB Gateway answering: what
+// its wiring opens and serves, from outside, as the page sees it.
 const PORT = 30_000 + Math.floor(Math.random() * 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
-const KEYS = ['ALPACA_API_KEY_ID', 'ALPACA_API_SECRET_KEY', 'EULERPOOL_API_KEY', 'HERMES_WEBHOOK_URL', 'HERMES_WEBHOOK_SECRET', 'DESK_BROKER'];
+const KEYS = ['DESK_BROKER', 'ALPACA_API_KEY_ID', 'ALPACA_API_SECRET_KEY', 'ALPACA_MARKET_URL', 'EULERPOOL_API_KEY', 'HERMES_WEBHOOK_URL', 'HERMES_WEBHOOK_SECRET', 'IBKR_HOST', 'IBKR_PORT', 'IBKR_LIVE_HOST', 'IBKR_LIVE_PORT'];
+// Paper waits this long for a gateway that may be starting, then the start goes on.
+const START_MS = 40_000;
 
 let engine: ChildProcess | null = null;
+let alpaca: FakeAlpaca | null = null;
 let dir = '';
-afterEach(() => {
+afterEach(async () => {
   engine?.kill();
   engine = null;
+  await alpaca?.close();
+  alpaca = null;
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
-const start = () => {
+// A port nothing listens on: the gateways' here.
+const closedPort = () =>
+  new Promise<number>((done) => {
+    const server = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => done(port));
+    });
+  });
+
+const start = async (env: Record<string, string> = {}) => {
   dir = mkdtempSync(join(tmpdir(), 'desk-engine-'));
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !KEYS.includes(key)));
+  const kept = Object.fromEntries(Object.entries(process.env).filter(([key]) => !KEYS.includes(key)));
+  const gateway = String(await closedPort());
   engine = spawn(process.execPath, ['engine/src/main.ts'], {
     env: {
-      ...env,
+      ...kept,
       ENGINE_PORT: String(PORT),
-      DESK_BROKER: 'fake',
+      IBKR_PORT: gateway,
+      IBKR_LIVE_PORT: gateway,
       DESK_DB_PATH: join(dir, 'desk-demo.db'),
       DESK_LIVE_DB_PATH: join(dir, 'desk-live.db'),
       DESK_SIM_DB_PATH: join(dir, 'desk-sim.db'),
@@ -37,6 +56,7 @@ const start = () => {
       DESK_WEB_ROOT: join(dir, 'no-page'),
       // The desk's zone, given to the page with the session.
       TZ: 'America/New_York',
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -45,7 +65,7 @@ const start = () => {
   engine.stderr!.on('data', (chunk) => (output += chunk));
   return () => output;
 };
-const answering = async (path: string, until = Date.now() + 20_000): Promise<Response> => {
+const answering = async (path: string, until = Date.now() + START_MS): Promise<Response> => {
   while (Date.now() < until) {
     const response = await fetch(`${BASE}${path}`).catch(() => null);
     if (response) return response;
@@ -62,43 +82,49 @@ const createAccount = async () => {
 };
 
 describe('the engine, started as the service starts it', () => {
-  it('opens the paper account on the simulated broker, seeds the first list, and keeps its files to its owner', async () => {
-    const output = start();
+  it('without IB Gateway nor Alpaca keys, serves its page with no account open, says why, and keeps its files to its owner', async () => {
+    // An older .env's DESK_BROKER, no longer read: said, never a reason not to start.
+    const output = await start({ DESK_BROKER: 'fake' });
     const session = await answering(API.session);
     // Shut until its account exists, which the first page creates.
     expect(await session.json()).toEqual({ required: true, authenticated: false, setup: true });
     expect(output()).toMatch(/Poste sans compte/);
-    expect((await fetch(`${BASE}${API.instruments}`)).status).toBe(401);
+    expect(output()).toMatch(/DESK_BROKER n’est plus lu/);
     const cookie = await createAccount();
-    const headers = { cookie };
-    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toEqual({ required: true, authenticated: true, name: 'Ada', broker: 'fake', mode: 'paper', switching: null, failure: null, timeZone: 'America/New_York', realPrices: false });
-    expect((await (await fetch(`${BASE}${API.instruments}`, { headers })).json()).length).toBeGreaterThan(0);
-    const { watchlists } = await (await fetch(`${BASE}${API.watchlists}`, { headers })).json();
-    expect(watchlists.map((l: { name: string }) => l.name)).toEqual(['Watchlist']);
-    const stream = await fetch(`${BASE}${API.liveStream}`, { headers });
-    expect(stream.status).toBe(200);
-    expect(stream.headers.get('content-type')).toMatch(/text\/event-stream/);
-    await stream.body!.cancel();
-    // Owner only: umask 077.
-    expect(statSync(join(dir, 'desk-demo.db')).mode & 0o077).toBe(0);
-  }, 40_000);
-
-  it('switches to the simulation, keeps the choice for the next start, and refuses the real account on the simulated broker', async () => {
-    start();
-    await answering(API.session);
-    const headers = { 'content-type': 'application/json', cookie: await createAccount() };
-    const live = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers, body: JSON.stringify({ mode: 'live', confirmLive: true }) });
-    expect(live.status).toBe(409);
+    const headers = { 'content-type': 'application/json', cookie };
+    const state = (await (await fetch(`${BASE}${API.session}`, { headers })).json()) as SessionState;
+    expect(state).toMatchObject({ required: true, authenticated: true, name: 'Ada', mode: null, switching: null, timeZone: 'America/New_York', alpacaKeys: false });
+    expect(state.failure).toMatch(/^Compte démo : .+\nSimulation : La Simulation demande les clés gratuites d’Alpaca\.$/);
+    expect(output()).toMatch(/Aucun compte ouvert/);
+    // No account, no account's routes; the settings kept apart from any account still answer.
+    expect((await fetch(`${BASE}${API.instruments}`, { headers })).status).toBe(404);
+    expect(((await (await fetch(`${BASE}${API.dataSettings}`, { headers })).json()) as { news: { configured: boolean } }).news.configured).toBe(false);
+    expect((await fetch(`${BASE}${API.prefs}/language`, { headers })).status).toBe(404);
+    // The Simulation, picked, says what it needs; the engine stays up, never a restart loop.
     const sim = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers, body: JSON.stringify({ mode: 'sim' }) });
-    expect(sim.status).toBe(202);
-    // The server closes and opens again on the new account.
-    const until = Date.now() + 20_000;
-    let mode = '';
-    while (Date.now() < until && mode !== 'sim') {
-      mode = ((await (await fetch(`${BASE}${API.session}`, { headers }).catch(() => answering(API.session))).json().catch(() => ({}))) as { mode?: string }).mode ?? '';
-      if (mode !== 'sim') await new Promise((resolve) => setTimeout(resolve, 300));
-    }
-    expect(mode).toBe('sim');
-    expect(JSON.parse(readFileSync(join(dir, 'desk-account.json'), 'utf8'))).toEqual({ mode: 'sim', prices: 'simulated' });
-  }, 40_000);
+    expect(sim.status).toBe(409);
+    expect(((await sim.json()) as { error: string }).error).toBe('La Simulation demande les clés gratuites d’Alpaca.');
+    expect(engine!.exitCode).toBeNull();
+    // Owner only: umask 077.
+    expect(statSync(join(dir, 'desk-lists.db')).mode & 0o077).toBe(0);
+  }, 60_000);
+
+  it('with Alpaca keys, falls back on the Simulation when paper does not answer, on its own journal', async () => {
+    alpaca = await startFakeAlpaca();
+    await start({ ALPACA_API_KEY_ID: 'PKTESTKEY0001', ALPACA_API_SECRET_KEY: 'secretsecret0001', ALPACA_MARKET_URL: alpaca.url });
+    await answering(API.session);
+    const headers = { cookie: await createAccount() };
+    // Why paper did not open, told with the account it fell back on.
+    expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toMatchObject({ mode: 'sim', alpacaKeys: true, failure: expect.stringMatching(/IB Gateway injoignable/) });
+    // The first list's US stocks on the market's prices, the others listed without any.
+    const instruments = (await (await fetch(`${BASE}${API.instruments}`, { headers })).json()) as Instrument[];
+    expect(instruments.find((i) => i.symbol === 'AAPL')?.quotes).toBe('alpaca');
+    expect(instruments.find((i) => i.symbol === 'AIR')?.quotes).toBe('unavailable');
+    // The news on the same market: its stream live, never Alpaca's own.
+    const newsState = async () => ((await (await fetch(`${BASE}${API.dataSettings}`, { headers })).json()) as { news: { state: string } }).news.state;
+    await expect.poll(newsState, { timeout: 10_000 }).toBe('live');
+    // The journal of the Simulation, beside DESK_SIM_DB_PATH; that file itself is not opened.
+    expect(statSync(join(dir, 'desk-sim-alpaca.db')).isFile()).toBe(true);
+    expect(() => statSync(join(dir, 'desk-sim.db'))).toThrow();
+  }, 60_000);
 });

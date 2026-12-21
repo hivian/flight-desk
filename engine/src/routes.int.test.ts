@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import type { Bar, Company, Instrument, Period, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
-import { FakeGateway } from './broker/fake-gateway.ts';
+import { FakeGateway } from './testing/fake-gateway.ts';
 import { barsLiveFeed } from './broker/market-routes.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';

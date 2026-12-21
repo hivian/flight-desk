@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AccountWire } from '../../shared/schemas.ts';
-import { FakeGateway } from './broker/fake-gateway.ts';
+import { FakeGateway } from './testing/fake-gateway.ts';
 import { SIMULATED_NOW } from './test-fixtures.ts';
 
 // The page reads the account through AccountWire: a field of a working order missing there never reaches it (the

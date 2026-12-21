@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
 import { LIMIT_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import { LANGUAGES, msg, t, translated, type Language } from '../../../shared/i18n.ts';
@@ -8,23 +8,27 @@ import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, 
 import { errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, parseDecimal } from '../format.ts';
 import { previewLanguage, useLanguage } from '../language.ts';
-import { DataSourcesForm } from '../settings/DataSourcesForm.tsx';
+import { DataSourcesForm, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
 import { THEME_CHOICES, setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme.ts';
 import { Segmented } from '../ui.tsx';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
+import { AccountSwitcher } from './AccountSwitcher.tsx';
 import { Backdrop } from './Backdrop.tsx';
 import { Logo, Wordmark } from './Brand.tsx';
+import { OPEN_SETTINGS } from './open-settings.ts';
 
 // The desk's first opening, from the welcome to the chart: the language and the look, the account (a first name and a
-// password: the one account of this desk), then the broker, the limits and the optional sources, each of these three
-// to be left for later. The first two come before the account exists, on the night panel of the login screen; the
-// others once signed in, over the desk, kept as a preference so that a reload comes back to the same step.
-const ONBOARDING_STEPS = ['welcome', 'account', 'broker', 'limits', 'data', 'ready'] as const;
+// password: the one account of this desk), then Alpaca's keys (the Simulation's market), the broker, the limits and
+// the optional sources, each of these four to be left for later. The first two come before the account exists, on the
+// night panel of the login screen; the others once signed in, over the desk, kept as a preference so that a reload
+// comes back to the same step.
+const ONBOARDING_STEPS = ['welcome', 'account', 'alpaca', 'broker', 'limits', 'data', 'ready'] as const;
 type Step = (typeof ONBOARDING_STEPS)[number];
 const STEP_LABEL = translated<Record<Step, string>>({
   welcome: msg('Bienvenue'),
   account: msg('Compte'),
+  alpaca: msg('Alpaca'),
   broker: msg('Courtier'),
   limits: msg('Limites'),
   data: msg('Données'),
@@ -33,7 +37,7 @@ const STEP_LABEL = translated<Record<Step, string>>({
 
 // The preference: the step reached after the account, or done. A desk set up before the onboarding has none: done.
 const STORAGE_KEY = 'flight-desk:onboarding';
-const Onboarding = z.object({ step: z.enum(['broker', 'limits', 'data', 'ready', 'done']) });
+const Onboarding = z.object({ step: z.enum(['alpaca', 'broker', 'limits', 'data', 'ready', 'done']) });
 type Onboarding = z.infer<typeof Onboarding>;
 const DONE: Onboarding = { step: 'done' };
 const parse = (stored: unknown): Onboarding => Onboarding.safeParse(stored).data ?? DONE;
@@ -75,7 +79,7 @@ function Panel({ step, children }: { step: Step; children: ReactNode }) {
   );
 }
 
-function Plate({ title, lead, children, footer }: { title: string; lead: ReactNode; children?: ReactNode; footer: ReactNode }) {
+function Plate({ title, lead, children, footer }: { title: string; lead: ReactNode; children?: ReactNode; footer?: ReactNode }) {
   return (
     <section aria-label={title} className="bezel-plate grid gap-5 p-6 desk:p-8">
       <div className="grid gap-1.5">
@@ -83,7 +87,7 @@ function Plate({ title, lead, children, footer }: { title: string; lead: ReactNo
         <p className="max-w-prose text-sm text-ink-2">{lead}</p>
       </div>
       {children}
-      <div className="flex flex-wrap items-center justify-end gap-3">{footer}</div>
+      {footer && <div className="flex flex-wrap items-center justify-end gap-3">{footer}</div>}
     </section>
   );
 }
@@ -136,10 +140,10 @@ function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () 
     setBusy(true);
     setError(null);
     postJson(API.setup, { name, password })
-      // Signed in: the rest of the onboarding, from the broker, comes over the desk.
+      // Signed in: the rest of the onboarding, from Alpaca's keys, comes over the desk.
       .then(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ step: 'broker' } satisfies Onboarding));
-        return putJson(`${API.prefs}/onboarding`, { step: 'broker' } satisfies Onboarding).catch(() => undefined);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ step: 'alpaca' } satisfies Onboarding));
+        return putJson(`${API.prefs}/onboarding`, { step: 'alpaca' } satisfies Onboarding).catch(() => undefined);
       })
       .then(onCreated, (failure: unknown) => setError(errorText(failure)))
       .finally(() => setBusy(false));
@@ -202,7 +206,8 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
   if (step === 'done') return null;
   return (
     <div role="dialog" aria-modal="true" aria-label={t('Mise en route du poste')} className="fixed inset-0 z-[60]">
-      {step === 'broker' && <BrokerStep onNext={() => go('limits')} />}
+      {step === 'alpaca' && <AlpacaStep onNext={() => go('broker')} />}
+      {step === 'broker' && <BrokerStep onBack={() => go('alpaca')} onNext={() => go('limits')} />}
       {step === 'limits' && <LimitsStep config={limitConfig} onChanged={onLimitsChanged} onBack={() => go('broker')} onNext={() => go('data')} />}
       {step === 'data' && <DataStep onBack={() => go('limits')} onNext={() => go('ready')} />}
       {step === 'ready' && <ReadyStep limitConfig={limitConfig} onBack={() => go('data')} onDone={() => go('done')} />}
@@ -210,19 +215,72 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
   );
 }
 
+// Alpaca's keys, which open the Simulation: optional, plainly skipped, given later in Réglages › Données as well.
+function AlpacaStep({ onNext }: { onNext: () => void }) {
+  const configured = useDataSources()?.news.configured ?? false;
+  return (
+    <Panel step="alpaca">
+      <Plate
+        title={t('Clés Alpaca')}
+        lead={t('Facultatif : sans elles, le poste trade sur IBKR seul. Tu pourras les ajouter plus tard dans Réglages › Données.')}
+        footer={
+          <>
+            {!configured && (
+              <button type="button" className="btn btn-secondary" onClick={onNext}>
+                {t('Plus tard')}
+              </button>
+            )}
+            <button type="button" className="btn btn-primary px-6 py-2.5" onClick={onNext}>
+              {t('Continuer')}
+            </button>
+          </>
+        }
+      >
+        <DataSourcesForm only="alpaca" />
+      </Plate>
+    </Panel>
+  );
+}
+
 const BROKER_LEAD = translated<Record<AccountChoice, string>>({
-  sim: msg('Un courtier simulé : des ordres qui s’exécutent, de l’argent fictif, sur des cours simulés, ou sur les vrais cours US d’Alpaca (différés de 15 min) une fois ses clés posées. Tout essayer sans compte IBKR.'),
+  sim: msg('Un compte d’entraînement sur les vrais cours des actions US, différés de 15 min (Alpaca) : des ordres qui s’exécutent, de l’argent fictif, sans compte IBKR.'),
   paper: msg('Ton compte papier chez IBKR, par IB Gateway : de vrais cours, de l’argent fictif. Le meilleur endroit pour roder ta méthode.'),
   live: msg('L’argent réel. Il s’ouvre depuis le menu du compte, en te connectant à IBKR dans la fenêtre d’IB Gateway.'),
 });
 
-function BrokerStep({ onNext }: { onNext: () => void }) {
+function BrokerStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+  return (
+    <Panel step="broker">
+      <Plate
+        title={t('Ton courtier')}
+        lead={t('Le poste trade sur le compte que tu choisis ici ; tu en changes à tout moment depuis le menu du compte, en haut à droite.')}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={onBack}>
+              {t('Retour')}
+            </button>
+            <button type="button" className="btn btn-primary px-6 py-2.5" onClick={onNext}>
+              {t('Continuer')}
+            </button>
+          </>
+        }
+      >
+        <BrokerChoice />
+      </Plate>
+    </Panel>
+  );
+}
+
+// The three accounts as cards, the one open checked: a pick opens it and the page starts again on it. The Simulation
+// waits for Alpaca's keys (keysBelow: their form is under the cards), the real account for the account menu, where its
+// IBKR login window opens.
+function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
   const stack = useStack();
+  const alpacaKeys = useDataSources()?.news.configured ?? false;
   const [session, setSession] = useState<SessionState | null>(null);
   const [switching, setSwitching] = useState<AccountChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => void getJson<SessionState>(API.session).then(setSession, () => undefined), []);
-  const ibkr = session?.broker === 'ibkr';
   const pick = (mode: AccountChoice) => {
     if (mode === session?.mode) return;
     setSwitching(mode);
@@ -244,59 +302,72 @@ function BrokerStep({ onNext }: { onNext: () => void }) {
   // Run by Docker Compose: the paper account opens once its login is given below.
   const waitsForLogin = stack.status !== null && !stack.status.ibkr.configured;
   const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
-    { mode: 'sim', available: true, note: null },
-    {
-      mode: 'paper',
-      available: !waitsForLogin,
-      note: waitsForLogin ? t('Ton identifiant papier ci-dessous d’abord.') : ibkr ? null : t('Sans IB Gateway, un compte démo sur le courtier simulé. Pour ton compte papier IBKR : ./setup.sh sur la machine du poste.'),
-    },
-    { mode: 'live', available: false, note: ibkr ? t('Ensuite, depuis le menu du compte.') : t('Demande IB Gateway : ./setup.sh sur la machine du poste.') },
+    { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? t('Demande les clés gratuites d’Alpaca, ci-dessous.') : t('Demande les clés gratuites d’Alpaca : Réglages › Données.') },
+    { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? t('Ton identifiant papier ci-dessous d’abord.') : session?.mode === 'paper' ? null : t('Demande IB Gateway sur la machine du poste (./setup.sh).') },
+    { mode: 'live', available: false, note: t('Ensuite, depuis le menu du compte.') },
   ];
   return (
-    <Panel step="broker">
-      <Plate
-        title={t('Ton courtier')}
-        lead={t('Le poste trade sur le compte que tu choisis ici ; tu en changes à tout moment depuis le menu du compte, en haut à droite.')}
-        footer={
-          <>
-            <button type="button" disabled={switching !== null} className="btn btn-primary px-6 py-2.5" onClick={onNext}>
-              {t('Continuer')}
+    <>
+      <div role="radiogroup" aria-label={t('Compte du poste')} className="grid gap-3 desk:grid-cols-3">
+        {cards.map(({ mode, available, note }) => {
+          const chosen = session?.mode === mode;
+          return (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              disabled={!available || switching !== null}
+              onClick={() => pick(mode)}
+              className={`grid content-start gap-2 rounded-control border p-4 text-left transition-colors ${chosen ? 'border-set bg-[#13324a]' : 'border-rule hover:border-ink-2'} disabled:cursor-default ${available ? '' : 'opacity-70'}`}
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="font-bold text-ink">{MODE_COPY[mode].account}</span>
+                {chosen && <span className="text-2xs text-set">{switching === null ? t('Choisi') : ''}</span>}
+                {switching === mode && <span className="text-2xs text-muted">{t('Changement…')}</span>}
+              </span>
+              <span className="text-2xs text-ink-2">{BROKER_LEAD[mode]}</span>
+              {note && <span className="text-2xs text-muted">{note}</span>}
             </button>
-          </>
-        }
-      >
-        <div role="radiogroup" aria-label={t('Compte du poste')} className="grid gap-3 desk:grid-cols-3">
-          {cards.map(({ mode, available, note }) => {
-            const chosen = session?.mode === mode;
-            return (
-              <button
-                key={mode}
-                type="button"
-                role="radio"
-                aria-checked={chosen}
-                disabled={!available || switching !== null}
-                onClick={() => pick(mode)}
-                className={`grid content-start gap-2 rounded-control border p-4 text-left transition-colors ${chosen ? 'border-set bg-[#13324a]' : 'border-rule hover:border-ink-2'} disabled:cursor-default ${available ? '' : 'opacity-70'}`}
-              >
-                <span className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-ink">{MODE_COPY[mode].account}</span>
-                  {chosen && <span className="text-2xs text-set">{switching === null ? t('Choisi') : ''}</span>}
-                  {switching === mode && <span className="text-2xs text-muted">{t('Changement…')}</span>}
-                </span>
-                <span className="text-2xs text-ink-2">{BROKER_LEAD[mode]}</span>
-                {note && <span className="text-2xs text-muted">{note}</span>}
-              </button>
-            );
-          })}
-        </div>
-        <IbkrLoginCard stack={stack} />
-        {error && (
-          <p role="alert" className="text-sm text-critical-ink">
-            {error}
-          </p>
-        )}
-      </Plate>
-    </Panel>
+          );
+        })}
+      </div>
+      <IbkrLoginCard stack={stack} />
+      {error && (
+        <p role="alert" className="text-sm text-critical-ink">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+// The desk with no account open: no IBKR gateway answered and the Simulation has no Alpaca keys. The page says so and
+// offers what opens one: the accounts, and Alpaca's keys right here; the account menu stays on top, for the real one.
+export function NoAccount({ failure }: { failure: string | null }) {
+  const keys = useRef<HTMLDivElement>(null);
+  // The Simulation picked in the account menu without its keys: they are here.
+  useEffect(() => {
+    const show = () => keys.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.addEventListener(OPEN_SETTINGS, show);
+    return () => window.removeEventListener(OPEN_SETTINGS, show);
+  }, []);
+  return (
+    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 py-10">
+      <Backdrop />
+      <div className="absolute top-3 right-4 z-10">
+        <AccountSwitcher mode={null} connected={false} />
+      </div>
+      <div className="relative grid w-full max-w-2xl gap-6">
+        <Plate title={t('Aucun compte ouvert')} lead={t('Le poste tourne, mais aucun compte ne s’est ouvert. Ouvre la Simulation avec les clés gratuites d’Alpaca ci-dessous, ou démarre IB Gateway pour ton compte démo.')}>
+          {failure && <p className="text-2xs whitespace-pre-line text-muted">{failure}</p>}
+          <BrokerChoice keysBelow />
+          <div ref={keys}>
+            <DataSourcesForm only="alpaca" />
+          </div>
+        </Plate>
+      </div>
+    </main>
   );
 }
 
@@ -405,7 +476,7 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
           </>
         }
       >
-        <DataSourcesForm />
+        <DataSourcesForm only="eulerpool" />
         <HermesCard />
       </Plate>
     </Panel>
@@ -450,7 +521,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
     { label: t('Compte'), value: session?.name ?? '…', on: true },
     { label: t('Courtier'), value: session?.mode ? MODE_COPY[session.mode].account : '…', on: true },
     { label: t('Risque par trade'), value: limitConfig ? `${formatNumberText(limitConfig.limits.TRADE_RISK_PCT)} %` : '…', on: true },
-    { label: t('News'), value: data?.news.configured ? t('Actives') : t('Désactivées'), on: data?.news.configured ?? false },
+    { label: t('Clés Alpaca'), value: data?.news.configured ? t('Actives') : t('Désactivées'), on: data?.news.configured ?? false },
     { label: t('Fondamentaux'), value: data?.fundamentals.configured ? t('Actifs') : t('Désactivés'), on: data?.fundamentals.configured ?? false },
   ];
   return (

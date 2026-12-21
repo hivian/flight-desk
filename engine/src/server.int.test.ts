@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { type Bar, type OrderPlaced, type OrderRequest, type AccountHistory, type FlexStatus, type SymbolMatch, type TradeSummary, type TradeFill, type TradingRule, type WatchlistsState, type Drawing, type DrawingSet } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
-import { FakeGateway } from './broker/fake-gateway.ts';
+import { FakeGateway } from './testing/fake-gateway.ts';
 import type { BrokerExecution, BrokerGateway } from './broker/gateway.ts';
 import { DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
 import { openDatabase, type Db } from './db/database.ts';

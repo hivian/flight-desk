@@ -1,13 +1,11 @@
 import { futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, fxRate, roundToTick } from '../../../shared/risk.ts';
 import { applyFill, roleOf } from '../../../shared/orders.ts';
-import { commissionOf } from '../lab/ledger.ts';
-import type { AlpacaMarket } from './alpaca-market.ts';
 import { continuousRoot, isIsin, type ScanCode, type ScanMarket, type ScanRow, type Bar, type BrokerAccount, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
 import type { WatchItem } from '../../../shared/schemas.ts';
 import { MINUTE_MS } from '../../../shared/time.ts';
-import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from './gateway.ts';
-import { openRiskPct } from './ibkr-mapping.ts';
+import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from '../broker/gateway.ts';
+import { openRiskPct } from '../broker/ibkr-mapping.ts';
 import { FIXTURES, MINUTES_PER_SESSION, SIMULATION, UNIVERSE, barTimes, gaussian, history, pageOf, seededRandom, seriesKey, type Fixture } from './demo-bars.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -63,21 +61,12 @@ function fillPrice(order: Pick<FakeOrder, 'price' | 'action'>, type: OrderType, 
 }
 const fixtureOf = (symbol: string) => UNIVERSE.find((f) => f.symbol === symbol);
 
+// The tests' stand-in for a broker, on a market of its own: generated stocks and prices, an account in euros.
 // fills: the desk's brackets fill as the price reaches them, as at IBKR: a limit entry at its price or better, a stop or
 // market entry at the market; then its stop at the market once touched, or its target at its price or better, the
 // other one cancelled with it; an order alone by its type. Off, nothing fills (the interface tests' broker).
-// simulated: the desk's simulation, not a stand-in for IBKR (the tests', the development's): its account says so.
-// market: the real US market (Alpaca) in place of the simulated one: its stocks, bars and last prices, the fills on them;
-// the account starts with cash alone, in dollars, and `journal`, its fills kept from before, rebuilt on it.
-type Options = { now?: () => number; tickMs?: number; fills?: boolean; simulated?: boolean; market?: RealMarket; journal?: readonly BrokerExecution[]; book?: SimBookStore };
-// On real prices, the orders still working and what the fills need of them, kept across restarts and account switches:
-// the positions come back from the journal, the orders from here.
-export type SimBook = { orders: FakeOrder[]; entryTypes: [string, OrderType][]; refs: [string, string][]; placed: [string, PlacedOrder][] };
-export type SimBookStore = { read: () => SimBook | null; write: (book: SimBook) => void };
-export type RealMarket = Pick<AlpacaMarket, 'instruments' | 'follow' | 'followAll' | 'unfollow' | 'search' | 'scan' | 'bars' | 'onBar' | 'quote' | 'onQuote' | 'onState' | 'quoteOnly' | 'state' | 'close'>;
-
-// The Simulation on real prices starts with this cash, in dollars: the market it trades is American.
-export const REAL_SIM_CASH_USD = 50_000;
+// simulated: its account says it is the Simulation's.
+type Options = { now?: () => number; tickMs?: number; fills?: boolean; simulated?: boolean };
 
 export class FakeGateway implements BrokerGateway {
   #now: () => number;
@@ -99,13 +88,7 @@ export class FakeGateway implements BrokerGateway {
   // Of the desk's brackets: the entry's order type, the reference every leg carries.
   #entryTypes = new Map<string, OrderType>();
   #refs = new Map<string, string>();
-  #market: RealMarket | null = null;
-  // On real prices: the cash and the gains taken, as the fills leave them; the ids of this run apart from the last one's.
-  #cash = REAL_SIM_CASH_USD;
-  #realized = 0;
   #idPrefix = 'SIM';
-  #book: SimBookStore | null = null;
-  #written = '';
   #account: Omit<BrokerAccount, 'positions' | 'orders'> = {
     mode: 'paper',
     connected: true,
@@ -132,43 +115,20 @@ export class FakeGateway implements BrokerGateway {
     fxToBase: { EUR: 1, USD: 0.92, HKD: 0.11 },
   };
 
-  constructor({ now = Date.now, tickMs = 1000, fills = false, simulated = false, market, journal = [], book }: Options = {}) {
+  constructor({ now = Date.now, tickMs = 1000, fills = false, simulated = false }: Options = {}) {
     this.#now = now;
     this.#fills = fills;
     if (simulated) this.#account = { ...this.#account, simulated: true };
-    if (market) {
-      this.#market = market;
-      this.#positions.clear();
-      const kept = book?.read();
-      this.#book = book ?? null;
-      this.#orders = kept?.orders ?? [];
-      this.#entryTypes = new Map(kept?.entryTypes);
-      this.#refs = new Map(kept?.refs);
-      this.#placed = new Map(kept?.placed);
-      this.#idPrefix = `SIM-${now().toString(36)}`;
-      for (const fill of journal) this.#settle(fill.symbol, fill.side === 'BUY' ? fill.qty : -fill.qty, fill.price, fill.fxToBase, fill.commission ?? 0);
-      this.#executions = journal.map((fill) => ({ ...fill }));
-      market.onQuote((quote) => this.#priced(quote));
-      market.onState(() => this.#emitAccount());
-      // Held or with an order, listed or not: followed for its price (the NAV, the fills, a close), as at IBKR.
-      const traded = [...new Set([...this.#positions.keys(), ...this.#orders.map((o) => o.symbol)])];
-      if (traded.length > 0) void market.followAll(traded.map((symbol) => ({ symbol, currency: 'USD', primaryExchange: 'SMART' })));
-      return;
-    }
     if (tickMs > 0) setInterval(() => this.#tick(tickMs), tickMs).unref();
   }
 
-  close(): void {
-    this.#market?.close();
-  }
+  close(): void {}
 
   instruments(): Instrument[] {
-    if (this.#market) return this.#market.instruments();
     return UNIVERSE.filter((f) => this.#followed.has(f.symbol)).map(toInstrument);
   }
 
   async searchSymbols(query: string): Promise<SymbolMatch[]> {
-    if (this.#market) return this.#market.search(query, this.#market.instruments().filter((i) => i.quotes === 'alpaca'));
     const wanted = query.trim().toUpperCase();
     const futures = futureRoots(query);
     return UNIVERSE.filter((f) => (isIsin(wanted) ? f.isin === wanted : f.symbol.startsWith(wanted) || f.name.toUpperCase().includes(wanted) || futures.includes(continuousRoot(f.symbol) ?? '')))
@@ -178,7 +138,6 @@ export class FakeGateway implements BrokerGateway {
 
   // IBKR's scanner on the simulated market: its stocks of that market, by the day's change or by their volume.
   async scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]> {
-    if (this.#market) return this.#market.scan(code, market);
     const change = (symbol: string) => {
       const quote = this.quote(symbol);
       return quote?.previousClose ? quote.last / quote.previousClose - 1 : 0;
@@ -197,7 +156,6 @@ export class FakeGateway implements BrokerGateway {
   }
 
   async follow(item: WatchItem): Promise<Instrument> {
-    if (this.#market) return this.#market.follow(item);
     const fixture = UNIVERSE.find((f) => f.symbol === item.symbol && f.currency === item.currency);
     if (!fixture) throw new Error(`Contrat introuvable ou hors EUR/USD : ${item.symbol}`);
     this.#followed.add(fixture.symbol);
@@ -205,14 +163,10 @@ export class FakeGateway implements BrokerGateway {
   }
 
   unfollow(symbol: string): void {
-    if (this.#market) return this.#market.unfollow(symbol);
     this.#followed.delete(symbol);
   }
 
-  // The stocks quoted, in the desk's order: on real prices, the first ones go on Alpaca's stream.
-  quoteOnly(symbols: ReadonlySet<string>): void {
-    this.#market?.quoteOnly(symbols);
-  }
+  quoteOnly(): void {}
 
   account(): BrokerAccount {
     const positions = [...this.#positions].map(([symbol, { qty, avgCost }]) => ({
@@ -224,7 +178,6 @@ export class FakeGateway implements BrokerGateway {
       tracked: true,
     }));
     const orders = this.#orders.map((o) => ({ ...o }));
-    if (this.#market) return this.#realAccount(positions, orders, this.#market);
     const { fxToBase, nav } = this.#account;
     return {
       ...this.#account,
@@ -246,24 +199,21 @@ export class FakeGateway implements BrokerGateway {
   }
 
   lastPrice(symbol: string): number | undefined {
-    if (this.#market) return this.#lastPrice.get(symbol) ?? this.#market.quote(symbol)?.last;
     return this.#lastPrice.get(symbol) ?? fixtureOf(symbol)?.price;
   }
 
   // One session only: the simulated prices trade the regular hours.
-  async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
-    if (this.#market) return this.#market.bars(symbol, period, to, session);
+  async bars(symbol: string, period: Period, to?: number, _session?: ChartSession): Promise<Bar[]> {
     const series = this.#seriesFor(symbol, period);
     return series ? pageOf(series.bars, to) : [];
   }
 
   // The simulated S&P 500.
   benchmarkBars(): Promise<Bar[]> {
-    return this.#market ? this.#market.bars('SPY', '1D') : this.bars('SPX.IND', '1D');
+    return this.bars('SPX.IND', '1D');
   }
 
-  onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session?: ChartSession): () => void {
-    if (this.#market) return this.#market.onBar(symbol, period, listener, session);
+  onBar(symbol: string, period: Period, listener: (bar: Bar) => void, _session?: ChartSession): () => void {
     this.#seriesFor(symbol, period);
     const key = seriesKey(symbol, period);
     const listeners = this.#barListeners.get(key) ?? new Set();
@@ -279,20 +229,10 @@ export class FakeGateway implements BrokerGateway {
 
   onQuote(listener: (quote: Quote) => void): () => void {
     this.#quoteListeners.add(listener);
-    // On real prices, the last ones read so far at once: the stream only tells the trades from now on.
-    for (const instrument of this.#market?.instruments() ?? []) {
-      const quote = this.quote(instrument.symbol);
-      if (quote) listener(quote);
-    }
     return () => this.#quoteListeners.delete(listener);
   }
 
   quote(symbol: string): Quote | undefined {
-    if (this.#market) {
-      const quote = this.#market.quote(symbol);
-      const set = this.#lastPrice.get(symbol);
-      return quote && set !== undefined ? { ...quote, last: set } : quote;
-    }
     const fixture = fixtureOf(symbol);
     const last = this.lastPrice(symbol);
     if (!fixture || last === undefined) return undefined;
@@ -304,8 +244,6 @@ export class FakeGateway implements BrokerGateway {
   #placedUnder(ref: string, symbol: string): [PlacedOrder, boolean] {
     const existing = this.#placed.get(ref);
     if (existing) return [existing, false];
-    // On real prices, no order on a stock Alpaca does not price: nothing would ever fill it.
-    if (this.#market && this.lastPrice(symbol) === undefined) throw new OrderRefused(t('Pas de cours pour {symbol}.', { symbol }));
     const placed = { brokerOrderId: `${this.#idPrefix}-${this.#placed.size + 1}-${symbol}` };
     this.#placed.set(ref, placed);
     return [placed, true];
@@ -354,14 +292,6 @@ export class FakeGateway implements BrokerGateway {
       return [{ id: `${placed.brokerOrderId}-${leg}`, symbol: order.symbol, action: exit, role: leg, price, orderType: leg === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket, tif: 'GTC', ...(order.outsideRth && leg === 'target' ? { outsideRth: true } : {}) }];
     });
     this.#refs.set(placed.brokerOrderId, order.ref);
-    // At the market on real prices: it waits for the session, as at a broker, and fills at its first trade.
-    if (order.price === null && this.#market && last !== undefined) {
-      this.#orders.push({ id, symbol: order.symbol, action: order.action, role, price: last, orderType: 'MKT', qty: order.qty, ownedByDesk: true, bracket, tif: order.tif ?? 'DAY' }, ...legs);
-      if (bracket !== null) this.#entryTypes.set(id, 'MKT');
-      if (this.#fills) this.#match(order.symbol);
-      this.#emitAccount();
-      return placed;
-    }
     // At the market: filled at once at the last price, as the simulated market has no queue.
     if (order.price === null) {
       if (last === undefined) throw new OrderRefused(t('Pas de cours pour {symbol}.', { symbol: order.symbol }));
@@ -400,11 +330,7 @@ export class FakeGateway implements BrokerGateway {
     const id = `CLOSE-${symbol}-${this.#executions.length + 1}`;
     const close: FakeOrder = { id, symbol, action: held.qty > 0 ? 'SELL' : 'BUY', role: 'target', price: last, qty: Math.abs(held.qty), ownedByDesk: true, bracket: null };
     this.#orders = this.#orders.filter((o) => o.symbol !== symbol || !o.ownedByDesk);
-    // On real prices, a market order like any: out of the session it waits for the next one.
-    if (this.#market) {
-      this.#orders.push({ ...close, orderType: 'MKT', tif: 'DAY' });
-      if (this.#fills) this.#match(symbol);
-    } else this.#fill(close, last);
+    this.#fill(close, last);
     this.#emitAccount();
     return { brokerOrderId: id };
   }
@@ -444,7 +370,7 @@ export class FakeGateway implements BrokerGateway {
     const desk = (o: WorkingOrder) => o.symbol === symbol && o.ownedByDesk && o.bracket !== null;
     for (const entry of this.#orders.filter((o) => desk(o) && o.role === 'entry')) {
       const type = this.#triggered(entry, this.#entryTypes.get(entry.id) ?? 'LMT', last);
-      const at = this.#inSession(entry, type) ? fillPrice(entry, type, last) : null;
+      const at = fillPrice(entry, type, last);
       if (at === null) continue;
       this.#fill(entry, at);
       this.#orders = this.#orders.filter((o) => o !== entry);
@@ -453,7 +379,7 @@ export class FakeGateway implements BrokerGateway {
       const waiting = this.#orders.some((o) => o.bracket === leg.bracket && o.role === 'entry');
       if (waiting || !this.#orders.includes(leg)) continue;
       const type = leg.role === 'stop' ? 'STP' : 'LMT';
-      const at = this.#inSession(leg, type) ? fillPrice(leg, type, last) : null;
+      const at = fillPrice(leg, type, last);
       if (at === null) continue;
       this.#fill(leg, at);
       // Its siblings reduced by what it sold, gone once nothing is left: a bracket's stop and target, of one size, take
@@ -464,26 +390,17 @@ export class FakeGateway implements BrokerGateway {
     // The desk's orders alone, by their own type.
     for (const single of this.#orders.filter((o) => o.symbol === symbol && o.ownedByDesk && o.bracket === null)) {
       const type = this.#triggered(single, single.orderType ?? 'LMT', last);
-      const at = this.#inSession(single, type) ? fillPrice(single, type, last) : null;
+      const at = fillPrice(single, type, last);
       if (at === null) continue;
       this.#fill(single, at);
       this.#orders = this.#orders.filter((o) => o !== single);
     }
   }
 
-  // On real prices, an order trades only on a price of its session, as at IBKR: at the market and the stops in the
-  // regular hours, a limit before and after them too when it allows it. Out of it, it waits for the next trade in it:
-  // a market order sent on a Sunday fills at Monday's open. The simulated market trades the regular hours alone.
-  #inSession(order: FakeOrder, type: OrderType): boolean {
-    if (!this.#market) return true;
-    const session = this.#market.quote(order.symbol)?.session;
-    return session === 'regular' || (order.outsideRth === true && (type === 'LMT' || type === 'STPLMT') && (session === 'pre' || session === 'post'));
-  }
-
   // A stop limit whose stop the price reaches, in its session, becomes its limit and stays so, as at IBKR: past the
   // limit on a gap, it waits there instead of filling at any price.
   #triggered(order: FakeOrder, type: OrderType, last: number): OrderType {
-    if (type !== 'STPLMT' || order.limitPrice == null || !this.#inSession(order, type) || (buys(order) ? last < order.price : last > order.price)) return type;
+    if (type !== 'STPLMT' || order.limitPrice == null || (buys(order) ? last < order.price : last > order.price)) return type;
     order.price = order.limitPrice;
     order.orderType = 'LMT';
     delete order.limitPrice;
@@ -495,7 +412,7 @@ export class FakeGateway implements BrokerGateway {
   // short, never back. A bracket's waits for its entry to fill.
   #trail(symbol: string): void {
     const last = this.lastPrice(symbol);
-    const fixture = this.#market ? { minTick: 0.01 } : fixtureOf(symbol);
+    const fixture = fixtureOf(symbol);
     if (last === undefined || !fixture) return;
     for (const order of this.#orders) {
       if (order.symbol !== symbol || !order.trail || this.#orders.some((o) => o !== order && o.bracket !== null && o.bracket === order.bracket && o.role === 'entry')) continue;
@@ -508,10 +425,9 @@ export class FakeGateway implements BrokerGateway {
   #fill(order: FakeOrder, price: number): void {
     const signed = buys(order) ? order.qty : -order.qty;
     const currency = this.#currencyOf(order.symbol);
-    const fxToBase = this.#market ? 1 : fxRate(this.#account.fxToBase, currency);
-    // On real prices, IBKR's fixed pricing on US stocks, as the lab's; the simulated market keeps its flat fee.
-    const commission = this.#market ? commissionOf(order.qty, price) : COMMISSION;
-    this.#settle(order.symbol, signed, price, fxToBase, commission);
+    const fxToBase = fxRate(this.#account.fxToBase, currency);
+    const commission = COMMISSION;
+    this.#settle(order.symbol, signed, price);
     const n = this.#executions.length + 1;
     this.#executions.push({
       execId: `${order.id}.${n}`,
@@ -528,57 +444,15 @@ export class FakeGateway implements BrokerGateway {
     });
   }
 
-  // A fill on the position, and on real prices on the cash and the gains taken too.
-  #settle(symbol: string, signed: number, price: number, fxToBase: number, commission: number): void {
+  #settle(symbol: string, signed: number, price: number): void {
     const held = this.#positions.get(symbol) ?? { qty: 0, avgCost: 0 };
-    const closed = held.qty !== 0 && Math.sign(signed) !== Math.sign(held.qty) ? Math.min(Math.abs(signed), Math.abs(held.qty)) : 0;
-    this.#realized += closed * (price - held.avgCost) * Math.sign(held.qty) * fxToBase - commission;
-    this.#cash -= signed * price * fxToBase + commission;
     const next = applyFill(held, signed, price);
     if (next.qty === 0) this.#positions.delete(symbol);
     else this.#positions.set(symbol, next);
   }
 
   #currencyOf(symbol: string) {
-    return this.#market ? 'USD' : fixtureOf(symbol)!.currency;
-  }
-
-  // A real last price: the orders it reaches fill, the trailing stops follow, the pages get it; the account moves when
-  // the stock is held or has an order.
-  #priced(quote: Quote): void {
-    // Held or ordered before the fills: an order filled to the last share still moves the account.
-    const concerned = this.#positions.has(quote.symbol) || this.#orders.some((o) => o.symbol === quote.symbol);
-    this.#lastPrice.delete(quote.symbol);
-    this.#trail(quote.symbol);
-    if (this.#fills) this.#match(quote.symbol);
-    for (const listener of this.#quoteListeners) listener(quote);
-    if (concerned) this.#emitAccount();
-  }
-
-  // The account on real prices, from its cash and its positions at their last price (unknown while one has none).
-  // ponytail: a cash account without margin; its day P&L is the desk's own, counted on the value (day-pnl.ts).
-  #realAccount(positions: BrokerAccount['positions'], orders: BrokerAccount['orders'], market: RealMarket): BrokerAccount {
-    const fxToBase = { USD: 1 };
-    const value = positions.reduce((sum, p) => sum + p.qty * p.marketPrice, 0);
-    const nav = this.#cash + value;
-    const unrealizedPnl = positions.reduce((sum, p) => sum + p.qty * (p.marketPrice - p.avgCost), 0);
-    return {
-      mode: 'paper',
-      simulated: true,
-      connected: true,
-      baseCurrency: 'USD',
-      nav,
-      grossPositionValue: positions.reduce((sum, p) => sum + Math.abs(p.qty * p.marketPrice), 0),
-      dayPnl: 0,
-      openRiskPct: openRiskPct(positions, activeStops(orders), fxToBase, nav),
-      marginCushion: 1,
-      balances: { cash: this.#cash, buyingPower: this.#cash, availableFunds: this.#cash, excessLiquidity: nav, initMargin: 0, maintMargin: 0, unrealizedPnl, realizedPnl: this.#realized, accruedCash: 0 },
-      cashByCurrency: [{ currency: 'USD', amount: this.#cash, base: this.#cash }],
-      fxToBase,
-      positions,
-      orders,
-      feed: market.state(),
-    };
+    return fixtureOf(symbol)!.currency;
   }
 
   #seriesFor(symbol: string, period: Period) {
@@ -649,24 +523,7 @@ export class FakeGateway implements BrokerGateway {
     }
   }
 
-  // Every change of the orders ends here: on real prices, the book kept when it changed.
   #emitAccount(): void {
-    this.#keepBook();
     for (const listener of this.#accountListeners) listener(this.account());
-  }
-
-  #keepBook(): void {
-    if (!this.#book) return;
-    const working = (id: string) => this.#orders.some((o) => o.id === id || o.bracket === id || o.id.startsWith(`${id}-`));
-    const book: SimBook = {
-      orders: this.#orders,
-      entryTypes: [...this.#entryTypes].filter(([id]) => working(id)),
-      refs: [...this.#refs].filter(([id]) => working(id)),
-      placed: [...this.#placed].filter(([, placed]) => working(placed.brokerOrderId)),
-    };
-    const text = JSON.stringify(book);
-    if (text === this.#written) return;
-    this.#book.write(book);
-    this.#written = text;
   }
 }

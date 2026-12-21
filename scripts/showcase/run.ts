@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
 import { setDeskPassword } from '../../engine/src/settings/desk-auth.ts';
 import { architecturePicture, DEMO_PASSWORD, launch, stills, toMp4 } from './capture.ts';
+import { showcaseEngine } from './engine.ts';
 import { voiceFilm } from './voice.ts';
 import { FLEX_SYNC_HOURS } from '../../shared/schemas.ts';
 import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
 
-// npm run showcase [dossier] : a throwaway demo engine (simulated broker, seeded trades) and web server, the pictures and
+// npm run showcase [dossier] : a throwaway demo engine (the tests' broker, seeded trades) and web server, the pictures and
 // the voice film shot on them (voice.ts: the desk driven by voice, a silent MP4 through the machine's ffmpeg or the
 // project's), and, with a showcase page of your own (scripts/showcase/page.local.html, never committed), that page as
 // index.html beside them and the architecture's picture cut from it. Needs the page built (npm run build) for the
@@ -59,6 +60,7 @@ function start(command: string, args: string[], env: Record<string, string>, log
 
 const work = mkdtempSync(join(tmpdir(), 'flight-desk-showcase-'));
 const children: ChildProcess[] = [];
+let stopEngine = async () => undefined as void;
 try {
   mkdirSync(OUT, { recursive: true });
   seedDemo(join(work, 'desk.db'));
@@ -66,26 +68,11 @@ try {
   seedAnalysis(join(work, 'desk-lists.db'), Date.now(), process.env.SHOWCASE_LANG === 'en' ? 'en' : 'fr');
   // Its own password, for the login screen to open the gallery.
   setDeskPassword(join(work, 'desk-auth.json'), DEMO_PASSWORD);
-  const enginePort = await freePort();
+  const engine = await showcaseEngine(work);
+  stopEngine = engine.close;
+  const enginePort = engine.port;
   const webPort = await freePort();
-  const engineLog = join(work, 'engine.log');
   const webLog = join(work, 'web.log');
-  const engine = start(
-    process.execPath,
-    ['engine/src/main.ts'],
-    {
-      DESK_BROKER: 'fake',
-      ENGINE_PORT: String(enginePort),
-      DESK_DB_PATH: join(work, 'desk.db'),
-      DESK_LIVE_DB_PATH: join(work, 'desk-live.db'),
-      DESK_LISTS_PATH: join(work, 'desk-lists.db'),
-      DESK_LAB_DB_PATH: join(work, 'desk-lab.db'),
-      DESK_AUTH_PATH: join(work, 'desk-auth.json'),
-    },
-    engineLog,
-  );
-  children.push(engine);
-  await ready(`http://127.0.0.1:${enginePort}/api/session`, engine, engineLog);
   const web = start(join(ROOT, 'node_modules/.bin/vite'), ['--port', String(webPort), '--strictPort'], { ENGINE_PORT: String(enginePort) }, webLog);
   children.push(web);
   const url = `http://localhost:${webPort}/`;
@@ -116,5 +103,6 @@ try {
   }
 } finally {
   for (const child of children) child.kill();
+  await stopEngine();
   rmSync(work, { recursive: true, force: true });
 }

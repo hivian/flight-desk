@@ -135,7 +135,7 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
   app.get(`${API.lab}/harvest`, async () => harvester.status());
   // From Alpaca once its keys are set, whatever the account. Without them, from the broker, never on the live session
   // (the harvest follows contracts and asks IBKR for history, the paper gateway does that) nor on the Simulation, whose
-  // prices are its own. Harvesting again from Alpaca (`replace`) rewrites the bars the runs read: never while one plays.
+  // prices are Alpaca's and stop with its keys. Harvesting again from Alpaca (`replace`) rewrites the bars the runs read: never while one plays.
   app.post(`${API.lab}/harvest`, async (request, reply) => {
     const body = parsed(HarvestRequest, request.body ?? {}, reply);
     if (!body) return reply;
@@ -143,7 +143,7 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
     if (body.replace && status.source !== 'alpaca') return reply.code(409).send({ error: t('Récolter à nouveau depuis Alpaca demande ses clés (Réglages › Données).') });
     if (body.replace && store.runs.all().some((run) => run.status === 'playing')) return reply.code(409).send({ error: t('Un run joue : mets-le en pause avant de remplacer les bougies qu’il lit.') });
     if (status.source !== 'alpaca' && gateway.account().mode === 'live') return reply.code(409).send({ error: t('La récolte se fait depuis le compte démo, jamais depuis le réel.') });
-    if (status.source !== 'alpaca' && gateway.account().simulated) return reply.code(409).send({ error: t('La Simulation n’a pas de vraies bougies : récolte depuis le compte démo, ou pose tes clés Alpaca.') });
+    if (status.source !== 'alpaca' && gateway.account().simulated) return reply.code(409).send({ error: t('Sans les clés d’Alpaca, la récolte se fait depuis le compte démo : pose-les dans Réglages › Données.') });
     return harvester.start(body);
   });
 }

@@ -6,7 +6,7 @@ import { MCP_PATH } from '../../../shared/api.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 import type { Bar } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
-import { FakeGateway } from '../broker/fake-gateway.ts';
+import { FakeGateway } from '../testing/fake-gateway.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk, type Desk } from '../desk.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';

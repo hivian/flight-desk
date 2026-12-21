@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 import { DataSourcesForm } from '../settings/DataSourcesForm.tsx';
-import { OnboardingSteps, SetupScreen } from './Onboarding.tsx';
+import { NoAccount, OnboardingSteps, SetupScreen } from './Onboarding.tsx';
 
 type Call = { url: string; method: string; body: unknown };
 // The engine as the page sees it: an answer per method and path, every call kept.
@@ -53,8 +53,8 @@ describe('the desk’s first opening', () => {
     await settle();
     expect(calls.find((call) => call.url === API.setup)?.body).toEqual({ name: 'Ada', password: 'un mot de passe' });
     // The next steps waiting, for this browser and the engine.
-    expect(calls.find((call) => call.url === `${API.prefs}/onboarding`)?.body).toEqual({ step: 'broker' });
-    expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'broker' });
+    expect(calls.find((call) => call.url === `${API.prefs}/onboarding`)?.body).toEqual({ step: 'alpaca' });
+    expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'alpaca' });
     expect(created).toHaveBeenCalledOnce();
   });
 
@@ -101,6 +101,53 @@ describe('the desk’s first opening', () => {
 
 describe('the optional data sources', () => {
   const off = { news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } };
+  const on = { news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: false } };
+  const simCard = () => screen.getByRole('radio', { name: /^Simulation/ }) as HTMLButtonElement;
+
+  it('lets Alpaca\'s keys wait, saying where they go later; the Simulation then waits for them', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'alpaca' }));
+    engine({ [`GET ${API.dataSettings}`]: () => json(off), [`GET ${API.session}`]: () => json({ authenticated: true, mode: 'paper' }), [`PUT ${API.prefs}/onboarding`]: noContent });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Clés Alpaca' })).toBeTruthy();
+    const step = screen.getByRole('region', { name: 'Clés Alpaca' });
+    expect(step.textContent).toContain('Facultatif');
+    expect(step.textContent).toContain('Réglages › Données');
+    expect(step.textContent).toContain('vrais cours des actions US, différés de 15 min');
+    expect(step.textContent).toContain('jamais dans le navigateur');
+    fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }));
+    await settle();
+    expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'broker' });
+    expect(screen.getByRole('heading', { name: 'Ton courtier' })).toBeTruthy();
+    expect(simCard().disabled).toBe(true);
+    expect(simCard().textContent).toContain('Demande les clés gratuites d’Alpaca : Réglages › Données.');
+  });
+
+  it('takes Alpaca\'s keys at their step, then opens the Simulation to a pick', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'alpaca' }));
+    let keys = off;
+    const calls = engine({
+      [`GET ${API.dataSettings}`]: () => json(keys),
+      [`PUT ${API.dataSettings}`]: () => json((keys = on)),
+      [`GET ${API.session}`]: () => json({ authenticated: true, mode: 'paper' }),
+      [`PUT ${API.prefs}/onboarding`]: noContent,
+    });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    expect(screen.queryByRole('form', { name: 'Fondamentaux (Eulerpool)' })).toBeNull();
+    type('Identifiant de clé (Key ID)', 'PKTESTKEY0001');
+    type('Clé secrète (Secret Key)', 'secretsecret0001');
+    fireEvent.submit(screen.getByRole('form', { name: 'Alpaca : cours US et news' }));
+    await settle();
+    expect(calls.find((call) => call.url === API.dataSettings && call.method === 'PUT')?.body).toEqual({ alpaca: { key: 'PKTESTKEY0001', secret: 'secretsecret0001' } });
+    expect(document.body.innerHTML).not.toContain('secretsecret0001');
+    // Given: nothing left to skip.
+    expect(screen.queryByRole('button', { name: 'Plus tard' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continuer' }));
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Ton courtier' })).toBeTruthy();
+    expect(simCard().disabled).toBe(false);
+  });
 
   it('asks each key, says what it adds, sends it once and never shows it again; the rest of the page learns it', async () => {
     const on = { ...off, fundamentals: { configured: true } };
@@ -125,9 +172,25 @@ describe('the optional data sources', () => {
 
 });
 
+describe('the desk with no account open', () => {
+  it('says why, and points to the keys right below rather than to the settings', async () => {
+    engine({
+      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
+      [`GET ${API.session}`]: () => json({ authenticated: true, mode: null }),
+    });
+    render(<NoAccount failure={'Compte démo : IB Gateway injoignable sur 127.0.0.1:4002.\nSimulation : La Simulation demande les clés gratuites d’Alpaca.'} />);
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Aucun compte ouvert' })).toBeTruthy();
+    expect(document.body.textContent).toContain('IB Gateway injoignable sur 127.0.0.1:4002.');
+    expect((screen.getByRole('radio', { name: /^Simulation/ }) as HTMLButtonElement).textContent).toContain('ci-dessous');
+    expect(screen.getByRole('form', { name: 'Alpaca : cours US et news' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Réglages › Données');
+  });
+});
+
 describe('the desk run whole by Docker Compose', () => {
   const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, ...ibkr }, hermes: { configured: false, discord: false, state: 'ready', error: null, ...hermes } });
-  const session = { authenticated: true, broker: 'ibkr', mode: 'sim' };
+  const session = { authenticated: true, mode: 'sim' };
 
   it('opens the paper account once its IBKR login is given, the password kept as typed and never shown again', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
