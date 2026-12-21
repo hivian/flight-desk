@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import type { Bar, Company, Instrument, Period, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
-import { FakeGateway } from './testing/fake-gateway.ts';
+import { IbkrDouble } from './testing/ibkr-double.ts';
 import { barsLiveFeed } from './broker/market-routes.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';
@@ -33,7 +33,7 @@ afterEach(async () => {
 });
 
 type ServeOptions = Partial<Parameters<typeof buildServer>[0]>;
-const serve = (options: ServeOptions = {}, gateway = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 })) => {
+const serve = (options: ServeOptions = {}, gateway = new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 })) => {
   const app = buildServer({ ...createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW), allowedHosts: new Set(['localhost']), logger: false, ...options });
   closers.push(() => app.close());
   return app;
@@ -86,7 +86,7 @@ describe('fundamentals and company of the chart', () => {
 
 describe('bars', () => {
   it('say why the broker gave none', async () => {
-    const broken = new (class extends FakeGateway {
+    const broken = new (class extends IbkrDouble {
       override async bars(): Promise<Bar[]> {
         throw new Error('IBKR ne répond pas');
       }
@@ -205,7 +205,7 @@ describe('Flex settings', () => {
 
 describe('rules of process and notes', () => {
   it('writes a rule, refuses a decision on a missing one or one it cannot take, and lists the notes', async () => {
-    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
     const written = await app.inject({ method: 'POST', url: API.rules, payload: { text: 'Pas plus de trois trades par jour' } });
@@ -222,7 +222,7 @@ describe('rules of process and notes', () => {
   });
 
   it('keeps how far the journal is read, never back, and tells every page', async () => {
-    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
     const first = desk.coaching.recordNote('signal', 'Signal du jour : SYM.', SIMULATED_NOW, 'SYM');
@@ -295,7 +295,7 @@ describe('the page and the errors', () => {
 });
 
 describe('watchlists, when something is missing or fails', () => {
-  class Unreliable extends FakeGateway {
+  class Unreliable extends IbkrDouble {
     override async searchSymbols(): Promise<SymbolMatch[]> {
       throw new Error('IBKR ne répond pas');
     }

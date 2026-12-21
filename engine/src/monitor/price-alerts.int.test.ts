@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { Bar, ChartSession, PriceAlert, Quote } from '../../../shared/schemas.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { tradingHours } from '../broker/trading-hours.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
@@ -33,7 +33,7 @@ const closers: (() => unknown)[] = [];
 afterEach(async () => {
   for (const close of closers.splice(0)) await close();
 });
-const deskOf = () => createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+const deskOf = () => createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
 
 describe('price alerts', () => {
   it('waits for the price to reach the alert from the side it was set on, and triggers each once', () => {

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { FortuneoImport, FortuneoReport } from '../../../shared/schemas.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
@@ -25,7 +25,7 @@ afterEach(async () => {
 describe('Fortuneo statements through the routes', () => {
   it('imports each statement once, reads the report from them, refuses what is not one, and takes one out', async () => {
     const lists = openDatabase(':memory:');
-    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists });
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists });
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
     const post = (name: string, content: string, broker = 'fortuneo') => app.inject({ method: 'POST', url: `${API.statements}/${broker}/files`, payload: { name, content } });

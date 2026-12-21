@@ -91,5 +91,24 @@
     ],
     "typescript/require-array-sort-compare": "off",
     "vitest/no-standalone-expect": "off"
-  }
+  },
+  "overrides": [
+    {
+      "files": ["engine/**", "shared/**", "web/**", "scripts/**"],
+      "excludeFiles": ["**/*.test.ts", "**/*.test.tsx", "engine/src/testing/**", "engine/src/test-fixtures.ts", "scripts/showcase/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/testing/*"],
+                "message": "The generated market and the broker doubles are for the tests and the showcase only: the product trades on real prices."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

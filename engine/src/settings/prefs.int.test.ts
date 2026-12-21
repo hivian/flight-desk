@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import { language, setLanguage } from '../../../shared/i18n.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
@@ -15,7 +15,7 @@ afterEach(async () => {
 describe('preferences through the routes', () => {
   it('keeps a preference by key in the lists database, says when there is none, and refuses a stray key', async () => {
     const lists = openDatabase(':memory:');
-    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists });
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists });
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
 
@@ -34,7 +34,7 @@ describe('preferences through the routes', () => {
 
   it('tags each copy, refuses a write over a copy another page replaced, and tags the write', async () => {
     let at = SIMULATED_NOW;
-    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => at, { lists: openDatabase(':memory:') });
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => at, { lists: openDatabase(':memory:') });
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
     const first = await app.inject({ method: 'PUT', url: `${API.prefs}/screens`, payload: [1] });
@@ -56,7 +56,7 @@ describe('preferences through the routes', () => {
   });
 
   it('switches the engine to the language kept as a preference, and refuses an unknown one', async () => {
-    const desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists: openDatabase(':memory:') });
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists: openDatabase(':memory:') });
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
     closers.push(() => setLanguage('fr'));

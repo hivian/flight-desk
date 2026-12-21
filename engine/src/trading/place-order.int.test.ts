@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OrderRequest, type LimitConfig } from '../../../shared/schemas.ts';
 import type { BracketOrder, BrokerGateway } from '../broker/gateway.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { OrderRefused } from '../broker/gateway.ts';
 import { DEFAULT_LIMIT_CONFIG } from './limit-store.ts';
 import { openDatabase } from '../db/database.ts';
@@ -12,7 +12,7 @@ import { placeOrder } from './place-order.ts';
 type Failure = 'before' | 'after';
 
 function brokerFailing(failures: Failure[]): BrokerGateway & { calls: BracketOrder[] } {
-  const fake = new FakeGateway({ tickMs: 0 });
+  const fake = new IbkrDouble({ tickMs: 0 });
   const calls: BracketOrder[] = [];
   return {
     instruments: () => fake.instruments(),
@@ -184,7 +184,7 @@ describe('placeOrder', () => {
   it('refuses a bracket against the shares held, which would reverse the position', async () => {
     const gateway = brokerFailing([]);
     const store = createDecisionStore(openDatabase(':memory:'));
-    // The simulated account is long 30 AIR: a short bracket on AIR goes against it.
+    // The double's account is long 30 AIR: a short bracket on AIR goes against it.
     expect(await placeOrder(deps(gateway, store), OrderRequest.parse(airbusOrder({ side: 'SHORT', entry: 152, stop: 155, target: 144 })))).toMatchObject({ kind: 'invalid', issue: 'AGAINST_POSITION', held: 30 });
     expect(gateway.calls).toEqual([]);
   });

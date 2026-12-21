@@ -5,15 +5,17 @@ import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { ScriptedBroker, SIMULATED_NOW } from '../test-fixtures.ts';
+import { fakeSimulation } from '../testing/fake-alpaca.ts';
+import { US_SYMBOLS } from '../testing/generated-market.ts';
 
 describe('the scanner routes', () => {
-  it("ranks the simulated market's stocks, and follows one of them for its chart without a list", async () => {
+  it("ranks an IBKR account's stocks by its scanner, and follows one of them for its chart without a list", async () => {
     const app = buildServer({ ...createDesk(openDatabase(':memory:'), new ScriptedBroker(), () => SIMULATED_NOW), allowedHosts: new Set(['localhost']), logger: false });
     try {
       const scanned = await app.inject(`${API.scanner}?scan=TOP_PERC_GAIN&market=US`);
       expect(scanned.statusCode).toBe(200);
       const rows = scanned.json<ScanRow[]>();
-      // The US stocks of the simulated market, ranked from 1; no future, index nor cryptocurrency.
+      // The double's US stocks, ranked from 1; no future, index nor cryptocurrency.
       expect(rows.map((row) => row.symbol).sort()).toEqual(['AAPL', 'AMZN', 'META', 'MSFT', 'NVDA', 'TSLA']);
       expect(rows.map((row) => row.rank)).toEqual([1, 2, 3, 4, 5, 6]);
       expect(rows.find((row) => row.symbol === 'TSLA')).toEqual(expect.objectContaining({ name: 'Tesla', currency: 'USD', exchange: 'NASDAQ' }));
@@ -32,6 +34,23 @@ describe('the scanner routes', () => {
       expect((await follow('BNP')).statusCode).toBe(404);
     } finally {
       await app.close();
+    }
+  });
+
+  it("ranks the Simulation's stocks by Alpaca's screener, US only, and follows one at its price", async () => {
+    const { broker } = await fakeSimulation({ now: () => SIMULATED_NOW });
+    const app = buildServer({ ...createDesk(openDatabase(':memory:'), broker, () => SIMULATED_NOW), allowedHosts: new Set(['localhost']), logger: false });
+    try {
+      const gainers = (await app.inject(`${API.scanner}?scan=TOP_PERC_GAIN&market=US`)).json<ScanRow[]>();
+      const losers = (await app.inject(`${API.scanner}?scan=TOP_PERC_LOSE&market=US`)).json<ScanRow[]>();
+      expect([...gainers, ...losers].map((row) => row.symbol).sort()).toEqual([...US_SYMBOLS].sort());
+      expect(gainers[0]).toMatchObject({ rank: 1, currency: 'USD' });
+      expect((await app.inject(`${API.scanner}?scan=TOP_PERC_GAIN&market=PARIS`)).json()).toEqual([]);
+      const followed = await app.inject({ method: 'POST', url: `${API.scanner}/follow`, payload: { symbol: gainers[0]!.symbol } });
+      expect(followed.json<WatchlistsState>().instruments.find((i) => i.symbol === gainers[0]!.symbol)).toMatchObject({ quotes: 'alpaca' });
+    } finally {
+      await app.close();
+      broker.close();
     }
   });
 });

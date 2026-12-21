@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { MailSettingsChange } from '../../../shared/schemas.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import type { Alert } from '../monitor/alerts.ts';
@@ -21,7 +21,7 @@ function desk(failing = false) {
     if (failing) throw new Error('Invalid login: 535 Authentication failed');
     sent.push({ account, alert });
   };
-  const app = buildServer({ ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, mail: { settings, notifier } });
+  const app = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, mail: { settings, notifier } });
   return { app, file, sent };
 }
 

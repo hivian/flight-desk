@@ -7,7 +7,7 @@ import { t } from '../../shared/i18n.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { returningTrader } from '../../engine/src/browser-fixtures.ts';
-import { FakeGateway } from '../../engine/src/testing/fake-gateway.ts';
+import { IbkrDouble } from '../../engine/src/testing/ibkr-double.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';
@@ -142,7 +142,7 @@ export async function voiceFilm(
   if (!existsSync(join(WEB_ROOT, 'index.html'))) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
   mkdirSync(out, { recursive: true });
   // The simulated broker the demo engine runs on: its quotes move, the watchlist's with them.
-  const broker = new FakeGateway();
+  const broker = new IbkrDouble();
   const pushes = createPushFeed();
   const voice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
   const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { voice });

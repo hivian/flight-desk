@@ -4,7 +4,8 @@ import type { HarvestStatus, LabRun, LabState, LabSymbol } from '../../../shared
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { Bar, Drawing, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { fakeSimulation } from '../testing/fake-alpaca.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
@@ -22,7 +23,7 @@ let app: ReturnType<typeof buildServer>;
 beforeEach(() => {
   db = openDatabase(':memory:');
   labDb = openDatabase(':memory:');
-  desk = createDesk(db, new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb });
+  desk = createDesk(db, new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb });
   app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
 });
 afterEach(async () => {
@@ -40,7 +41,7 @@ const runs = `${API.lab}/runs`;
 describe('the lab routes', () => {
   it('refuses to harvest from the live account', async () => {
     await app.close();
-    const live = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 });
+    const live = new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 });
     const paper = live.account.bind(live);
     Object.assign(live, { account: () => ({ ...paper(), mode: 'live' as const }) });
     app = buildServer({ ...createDesk(db, live, () => SIMULATED_NOW, { lab: labDb }), allowedHosts: new Set(['localhost']), logger: false });
@@ -51,7 +52,7 @@ describe('the lab routes', () => {
 
   it('harvests from Alpaca on any account once its keys are set, never the Simulation’s bars, and replaces only when no run plays', async () => {
     await app.close();
-    const sim = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0, simulated: true });
+    const { broker: sim } = await fakeSimulation({ now: () => SIMULATED_NOW });
     app = buildServer({ ...createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb }), allowedHosts: new Set(['localhost']), logger: false });
     const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(refused.statusCode).toBe(409);
@@ -70,6 +71,7 @@ describe('the lab routes', () => {
     const started = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(started.json<HarvestStatus>()).toMatchObject({ running: true, source: 'alpaca', sources: ['ibkr'] });
     await vi.waitFor(async () => expect((await app.inject({ method: 'GET', url: `${API.lab}/harvest` })).json<HarvestStatus>()).toMatchObject({ running: false, sources: ['alpaca', 'ibkr'] }));
+    sim.close();
   });
 
   it('lists the universe with what is harvested, and the harvest status', async () => {

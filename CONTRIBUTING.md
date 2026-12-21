@@ -24,7 +24,9 @@ npm run web      # the page on http://127.0.0.1:5180, with hot reload, /api rela
 
 Without any IBKR login, the Simulation gives you quotes, fills and an account on real US prices, delayed 15 minutes:
 enter a free Alpaca account's keys in the setup or in Settings › Data. The tests never reach Alpaca nor IBKR: they run
-on stand-ins under `engine/src/testing/`.
+on stand-ins under `engine/src/testing/`, a fake Alpaca for the Simulation and an IBKR double (an account in euros, on
+margin) for the IB Gateway accounts, both priced by a generated market. Only the tests and `scripts/showcase` may
+import that folder: the lint refuses it anywhere else, and the Docker image leaves it out.
 
 ## Layout
 

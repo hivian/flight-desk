@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { openDatabase } from '../db/database.ts';
@@ -104,7 +104,7 @@ describe('the desk run by Docker Compose', () => {
 
   it('takes the credentials from the page, refuses them malformed, and never sends them back', async () => {
     const { calls, stack: made } = stack();
-    const app = buildServer({ ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, stack: made });
+    const app = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, stack: made });
     expect((await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'two words', password: 'x' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'line\nbreak' } })).statusCode).toBe(400);
     const given = await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'secret pass' } });
@@ -116,7 +116,7 @@ describe('the desk run by Docker Compose', () => {
     const read = await app.inject(API.stackSettings);
     expect(read.json().hermes).toMatchObject({ configured: true, state: 'ready' });
     expect(read.body).not.toMatch(/secret pass|sk-ant/);
-    const without = buildServer({ ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false });
+    const without = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false });
     expect((await without.inject(API.stackSettings)).statusCode).toBe(404);
   });
 });

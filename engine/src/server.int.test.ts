@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { type Bar, type OrderPlaced, type OrderRequest, type AccountHistory, type FlexStatus, type SymbolMatch, type TradeSummary, type TradeFill, type TradingRule, type WatchlistsState, type Drawing, type DrawingSet } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
-import { FakeGateway } from './testing/fake-gateway.ts';
+import { IbkrDouble } from './testing/ibkr-double.ts';
 import type { BrokerExecution, BrokerGateway } from './broker/gateway.ts';
 import { DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
 import { openDatabase, type Db } from './db/database.ts';
@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { createDeskAuth, setDeskPassword } from './settings/desk-auth.ts';
 
 let db: Db;
-let gateway: FakeGateway;
+let gateway: IbkrDouble;
 let app: ReturnType<typeof buildServer>;
 
 const serverOn = (broker: BrokerGateway, journal: Db) =>
@@ -30,7 +30,7 @@ const serverOn = (broker: BrokerGateway, journal: Db) =>
 beforeEach(() => {
   db = openDatabase(':memory:');
   // Followed from the start: the fills the tests record are the desk's, not an older history.
-  gateway = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 });
+  gateway = new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 });
   app = serverOn(gateway, db);
   return () => app.close();
 });
@@ -49,7 +49,7 @@ describe('closing', () => {
 describe('live quotes', () => {
   it('quotes the chart and the list a page shows while its stream is open, and a stock added to that list', async () => {
     const quoted: string[][] = [];
-    const broker = Object.assign(new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), { quoteOnly: (symbols: ReadonlySet<string>) => quoted.push([...symbols].sort()) });
+    const broker = Object.assign(new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), { quoteOnly: (symbols: ReadonlySet<string>) => quoted.push([...symbols].sort()) });
     const lists = createWatchlistStore(db);
     lists.seed('Semi-conducteurs', [{ symbol: 'MSFT', currency: 'USD', primaryExchange: 'NASDAQ' }]);
     const id = lists.all()[0]!.id;
@@ -240,6 +240,37 @@ describe('POST /api/orders', () => {
   });
 });
 
+// What only an IBKR account has, the Simulation being a cash account in dollars: a base in euros, the rates to it, the
+// margin. The double's account: 48,250 € of NAV, USD at 0.92 €, a margin cushion of 71 %.
+describe('an IBKR account in euros, on margin', () => {
+  const riskOf = (placed: OrderPlaced) => placed.checks.find((c) => c.kind === 'TRADE_RISK_PCT')!.measured;
+
+  it('measures a Paris order in euros against the NAV in euros', async () => {
+    const sent = await post(airbusOrder());
+    expect(sent.statusCode).toBe(200);
+    // 40 shares, 3 € each to the stop.
+    expect(riskOf(sent.json<OrderPlaced>())).toBeCloseTo(((40 * 3) / 48_250) * 100, 6);
+  });
+
+  it('converts a US order to euros at the account’s rate before measuring it', async () => {
+    const sent = await post(airbusOrder({ symbol: 'AAPL', entry: 180, stop: 177, target: 190 }));
+    expect(sent.statusCode).toBe(200);
+    // 40 shares, 3 $ each to the stop, a dollar at 0.92 €.
+    expect(riskOf(sent.json<OrderPlaced>())).toBeCloseTo(((40 * 3 * 0.92) / 48_250) * 100, 6);
+  });
+
+  it('measures the margin cushion IBKR gives, and keeps its breach with the order sent', async () => {
+    const cushion = (placed: OrderPlaced) => placed.checks.find((c) => c.kind === 'MARGIN_CUSHION_PCT')!;
+    expect(cushion((await post(airbusOrder())).json<OrderPlaced>())).toMatchObject({ measured: 71, state: 'ok' });
+    const base = gateway.account.bind(gateway);
+    Object.assign(gateway, { account: () => ({ ...base(), marginCushion: 0.15 }) });
+    const thin = await post(airbusOrder());
+    expect(thin.statusCode).toBe(200);
+    expect(cushion(thin.json<OrderPlaced>())).toMatchObject({ measured: 15, state: 'breached' });
+    expect(count('trade_decision')).toBe(2);
+  });
+});
+
 describe('POST /api/orders when things go wrong', () => {
   it('answers 502 with resend guidance when the broker fails, then places the resent order once', async () => {
     const broker = new ScriptedBroker({ failures: 1 });
@@ -332,7 +363,7 @@ describe('/api/limits', () => {
 
   it('counts the day’s loss from the desk’s midnight: the lock lifts then, though IBKR’s daily still holds a US stock’s loss', async () => {
     // IBKR keeps a US stock's day until near 6 a.m. in Paris: its daily still says −1 000 past midnight.
-    const broker = new (class extends FakeGateway {
+    const broker = new (class extends IbkrDouble {
       override account() {
         return { ...super.account(), dayPnl: -1_000 };
       }
@@ -436,7 +467,7 @@ describe('GET /api/trades', () => {
   });
 
   it('turns recorded fills into trades carrying the decision they were sent with, and their R', async () => {
-    // TotalEnergies: the simulated account holds no position in it.
+    // TotalEnergies: the double's account holds no position in it.
     const order = airbusOrder({ symbol: 'TTE' });
     await post(order);
     createExecutionStore(db).record([fill('e1', 'BUY', 152, order.clientOrderId), fill('e1-exit', 'SELL', 158, null)]);
@@ -470,7 +501,7 @@ describe('GET /api/trades', () => {
   });
 
   it("serves a stock's orders at their execution price, held or not", async () => {
-    // Airbus: the simulated account holds 30, bought 40 in one order filled in two pieces, then 10 sold.
+    // Airbus: the double's account holds 30, bought 40 in one order filled in two pieces, then 10 sold.
     const air = (execId: string, permId: number, side: BrokerExecution['side'], qty: number, price: number) => ({ ...fill(execId, side, price, null), symbol: 'AIR', permId, qty });
     createExecutionStore(db).record([
       fill('e1', 'BUY', 152, null),

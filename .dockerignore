@@ -9,3 +9,4 @@ research
 gateway/secrets
 hermes/data
 **/.env
+engine/src/testing

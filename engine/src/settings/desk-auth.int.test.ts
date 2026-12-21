@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
@@ -91,7 +91,7 @@ describe('the API behind the password', () => {
   // The desk at SIMULATED_NOW, without its account until the first page creates it.
   const serve = (file: string) =>
     buildServer({
-      ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW),
+      ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW),
       auth: createDeskAuth(file, Date.now),
       allowedHosts: new Set(['localhost']),
       logger: false,

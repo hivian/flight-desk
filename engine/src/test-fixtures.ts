@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrokerAccount } from '../../shared/schemas.ts';
-import { FakeGateway } from './testing/fake-gateway.ts';
+import { IbkrDouble } from './testing/ibkr-double.ts';
 import type { BracketOrder, BrokerGateway, PlacedOrder, SingleOrder } from './broker/gateway.ts';
 import type { Db } from './db/database.ts';
 import { createDesk } from './desk.ts';
@@ -13,7 +13,7 @@ export const SIMULATED_NOW = Date.UTC(2026, 10, 2, 15, 0);
 export { airbusOrder } from '../../shared/test-fixtures.ts';
 
 // A broker that counts the brackets it is asked for, answers after a delay and can fail its first calls.
-export class ScriptedBroker extends FakeGateway {
+export class ScriptedBroker extends IbkrDouble {
   calls: string[] = [];
   offline = false;
   #failures: number;

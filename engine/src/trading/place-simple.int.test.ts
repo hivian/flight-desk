@@ -6,7 +6,7 @@ import { createDecisionStore } from './decision-store.ts';
 import { DEFAULT_LIMIT_CONFIG } from './limit-store.ts';
 import { placeSimpleOrder } from './place-simple.ts';
 
-// The short of 30 SAN the simulated account holds, SAN at 92.
+// The short of 30 SAN the double's account holds, SAN at 92.
 const LAST = 92;
 const stopOfShort = (overrides: Partial<SimpleOrderRequest> = {}) =>
   SimpleOrderRequest.parse({ kind: 'simple', clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'SAN', action: 'BUY', orderType: 'STP', price: 96, qty: 30, ...overrides });
@@ -117,7 +117,7 @@ describe('placeSimpleOrder', () => {
     expect(await placeSimpleOrder(deps, stopOfShort({ qty: 40 }))).toMatchObject({ kind: 'cap', cap: 1_000 });
   });
 
-  it('fills in the simulation once its price is reached, as IBKR would, and its fill carries its reference', async () => {
+  it('fills once its price is reached, as IBKR would, and its fill carries its reference', async () => {
     const broker = new ScriptedBroker({ fills: true });
     const { deps } = setUp();
     // A buy limit under the price, the short's target: filled once the price comes down to it.
@@ -129,7 +129,7 @@ describe('placeSimpleOrder', () => {
     expect((await broker.executions()).at(-1)).toMatchObject({ symbol: 'SAN', side: 'BUY', qty: 30, orderRef: order.clientOrderId });
   });
 
-  it('sends one at the market without a price, filled at the last one in the simulation, and never without a live price', async () => {
+  it('sends one at the market without a price, filled at the last one, and never without a live price', async () => {
     const broker = new ScriptedBroker({ fills: true });
     const { deps } = setUp();
     const market = stopOfShort({ orderType: 'MKT', price: null, qty: 10 });
