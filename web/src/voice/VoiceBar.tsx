@@ -67,28 +67,31 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
       : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:bottom-20 max-desk:w-[calc(100vw-96px)]';
   return (
     <div className={`pointer-events-none fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
-      {/* As wide as what it says: the state, its buttons, and under them the meter at its own size. */}
-      <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex min-h-12 max-w-full flex-col justify-center gap-y-1 rounded-[24px] border px-4 py-1.5 text-xs">
-        <div className="flex items-center gap-x-2">
-          <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
-          {state !== 'opening' && state !== 'off' && (
-            <button type="button" onClick={voice.talk} className="flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
-              {TALK_LABEL[state]}
-              <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
+      <div className="flex w-fit max-w-full flex-col-reverse gap-1.5">
+        {/* As wide as what it says: the state, its buttons, and under them the meter at its own size. */}
+        <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex min-h-12 max-w-full flex-col justify-center gap-y-1 rounded-[24px] border px-4 py-1.5 text-xs">
+          <div className="flex items-center gap-x-2">
+            <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
+            {state !== 'opening' && state !== 'off' && (
+              <button type="button" onClick={voice.talk} className="flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
+                {TALK_LABEL[state]}
+                <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
+              </button>
+            )}
+            <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
+              ×
             </button>
-          )}
-          <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="-mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
-            ×
-          </button>
+          </div>
+          {/* Drawn at twice its CSS size. */}
+          {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="block h-[11px] w-[84px]" />}
         </div>
-        {/* Drawn at twice its CSS size. */}
-        {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="block h-[11px] w-[84px]" />}
+        {heard && (
+          // Never wider than the bar under it, whatever was said: its own width counts for nothing in theirs.
+          <p aria-label={t('Ce que Hermes a entendu')} title={heard} className="hermes-voice-heard line-clamp-3 w-0 min-w-full rounded-[12px] px-3 py-1 text-2xs">
+            {t('« {heard} »', { heard })}
+          </p>
+        )}
       </div>
-      {heard && (
-        <p aria-label={t('Ce que Hermes a entendu')} className="hermes-voice-heard max-w-full truncate rounded-full px-3 py-0.5 text-2xs">
-          {t('« {heard} »', { heard })}
-        </p>
-      )}
       {cards.length > 0 && (
         <ul aria-label={t('Ce que Hermes a fait')} aria-live="polite" className="grid max-w-full justify-items-end gap-1">
           {cards.map((card) => (
