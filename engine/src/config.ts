@@ -93,6 +93,8 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     authPath: e.DESK_AUTH_PATH,
     liveDbPath: e.DESK_LIVE_DB_PATH,
     simDbPath: join(dirname(e.DESK_SIM_DB_PATH), `${basename(e.DESK_SIM_DB_PATH, '.db')}-alpaca.db`),
+    // DESK_BROKER, left in an older .env: no longer read (the Simulation is Alpaca's, IBKR always tried), told once.
+    leftoverBroker: env.DESK_BROKER !== undefined && env.DESK_BROKER !== '',
     listsPath: e.DESK_LISTS_PATH,
     labPath: e.DESK_LAB_DB_PATH,
     maxOrderValue: e.DESK_MAX_ORDER_VALUE ?? null,

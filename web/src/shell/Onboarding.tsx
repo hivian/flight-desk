@@ -272,8 +272,9 @@ function BrokerStep({ onBack, onNext }: { onBack: () => void; onNext: () => void
 }
 
 // The three accounts as cards, the one open checked: a pick opens it and the page starts again on it. The Simulation
-// waits for Alpaca's keys, the real account for the account menu, where its IBKR login window opens.
-function BrokerChoice() {
+// waits for Alpaca's keys (keysBelow: their form is under the cards), the real account for the account menu, where its
+// IBKR login window opens.
+function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
   const stack = useStack();
   const alpacaKeys = useDataSources()?.news.configured ?? false;
   const [session, setSession] = useState<SessionState | null>(null);
@@ -301,7 +302,7 @@ function BrokerChoice() {
   // Run by Docker Compose: the paper account opens once its login is given below.
   const waitsForLogin = stack.status !== null && !stack.status.ibkr.configured;
   const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
-    { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : t('Demande les clés gratuites d’Alpaca : Réglages › Données.') },
+    { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? t('Demande les clés gratuites d’Alpaca, ci-dessous.') : t('Demande les clés gratuites d’Alpaca : Réglages › Données.') },
     { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? t('Ton identifiant papier ci-dessous d’abord.') : session?.mode === 'paper' ? null : t('Demande IB Gateway sur la machine du poste (./setup.sh).') },
     { mode: 'live', available: false, note: t('Ensuite, depuis le menu du compte.') },
   ];
@@ -358,9 +359,9 @@ export function NoAccount({ failure }: { failure: string | null }) {
         <AccountSwitcher mode={null} connected={false} />
       </div>
       <div className="relative grid w-full max-w-2xl gap-6">
-        <Plate title={t('Aucun compte ouvert')} lead={t('Le poste tourne, mais aucun compte ne s’est ouvert. Ouvre la Simulation avec les clés gratuites d’Alpaca, ou démarre IB Gateway pour ton compte démo.')}>
+        <Plate title={t('Aucun compte ouvert')} lead={t('Le poste tourne, mais aucun compte ne s’est ouvert. Ouvre la Simulation avec les clés gratuites d’Alpaca ci-dessous, ou démarre IB Gateway pour ton compte démo.')}>
           {failure && <p className="text-2xs whitespace-pre-line text-muted">{failure}</p>}
-          <BrokerChoice />
+          <BrokerChoice keysBelow />
           <div ref={keys}>
             <DataSourcesForm only="alpaca" />
           </div>

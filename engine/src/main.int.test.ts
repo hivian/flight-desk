@@ -12,7 +12,7 @@ import { startFakeAlpaca, type FakeAlpaca } from './testing/fake-alpaca.ts';
 // its wiring opens and serves, from outside, as the page sees it.
 const PORT = 30_000 + Math.floor(Math.random() * 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
-const KEYS = ['ALPACA_API_KEY_ID', 'ALPACA_API_SECRET_KEY', 'ALPACA_MARKET_URL', 'EULERPOOL_API_KEY', 'HERMES_WEBHOOK_URL', 'HERMES_WEBHOOK_SECRET', 'IBKR_HOST', 'IBKR_PORT', 'IBKR_LIVE_HOST', 'IBKR_LIVE_PORT'];
+const KEYS = ['DESK_BROKER', 'ALPACA_API_KEY_ID', 'ALPACA_API_SECRET_KEY', 'ALPACA_MARKET_URL', 'EULERPOOL_API_KEY', 'HERMES_WEBHOOK_URL', 'HERMES_WEBHOOK_SECRET', 'IBKR_HOST', 'IBKR_PORT', 'IBKR_LIVE_HOST', 'IBKR_LIVE_PORT'];
 // Paper waits this long for a gateway that may be starting, then the start goes on.
 const START_MS = 40_000;
 
@@ -83,16 +83,18 @@ const createAccount = async () => {
 
 describe('the engine, started as the service starts it', () => {
   it('without IB Gateway nor Alpaca keys, serves its page with no account open, says why, and keeps its files to its owner', async () => {
-    const output = await start();
+    // An older .env's DESK_BROKER, no longer read: said, never a reason not to start.
+    const output = await start({ DESK_BROKER: 'fake' });
     const session = await answering(API.session);
     // Shut until its account exists, which the first page creates.
     expect(await session.json()).toEqual({ required: true, authenticated: false, setup: true });
     expect(output()).toMatch(/Poste sans compte/);
+    expect(output()).toMatch(/DESK_BROKER n’est plus lu/);
     const cookie = await createAccount();
     const headers = { 'content-type': 'application/json', cookie };
     const state = (await (await fetch(`${BASE}${API.session}`, { headers })).json()) as SessionState;
     expect(state).toMatchObject({ required: true, authenticated: true, name: 'Ada', mode: null, switching: null, timeZone: 'America/New_York', alpacaKeys: false });
-    expect(state.failure).toMatch(/^Compte démo : .+\nSimulation : La Simulation demande les clés gratuites d’Alpaca/);
+    expect(state.failure).toMatch(/^Compte démo : .+\nSimulation : La Simulation demande les clés gratuites d’Alpaca\.$/);
     expect(output()).toMatch(/Aucun compte ouvert/);
     // No account, no account's routes; the settings kept apart from any account still answer.
     expect((await fetch(`${BASE}${API.instruments}`, { headers })).status).toBe(404);
@@ -101,7 +103,7 @@ describe('the engine, started as the service starts it', () => {
     // The Simulation, picked, says what it needs; the engine stays up, never a restart loop.
     const sim = await fetch(`${BASE}${API.accountSwitch}`, { method: 'POST', headers, body: JSON.stringify({ mode: 'sim' }) });
     expect(sim.status).toBe(409);
-    expect(((await sim.json()) as { error: string }).error).toMatch(/clés gratuites d’Alpaca : ajoute-les dans Réglages › Données/);
+    expect(((await sim.json()) as { error: string }).error).toBe('La Simulation demande les clés gratuites d’Alpaca.');
     expect(engine!.exitCode).toBeNull();
     // Owner only: umask 077.
     expect(statSync(join(dir, 'desk-lists.db')).mode & 0o077).toBe(0);

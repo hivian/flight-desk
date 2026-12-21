@@ -83,6 +83,7 @@ const SWITCH_ANSWER_MS = 20_000;
 process.umask(0o077);
 
 const config = readEngineConfig(process.env);
+if (config.leftoverBroker) console.warn('DESK_BROKER n’est plus lu (IB Gateway toujours essayé, la Simulation sur Alpaca) : retire-le du .env.');
 const auth = createDeskAuth(config.authPath, Date.now);
 // Without its account, the desk is shut and the first to open it creates it.
 if (!auth.required()) console.warn('Poste sans compte : ouvre-le dans ton navigateur pour le créer (ou npm run set-password).');
@@ -186,7 +187,8 @@ const shellOptions = {
 };
 
 const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le menu du compte, sa fenêtre IB Gateway s’y ouvre.');
-const SIM_NEEDS_KEYS = msg('La Simulation demande les clés gratuites d’Alpaca : ajoute-les dans Réglages › Données.');
+// Without a place: the page says where the keys go (below on the page with no account, Réglages › Données elsewhere).
+const SIM_NEEDS_KEYS = msg('La Simulation demande les clés gratuites d’Alpaca.');
 
 type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };
 const SIM_BOOK_KEY = 'sim-alpaca-book';

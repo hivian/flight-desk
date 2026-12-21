@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 import { DataSourcesForm } from '../settings/DataSourcesForm.tsx';
-import { OnboardingSteps, SetupScreen } from './Onboarding.tsx';
+import { NoAccount, OnboardingSteps, SetupScreen } from './Onboarding.tsx';
 
 type Call = { url: string; method: string; body: unknown };
 // The engine as the page sees it: an answer per method and path, every call kept.
@@ -170,6 +170,22 @@ describe('the optional data sources', () => {
     window.removeEventListener('desk:data-sources', told);
   });
 
+});
+
+describe('the desk with no account open', () => {
+  it('says why, and points to the keys right below rather than to the settings', async () => {
+    engine({
+      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
+      [`GET ${API.session}`]: () => json({ authenticated: true, mode: null }),
+    });
+    render(<NoAccount failure={'Compte démo : IB Gateway injoignable sur 127.0.0.1:4002.\nSimulation : La Simulation demande les clés gratuites d’Alpaca.'} />);
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Aucun compte ouvert' })).toBeTruthy();
+    expect(document.body.textContent).toContain('IB Gateway injoignable sur 127.0.0.1:4002.');
+    expect((screen.getByRole('radio', { name: /^Simulation/ }) as HTMLButtonElement).textContent).toContain('ci-dessous');
+    expect(screen.getByRole('form', { name: 'Alpaca : cours US et news' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Réglages › Données');
+  });
 });
 
 describe('the desk run whole by Docker Compose', () => {
