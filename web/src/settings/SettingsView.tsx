@@ -3,7 +3,6 @@ import { API } from '../../../shared/api.ts';
 import type { SessionState } from '../../../shared/schemas.ts';
 import { useNotificationPrefs } from './notification-prefs.ts';
 import { useHermesPrefs } from './hermes-prefs.ts';
-import { useFirstSteps } from '../shell/first-steps.ts';
 import { closeSession, errorText } from '../api.ts';
 import { LANGUAGES, msg, t, translated, type Language } from '../../../shared/i18n.ts';
 import { setLanguageChoice, useLanguage } from '../language.ts';
@@ -70,10 +69,7 @@ export function SettingsView() {
               </section>
             </div>
             <MantraSection />
-            <div className="grid gap-4 desk:grid-cols-2">
-              <FirstStepsSection />
-              <SessionSection />
-            </div>
+            <SessionSection />
           </Block>
           <Block id="settings-ibkr" title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
             <IbkrLoginCard stack={stack} />
@@ -176,33 +172,6 @@ function DiscretionSection() {
         <input type="checkbox" checked={prefs.discreet} onChange={(event) => setPrefs((current) => ({ ...current, discreet: event.target.checked }))} />
         {t('Ne donner à Hermes que des proportions, jamais de montants')}
       </label>
-    </section>
-  );
-}
-
-// The guide of a new desk, brought back over the chart with its steps unticked.
-function FirstStepsSection() {
-  const steps = useFirstSteps();
-  const [shown, setShown] = useState(false);
-  return (
-    <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-      <div>
-        <h3 className="font-bold text-ink">{t('Premiers pas')}</h3>
-        <p className="mt-1 text-2xs text-muted">{t('Le guide des nouveaux venus, en bas à gauche du graphique : ouvrir une valeur, préparer un trade, l’envoyer, fixer ses limites, demander une analyse.')}</p>
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => {
-            steps.reset();
-            setShown(true);
-          }}
-          className="w-fit rounded-control border border-rule px-3 py-1.5 text-2xs hover:border-set"
-        >
-          {t('Revoir les premiers pas')}
-        </button>
-        {shown && <span className="text-2xs text-muted">{t('Le guide est de retour sur le graphique.')}</span>}
-      </div>
     </section>
   );
 }

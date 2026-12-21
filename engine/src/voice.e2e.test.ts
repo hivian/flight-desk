@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
-import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
+import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';
 import { createPushFeed } from './http.ts';
@@ -74,7 +74,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     const context = await browser.newContext({ viewport: VIEWPORT, permissions: ['microphone'], ...TRADER_BROWSER });
     page = await context.newPage();
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
-    await returningTrader(page);
+    await mantraRead(page);
     // The fake microphone's tone is no sentence: nothing heard, the words come from the test.
     await page.route(`**${API.voiceTurn}**`, (route) => route.fulfill({ status: 204 }));
     await page.goto(url);

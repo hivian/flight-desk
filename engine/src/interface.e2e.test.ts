@@ -9,7 +9,7 @@ import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-
 import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
 import { ScriptedBroker, serveDesk, serveSimulation } from './test-fixtures.ts';
-import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
+import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createNewsFeed, PUSH_DELAY_MS } from './news/news-feed.ts';
@@ -222,7 +222,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Followed from the start: the fills the tests record are the desk's, not an older history.
     ({ app, url } = await serveSimulation(db, WEB_ROOT));
     page = await browser.newPage({ viewport: VIEWPORT, ...TRADER_BROWSER });
-    await returningTrader(page);
+    await mantraRead(page);
     // A step that waits gives up before the test does: its failure names the step, not the test's timeout.
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
   });
@@ -864,7 +864,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('opens the desk in three tabs of one browser: each holds one live connection, none waits for one', async () => {
     // One browser profile: its tabs share the six connections it keeps to a host.
     const context = await browser.newContext({ viewport: VIEWPORT, ...TRADER_BROWSER });
-    await returningTrader(context);
+    await mantraRead(context);
     const tabs = [await context.newPage(), await context.newPage(), await context.newPage()];
     for (const tab of tabs) {
       await tab.goto(url);

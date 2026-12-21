@@ -6,7 +6,7 @@ import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/i18n.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
-import { returningTrader } from '../../engine/src/browser-fixtures.ts';
+import { mantraRead } from '../../engine/src/browser-fixtures.ts';
 import { fakeSimulation } from '../../engine/src/testing/fake-alpaca.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { createDesk } from '../../engine/src/desk.ts';
@@ -220,7 +220,7 @@ export async function voiceFilm(
     const born = Date.now();
     const marks: { said: number; answered: number }[] = [];
     page.on('pageerror', (failure) => console.error('Erreur de la page :', failure.message));
-    await returningTrader(page);
+    await mantraRead(page);
     await labelDemoPrices(page);
     await page.addInitScript(
       ([themeKey, languageKey, lang, rate]) => {

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { DEFAULT_RISK_PCT, measuredPlan, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
-import { DEFAULT_CURRENCY, accountChoice, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis } from '../../shared/schemas.ts';
+import { DEFAULT_CURRENCY, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { FootNotice } from './shell/fill-notice.ts';
 import { usePriceAlerts } from './use-price-alerts.ts';
@@ -53,8 +53,6 @@ import { useDrawingSets } from './chart/use-drawing-sets.ts';
 import { msg, t, translated } from '../../shared/i18n.ts';
 import { useIncognito } from './incognito.ts';
 import { useHermesPrefs } from './settings/hermes-prefs.ts';
-import { FirstSteps } from './shell/FirstSteps.tsx';
-import { useFirstSteps, type FirstStep } from './shell/first-steps.ts';
 import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
 import { isIndicatorName, shownIndicators } from './chart/indicator-catalog.ts';
@@ -226,29 +224,6 @@ export function App() {
   useEffect(() => {
     if (!voiceAllowed && voiceOn) voice.close();
   }, [voiceOn, voice, voiceAllowed]);
-
-  // A new desk's first steps, ticked as the trader does them: another stock opened, the ticket opened, an order sent (or
-  // trades already in the journal), the limits seen, an analysis of Hermes on the desk.
-  const firstSteps = useFirstSteps();
-  const markStep = useEffectEvent((step: FirstStep) => firstSteps.mark(step));
-  const firstSymbol = useRef(symbol);
-  useEffect(() => {
-    if (symbol !== firstSymbol.current) markStep('stock');
-  }, [symbol]);
-  useEffect(() => {
-    if (ticketOpen) markStep('plan');
-  }, [ticketOpen]);
-  useEffect(() => {
-    if (view === 'limits') markStep('limits');
-  }, [view]);
-  const hasTrades = (trades.trades?.length ?? 0) > 0;
-  useEffect(() => {
-    if (hasTrades) markStep('order');
-  }, [hasTrades]);
-  const hasAnalyses = (analyses.list?.length ?? 0) > 0;
-  useEffect(() => {
-    if (hasAnalyses) markStep('hermes');
-  }, [hasAnalyses]);
 
   if (!instrument || !limitConfig) {
     return <main className="grid h-full place-items-center text-ink-2">{error ?? t('Connexion au moteur…')}</main>;
@@ -516,11 +491,6 @@ export function App() {
           long as they are. */}
       <main className={view === 'chart' ? 'relative min-h-0 min-w-0 max-desk:h-[70vh]' : 'hidden'}>
         {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
-        <FirstSteps
-          steps={firstSteps}
-          account={account ? accountChoice(account) : null}
-          actions={{ plan: () => openOrder(simple.side), limits: () => setView('limits'), hermes: () => openHermes(true) }}
-        />
         <Chart
           instrument={instrument}
           period={prefs.period}
@@ -728,7 +698,6 @@ export function App() {
               side={simple.side}
               onTicketSide={simple.setSide}
               onConfirmed={() => {
-                firstSteps.mark('order');
                 ticketDrewPlan.current = false;
                 setTicketOpen(false);
                 setPlanDecision(null);
