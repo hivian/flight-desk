@@ -455,7 +455,7 @@ export function seedLab(labPath: string, now = Date.now()): void {
   const holdoutEquity = labEquity(bars, allBars.slice(holdoutStart).map((bar) => bar.time), holdout.fills);
   lab.runs.create({
     id: holdoutId, name: LAB_HOLDOUT_NAME, createdAt: now - 2 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime: allBars[holdoutStart]!.time, endTime: null, clock: allBars.at(-1)!.time, status: 'done',
-    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: 'Fin de l’historique récolté.', blind: false, source: { runId, version: 2 }, barSource: 'simulated', companyEvents: false,
+    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: EN ? 'End of the harvested history.' : 'Fin de l’historique récolté.', blind: false, source: { runId, version: 2 }, barSource: 'simulated', companyEvents: false,
   });
   // The holdout's one version is research's second: its trades carry its own number.
   for (const order of holdout.orders) lab.orders.insert(holdoutId, order.decision ? { ...order, decision: { ...order.decision, strategyVersion: 1 } } : order);
