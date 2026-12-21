@@ -115,6 +115,10 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
   it('moves the stop of a sent order, then cancels the order from the ticket', async () => {
     await startEngine();
     await preparePlan();
+    // Under the market, or the entry fills at once whenever the test runs during the American session.
+    const entry = page.getByRole('dialog', { name: 'Ordre' }).getByLabel('Entrée', { exact: true });
+    await entry.fill((Number((await entry.inputValue()).replace(',', '.')) - 0.3).toFixed(2).replace('.', ','));
+    await entry.press('Enter');
     await sendOrder();
     await status(/^Achat envoyé/);
     // Confirmed, the order's window closed: the chart's buy button opens it again on the order sent.
