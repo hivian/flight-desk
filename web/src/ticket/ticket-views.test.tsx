@@ -179,6 +179,19 @@ describe('ticket views', () => {
     expect(onChange).toHaveBeenLastCalledWith(null);
   });
 
+  it("keeps the cancel's confirmation in view when the stock's last order goes, a moment, and on the Simulation names it", async () => {
+    const stop: WorkingOrder = { id: 's1', symbol: 'AIR', action: 'SELL', role: 'stop', price: 149, qty: 30, ownedByDesk: true, bracket: null };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    const onSimulation = { ...account(30, [stop]), simulated: true } as Account;
+    const { rerender } = render(<PendingOrders orders={[stop]} account={onSimulation} drafts={{}} tickOf={tickOf} onDraft={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(screen.getByText('Annulé dans la Simulation, il ne revient pas.', { exact: false })).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getAllByRole('button', { name: "Supprimer l'ordre" }).at(-1)!));
+    // The engine's next account has no order left on the stock: the confirmation stays where the section was.
+    rerender(<PendingOrders orders={[]} account={{ ...onSimulation, orders: [] } as Account} drafts={{}} tickOf={tickOf} onDraft={vi.fn()} />);
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Ordre annulé.'));
+  });
+
   it("lists the stock's orders: a desk order's price typed and applied or put back, an order placed elsewhere read only", async () => {
     const stop: WorkingOrder = { id: 's1', symbol: 'AIR', action: 'SELL', role: 'stop', price: 149, qty: 30, ownedByDesk: true, bracket: null };
     const tws: WorkingOrder = { id: 't1', symbol: 'AIR', action: 'SELL', role: 'target', price: 160, qty: 30, ownedByDesk: false, bracket: null };

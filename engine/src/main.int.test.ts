@@ -116,10 +116,9 @@ describe('the engine, started as the service starts it', () => {
     const headers = { cookie: await createAccount() };
     // Why paper did not open, told with the account it fell back on.
     expect(await (await fetch(`${BASE}${API.session}`, { headers })).json()).toMatchObject({ mode: 'sim', alpacaKeys: true, failure: expect.stringMatching(/IB Gateway injoignable/) });
-    // The first list's US stocks on the market's prices, the others listed without any.
+    // The first list, US stocks only, every one on the market's prices.
     const instruments = (await (await fetch(`${BASE}${API.instruments}`, { headers })).json()) as Instrument[];
-    expect(instruments.find((i) => i.symbol === 'AAPL')?.quotes).toBe('alpaca');
-    expect(instruments.find((i) => i.symbol === 'AIR')?.quotes).toBe('unavailable');
+    expect(instruments.map((i) => [i.symbol, i.quotes])).toEqual(['AAPL', 'NVDA', 'MSFT', 'AMZN', 'META', 'TSLA'].map((symbol) => [symbol, 'alpaca']));
     // The news on the same market: its stream live, never Alpaca's own.
     const newsState = async () => ((await (await fetch(`${BASE}${API.dataSettings}`, { headers })).json()) as { news: { state: string } }).news.state;
     await expect.poll(newsState, { timeout: 10_000 }).toBe('live');

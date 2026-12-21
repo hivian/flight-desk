@@ -583,6 +583,7 @@ export function App() {
             current={instrument.symbol}
             onPick={pickSymbol}
             onAdd={() => setSearch({ query: '', mode: 'add' })}
+            simulated={account?.simulated === true}
           />
         )}
         <ObjectsPanel

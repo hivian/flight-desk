@@ -168,7 +168,7 @@ export function Ticket(props: Props) {
         </div>
       </header>
 
-      <PendingOrders orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />
+      <PendingOrders key={instrument.symbol} orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />
 
       {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
           A cryptocurrency takes no bracket at IBKR: the order alone, always. */}

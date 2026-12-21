@@ -30,7 +30,7 @@ const STEPS: Record<FirstStep, { title: string; hint: string; go?: string }> = {
 };
 
 const ACCOUNT_LINE: Record<AccountChoice, string> = {
-  sim: msg('Tu es en Simulation : cotations et exécutions simulées, rien ne part chez IBKR.'),
+  sim: msg('Tu es en Simulation : les vrais cours d’Alpaca, différés de 15 min, des exécutions simulées, rien ne part chez IBKR.'),
   paper: msg('Compte Paper d’IBKR : de vrais ordres, sur de l’argent fictif.'),
   live: msg('Compte réel : chaque ordre engage ton argent. Fais tes premiers pas en Simulation ou en Paper.'),
 };

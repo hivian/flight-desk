@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Account, ListingCurrency, Instrument, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
-import { ORDER_TYPE_COPY } from '../../../shared/copy.ts';
+import { atBroker, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { tagName, type JournalTag } from '../../../shared/journal-tags.ts';
 import { tickRule, type TickRule } from '../../../shared/risk.ts';
 import { deleteJson, errorText, patchJson } from '../api.ts';
@@ -207,12 +207,12 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
       setOutcome({ ok: false, message: errorText(failure) });
     });
   };
-  const header = <ViewHeader title={t('Trades')}>{t('Tes trades relevés chez IBKR, ceux qui attendent leur entrée compris.')}</ViewHeader>;
+  const header = <ViewHeader title={t('Trades')}>{t('Tes trades relevés {where}, ceux qui attendent leur entrée compris.', { where: atBroker(account?.simulated) })}</ViewHeader>;
   if (trades.length === 0 && pending.length === 0) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-6 desk:px-8">
         {header}
-        <p className="text-ink-2">{t("Aucun trade relevé pour l'instant. Les exécutions IBKR arrivent ici seules, y compris celles passées hors du poste.")}</p>
+        <p className="text-ink-2">{account?.simulated ? t("Aucun trade relevé pour l'instant. Les exécutions de la Simulation arrivent ici seules.") : t("Aucun trade relevé pour l'instant. Les exécutions IBKR arrivent ici seules, y compris celles passées hors du poste.")}</p>
       </div>
     );
   }

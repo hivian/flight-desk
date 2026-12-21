@@ -31,6 +31,9 @@ export const MODE_COPY = translated<Record<AccountChoice, { account: string; mon
   sim: { account: msg('Simulation'), money: msg('actions US, Alpaca, différé 15 min') },
 });
 
+// Where the account's orders go, in the trader's messages: at IBKR on the paper and live accounts, or in the Simulation.
+export const atBroker = (simulated: boolean | undefined) => (simulated ? t('dans la Simulation') : t('chez IBKR'));
+
 // The unit of a price alert that waits for a bar's close: « clôture 1 h ».
 export const CLOSE_UNIT_COPY = translated<Record<CloseUnit, string>>({
   '5m': msg('5 min'),

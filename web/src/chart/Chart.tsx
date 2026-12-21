@@ -230,7 +230,7 @@ export function Chart(props: Props) {
   const [merging, setMerging] = useState<Merge | null>(null);
   const held = props.account?.positions.find((p) => p.symbol === instrument.symbol && p.qty !== 0) ?? null;
   // A price confirmed or an order cancelled lets its draft go.
-  const actions = useOrderActions(instrument.symbol, (orderId) => props.onOrderDrag(orderId, null));
+  const actions = useOrderActions(instrument.symbol, (orderId) => props.onOrderDrag(orderId, null), props.account?.simulated);
   const { outcome, setOutcome } = actions;
   const tickOf = useMemo(() => tickRule(instrument), [instrument]);
 

@@ -36,11 +36,13 @@ const CUSHION_LOOK = [
   { below: Infinity, bar: 'bg-good', word: msg('confortable') },
 ];
 
-// What stands between the account and IBKR's forced liquidation: the amount, and the cushion as a gauge.
-function LiquidationMeter({ excess, cushion, currency }: { excess: number | undefined; cushion: number; currency: ListingCurrency }) {
+// What stands between the account and IBKR's forced liquidation: the amount, and the cushion as a gauge. The Simulation
+// sells nothing of itself: the gauge says so.
+function LiquidationMeter({ excess, cushion, currency, simulated }: { excess: number | undefined; cushion: number; currency: ListingCurrency; simulated: boolean }) {
   const known = Number.isFinite(cushion);
   const share = known ? Math.min(1, Math.max(0, cushion)) : 0;
   const look = CUSHION_LOOK.find((l) => share < l.below)!;
+  const said = known ? t('Réserve de marge {pct}, {word}', { pct: formatPct(cushion * 100, 0), word: t(look.word) }) : t('Réserve de marge inconnue');
   return (
     <div className="grid content-start gap-1.5">
       <span className="text-2xs text-muted">{t('Avant liquidation')}</span>
@@ -56,9 +58,7 @@ function LiquidationMeter({ excess, cushion, currency }: { excess: number | unde
         <span className={`block h-full rounded-full ${look.bar}`} style={{ width: `${share * 100}%` }} />
       </div>
       <span className="text-2xs text-ink-2">
-        {t('{cushion} : à zéro, IBKR vend des positions de lui-même.', {
-          cushion: known ? t('Réserve de marge {pct}, {word}', { pct: formatPct(cushion * 100, 0), word: t(look.word) }) : t('Réserve de marge inconnue'),
-        })}
+        {simulated ? t('{cushion} : la Simulation ne vend rien d’elle-même.', { cushion: said }) : t('{cushion} : à zéro, IBKR vend des positions de lui-même.', { cushion: said })}
       </span>
     </div>
   );
@@ -92,14 +92,14 @@ export function AccountNow({ account, now = Date.now() }: { account: Account; no
       }))
     : [];
   return (
-    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
+    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={account.simulated ? t('Les chiffres de la Simulation en direct, quelle que soit la période choisie plus bas.') : t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
       <div className="grid gap-6 desk:grid-cols-2">
         <div className="grid content-start gap-0.5">
           <span className="text-2xs text-muted">{t('Valeur nette de liquidation')}</span>
           <span className="text-4xl font-bold tabular-nums text-ink">{money(nav)}</span>
           <span className="text-2xs text-ink-2">{t('Le compte tout vendu, cash compris')}</span>
         </div>
-        <LiquidationMeter excess={balances?.excessLiquidity} cushion={account.marginCushion} currency={currency} />
+        <LiquidationMeter excess={balances?.excessLiquidity} cushion={account.marginCushion} currency={currency} simulated={account.simulated === true} />
       </div>
       <div className="grid gap-6 desk:grid-cols-2">
         <Ledger
@@ -131,7 +131,7 @@ export function AccountNow({ account, now = Date.now() }: { account: Account; no
               ? [{ label: t('Réalisé du jour'), value: signed(dayRealized), note: t('Achats et ventes du jour rapprochés entre eux, frais déduits'), tone: signClass(dayRealized) }]
               : []),
             {
-              label: t('Réalisé IBKR'),
+              label: account.simulated ? t('Réalisé') : t('Réalisé IBKR'),
               value: signed(balances?.realizedPnl),
               note: t('Ventes valorisées au coût moyen de la position'),
               tone: known(balances?.realizedPnl) ? signClass(balances.realizedPnl) : undefined,
