@@ -38,13 +38,19 @@ describe('the scanner routes', () => {
   });
 
   it("ranks the Simulation's stocks by Alpaca's screener, US only, and follows one at its price", async () => {
-    const { broker } = await fakeSimulation({ now: () => SIMULATED_NOW });
+    // TSLA in the trader's lists, as IBKR listed it.
+    const { broker } = await fakeSimulation({ now: () => SIMULATED_NOW, follow: [{ symbol: 'TSLA', currency: 'USD', primaryExchange: 'NASDAQ' }] });
     const app = buildServer({ ...createDesk(openDatabase(':memory:'), broker, () => SIMULATED_NOW), allowedHosts: new Set(['localhost']), logger: false });
     try {
       const gainers = (await app.inject(`${API.scanner}?scan=TOP_PERC_GAIN&market=US`)).json<ScanRow[]>();
       const losers = (await app.inject(`${API.scanner}?scan=TOP_PERC_LOSE&market=US`)).json<ScanRow[]>();
       expect([...gainers, ...losers].map((row) => row.symbol).sort()).toEqual([...US_SYMBOLS].sort());
       expect(gainers[0]).toMatchObject({ rank: 1, currency: 'USD' });
+      // A stock followed keeps its listing in the scan, the others are on Alpaca's SMART: adding TSLA from the scan is
+      // no second listing of it.
+      const rows = [...gainers, ...losers];
+      expect(rows.find((row) => row.symbol === 'TSLA')).toMatchObject({ exchange: 'NASDAQ' });
+      expect(rows.find((row) => row.symbol === 'AAPL')).toMatchObject({ exchange: 'SMART' });
       expect((await app.inject(`${API.scanner}?scan=TOP_PERC_GAIN&market=PARIS`)).json()).toEqual([]);
       const followed = await app.inject({ method: 'POST', url: `${API.scanner}/follow`, payload: { symbol: gainers[0]!.symbol } });
       expect(followed.json<WatchlistsState>().instruments.find((i) => i.symbol === gainers[0]!.symbol)).toMatchObject({ quotes: 'alpaca' });

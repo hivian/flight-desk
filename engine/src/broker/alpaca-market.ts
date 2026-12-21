@@ -586,7 +586,8 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
         const by = code === 'MOST_ACTIVE' ? 'volume' : 'trades';
         symbols = Actives.parse(await getJson(keys, '/v1beta1/screener/stocks/most-actives', { by, top: '50' }, fetcher)).most_actives.map((row) => row.symbol);
       }
-      return symbols.map((symbol, i) => ({ rank: i + 1, symbol, name: nameOf(symbol) ?? symbol, currency: 'USD', exchange: 'SMART' }));
+      // A stock already followed keeps its listing (an IBKR one from the lists): adding it from the scan is no second one.
+      return symbols.map((symbol, i) => ({ rank: i + 1, symbol, name: nameOf(symbol) ?? symbol, currency: 'USD', exchange: instruments.get(symbol)?.exchange ?? 'SMART' }));
     },
     async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {
       if (!priced(symbol)) throw new Error(t(NOT_COVERED, { symbol }));
