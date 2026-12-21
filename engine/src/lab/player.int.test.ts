@@ -328,6 +328,45 @@ describe('the second pass', () => {
   });
 });
 
+describe('a run pinned to the bars it was made on', () => {
+  // The same days harvested again from Alpaca, 10 higher: a limit at 100 on AIR, reached on IBKR's day 1 (low 99.5),
+  // never on them.
+  const higher = (bars: Bar[]) => bars.map((bar) => ({ ...bar, open: bar.open + 10, high: bar.high + 10, low: bar.low + 10, close: bar.close + 10 }));
+  const harvestAgain = () => {
+    for (const [symbol, bars] of [['AIR', AIR], ['AAPL', AAPL]] as const) {
+      store.bars.replace(symbol, higher(bars), 2);
+      store.symbols.harvested(symbol, 2, 'alpaca', 'split');
+    }
+  };
+
+  it('plays on, values and charts its trades on them, archived, once the stocks are harvested again; a run made since takes the new ones', async () => {
+    store.symbols.harvested('AIR', 1, 'ibkr', 'split');
+    store.symbols.harvested('AAPL', 1, 'ibkr', 'split');
+    const run = newRun();
+    expect(run).toMatchObject({ barSource: 'ibkr', companyEvents: false });
+    player.step(run.id);
+    await settle();
+    bracket(run.id, { target: 500 });
+    harvestAgain();
+    expect(player.endTurn(run.id, { onFill: true }, null)).toMatchObject({ kind: 'ok', clock: day(1) });
+    expect(player.state(run.id)!.positions).toEqual([{ symbol: 'AIR', currency: 'EUR', qty: 10, avgCost: 100, marketPrice: 102 }]);
+    expect(player.tradesInFull(run.id)[0]!.excursion).toEqual({ bars: 1, adverse: 0.5, favourable: 3 });
+    expect(newRun()).toMatchObject({ barSource: 'alpaca', clock: day(0) });
+  });
+
+  it('is not made on a harvest half done, and does not resume on other bars once its own are gone', () => {
+    store.symbols.upsert({ symbol: 'MSFT', name: 'Microsoft', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
+    store.symbols.harvested('AAPL', 1, 'alpaca', 'split');
+    store.symbols.harvested('MSFT', 1, 'ibkr', 'split');
+    expect(() => newRun()).toThrow(/deux sources/);
+    store.symbols.harvested('MSFT', 1, 'alpaca', 'split');
+    const run = newRun();
+    db.prepare("UPDATE lab_run SET bar_source = 'simulated' WHERE id = ?").run(run.id);
+    expect(player.play(run.id)).toMatchObject({ status: 'ready', notice: expect.stringContaining('simulated') });
+    expect(notify).not.toHaveBeenCalled();
+  });
+});
+
 describe('ratesFor', () => {
   it('keeps the euro rates for a run in euros, and turns them into dollar rates for a run in dollars', () => {
     expect(ratesFor('EUR', FX)).toEqual(FX);
@@ -350,10 +389,10 @@ describe('ratesFor', () => {
     const alias = BLIND_UNIVERSE.find((item) => item.source === 'AAPL')!.symbol;
     expect(run).toMatchObject({ blind: true, holdout: false, benchmark: 'MARCHE', clock: day(0) + BLIND_SHIFT_MS, endTime: holdoutTime(true) - 1 });
     expect(store.symbols.get(alias)).toMatchObject({ isin: null, bars: 5 });
-    expect(store.bars.upTo(alias, run.clock, 5)).toEqual([expect.objectContaining({ time: day(0) + BLIND_SHIFT_MS, close: 100 })]);
+    expect(store.barsOf('ibkr').upTo(alias, run.clock, 5)).toEqual([expect.objectContaining({ time: day(0) + BLIND_SHIFT_MS, close: 100 })]);
     // AIR is no stock of the universe: it has no alias; the real run's clock never steps into the blind era.
     expect(store.symbols.get('AIR')!.bars).toBe(5);
-    expect(store.bars.nextTime({ from: 0, to: day(0) + BLIND_SHIFT_MS - 1e9 }, day(4))).toBeNull();
+    expect(store.barsOf('ibkr').nextTime({ from: 0, to: day(0) + BLIND_SHIFT_MS - 1e9 }, day(4))).toBeNull();
     player.step(run.id);
     expect(notify.mock.calls[0]![0]).toContain('Run aveugle');
   });

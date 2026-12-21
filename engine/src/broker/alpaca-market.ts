@@ -65,6 +65,11 @@ const NO_TWO_WEEKS = msg('Alpaca ne sert pas de bougies de 2 semaines : choisis 
 const RawBar = z.object({ t: z.string(), o: z.number(), h: z.number(), l: z.number(), c: z.number(), v: z.number() });
 type RawBar = z.infer<typeof RawBar>;
 const BarsPage = z.object({ bars: z.record(z.string(), z.array(RawBar)).nullable().catch({}), next_page_token: z.string().nullable().optional() });
+const Auction = z.object({ p: z.number(), s: z.number() });
+const AuctionsPage = z.object({
+  auctions: z.record(z.string(), z.array(z.object({ d: z.string(), c: z.array(Auction).nullable().catch(null) }))).nullable().catch({}),
+  next_page_token: z.string().nullable().optional(),
+});
 const Snapshot = z.object({
   latestTrade: z.object({ p: z.number(), t: z.string() }).nullable().optional(),
   dailyBar: RawBar.nullable().optional(),
@@ -148,17 +153,47 @@ export async function alpacaBars(keys: AlpacaKeys, symbol: string, period: Perio
 }
 
 // A stock's daily bars from `from` to `until`, every page, for the lab's harvest.
-export async function alpacaDailyBars(keys: AlpacaKeys, symbol: string, from: number, until: number, fetcher: Fetch = fetch): Promise<Bar[]> {
-  const bars: Bar[] = [];
+// Every page of a daily request, in order.
+async function allPages<T>(keys: AlpacaKeys, path: string, params: Record<string, string>, fetcher: Fetch, read: (body: unknown) => { rows: T[]; next: string | null | undefined }): Promise<T[]> {
+  const rows: T[] = [];
   let token: string | null | undefined = null;
   do {
-    const params: Record<string, string> = { symbols: symbol, timeframe: '1Day', start: new Date(from).toISOString(), end: new Date(until).toISOString(), limit: '10000', adjustment: ALPACA_ADJUSTMENT, feed: 'sip' };
-    if (token) params.page_token = token;
-    const body = BarsPage.parse(await getJson(keys, '/v2/stocks/bars', params, fetcher));
-    bars.push(...(body.bars?.[symbol] ?? []).map((raw) => toBar(raw, '1D')));
-    token = body.next_page_token;
+    const page = read(await getJson(keys, path, token ? { ...params, page_token: token } : params, fetcher));
+    rows.push(...page.rows);
+    token = page.next;
   } while (token);
-  return bars;
+  return rows;
+}
+
+// A stock's daily bars, split-adjusted, their close the closing auction's (the official close). Alpaca's own daily
+// close is its last trade of the day, and a late print takes it now and then: CVX on 16 March 2020 closed at 69.70 in
+// the NYSE's auction at 16:04, Alpaca's bar at 75.64, an 18,000-share print on Nasdaq at 16:07 (20 such days of more
+// than 1 % over the universe, 2019 to 2026, none left once corrected). The auction is the largest closing print, at the
+// raw price: the day's split factor is the adjusted close over the raw one.
+export async function alpacaDailyBars(keys: AlpacaKeys, symbol: string, from: number, until: number, fetcher: Fetch = fetch): Promise<Bar[]> {
+  const range = { symbols: symbol, start: new Date(from).toISOString(), end: new Date(until).toISOString(), limit: '10000', feed: 'sip' };
+  const bars = (adjustment: string) =>
+    allPages(keys, '/v2/stocks/bars', { ...range, timeframe: '1Day', adjustment }, fetcher, (body) => {
+      const page = BarsPage.parse(body);
+      return { rows: (page.bars?.[symbol] ?? []).map((raw) => toBar(raw, '1D')), next: page.next_page_token };
+    });
+  const adjusted = await bars(ALPACA_ADJUSTMENT);
+  const rawClose = new Map((await bars('raw')).map((bar) => [bar.time, bar.close]));
+  const auctions = await allPages(keys, '/v2/stocks/auctions', range, fetcher, (body) => {
+    const page = AuctionsPage.parse(body);
+    return { rows: page.auctions?.[symbol] ?? [], next: page.next_page_token };
+  });
+  const official = new Map(auctions.flatMap((day) => {
+    const cross = (day.c ?? []).reduce<z.infer<typeof Auction> | null>((best, print) => (best === null || print.s > best.s ? print : best), null);
+    return cross ? [[Date.parse(day.d), cross.p] as const] : [];
+  }));
+  return adjusted.map((bar) => {
+    const closed = official.get(bar.time);
+    const raw = rawClose.get(bar.time);
+    if (closed === undefined || !raw) return bar;
+    const close = (closed * bar.close) / raw;
+    return { ...bar, close, high: Math.max(bar.high, close), low: Math.min(bar.low, close) };
+  });
 }
 
 type Snap = z.infer<typeof Snapshot>;
@@ -172,8 +207,9 @@ async function snapshots(keys: AlpacaKeys, symbols: readonly string[], fetcher: 
   return found;
 }
 
-// A ticker Alpaca may know: a plain US one in dollars; the desk's own marks (NQ1!, SPX.IND, BTC.USD, VOD.GBP) are not.
-const US_TICKER = /^[A-Z]{1,5}$/;
+// A ticker Alpaca may know: a plain US one in dollars, a share class after a dot (BRK.B); the desk's own marks (NQ1!,
+// SPX.IND, BTC.USD, VOD.GBP) are not.
+const US_TICKER = /^[A-Z]{1,5}(\.[A-Z])?$/;
 const usTicker = (symbol: string, currency: string) => currency === 'USD' && US_TICKER.test(symbol);
 
 type StreamOptions = AlpacaKeys & {

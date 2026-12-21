@@ -10,7 +10,7 @@ export type StoredRun = Omit<LabRun, 'nav' | 'holdout' | 'benchmark' | 'benchmar
 // A fill as the ledger wrote it: the broker's shape, for the trades to be matched the same way, plus its leg.
 export type LabFill = BrokerExecution & { orderId: string; bracket: string; role: string };
 
-type RunRow = { id: string; name: string; created_at: number; capital: number; base_currency: LabCurrency; fx_json: string; start_time: number; end_time: number | null; clock: number; status: LabRunStatus; turns: number; max_turns: number; limits_json: string; strategy_version: number; cash: number; turn_opened_at: number | null; notice: string | null; blind: number; source_json: string | null; bar_sources: string };
+type RunRow = { id: string; name: string; created_at: number; capital: number; base_currency: LabCurrency; fx_json: string; start_time: number; end_time: number | null; clock: number; status: LabRunStatus; turns: number; max_turns: number; limits_json: string; strategy_version: number; cash: number; turn_opened_at: number | null; notice: string | null; blind: number; source_json: string | null; bar_source: LabBarSource; company_events: number };
 type OrderRow = { id: string; symbol: string; currency: Currency; side: LabOrder['side']; role: LabOrder['role']; order_type: LabOrder['orderType']; price: number | null; qty: number; bracket: string; status: LabOrderStatus; placed_at: number; filled_at: number | null; decision_json: string | null };
 type FillRow = { exec_id: string; order_id: string; bracket: string; role: string; symbol: string; currency: Currency; side: 'BUY' | 'SELL'; qty: number; price: number; at: number; commission: number; fx_to_base: number };
 type TurnRow = { n: number; clock_start: number; clock_end: number | null; events_json: string; wake_json: string | null; summary: string | null; opened_at: number; ended_at: number | null };
@@ -38,7 +38,8 @@ const runOf = (row: RunRow): StoredRun => ({
   notice: row.notice,
   blind: row.blind === 1,
   source: row.source_json === null ? null : (JSON.parse(row.source_json) as StoredRun['source']),
-  barSources: row.bar_sources.split('+') as LabBarSource[],
+  barSource: row.bar_source,
+  companyEvents: row.company_events === 1,
 });
 
 const orderOf = (row: OrderRow): LabOrder => ({
@@ -100,13 +101,14 @@ const proposalOf = (row: ProposalRow): LabProposal => ({ id: row.id, runId: row.
 // The span of bar times a run lives in: the real history, or the blind one moved decades on.
 export type Era = { from: number; to: number };
 
-type RunPatch = Partial<Pick<StoredRun, 'name' | 'clock' | 'status' | 'turns' | 'maxTurns' | 'limits' | 'strategyVersion' | 'cash' | 'turnOpenedAt' | 'notice' | 'endTime' | 'barSources'>>;
+type RunPatch = Partial<Pick<StoredRun, 'name' | 'clock' | 'status' | 'turns' | 'maxTurns' | 'limits' | 'strategyVersion' | 'cash' | 'turnOpenedAt' | 'notice' | 'endTime'>>;
 
 // The lab's tables: the bars harvested once, and every run with its ledger, its turns, its strategy and its notes.
 export function createLabStore(db: Db) {
   const upsertSymbol = db.prepare('INSERT INTO lab_symbol (symbol, name, currency, exchange, min_tick, isin) VALUES (@symbol, @name, @currency, @exchange, @minTick, @isin) ON CONFLICT (symbol) DO UPDATE SET name = excluded.name, currency = excluded.currency, exchange = excluded.exchange, min_tick = excluded.min_tick, isin = coalesce(excluded.isin, lab_symbol.isin)');
   const markHarvested = db.prepare('UPDATE lab_symbol SET harvested_at = ?, source = ?, adjustment = ?, failed = NULL WHERE symbol = ?');
   const markFailed = db.prepare('UPDATE lab_symbol SET failed = ? WHERE symbol = ?');
+  const setIsin = db.prepare('UPDATE lab_symbol SET isin = ? WHERE symbol = ?');
   const selectSymbols = db.prepare<[], SymbolRow>(
     `SELECT s.*, (SELECT count(*) FROM lab_bar b WHERE b.symbol = s.symbol) AS bars,
             (SELECT min(time) FROM lab_bar b WHERE b.symbol = s.symbol) AS from_time,
@@ -129,6 +131,7 @@ export function createLabStore(db: Db) {
   });
   const selectEvents = db.prepare<[string], LabCompanyEvent>('SELECT symbol, kind, day, amount FROM lab_company_event WHERE symbol = ? ORDER BY day');
   const selectEventsOnDay = db.prepare<[string, string], LabCompanyEvent>('SELECT symbol, kind, day, amount FROM lab_company_event WHERE kind = ? AND day = ?');
+  const selectAnyEvent = db.prepare<[], { found: number }>('SELECT EXISTS (SELECT 1 FROM lab_company_event) AS found');
   const selectNextEvent = db.prepare<[string, string, string], LabCompanyEvent>('SELECT symbol, kind, day, amount FROM lab_company_event WHERE symbol = ? AND kind = ? AND day > ? ORDER BY day LIMIT 1');
 
   const insertBar = db.prepare('INSERT OR REPLACE INTO lab_bar (symbol, time, open, high, low, close, volume) VALUES (@symbol, @time, @open, @high, @low, @close, @volume)');
@@ -152,16 +155,61 @@ export function createLabStore(db: Db) {
   const selectTimeAtOrBefore = db.prepare<[number, number], { time: number | null }>('SELECT max(time) AS time FROM lab_bar WHERE time <= ? AND time >= ?');
   const selectBarsBetween = db.prepare<[string, number, number], Bar>('SELECT time, open, high, low, close, volume FROM lab_bar WHERE symbol = ? AND time >= ? AND time <= ? ORDER BY time');
   const selectLastClose = db.prepare<[string, number], { close: number }>('SELECT close FROM lab_bar WHERE symbol = ? AND time <= ? ORDER BY time DESC LIMIT 1');
+  // A run's bars are those of the source it was created on: the stocks harvested since from another one are read from
+  // their archive, the latest copy of that source.
+  const selectSourceOf = db.prepare<[string], { source: LabBarSource }>('SELECT source FROM lab_symbol WHERE symbol = ?');
+  const selectOtherSources = db.prepare<[LabBarSource], { n: number }>('SELECT count(*) AS n FROM lab_symbol WHERE harvested_at IS NOT NULL AND source <> ?');
+  const selectArchivedAt = db.prepare<[string, LabBarSource], { at: number | null }>('SELECT max(replaced_at) AS at FROM lab_bar_replaced WHERE symbol = ? AND source = ?');
+  const archived = 'SELECT time, open, high, low, close, volume FROM lab_bar_replaced WHERE symbol = ? AND replaced_at = ?';
+  const selectArchivedUpTo = db.prepare<[string, number, number, number], Bar>(`SELECT * FROM (${archived} AND time <= ? ORDER BY time DESC LIMIT ?) ORDER BY time`);
+  const selectArchivedAtTime = db.prepare<[string, number, number], Bar>(`${archived} AND time = ?`);
+  const selectArchivedBetween = db.prepare<[string, number, number, number], Bar>(`${archived} AND time >= ? AND time <= ? ORDER BY time`);
+  const selectArchivedNextTime = db.prepare<[LabBarSource, number, number], { time: number | null }>('SELECT min(time) AS time FROM lab_bar_replaced WHERE source = ? AND time > ? AND time < ?');
+  const selectArchivedTimeAtOrBefore = db.prepare<[LabBarSource, number, number], { time: number | null }>('SELECT max(time) AS time FROM lab_bar_replaced WHERE source = ? AND time <= ? AND time >= ?');
+  // ponytail: joins the stocks at each step, only while a harvest is half done (some stocks moved, others not).
+  const selectLiveNextTime = db.prepare<[LabBarSource, number, number], { time: number | null }>('SELECT min(b.time) AS time FROM lab_bar b JOIN lab_symbol s ON s.symbol = b.symbol WHERE s.source = ? AND b.time > ? AND b.time < ?');
+  const selectLiveTimeAtOrBefore = db.prepare<[LabBarSource, number, number], { time: number | null }>('SELECT max(b.time) AS time FROM lab_bar b JOIN lab_symbol s ON s.symbol = b.symbol WHERE s.source = ? AND b.time <= ? AND b.time >= ?');
+  const best = (pick: (a: number, b: number) => number, ...times: (number | null | undefined)[]) => {
+    const known = times.filter((time): time is number => time != null);
+    return known.length === 0 ? null : known.reduce(pick);
+  };
+  function barsOf(source: LabBarSource) {
+    // The copy a stock is read from: the live bars when harvested from this source, else its archive (null: none).
+    const archiveOf = (symbol: string): number | null | 'live' => (selectSourceOf.get(symbol)?.source === source ? 'live' : (selectArchivedAt.get(symbol, source)?.at ?? null));
+    const mixed = () => (selectOtherSources.get(source)?.n ?? 0) > 0;
+    return {
+      upTo: (symbol: string, clock: number, count: number): Bar[] => {
+        const at = archiveOf(symbol);
+        return at === 'live' ? selectBarsUpTo.all(symbol, clock, count) : at === null ? [] : selectArchivedUpTo.all(symbol, at, clock, count);
+      },
+      at: (symbol: string, time: number): Bar | undefined => {
+        const at = archiveOf(symbol);
+        return at === 'live' ? selectBarAt.get(symbol, time) : at === null ? undefined : selectArchivedAtTime.get(symbol, at, time);
+      },
+      nextTime: (era: Era, after: number): number | null =>
+        mixed() ? best(Math.min, selectLiveNextTime.get(source, after, era.to)?.time, selectArchivedNextTime.get(source, after, era.to)?.time) : (selectNextTime.get(after, era.to)?.time ?? null),
+      timeAtOrBefore: (era: Era, time: number): number | null =>
+        mixed() ? best(Math.max, selectLiveTimeAtOrBefore.get(source, time, era.from)?.time, selectArchivedTimeAtOrBefore.get(source, time, era.from)?.time) : (selectTimeAtOrBefore.get(time, era.from)?.time ?? null),
+      between: (symbol: string, from: number, to: number): Bar[] => {
+        const at = archiveOf(symbol);
+        return at === 'live' ? selectBarsBetween.all(symbol, from, to) : at === null ? [] : selectArchivedBetween.all(symbol, at, from, to);
+      },
+      lastClose: (symbol: string, clock: number): number | null => {
+        const at = archiveOf(symbol);
+        if (at === 'live') return selectLastClose.get(symbol, clock)?.close ?? null;
+        return at === null ? null : (selectArchivedUpTo.all(symbol, at, clock, 1)[0]?.close ?? null);
+      },
+    };
+  }
 
   const insertRun = db.prepare(
-    `INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, end_time, clock, status, turns, max_turns, limits_json, strategy_version, cash, turn_opened_at, notice, blind, source_json, bar_sources)
-     VALUES (@id, @name, @createdAt, @capital, @baseCurrency, @fxJson, @startTime, @endTime, @clock, @status, @turns, @maxTurns, @limitsJson, @strategyVersion, @cash, @turnOpenedAt, @notice, @blindFlag, @sourceJson,
-       coalesce((SELECT group_concat(source, '+') FROM (SELECT DISTINCT source FROM lab_symbol WHERE harvested_at IS NOT NULL ORDER BY source)), 'ibkr'))`,
+    `INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, end_time, clock, status, turns, max_turns, limits_json, strategy_version, cash, turn_opened_at, notice, blind, source_json, bar_source, company_events)
+     VALUES (@id, @name, @createdAt, @capital, @baseCurrency, @fxJson, @startTime, @endTime, @clock, @status, @turns, @maxTurns, @limitsJson, @strategyVersion, @cash, @turnOpenedAt, @notice, @blindFlag, @sourceJson, @barSource, @eventsFlag)`,
   );
   const selectRun = db.prepare<[string], RunRow>('SELECT * FROM lab_run WHERE id = ?');
   const selectRuns = db.prepare<[], RunRow>('SELECT * FROM lab_run ORDER BY created_at DESC');
   const deleteRun = db.prepare('DELETE FROM lab_run WHERE id = ?');
-  const COLUMNS: Record<keyof RunPatch, string> = { name: 'name', clock: 'clock', status: 'status', turns: 'turns', maxTurns: 'max_turns', limits: 'limits_json', strategyVersion: 'strategy_version', cash: 'cash', turnOpenedAt: 'turn_opened_at', notice: 'notice', endTime: 'end_time', barSources: 'bar_sources' };
+  const COLUMNS: Record<keyof RunPatch, string> = { name: 'name', clock: 'clock', status: 'status', turns: 'turns', maxTurns: 'max_turns', limits: 'limits_json', strategyVersion: 'strategy_version', cash: 'cash', turnOpenedAt: 'turn_opened_at', notice: 'notice', endTime: 'end_time' };
 
   const selectPositions = db.prepare<[string], { symbol: string; currency: Currency; qty: number; avg_cost: number }>('SELECT symbol, currency, qty, avg_cost FROM lab_position WHERE run_id = ? ORDER BY symbol');
   const upsertPosition = db.prepare('INSERT INTO lab_position (run_id, symbol, currency, qty, avg_cost) VALUES (@runId, @symbol, @currency, @qty, @avgCost) ON CONFLICT (run_id, symbol) DO UPDATE SET qty = excluded.qty, avg_cost = excluded.avg_cost');
@@ -239,6 +287,8 @@ export function createLabStore(db: Db) {
       upsert: (item: { symbol: string; name: string; currency: Currency; exchange: string; minTick: number; isin?: string | null }) => void upsertSymbol.run({ isin: null, ...item }),
       harvested: (symbol: string, at: number, source: LabBarSource, adjustment: string) => void markHarvested.run(at, source, adjustment, symbol),
       failed: (symbol: string, error: string) => void markFailed.run(error, symbol),
+      // The ISIN its events were read under: set once they are kept.
+      isin: (symbol: string, isin: string) => void setIsin.run(isin, symbol),
       all: (): LabSymbol[] => selectSymbols.all().map(symbolOf),
       get: (symbol: string): LabSymbol | undefined => {
         const row = selectSymbol.get(symbol);
@@ -251,23 +301,19 @@ export function createLabStore(db: Db) {
       of: (symbol: string): LabCompanyEvent[] => selectEvents.all(symbol),
       onDay: (kind: LabCompanyEvent['kind'], day: string): LabCompanyEvent[] => selectEventsOnDay.all(kind, day),
       nextAfter: (symbol: string, kind: LabCompanyEvent['kind'], day: string): LabCompanyEvent | undefined => selectNextEvent.get(symbol, kind, day),
+      any: (): boolean => selectAnyEvent.get()?.found === 1,
     },
     bars: {
       insert: (symbol: string, bars: readonly Bar[]) => insertBars(symbol, bars),
       replace: (symbol: string, bars: readonly Bar[], at: number) => replaceBars(symbol, bars, at),
-      // The stock's bars at the clock or before, the latest `count` of them, oldest first: what Hermes may see.
-      upTo: (symbol: string, clock: number, count: number): Bar[] => selectBarsUpTo.all(symbol, clock, count),
-      at: (symbol: string, time: number): Bar | undefined => selectBarAt.get(symbol, time),
-      // The first bar time after this one, over every stock of the era; null at the end of its history.
-      nextTime: (era: Era, after: number): number | null => selectNextTime.get(after, era.to)?.time ?? null,
-      // The last bar time at this moment or before, over every stock of the era: where a run's clock starts.
-      timeAtOrBefore: (era: Era, time: number): number | null => selectTimeAtOrBefore.get(time, era.from)?.time ?? null,
+      // The stock's bars as harvested last, whatever their source.
       between: (symbol: string, from: number, to: number): Bar[] => selectBarsBetween.all(symbol, from, to),
-      lastClose: (symbol: string, clock: number): number | null => selectLastClose.get(symbol, clock)?.close ?? null,
     },
+    // The bars as a run reads them, those of its source (the stock's bars at the clock or before, oldest first; the
+    // first bar time after a moment over every stock of the era, null at its end; the last one at a moment or before).
+    barsOf,
     runs: {
-      // The run's bar sources are those harvested at its creation.
-      create: (run: Omit<StoredRun, 'barSources'>) => void insertRun.run({ ...run, fxJson: JSON.stringify(run.fxToBase), limitsJson: JSON.stringify(run.limits), blindFlag: run.blind ? 1 : 0, sourceJson: run.source === null ? null : JSON.stringify(run.source) }),
+      create: (run: StoredRun) => void insertRun.run({ ...run, fxJson: JSON.stringify(run.fxToBase), limitsJson: JSON.stringify(run.limits), blindFlag: run.blind ? 1 : 0, sourceJson: run.source === null ? null : JSON.stringify(run.source), eventsFlag: run.companyEvents ? 1 : 0 }),
       get: (id: string): StoredRun | undefined => {
         const row = selectRun.get(id);
         return row && runOf(row);
@@ -277,7 +323,7 @@ export function createLabStore(db: Db) {
         const entries = Object.entries(patch).filter(([, value]) => value !== undefined) as [keyof RunPatch, unknown][];
         if (entries.length === 0) return;
         const set = entries.map(([key]) => `${COLUMNS[key]} = @${key}`).join(', ');
-        const values = Object.fromEntries(entries.map(([key, value]) => [key, key === 'limits' ? JSON.stringify(value) : key === 'barSources' ? (value as string[]).join('+') : value]));
+        const values = Object.fromEntries(entries.map(([key, value]) => [key, key === 'limits' ? JSON.stringify(value) : value]));
         db.prepare(`UPDATE lab_run SET ${set} WHERE id = @id`).run({ ...values, id });
       },
       remove: (id: string) => void deleteRun.run(id),

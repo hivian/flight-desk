@@ -129,6 +129,8 @@ const news = createSwitchableNews(() => {
 const logos = createLogoStore(join(dirname(config.dbPath), 'logos'));
 const fundamentals = createFundamentalsStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
 const company = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool);
+// The lab's: every report and dividend since the history's start, where the desk keeps two years.
+const companyHistory = createCompanyStore(join(dirname(config.dbPath), 'fundamentals'), dataKeys.eulerpool, { history: true });
 const savedChoice = (): { mode: AccountChoice; prices: SimPrices } => {
   try {
     const { mode, prices } = JSON.parse(readFileSync(choiceFile, 'utf8'));
@@ -284,7 +286,7 @@ async function start({ mode, db, gateway, prices }: Prepared): Promise<Running> 
     lists: listsDb,
     lab: labDb,
     company: companyOf,
-    companyByIsin: async (isin) => (company.configured ? company.get(isin).catch(() => null) : null),
+    companyByIsin: async (isin) => (companyHistory.configured ? companyHistory.get(isin).catch(() => null) : null),
     alpacaDaily: () => {
       const keys = dataKeys.alpaca();
       return keys && ((symbol, from, until) => alpacaDailyBars(keys, symbol, from, until));
@@ -316,6 +318,8 @@ async function start({ mode, db, gateway, prices }: Prepared): Promise<Running> 
   const { executions, account, limits, alertLog, hermes, mcp, accountHistory, observation } = desk;
   // The lab's runs left playing or mid-turn at the last stop go on.
   desk.lab.player.resume();
+  // The companies' events of the stocks harvested without them, once Eulerpool's key is there.
+  if (companyHistory.configured) desk.lab.harvester.fillEvents();
   // Each fill read is told to the pages at once, with what it did: the entry, the stop or the target of an order; each
   // price alert reached too.
   const pushes = createPushFeed();

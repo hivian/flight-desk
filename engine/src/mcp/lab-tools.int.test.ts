@@ -180,13 +180,13 @@ describe('weeklyBars', () => {
 
 describe('the lab\'s own rules', () => {
   it('refuses an entry under the liquidity floor, the day before a report, or while a review is due; proposes only from a proved version', async () => {
+    // A report in two days, harvested before the run is made: it plays the events.
+    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }]);
     const run = desk.lab.player.createRun({ name: 'Règles', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
     const order = { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' };
     const text = async (r: Awaited<ReturnType<Client['callTool']>>) => (r.content as { text: string }[])[0]!.text;
-    // A report in two days.
-    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }]);
     expect(await text(await call('lab_place_order', order))).toContain('Résultats AAPL le 2020-01-04');
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { symbols: { symbol: string; liquid: boolean; nextReport: string | null; dollarVolumeM: number }[] };
     expect(screen.symbols[0]).toMatchObject({ symbol: 'AAPL', liquid: true, nextReport: '2020-01-04' });
@@ -248,6 +248,15 @@ describe('the lab tools, at their edges', () => {
   };
   const order = { symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' };
 
+  it('plays a run made before the companies’ events were harvested without them: no blackout, no dates, and says so', async () => {
+    const run = playing('Avant les événements');
+    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }]);
+    expect((json(await call('lab_get_run', { run_id: run.id })) as { run: Record<string, unknown> }).run).toMatchObject({ barSource: 'ibkr', companyEvents: false });
+    const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { symbols: Record<string, unknown>[] };
+    expect(screen.symbols[0]).toMatchObject({ symbol: 'AAPL', nextReport: null });
+    expect(json(await call('lab_place_order', { run_id: run.id, ...order }))).toMatchObject({ placed: true });
+  });
+
   it('keeps a version\'s rules setup by setup, and refuses a field it does not know or one past its length', async () => {
     const run = playing();
     expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V1', reason: 'first' }))).toEqual({ written: true, version: 1 });
@@ -301,6 +310,7 @@ describe('the lab tools, at their edges', () => {
   });
 
   it('screens the stocks at the clock: none out of the universe, failed or without bars; the changes null while the bars are too few', async () => {
+    desk.lab.store.events.replace('AAPL', [{ kind: 'dividend', day: '2020-02-07', amount: 0.77 }]);
     const run = playing();
     desk.lab.store.runs.update(run.id, { clock: day(6) });
     desk.lab.store.symbols.upsert({ symbol: 'ZZZZ', name: 'Gone', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
@@ -309,7 +319,6 @@ describe('the lab tools, at their edges', () => {
     desk.lab.store.bars.insert('MSFT', AAPL);
     desk.lab.store.symbols.failed('MSFT', 'IBKR 162');
     desk.lab.store.symbols.upsert({ symbol: 'NVDA', name: 'Nvidia', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
-    desk.lab.store.events.replace('AAPL', [{ kind: 'dividend', day: '2020-02-07', amount: 0.77 }]);
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { clock: string; benchmark: string; symbols: Record<string, unknown>[] };
     expect(screen.benchmark).toBe('SPY');
     expect(screen.symbols.map((s) => s.symbol)).toEqual(['AAPL']);

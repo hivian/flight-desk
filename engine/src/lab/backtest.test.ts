@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { LAB_DEFAULTS } from '../../../shared/lab.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 import type { Bar } from '../../../shared/schemas.ts';
 import { DAY_MS } from '../../../shared/time.ts';
@@ -51,6 +52,7 @@ describe('runBacktest', () => {
     capital: 10_000,
     fxToBase: { EUR: 1, USD: 1, HKD: 1 },
     limits: DEFAULT_LIMIT_CONFIG,
+    minDollarVolume: LAB_DEFAULTS.minDollarVolume,
   });
   const spec = (over: Record<string, unknown> = {}) => BacktestInput.parse({ name: 'cassure', hypothesis: 'Une cassure de range tient sur un marché calme.', entry: 'close > HIGHEST(5)[1]', stop: 'LOWEST(3)', target_r: 2, ...over });
 

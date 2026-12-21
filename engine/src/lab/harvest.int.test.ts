@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAB_DEFAULTS } from '../../../shared/lab.ts';
 import { BLIND_UNIVERSE, LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
-import type { Bar, Instrument, WatchItem } from '../../../shared/schemas.ts';
+import type { Bar, Company, Instrument, WatchItem } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { buildBlind } from './blind.ts';
@@ -115,8 +115,7 @@ describe('the harvest', () => {
     expect(store.symbols.get('MSFT')).toMatchObject({ source: 'ibkr', bars: 500 });
     expect(alpaca.status().sources).toEqual(['alpaca', 'ibkr']);
 
-    // Asked to replace: IBKR's bars kept apart with their source, Alpaca's in their place. A run over keeps its sources;
-    // one paused plays on Alpaca's from its clock, and says so.
+    // Asked to replace: IBKR's bars kept apart with their source, Alpaca's in their place. The runs keep IBKR's.
     const run = db.prepare("INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, clock, status, max_turns, limits_json, cash) VALUES (?, ?, 1, 10000, 'USD', '{}', 0, 0, ?, 100, '{}', 10000)");
     run.run('done', 'Fini', 'done');
     run.run('paused', 'En pause', 'paused');
@@ -126,7 +125,7 @@ describe('the harvest', () => {
     alpaca.start({ replace: true });
     await vi.waitFor(() => expect(alpaca.status().running).toBe(false));
     expect(store.symbols.get('MSFT')).toMatchObject({ source: 'alpaca', bars: 300, from: FROM });
-    expect(store.bars.lastClose('MSFT', Number.MAX_SAFE_INTEGER)).toBe(alpacaBars.at(-1)!.close);
+    expect(store.barsOf('alpaca').lastClose('MSFT', Number.MAX_SAFE_INTEGER)).toBe(alpacaBars.at(-1)!.close);
     const kept = db.prepare<[string, string], { symbol: string; source: string; adjustment: string; n: number; last: number }>('SELECT symbol, source, adjustment, count(*) AS n, max(close) AS last FROM lab_bar_replaced WHERE symbol IN (?, ?) GROUP BY symbol, source, adjustment ORDER BY symbol').all('AAPL', 'MSFT');
     expect(kept).toEqual([
       { symbol: 'AAPL', source: 'ibkr', adjustment: 'split', n: 500, last: ALL.at(-1)!.close },
@@ -136,7 +135,48 @@ describe('the harvest', () => {
     expect(store.symbols.get(alias)).toMatchObject({ source: 'alpaca', bars: 300 });
     expect(db.prepare<[string], { n: number }>('SELECT count(*) AS n FROM lab_bar_replaced WHERE symbol = ?').get(alias)!.n).toBe(500);
     expect(alpaca.status().sources).toEqual(['alpaca']);
-    expect(store.runs.all().map((r) => [r.id, r.barSources])).toEqual(expect.arrayContaining([['done', ['ibkr']], ['paused', ['alpaca', 'ibkr']]]));
+    // The runs keep the source they were made on, done or paused: IBKR's bars, read from the archive.
+    expect(store.runs.all().map((r) => [r.id, r.barSource])).toEqual(expect.arrayContaining([['done', 'ibkr'], ['paused', 'ibkr']]));
+    const archived = store.barsOf('ibkr');
+    expect(archived.lastClose('MSFT', Number.MAX_SAFE_INTEGER)).toBe(ALL.at(-1)!.close);
+    expect(archived.upTo(alias, Number.MAX_SAFE_INTEGER, 1000)).toHaveLength(500);
+    expect(archived.nextTime({ from: 0, to: Number.MAX_SAFE_INTEGER }, ALL.at(-2)!.time)).toBe(ALL.at(-1)!.time);
+    // MRK's bars start at Organon's spin-off, which Alpaca does not adjust for.
+    expect(daily.mock.calls.find(([symbol]) => symbol === 'MRK')![1]).toBe(deskTime('2021-06-03'));
+  });
+
+  it('reads the companies’ events by the universe’s ISINs, and fills them for the stocks harvested without them, their bars untouched', async () => {
+    const gateway = scriptedGateway();
+    const ibkr = createHarvester({ store, gateway, now: () => 1, log: () => undefined, wait: async () => undefined });
+    ibkr.start();
+    await vi.waitFor(() => expect(ibkr.status().running).toBe(false));
+    expect(store.events.of('MSFT')).toEqual([]);
+    expect(store.symbols.get('MSFT')).toMatchObject({ isin: null, bars: 500 });
+    const asked: string[] = [];
+    const company = async (isin: string): Promise<Company | null> => {
+      asked.push(isin);
+      if (isin !== 'US5949181045') return null;
+      return { name: 'Microsoft', sector: null, industry: null, country: null, employees: null, website: null, earnings: [{ date: '2019-01-30', epsActual: 1.1, epsEstimate: 1.09 }], dividends: [{ exDate: '2019-02-20', payDate: null, amount: 0.46 }, { exDate: '2019-05-15', payDate: null, amount: 1.84 }, { exDate: '2019-05-16', payDate: null, amount: 0.46 }], splits: [] };
+    };
+    const later = createHarvester({ store, gateway, now: () => 2, log: () => undefined, company });
+    later.fillEvents();
+    await vi.waitFor(() => expect(later.status().running).toBe(false));
+    // The two stocks harvested asked by their ISIN; Apple's gave nothing and is asked again the next time.
+    expect(asked.sort()).toEqual(['US0378331005', 'US5949181045']);
+    expect(store.events.of('MSFT')).toEqual([
+      { symbol: 'MSFT', kind: 'report', day: '2019-01-30', amount: 1.1 },
+      { symbol: 'MSFT', kind: 'dividend', day: '2019-02-20', amount: 0.46 },
+      // Listed twice a day apart, the first one unadjusted: the later kept.
+      { symbol: 'MSFT', kind: 'dividend', day: '2019-05-16', amount: 0.46 },
+    ]);
+    expect(store.symbols.get('MSFT')).toMatchObject({ isin: 'US5949181045', bars: 500, harvestedAt: 1 });
+    expect(store.symbols.get('AAPL')).toMatchObject({ isin: null });
+    const alias = BLIND_UNIVERSE.find((item) => item.source === 'MSFT')!.symbol;
+    expect(store.events.of(alias).map((event) => event.kind)).toEqual(['report', 'dividend', 'dividend']);
+    asked.length = 0;
+    later.fillEvents();
+    await vi.waitFor(() => expect(later.status().running).toBe(false));
+    expect(asked).toEqual(['US0378331005']);
   });
 });
 
@@ -172,8 +212,8 @@ describe('migration 051 on a lab harvested before it', () => {
     const after = openDatabase(path);
     const lab = createLabStore(after);
     expect(lab.symbols.get('AAPL')).toMatchObject({ source: 'ibkr', adjustment: 'split', bars: 10, harvestedAt: 5 });
-    expect(lab.bars.lastClose('AAPL', Number.MAX_SAFE_INTEGER)).toBe(ALL[109]!.close);
-    expect(lab.runs.get('r1')).toMatchObject({ barSources: ['ibkr'] });
+    expect(lab.barsOf('ibkr').lastClose('AAPL', Number.MAX_SAFE_INTEGER)).toBe(ALL[109]!.close);
+    expect(lab.runs.get('r1')).toMatchObject({ barSource: 'ibkr', companyEvents: false });
     after.close();
   });
 });

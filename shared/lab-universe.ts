@@ -4,55 +4,59 @@ import { DAY_MS } from './time.ts';
 // The stocks the lab trades: forty liquid US names across sectors, as IBKR names them, the two index ETFs among them
 // as benchmarks (SPY is the one RS reads against). Their bars are harvested once, from LAB_DEFAULTS.historyFrom. US
 // only: the lab trades no other market.
-// The sector bounds how many of its stocks are held at once (LAB_DEFAULTS.maxPerSector).
-export type LabUniverseItem = WatchItem & { name: string; sector: string };
+// The sector bounds how many of its stocks are held at once (LAB_DEFAULTS.maxPerSector). The ISIN names the company to
+// Eulerpool for its reports and dividends (IBKR gives none for a US stock), each checked against OpenFIGI on 21 Dec.
+// 2026. XOM's is Exxon Mobil's, under which Eulerpool keeps its history: ExxonMobil Holdings took the shares over one
+// for one on 1 July 2026, and its own ISIN (US30233Q1085) is unknown there. Eulerpool knows no fund (SPY, QQQ: no
+// dividends in the lab). An alias has none.
+export type LabUniverseItem = WatchItem & { name: string; sector: string; isin?: string };
 
-const nasdaq = (symbol: string, name: string, sector: string): LabUniverseItem => ({ symbol, name, currency: 'USD', primaryExchange: 'NASDAQ', sector });
-const nyse = (symbol: string, name: string, sector: string): LabUniverseItem => ({ symbol, name, currency: 'USD', primaryExchange: 'NYSE', sector });
+const nasdaq = (symbol: string, name: string, sector: string, isin: string): LabUniverseItem => ({ symbol, name, currency: 'USD', primaryExchange: 'NASDAQ', sector, isin });
+const nyse = (symbol: string, name: string, sector: string, isin: string): LabUniverseItem => ({ symbol, name, currency: 'USD', primaryExchange: 'NYSE', sector, isin });
 
 const LAB_BENCHMARK = 'SPY';
 
 export const LAB_UNIVERSE: readonly LabUniverseItem[] = [
-  nasdaq('AAPL', 'Apple', 'Technologie'),
-  nasdaq('MSFT', 'Microsoft', 'Technologie'),
-  nasdaq('NVDA', 'Nvidia', 'Semi-conducteurs'),
-  nasdaq('AMZN', 'Amazon.com', 'Consommation cyclique'),
-  nasdaq('META', 'Meta Platforms', 'Communication'),
-  nasdaq('GOOGL', 'Alphabet', 'Communication'),
-  nasdaq('TSLA', 'Tesla', 'Consommation cyclique'),
-  nasdaq('AMD', 'Advanced Micro Devices', 'Semi-conducteurs'),
-  nasdaq('NFLX', 'Netflix', 'Communication'),
-  nasdaq('COST', 'Costco', 'Consommation de base'),
-  nasdaq('AVGO', 'Broadcom', 'Semi-conducteurs'),
-  nasdaq('ADBE', 'Adobe', 'Technologie'),
-  nasdaq('CSCO', 'Cisco', 'Technologie'),
-  nasdaq('INTC', 'Intel', 'Semi-conducteurs'),
-  nasdaq('QCOM', 'Qualcomm', 'Semi-conducteurs'),
-  nasdaq('TXN', 'Texas Instruments', 'Semi-conducteurs'),
-  nasdaq('MU', 'Micron', 'Semi-conducteurs'),
-  nasdaq('PEP', 'PepsiCo', 'Consommation de base'),
-  nasdaq('QQQ', 'Invesco QQQ (Nasdaq 100)', 'Indice'),
-  nyse('JPM', 'JPMorgan Chase', 'Finance'),
-  nyse('BAC', 'Bank of America', 'Finance'),
-  nyse('GS', 'Goldman Sachs', 'Finance'),
-  nyse('V', 'Visa', 'Finance'),
-  nyse('MA', 'Mastercard', 'Finance'),
-  nyse('XOM', 'Exxon Mobil', 'Énergie'),
-  nyse('CVX', 'Chevron', 'Énergie'),
-  nyse('LLY', 'Eli Lilly', 'Santé'),
-  nyse('UNH', 'UnitedHealth', 'Santé'),
-  nyse('MRK', 'Merck', 'Santé'),
-  nyse('ABBV', 'AbbVie', 'Santé'),
-  nyse('CRM', 'Salesforce', 'Technologie'),
-  nyse('ORCL', 'Oracle', 'Technologie'),
-  nyse('WMT', 'Walmart', 'Consommation de base'),
-  nyse('HD', 'Home Depot', 'Consommation cyclique'),
-  nyse('PG', 'Procter & Gamble', 'Consommation de base'),
-  nyse('KO', 'Coca-Cola', 'Consommation de base'),
-  nyse('DIS', 'Walt Disney', 'Communication'),
-  nyse('CAT', 'Caterpillar', 'Industrie'),
-  nyse('UBER', 'Uber', 'Consommation cyclique'),
-  { symbol: LAB_BENCHMARK, name: 'SPDR S&P 500', currency: 'USD', primaryExchange: 'ARCA', sector: 'Indice' },
+  nasdaq('AAPL', 'Apple', 'Technologie', 'US0378331005'),
+  nasdaq('MSFT', 'Microsoft', 'Technologie', 'US5949181045'),
+  nasdaq('NVDA', 'Nvidia', 'Semi-conducteurs', 'US67066G1040'),
+  nasdaq('AMZN', 'Amazon.com', 'Consommation cyclique', 'US0231351067'),
+  nasdaq('META', 'Meta Platforms', 'Communication', 'US30303M1027'),
+  nasdaq('GOOGL', 'Alphabet', 'Communication', 'US02079K3059'),
+  nasdaq('TSLA', 'Tesla', 'Consommation cyclique', 'US88160R1014'),
+  nasdaq('AMD', 'Advanced Micro Devices', 'Semi-conducteurs', 'US0079031078'),
+  nasdaq('NFLX', 'Netflix', 'Communication', 'US64110L1061'),
+  nasdaq('COST', 'Costco', 'Consommation de base', 'US22160K1051'),
+  nasdaq('AVGO', 'Broadcom', 'Semi-conducteurs', 'US11135F1012'),
+  nasdaq('ADBE', 'Adobe', 'Technologie', 'US00724F1012'),
+  nasdaq('CSCO', 'Cisco', 'Technologie', 'US17275R1023'),
+  nasdaq('INTC', 'Intel', 'Semi-conducteurs', 'US4581401001'),
+  nasdaq('QCOM', 'Qualcomm', 'Semi-conducteurs', 'US7475251036'),
+  nasdaq('TXN', 'Texas Instruments', 'Semi-conducteurs', 'US8825081040'),
+  nasdaq('MU', 'Micron', 'Semi-conducteurs', 'US5951121038'),
+  nasdaq('PEP', 'PepsiCo', 'Consommation de base', 'US7134481081'),
+  nasdaq('QQQ', 'Invesco QQQ (Nasdaq 100)', 'Indice', 'US46090E1038'),
+  nyse('JPM', 'JPMorgan Chase', 'Finance', 'US46625H1005'),
+  nyse('BAC', 'Bank of America', 'Finance', 'US0605051046'),
+  nyse('GS', 'Goldman Sachs', 'Finance', 'US38141G1040'),
+  nyse('V', 'Visa', 'Finance', 'US92826C8394'),
+  nyse('MA', 'Mastercard', 'Finance', 'US57636Q1040'),
+  nyse('XOM', 'Exxon Mobil', 'Énergie', 'US30231G1022'),
+  nyse('CVX', 'Chevron', 'Énergie', 'US1667641005'),
+  nyse('LLY', 'Eli Lilly', 'Santé', 'US5324571083'),
+  nyse('UNH', 'UnitedHealth', 'Santé', 'US91324P1021'),
+  nyse('MRK', 'Merck', 'Santé', 'US58933Y1055'),
+  nyse('ABBV', 'AbbVie', 'Santé', 'US00287Y1091'),
+  nyse('CRM', 'Salesforce', 'Technologie', 'US79466L3024'),
+  nyse('ORCL', 'Oracle', 'Technologie', 'US68389X1054'),
+  nyse('WMT', 'Walmart', 'Consommation de base', 'US9311421039'),
+  nyse('HD', 'Home Depot', 'Consommation cyclique', 'US4370761029'),
+  nyse('PG', 'Procter & Gamble', 'Consommation de base', 'US7427181091'),
+  nyse('KO', 'Coca-Cola', 'Consommation de base', 'US1912161007'),
+  nyse('DIS', 'Walt Disney', 'Communication', 'US2546871060'),
+  nyse('CAT', 'Caterpillar', 'Industrie', 'US1491231015'),
+  nyse('UBER', 'Uber', 'Consommation cyclique', 'US90353T1007'),
+  { symbol: LAB_BENCHMARK, name: 'SPDR S&P 500', currency: 'USD', primaryExchange: 'ARCA', sector: 'Indice', isin: 'US78462F1030' },
 ];
 
 const labUniverseItem = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol);

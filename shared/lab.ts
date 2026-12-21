@@ -35,7 +35,8 @@ export const LAB_DEFAULTS = {
   reviewOnDrawdownPct: 5,
   // No entry on a stock whose report falls within these calendar days after the clock.
   earningsBlackoutDays: 3,
-  // A stock is traded only when it turned at least this much a day, on average over 20 bars, in dollars.
+  // A stock is traded only when it turned at least this much a day, on average over 20 bars, in dollars, on IBKR's
+  // volume (minDollarVolumeOf for the other sources).
   minDollarVolume: 50_000_000,
   liquidityBars: 20,
   // A strategy version may propose trades for the paper account once it closed this many trades with this drawdown at worst.
@@ -137,14 +138,24 @@ export type LabRun = {
   // its dividends left out.
   benchmark: string;
   benchmarkNav: number | null;
-  // Where the bars it played on came from, as harvested when it was made (IBKR's for every run before 20 Dec. 2026).
-  barSources: LabBarSource[];
+  // Where the bars it plays on come from, pinned at its creation: harvested again from another source since, its stocks
+  // are read from their archive (IBKR's for every run before 20 Dec. 2026).
+  barSource: LabBarSource;
+  // Whether it plays the dividends and the earnings blackout, pinned as well: false for a run made before the companies'
+  // events were harvested (every run before 21 Dec. 2026).
+  companyEvents: boolean;
 };
 
 // The lab's bars: IBKR's TRADES bars or Alpaca's consolidated (SIP) ones, both adjusted for splits only, the dividends
 // being the lab's own events; or the simulated broker's (the demo, a harvest on it), real in nothing.
 export const LAB_BAR_SOURCES = ['ibkr', 'alpaca', 'simulated'] as const;
 export type LabBarSource = (typeof LAB_BAR_SOURCES)[number];
+// The liquidity floor on a run's bars. Alpaca's daily volume is the whole consolidated tape (odd lots, off-exchange
+// prints, the hours around the session); IBKR's historical volume leaves out the trades it filters, 1.8 times less in
+// median over the universe (1.24 to 2.53 by stock, 2019 to 2026, measured 21 Dec. 2026). The floor is IBKR's, raised
+// that much on Alpaca's bars.
+const CONSOLIDATED_VOLUME_RATIO = 1.8;
+export const minDollarVolumeOf = (source: LabBarSource) => LAB_DEFAULTS.minDollarVolume * (source === 'alpaca' ? CONSOLIDATED_VOLUME_RATIO : 1);
 
 export type LabPosition = { symbol: string; currency: Currency; qty: number; avgCost: number };
 

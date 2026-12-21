@@ -196,25 +196,59 @@ simulated broker's book on Alpaca's prices: it fills your orders on them, with I
 from $50,000 in dollars. It has its own journal (`desk-sim-alpaca.db` beside `DESK_SIM_DB_PATH`), and works on the same
 watchlists as Paper and Live. The top bar says « Différé 15 min » and the account menu « prix réels ». A stock Alpaca
 does not price (a Paris or Hong Kong one in your lists) stays listed, marked « Indisponible », and takes no order: a
-simulated price beside real ones would be fiction. If Alpaca stops answering, the prices stop and the account menu says
-the stream is cut; nothing simulated fills the gap. Search finds any US ticker typed whole (Alpaca's data has no
-search by name), and the scanner offers the day's movers and most active US stocks (no 52-week scans). The plain
-Simulation, prices and fills simulated, stays as it was: `npm run showcase`, the tests and the e2e run on it.
+simulated price beside real ones would be fiction. An order trades only on a price of its session, as a broker would:
+a market order or a stop sent outside the regular hours waits for the next session and fills on its first trade (a
+market order sent on a Sunday fills at Monday's open, 15 minutes late like the rest); a limit allowing the extended
+hours trades before and after them too. If Alpaca stops answering, the prices stop and the account menu says the
+stream is cut; nothing simulated fills the gap. Search finds any US ticker typed whole, in any case, a share class too
+(BRK.B), and the stocks of your lists by name; Alpaca's market data has no search by name for the others. The scanner
+offers the day's movers and most active US stocks (no 52-week scans). The plain Simulation, prices and fills
+simulated, stays as it was: `npm run showcase`, the tests and the e2e run on it.
 
 **The lab's bars.** With the keys, *Récolter l'historique* reads the daily bars from Alpaca, without the gateway and on
 any account; without them, from IBKR through the paper gateway, as before. Alpaca's bars are adjusted for splits only,
 as IBKR's TRADES bars: the lab pays the dividends itself, so nothing is counted twice. Each stock records its source
-and adjustment, and each run the sources it played on (the Lab view and Hermes' `lab_get_run` say them). Stocks
-already harvested are never rewritten: *Récolter à nouveau depuis Alpaca*, offered once the keys are set, replaces
-IBKR's bars after a confirmation. The old bars are kept in `lab_bar_replaced`; past runs keep their orders, fills and
-figures, but their charts and Hermes then read the new bars; a run not finished plays on from its clock on them and
-is marked IBKR + Alpaca. It is refused while a run plays.
+and adjustment. Stocks already harvested are never rewritten: *Récolter à nouveau depuis Alpaca*, offered once the keys
+are set, replaces IBKR's bars after a confirmation, and is refused while a run plays. The old bars are kept in
+`lab_bar_replaced`.
 
-Compared on the 40 stocks from 2019-01-02 to 2026-11-27 (79,431 days, split-adjusted): the median difference of the
-closes is 0 for every stock; 677 days differ by more than 0.1 %. 609 of them are Merck before 2021-06-03, which
-IBKR adjusted for the Organon spin-off and Alpaca does not (+4.88 %); the others are mostly March 2020 (up to 8.5 %,
-CVX on 2020-03-16). Alpaca's daily volume is 1.2 to 2.5 times IBKR's (median 1.8), which counts for the lab's
-liquidity floor.
+**One source per run.** A run pins its bar source when it is created (`lab_run.bar_source`) and reads only that
+source's bars for its whole life: its turns, its fills, its trade charts, its NAV and Hermes' `lab_*` tools read the
+archived bars once the stocks were harvested again. A run is never created on a harvest half done (two sources at
+once), and a run whose bars are gone does not resume on others: it says why. The Lab view and `lab_get_run` give the
+run's `barSource`. Runs made after a re-harvest play on Alpaca's bars.
+
+**Alpaca against IBKR**, the 40 stocks, 2019 to 2026, measured on 21 Dec. 2026:
+
+- *Closes.* Alpaca's own daily close is the day's last trade, and a late print takes it now and then: on CVX on
+  2020-03-16 the NYSE's closing auction crossed at 69.70 at 16:04, IBKR says 69.70, Alpaca's bar 75.64, an 18,000-share
+  print on Nasdaq at 16:07 (also DIS 2020-03-18, 88.80 against 82.33; GS 2020-03-12, 150.68 against 159.59; TSLA
+  2020-12-18, its S&P 500 entry, 231.67 against 219.45, a 3,931-share print after the 69-million-share cross). IBKR is
+  right on those days. The harvest takes each day's close from Alpaca's closing auction (`/v2/stocks/auctions`, the
+  largest closing print, scaled by the day's split factor): over 78,822 days, 12 still differ by more than 0.1 %, none
+  by more than 1 % (the worst, UBER on 2019-08-12, 0.74 %); before, 20 differed by more than 1 %, up to 8.5 %. Alpaca's
+  daily high and low cover the regular session only; its volume counts the hours before and after it too.
+- *Spin-offs.* Alpaca adjusts for splits but not for spin-offs, whatever its `adjustment` parameter says (`spin-off`
+  and `split,spin-off` give the same closes as `split`; `all` adds the dividends). Merck before Organon's spin-off on
+  2021-06-03 (one OGN for ten MRK) was 4.88 % above IBKR's adjusted bars, and the ex-day read -2.6 % where it was
+  +2.2 %. The harvest leaves MRK's days before 2021-06-03 out rather than wrong: from Alpaca, MRK starts there.
+- *Volume.* Alpaca's daily volume is 1.24 to 2.53 times IBKR's by stock (median 1.8). Alpaca's is the whole
+  consolidated tape: odd lots, off-exchange prints reported to the FINRA TRF (a quarter to a half of the regular session on
+  PEP, KO and DIS), the closing cross, and the extended hours. IBKR's historical volume is filtered: IBKR says its
+  history leaves out trades away from the NBBO (combos, blocks, derivatives) and counts its « last » ticks only. Its
+  units are shares, not lots (the ratio would be 100). On one day of PEP, DIS and KO no simple slice of the tape
+  (regular hours, round lots, lit venues) gives IBKR's figure, so the floor is calibrated, not rebuilt: the liquidity
+  floor is 50 M$ a day on IBKR's bars and 90 M$ (1.8 times) on Alpaca's. All 40 stocks pass it every day of 2020 to
+  2026 either way.
+
+**Companies' events.** The lab's dividends and its earnings blackout come from Eulerpool by ISIN, and IBKR gives none
+for a US stock: until 21 Dec. 2026 no stock had one, so no run ever had a dividend or a blackout. The universe now
+carries each stock's ISIN (`shared/lab-universe.ts`, checked against OpenFIGI; XOM's is Exxon Mobil's, under which
+Eulerpool keeps its history), and the engine fills the events of the stocks harvested without them at its start,
+their bars untouched; Eulerpool knows no fund, so SPY and QQQ have none. The lab reads every event since the start, not
+the desk's last two years, and drops a dividend Eulerpool lists twice within 20 days (5 of 923 since 2019). A run
+pins this too (`lab_run.company_events`): the runs made before play on without them, and the Lab view says « Sans
+dividendes ni blocage avant les résultats » on them.
 
 ## Commands
 

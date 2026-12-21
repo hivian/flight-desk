@@ -394,7 +394,7 @@ export function seedLab(labPath: string, now = Date.now()): void {
   const equity = labEquity(bars, allBars.slice(startIndex, clockIndex + 1).map((bar) => bar.time), research.fills);
   lab.runs.create({
     id: runId, name: LAB_RUN_NAME, createdAt: now - 3 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime, endTime: LAB_HOLDOUT_FROM - 1, clock, status: 'done',
-    turns: 42, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 2, cash: equity.at(-1)!.cash, turnOpenedAt: null, notice: null, blind: false, source: null,
+    turns: 42, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 2, cash: equity.at(-1)!.cash, turnOpenedAt: null, notice: null, blind: false, source: null, barSource: 'simulated', companyEvents: false,
   });
   for (const order of research.orders) lab.orders.insert(runId, order);
   for (const fill of research.fills) lab.fills.insert(runId, fill);
@@ -435,7 +435,7 @@ export function seedLab(labPath: string, now = Date.now()): void {
   const holdoutEquity = labEquity(bars, allBars.slice(holdoutStart).map((bar) => bar.time), holdout.fills);
   lab.runs.create({
     id: holdoutId, name: LAB_HOLDOUT_NAME, createdAt: now - 2 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime: allBars[holdoutStart]!.time, endTime: null, clock: allBars.at(-1)!.time, status: 'done',
-    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: 'Fin de l’historique récolté.', blind: false, source: { runId, version: 2 },
+    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: 'Fin de l’historique récolté.', blind: false, source: { runId, version: 2 }, barSource: 'simulated', companyEvents: false,
   });
   // The holdout's one version is research's second: its trades carry its own number.
   for (const order of holdout.orders) lab.orders.insert(holdoutId, order.decision ? { ...order, decision: { ...order.decision, strategyVersion: 1 } } : order);

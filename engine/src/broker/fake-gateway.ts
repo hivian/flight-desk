@@ -339,6 +339,14 @@ export class FakeGateway implements BrokerGateway {
       return [{ id: `${placed.brokerOrderId}-${leg}`, symbol: order.symbol, action: exit, role: leg, price, orderType: leg === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket, tif: 'GTC', ...(order.outsideRth && leg === 'target' ? { outsideRth: true } : {}) }];
     });
     this.#refs.set(placed.brokerOrderId, order.ref);
+    // At the market on real prices: it waits for the session, as at a broker, and fills at its first trade.
+    if (order.price === null && this.#market && last !== undefined) {
+      this.#orders.push({ id, symbol: order.symbol, action: order.action, role, price: last, orderType: 'MKT', qty: order.qty, ownedByDesk: true, bracket, tif: order.tif ?? 'DAY' }, ...legs);
+      if (bracket !== null) this.#entryTypes.set(id, 'MKT');
+      if (this.#fills) this.#match(order.symbol);
+      this.#emitAccount();
+      return placed;
+    }
     // At the market: filled at once at the last price, as the simulated market has no queue.
     if (order.price === null) {
       if (last === undefined) throw new OrderRefused(t('Pas de cours pour {symbol}.', { symbol: order.symbol }));
@@ -375,8 +383,13 @@ export class FakeGateway implements BrokerGateway {
     const last = this.lastPrice(symbol);
     if (!held || held.qty === 0 || last === undefined) throw new OrderRefused(t('Aucune position {symbol} à clôturer.', { symbol }));
     const id = `CLOSE-${symbol}-${this.#executions.length + 1}`;
-    this.#fill({ id, symbol, action: held.qty > 0 ? 'SELL' : 'BUY', role: 'target', price: last, qty: Math.abs(held.qty), ownedByDesk: true, bracket: null }, last);
+    const close: FakeOrder = { id, symbol, action: held.qty > 0 ? 'SELL' : 'BUY', role: 'target', price: last, qty: Math.abs(held.qty), ownedByDesk: true, bracket: null };
     this.#orders = this.#orders.filter((o) => o.symbol !== symbol || !o.ownedByDesk);
+    // On real prices, a market order like any: out of the session it waits for the next one.
+    if (this.#market) {
+      this.#orders.push({ ...close, orderType: 'MKT', tif: 'DAY' });
+      if (this.#fills) this.#match(symbol);
+    } else this.#fill(close, last);
     this.#emitAccount();
     return { brokerOrderId: id };
   }
@@ -415,7 +428,8 @@ export class FakeGateway implements BrokerGateway {
     if (last === undefined) return;
     const desk = (o: WorkingOrder) => o.symbol === symbol && o.ownedByDesk && o.bracket !== null;
     for (const entry of this.#orders.filter((o) => desk(o) && o.role === 'entry')) {
-      const at = fillPrice(entry, this.#entryTypes.get(entry.id) ?? 'LMT', last);
+      const type = this.#entryTypes.get(entry.id) ?? 'LMT';
+      const at = this.#inSession(entry, type) ? fillPrice(entry, type, last) : null;
       if (at === null) continue;
       this.#fill(entry, at);
       this.#orders = this.#orders.filter((o) => o !== entry);
@@ -423,7 +437,8 @@ export class FakeGateway implements BrokerGateway {
     for (const leg of this.#orders.filter((o) => desk(o) && o.role !== 'entry')) {
       const waiting = this.#orders.some((o) => o.bracket === leg.bracket && o.role === 'entry');
       if (waiting || !this.#orders.includes(leg)) continue;
-      const at = fillPrice(leg, leg.role === 'stop' ? 'STP' : 'LMT', last);
+      const type = leg.role === 'stop' ? 'STP' : 'LMT';
+      const at = this.#inSession(leg, type) ? fillPrice(leg, type, last) : null;
       if (at === null) continue;
       this.#fill(leg, at);
       // Its siblings reduced by what it sold, gone once nothing is left: a bracket's stop and target, of one size, take
@@ -433,11 +448,21 @@ export class FakeGateway implements BrokerGateway {
     }
     // The desk's orders alone, by their own type.
     for (const single of this.#orders.filter((o) => o.symbol === symbol && o.ownedByDesk && o.bracket === null)) {
-      const at = fillPrice(single, single.orderType ?? 'LMT', last);
+      const type = single.orderType ?? 'LMT';
+      const at = this.#inSession(single, type) ? fillPrice(single, type, last) : null;
       if (at === null) continue;
       this.#fill(single, at);
       this.#orders = this.#orders.filter((o) => o !== single);
     }
+  }
+
+  // On real prices, an order trades only on a price of its session, as at IBKR: at the market and the stops in the
+  // regular hours, a limit before and after them too when it allows it. Out of it, it waits for the next trade in it:
+  // a market order sent on a Sunday fills at Monday's open. The simulated market trades the regular hours alone.
+  #inSession(order: FakeOrder, type: OrderType): boolean {
+    if (!this.#market) return true;
+    const session = this.#market.quote(order.symbol)?.session;
+    return session === 'regular' || (order.outsideRth === true && type === 'LMT' && (session === 'pre' || session === 'post'));
   }
 
   // The trailing stops of the stock follow the price their distance away, as at IBKR: up under a long, down over a

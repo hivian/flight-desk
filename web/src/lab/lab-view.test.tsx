@@ -52,7 +52,8 @@ const RUN: LabRun = {
   holdout: false,
   benchmark: 'SPY',
   benchmarkNav: 10_100,
-  barSources: ['ibkr'],
+  barSource: 'ibkr',
+  companyEvents: false,
 };
 const STATE: LabState = { run: RUN, positions: [{ symbol: 'AIR', currency: 'EUR', qty: 20, avgCost: 100, marketPrice: 112.5 }], orders: [], events: [{ at: RUN.clock, kind: 'fill', symbol: 'AIR', text: 'Entrée AIR exécutée : BUY 20 à 100.' }], strategy: null, turn: null, reviewDue: false };
 
@@ -101,6 +102,8 @@ describe('the lab view', () => {
     expect(await screen.findByRole('radio', { name: /Essai · En pause/ })).toBeTruthy();
     expect(await screen.findByText(/Horloge au 10 janv. 2020, tour 3 sur 300/)).toBeTruthy();
     expect(screen.getByText(/Bougies jouées : IBKR/)).toBeTruthy();
+    // Made before the companies' events were harvested: it says it plays without them.
+    expect(screen.getByText(/Sans dividendes ni blocage avant les résultats/)).toBeTruthy();
     expect(screen.getByText(/Entrée AIR exécutée : BUY 20 à 100\./)).toBeTruthy();
     expect(screen.getByText(/Position AIR : 20 à 100,00, dernier 112,50/)).toBeTruthy();
     expect(screen.getByTestId('lab-chart')).toBeTruthy();
@@ -175,7 +178,7 @@ describe('the lab view', () => {
     expect(await screen.findByText(/lues une fois chez Alpaca, sans passerelle/)).toBeTruthy();
     const again = screen.getByRole('button', { name: 'Récolter à nouveau depuis Alpaca' });
     fireEvent.click(again);
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/gardent leurs ordres.*Merck/));
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/garde les bougies sur lesquelles il a été créé.*Merck/));
     expect(asked).not.toContain(`POST ${API.lab}/harvest`);
     confirm.mockReturnValue(true);
     fireEvent.click(again);

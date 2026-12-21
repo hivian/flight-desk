@@ -15,7 +15,7 @@ const engine = (proof: LabProof | null, proposals: LabProposal[] = []) =>
 const RUN = {
   id: 'run-1', name: 'Recherche 2015', createdAt: 1, capital: 10_000, baseCurrency: 'EUR', fxToBase: { EUR: 1, USD: 0.9, HKD: 0.11 }, startTime: Date.UTC(2015, 0, 2), endTime: Date.UTC(2020, 0, 2), clock: Date.UTC(2018, 5, 1), status: 'paused', turns: 90, maxTurns: 300,
   limits: { nearRatio: 0.9, limits: { TRADE_RISK_PCT: 1, POSITION_PCT: 20, DAY_LOSS_PCT: 1.5, TRADES_PER_DAY: 4, MARGIN_CUSHION_PCT: 20 } },
-  strategyVersion: 3, cash: 8000, nav: 10_800, turnOpenedAt: null, notice: null, blind: false, source: null, holdout: false, benchmark: 'SPY', benchmarkNav: 10_500, barSources: ['ibkr'],
+  strategyVersion: 3, cash: 8000, nav: 10_800, turnOpenedAt: null, notice: null, blind: false, source: null, holdout: false, benchmark: 'SPY', benchmarkNav: 10_500, barSource: 'ibkr', companyEvents: true,
 } satisfies LabRun;
 const RECORD = { version: 3, writtenAt: Date.UTC(2017, 2, 6), closed: 41, maxDrawdownPct: 7.4 };
 const proposal = (id: string, status: LabProposal['status']): LabProposal => ({ id, runId: 'run-h', runName: 'Validation', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 100, stop: 95, target: 115, riskPct: 0.5, thesis: 't', invalidation: 'i', setup: 'Pullback', at: 1, status });

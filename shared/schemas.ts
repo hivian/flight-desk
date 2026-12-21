@@ -169,9 +169,10 @@ export const chartOnly = (symbol: string) => {
 // The US stock exchanges, as IBKR names a listing's primary one: their stocks trade before the open and after the close.
 const US_STOCK_EXCHANGES: ReadonlySet<string> = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS', 'IEX', 'NYSE AMERICAN']);
 // A stock with extended hours at IBKR (pre-market, after-hours): a US listing. Elsewhere (Euronext, Xetra, Hong Kong),
-// on a future, an index, a metal or a cryptocurrency, an order has no « outside regular hours » to ask for.
-export const hasExtendedHours = ({ symbol, currency, exchange }: { symbol: string; currency: string; exchange: string }) =>
-  currency === 'USD' && US_STOCK_EXCHANGES.has(exchange.toUpperCase()) && !chartOnly(symbol) && !isCryptoSymbol(symbol);
+// on a future, an index, a metal or a cryptocurrency, an order has no « outside regular hours » to ask for. A stock
+// priced by Alpaca is a US one, its listing unknown when found by a typed search.
+export const hasExtendedHours = ({ symbol, currency, exchange, quotes }: { symbol: string; currency: string; exchange: string; quotes?: Quotes }) =>
+  currency === 'USD' && (quotes === 'alpaca' || US_STOCK_EXCHANGES.has(exchange.toUpperCase())) && !chartOnly(symbol) && !isCryptoSymbol(symbol);
 
 // A stock as a list holds it: enough to find it again at the broker.
 export type WatchItem = { symbol: string; currency: ListingCurrency; primaryExchange: string };

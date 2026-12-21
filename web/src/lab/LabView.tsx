@@ -60,10 +60,10 @@ const LIMIT_UNIT: Record<LimitKind, () => string> = { TRADE_RISK_PCT: () => '%',
 // Where the lab's bars come from, as the page names it.
 const BAR_SOURCE = translated<Record<LabBarSource, string>>({ ibkr: msg('IBKR (bougies TRADES, ajustées des splits)'), alpaca: msg('Alpaca (toutes les places US, ajustées des splits)'), simulated: msg('simulées (démo)') });
 const barSourcesText = (sources: readonly LabBarSource[]) => sources.map((source) => BAR_SOURCE[source]).join(' + ');
-// What harvesting again from Alpaca does to the runs already played, said before it is done. Measured on 20 Dec. 2026
-// over 79 431 days of the 40 stocks (docs/OPERATIONS.md).
+// What harvesting again from Alpaca does to the runs, said before it is done. Measured on 21 Dec. 2026 over the 40
+// stocks, 2019 to 2026 (docs/OPERATIONS.md).
 const REPLACE_WARNING = msg(
-  'Remplacer les bougies IBKR par celles d’Alpaca ? Les runs déjà joués gardent leurs ordres, leurs exécutions et leurs chiffres, et leurs anciennes bougies restent gardées à part ; leurs graphiques et Hermes liront les nouvelles. Un run pas fini jouera la suite sur elles, marqué IBKR + Alpaca. Mesuré le 20 déc. 2026 : mêmes clôtures sauf 677 jours sur 79 431, dont Merck avant le 3 juin 2021 (+4,9 % chez Alpaca, qui n’ajuste pas la scission d’Organon) et des séances de mars 2020 (jusqu’à 8,5 %) ; volumes d’Alpaca 1,2 à 2,5 fois ceux d’IBKR, ce qui change le plancher de liquidité.',
+  'Remplacer les bougies IBKR par celles d’Alpaca ? Chaque run garde les bougies sur lesquelles il a été créé : ses graphiques, Hermes et la suite d’un run pas fini liront les bougies IBKR, gardées à part ; les runs créés ensuite joueront sur celles d’Alpaca. Clôtures d’Alpaca prises à l’enchère de clôture : les mêmes qu’IBKR à 0,1 % près sauf 12 jours de 2019 à 2026 ; Merck avant le 3 juin 2021 laissé de côté (Alpaca n’ajuste pas la scission d’Organon). Volumes d’Alpaca 1,8 fois ceux d’IBKR en médiane (tout le flux consolidé) : le plancher de liquidité est relevé d’autant sur elles.',
 );
 
 // What the lab trades, and how far its bars are harvested: from Alpaca once its keys are set, from the broker otherwise.
@@ -371,7 +371,8 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         </div>
       </div>
       <p className="text-2xs text-ink-2">
-        {t(TIMEFRAME)} {t('Bougies jouées : {source}.', { source: barSourcesText(run.barSources) })}
+        {t(TIMEFRAME)} {t('Bougies jouées : {source}.', { source: BAR_SOURCE[run.barSource] })}
+        {!run.companyEvents && ` ${t('Sans dividendes ni blocage avant les résultats : run créé avant leur récolte.')}`}
         {perTurn !== null && <span title={t('Les séances passées du départ du run à l’horloge, une par bougie du run, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
       </p>
       {(run.notice || failure) && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}

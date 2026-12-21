@@ -160,7 +160,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0,5 %', 'Actives', 'Désactivés']);
     await shot('06-ready');
     const onboarding = (method: string) => page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === method);
-    const done = onboarding('PUT');
+    // The summary's own PUT (step ready) may still be on its way under load: the one awaited is the last step's.
+    const done = page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === 'PUT' && (answer.request().postDataJSON() as { step?: string } | null)?.step === 'done');
     await ready.getByRole('button', { name: 'Ouvrir le poste' }).click();
     await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
     expect(await page.getByRole('dialog', { name: 'Mise en route du poste' }).count()).toBe(0);

@@ -31,6 +31,8 @@ const start = () => {
       DESK_LIVE_DB_PATH: join(dir, 'desk-live.db'),
       DESK_SIM_DB_PATH: join(dir, 'desk-sim.db'),
       DESK_LISTS_PATH: join(dir, 'desk-lists.db'),
+      // Never the repository's data/desk-lab.db: in a working copy, that is the trader's lab.
+      DESK_LAB_DB_PATH: join(dir, 'desk-lab.db'),
       DESK_AUTH_PATH: join(dir, 'desk-auth.json'),
       DESK_WEB_ROOT: join(dir, 'no-page'),
       // The desk's zone, given to the page with the session.

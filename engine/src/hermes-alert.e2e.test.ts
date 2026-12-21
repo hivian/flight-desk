@@ -66,6 +66,8 @@ describe.skipIf(!route)('a price alert reached, sent by the desk to the real Her
         DESK_LIVE_DB_PATH: join(dir, 'desk-live.db'),
         DESK_SIM_DB_PATH: join(dir, 'desk-sim.db'),
         DESK_LISTS_PATH: join(dir, 'desk-lists.db'),
+        // Never the repository's data/desk-lab.db: in a working copy, that is the trader's lab.
+        DESK_LAB_DB_PATH: join(dir, 'desk-lab.db'),
         DESK_AUTH_PATH: join(dir, 'desk-auth.json'),
         DESK_WEB_ROOT: WEB_ROOT,
       },

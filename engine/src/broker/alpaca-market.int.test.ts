@@ -189,21 +189,42 @@ describe('Alpaca market data', () => {
     market.close();
   });
 
-  it('reads a stock’s daily bars split-adjusted from the SIP, page after page, at New York’s date', async () => {
-    const pages = [
-      { bars: { AAPL: [raw('2019-01-02T05:00:00Z', 38.7, 39.7, 38.6, 39.5, 148e6)] }, next_page_token: 'p2' },
-      { bars: { AAPL: [raw('2019-01-03T05:00:00Z', 35.9, 36.4, 35.5, 35.5, 365e6)] }, next_page_token: null },
-    ];
+  it('finds a US ticker typed in any case, a share class too, when Alpaca prices it', async () => {
+    const { fetcher } = fakeAlpaca({ 'BRK.B': 480, PLTR: 30 });
+    const market = marketOn(new FakeSocket(), fetcher);
+    expect(await market.search(' brk.b ', [])).toEqual([{ symbol: 'BRK.B', name: 'BRK.B', currency: 'USD', exchange: 'SMART' }]);
+    expect(await market.search('pltr', [])).toMatchObject([{ symbol: 'PLTR' }]);
+    expect(await market.search('ZZZZQ', [])).toEqual([]);
+    market.close();
+  });
+
+  it('reads a stock’s daily bars split-adjusted from the SIP, page after page, at New York’s date, closed at the closing auction', async () => {
+    // A 4-for-1 split since: the raw prices are four times the adjusted ones. On the 2nd a late print of 100 shares at
+    // 158 made Alpaca's close; the auction crossed a million at 150. The 3rd had no auction: its close stays.
+    const answers: Record<string, unknown[]> = {
+      split: [
+        { bars: { AAPL: [raw('2019-01-02T05:00:00Z', 38.7, 39.7, 38.6, 39.5, 148e6)] }, next_page_token: 'p2' },
+        { bars: { AAPL: [raw('2019-01-03T05:00:00Z', 35.9, 36.4, 35.5, 35.5, 365e6)] }, next_page_token: null },
+      ],
+      raw: [{ bars: { AAPL: [raw('2019-01-02T05:00:00Z', 154.8, 158.8, 154.4, 158, 37e6), raw('2019-01-03T05:00:00Z', 143.6, 145.6, 142, 142, 91e6)] }, next_page_token: null }],
+      auctions: [{ auctions: { AAPL: [{ d: '2019-01-02', c: [{ p: 150, s: 1e6 }, { p: 158, s: 100 }], o: [] }] }, next_page_token: null }],
+    };
     const asked: URL[] = [];
     const fetcher = (async (input: URL) => {
       asked.push(input);
-      return Response.json(pages[asked.length - 1]);
+      const kind = input.pathname.endsWith('/auctions') ? 'auctions' : input.searchParams.get('adjustment')!;
+      return Response.json(answers[kind]!.shift());
     }) as unknown as typeof fetch;
     const bars = await alpacaDailyBars({ key: 'k', secret: 's' }, 'AAPL', Date.UTC(2019, 0, 1), Date.UTC(2019, 0, 4), fetcher);
-    expect(bars.map((bar) => bar.time)).toEqual([Date.UTC(2019, 0, 2), Date.UTC(2019, 0, 3)]);
-    expect(asked.map((url) => [url.searchParams.get('adjustment'), url.searchParams.get('feed'), url.searchParams.get('page_token')])).toEqual([
-      ['split', 'sip', null],
-      ['split', 'sip', 'p2'],
+    expect(bars).toEqual([
+      { time: Date.UTC(2019, 0, 2), open: 38.7, high: 39.7, low: 37.5, close: 37.5, volume: 148e6 },
+      { time: Date.UTC(2019, 0, 3), open: 35.9, high: 36.4, low: 35.5, close: 35.5, volume: 365e6 },
+    ]);
+    expect(asked.map((url) => [url.pathname, url.searchParams.get('adjustment'), url.searchParams.get('feed'), url.searchParams.get('page_token')])).toEqual([
+      ['/v2/stocks/bars', 'split', 'sip', null],
+      ['/v2/stocks/bars', 'split', 'sip', 'p2'],
+      ['/v2/stocks/bars', 'raw', 'sip', null],
+      ['/v2/stocks/auctions', null, 'sip', null],
     ]);
   });
 });
@@ -251,5 +272,45 @@ describe('Simulation on real prices', () => {
     expect(reopened.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, avgCost: 267.9 }]);
     expect(reopened.account().balances!.cash).toBeCloseTo(REAL_SIM_CASH_USD - 2680, 6);
     again.close();
+  });
+
+  it('keeps an order out of its session waiting, as a broker queues it, and fills it on the first price of its session', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher } = fakeAlpaca({ AAPL: 270 });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL]);
+    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const trade = async (p: number, t: string) => {
+      socket.hear({ T: 't', S: 'AAPL', p, t });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    const fills = async () => (await gateway.executions()).map((e) => `${e.side} ${e.qty} @${e.price}`);
+    // Friday after the close: a market order and a limit kept to the session wait; a limit allowing the extended hours fills.
+    await trade(270, '2026-12-18T21:30:00Z');
+    await gateway.placeSingle({ ref: 'mkt', symbol: 'AAPL', action: 'BUY', qty: 10, orderType: 'MKT', price: null });
+    await gateway.placeSingle({ ref: 'lmt', symbol: 'AAPL', action: 'BUY', qty: 5, orderType: 'LMT', price: 275 });
+    await gateway.placeSingle({ ref: 'ext', symbol: 'AAPL', action: 'BUY', qty: 1, orderType: 'LMT', price: 275, outsideRth: true });
+    expect(await fills()).toEqual(['BUY 1 @270']);
+    // Monday before the open: still waiting. The first trade of the session fills both, at its price.
+    await trade(272, '2026-12-21T13:00:00Z');
+    expect(await fills()).toEqual(['BUY 1 @270']);
+    await trade(273, '2026-12-21T14:30:05Z');
+    expect(await fills()).toEqual(['BUY 1 @270', 'BUY 10 @273', 'BUY 5 @273']);
+    // A stop gone through after the close triggers in the next session only, on its price.
+    await gateway.placeSingle({ ref: 'stp', symbol: 'AAPL', action: 'SELL', qty: 16, orderType: 'STP', price: 265 });
+    await trade(260, '2026-12-21T21:30:00Z');
+    expect(await fills()).toHaveLength(3);
+    await trade(264, '2026-12-22T14:31:00Z');
+    expect((await fills()).at(-1)).toBe('SELL 16 @264');
+    // Closing a position out of the session waits for the open as well.
+    await gateway.placeSingle({ ref: 'again', symbol: 'AAPL', action: 'BUY', qty: 2, orderType: 'MKT', price: null });
+    await trade(266, '2026-12-22T21:10:00Z');
+    expect(gateway.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 2 }]);
+    await gateway.closePosition('AAPL');
+    expect(gateway.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 2 }]);
+    await trade(268, '2026-12-23T14:30:01Z');
+    expect(gateway.account().positions).toEqual([]);
+    market.close();
   });
 });

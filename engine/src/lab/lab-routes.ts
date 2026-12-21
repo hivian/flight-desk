@@ -73,8 +73,10 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
     if (!query) return reply;
     const run = store.runs.get(request.params.id);
     if (!run) return reply.code(404).send(RUN_MISSING());
-    if (query.from === undefined) return store.bars.upTo(query.symbol, run.clock, query.count);
-    return store.bars.between(query.symbol, query.from, Math.min(query.to ?? run.clock, run.clock)).slice(-MAX_BARS);
+    // The bars of the run's own source, archived if the stocks were harvested again since: the ones it traded on.
+    const bars = store.barsOf(run.barSource);
+    if (query.from === undefined) return bars.upTo(query.symbol, run.clock, query.count);
+    return bars.between(query.symbol, query.from, Math.min(query.to ?? run.clock, run.clock)).slice(-MAX_BARS);
   });
 
   app.get<Params>(`${one}/trades`, async (request, reply) => (store.runs.get(request.params.id) ? player.tradesInFull(request.params.id) : reply.code(404).send(RUN_MISSING())));
