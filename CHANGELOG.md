@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.4.0](https://github.com/hivian/flight-desk/compare/v0.3.0...v0.4.0) (2026-12-21)
+
+
+### Features
+
+* alpaca market data for the simulation and the lab ([#84](https://github.com/hivian/flight-desk/issues/84)) ([93cd102](https://github.com/hivian/flight-desk/commit/93cd1020e5a170871f88055d4b63e425d88b4f62))
+* **hermes:** read the screen as the trader sees it ([#79](https://github.com/hivian/flight-desk/issues/79)) ([48a87aa](https://github.com/hivian/flight-desk/commit/48a87aae9a65893258254221e7eb61967ae250dd))
+* **hermes:** the daily signal waits for ibkr instead of posting without a measure ([#73](https://github.com/hivian/flight-desk/issues/73)) ([fe0b2a7](https://github.com/hivian/flight-desk/commit/fe0b2a7c5cc18b3604d703fac6c922c68104971d))
+* **journal:** count unread notes on the nav and show each new note as it arrives ([#74](https://github.com/hivian/flight-desk/issues/74)) ([0ad4cdc](https://github.com/hivian/flight-desk/commit/0ad4cdc1df82968759f58babbba7839b6d4bad1b))
+* **lab:** show each trade in full, its strategy's rules and its way to proof ([#81](https://github.com/hivian/flight-desk/issues/81)) ([e856ebf](https://github.com/hivian/flight-desk/commit/e856ebf08b622fe48a46c60990e74fb621c8ed9e))
+* **rules:** order the rules page by what acts on the next order ([#75](https://github.com/hivian/flight-desk/issues/75)) ([3031080](https://github.com/hivian/flight-desk/commit/303108069a5f7f4e9e9534f5e52adef4f98ad896))
+* **voice:** talk, send and cut hermes off with cmd+e, escape closes ([#78](https://github.com/hivian/flight-desk/issues/78)) ([f0712f9](https://github.com/hivian/flight-desk/commit/f0712f99291ef33cb97017b73b7b9aeaffea57bf))
+
+
+### Bug fixes
+
+* **chart:** legible value tags on every indicator in both themes ([#80](https://github.com/hivian/flight-desk/issues/80)) ([fd43ab1](https://github.com/hivian/flight-desk/commit/fd43ab13a49be7cbb874a47307d3f51e062d72df))
+* **chart:** stack the axis tags so none hides another or a graduation ([#82](https://github.com/hivian/flight-desk/issues/82)) ([0a74bb3](https://github.com/hivian/flight-desk/commit/0a74bb35c8731914c7980d982ed92e8d7c689b3b))
+* desk issues found shooting the trailer ([#87](https://github.com/hivian/flight-desk/issues/87)) ([c7608ac](https://github.com/hivian/flight-desk/commit/c7608ac65837afdb656787f705293dd71c7c2416))
+* **hermes:** a daily signal readable in a minute, plain words and a proofread before sending ([#86](https://github.com/hivian/flight-desk/issues/86)) ([67209b3](https://github.com/hivian/flight-desk/commit/67209b34bf86406f33ed9960e4e087b4ecf07f80))
+* **hermes:** page back through the history as the chart does ([#77](https://github.com/hivian/flight-desk/issues/77)) ([960c3f0](https://github.com/hivian/flight-desk/commit/960c3f005543d5048a1ce2df60e1f6b6dc42c6aa))
+* **lab:** at its turn cap a run says so where lire is, with the cap to raise ([#88](https://github.com/hivian/flight-desk/issues/88)) ([0c79e13](https://github.com/hivian/flight-desk/commit/0c79e1351c694fc6b3b0d63609005ff6d5deb7cd))
+* **lab:** the real dates of blind runs, and how long each trade lasted ([#76](https://github.com/hivian/flight-desk/issues/76)) ([2875869](https://github.com/hivian/flight-desk/commit/28758694a6e25f5c1c9f7298d12c5c17414633b8))
+* **trades:** the open trades always on top of the list ([#71](https://github.com/hivian/flight-desk/issues/71)) ([b0b0cb9](https://github.com/hivian/flight-desk/commit/b0b0cb940a30f8812df879a09e3819cee550ce37))
+* **voice:** keep the level meter at its own size instead of stretching with the bar ([#83](https://github.com/hivian/flight-desk/issues/83)) ([a10f232](https://github.com/hivian/flight-desk/commit/a10f2322b28f646250672639d17749593010f043))
+* **voice:** size the voice bar to its content instead of the side column ([#85](https://github.com/hivian/flight-desk/issues/85)) ([10e6846](https://github.com/hivian/flight-desk/commit/10e6846b827eb9ba841eccf812d290264740e307))
+
+
+### Chores
+
+* release 0.4.0 ([#91](https://github.com/hivian/flight-desk/issues/91)) ([6e276e6](https://github.com/hivian/flight-desk/commit/6e276e666da955c94ef0136e710b543d72333d79))
+
 ## [0.3.0](https://github.com/hivian/flight-desk/compare/v0.2.0...v0.3.0) (2026-12-20)
 
 
