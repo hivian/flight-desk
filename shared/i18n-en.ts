@@ -36,7 +36,6 @@ export const EN: Record<string, string | Plural> = {
   'argent réel': 'real money',
   Simulation: 'Simulation',
   'Cotations différées de 15 min': 'Quotes delayed by 15 min',
-  'Cotations simulées': 'Simulated quotes',
   'Risque de ce trade': 'Risk on this trade',
   'Taille de la position': 'Position size',
   'Perte du jour au stop': 'Day loss at the stops',
@@ -328,7 +327,6 @@ export const EN: Record<string, string | Plural> = {
 
   // Top bar: quotes tag, session switch, buttons, clocks, periods, layouts, company
   'Différé 15 min': 'Delayed 15 min',
-  'Simulé': 'Simulated',
   'Séance régulière seulement (RTH)': 'Regular trading hours only (RTH)',
   'Avec la nuit, le pré-marché et l’après-bourse (ETH)': 'With the overnight, pre-market and after-hours (ETH)',
   'Valeur : {symbol}, {name}. Changer de valeur': 'Symbol: {symbol}, {name}. Change symbol',

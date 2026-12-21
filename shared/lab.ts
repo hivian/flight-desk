@@ -147,7 +147,9 @@ export type LabRun = {
 };
 
 // The lab's bars: IBKR's TRADES bars or Alpaca's consolidated (SIP) ones, both adjusted for splits only, the dividends
-// being the lab's own events; or the simulated broker's (the demo, a harvest on it), real in nothing.
+// being the lab's own events. 'simulated', real in nothing, is a legacy label the desk no longer produces: the bars a
+// harvest read from the former invented-price Simulation (until 0.4.0), kept readable for the runs played on them, and
+// the showcase's generated ones (scripts/showcase/seed.ts). The CHECK of migration 051 still allows it.
 export const LAB_BAR_SOURCES = ['ibkr', 'alpaca', 'simulated'] as const;
 export type LabBarSource = (typeof LAB_BAR_SOURCES)[number];
 // The liquidity floor on a run's bars. Alpaca's daily volume is the whole consolidated tape (odd lots, off-exchange

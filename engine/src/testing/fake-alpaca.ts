@@ -125,7 +125,7 @@ function lastPrices() {
 // In memory, for a test's createAlpacaMarket or createNewsFeed: their `fetcher` and `connect`, and `trade` to print a
 // trade (15 minutes old by default, as the plan's) on every socket open. tradeEveryMs: each stock subscribed prints a
 // small step from its last price that often, as the port's server does; none by default.
-export function fakeAlpacaMarket({ now = Date.now, tradeEveryMs = 0 }: Options & { tradeEveryMs?: number } = {}) {
+function fakeAlpacaMarket({ now = Date.now, tradeEveryMs = 0 }: Options & { tradeEveryMs?: number } = {}) {
   const { last, lastOf } = lastPrices();
   const rest = restOf(now, lastOf);
   const streams = new Set<ReturnType<typeof streamOf>>();

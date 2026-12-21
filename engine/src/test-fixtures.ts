@@ -68,7 +68,7 @@ export function scripted<B extends BrokerGateway>(broker: B, { failures = 0, del
 }
 
 // The US stocks the tests' Simulation follows from the start.
-export const US_LIST: WatchItem[] = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META'].map((symbol) => ({ symbol, currency: 'USD', primaryExchange: 'NASDAQ' }));
+const US_LIST: WatchItem[] = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META'].map((symbol) => ({ symbol, currency: 'USD', primaryExchange: 'NASDAQ' }));
 
 // The Simulation as a desk opened with Alpaca's keys has it, for the browser tests: SimulatedBroker on the fake Alpaca,
 // the US stocks followed, the fills of `db` its positions and cash. `alpaca.trade` prints a trade.

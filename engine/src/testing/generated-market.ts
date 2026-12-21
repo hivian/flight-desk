@@ -39,7 +39,6 @@ const tradingMinutesPerBar = (period: Period) => {
   return sessions === undefined ? CALENDAR_MINUTES[period] : MINUTES_PER_SESSION * sessions;
 };
 
-export const periodMs = (period: Period) => CALENDAR_MINUTES[period] * MINUTE_MS;
 
 const GENERATION = {
   historyBars: 1500,

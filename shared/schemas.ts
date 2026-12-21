@@ -102,7 +102,7 @@ const ListingCurrencySchema = z.string().regex(CURRENCY_CODE, { error: () => t('
 export type FxRates = Partial<Record<Currency, number>>;
 // alpaca: real prices 15 minutes late, the Simulation's market (its fills go on them); unavailable: a stock that market
 // does not price (outside the US), listed without any price.
-export type Quotes = 'realtime' | 'delayed' | 'simulated' | 'alpaca' | 'unavailable';
+export type Quotes = 'realtime' | 'delayed' | 'alpaca' | 'unavailable';
 export type PlanLevel = (typeof PLAN_LEVELS)[number];
 
 export type PriceIncrement = { lowEdge: number; increment: number };
