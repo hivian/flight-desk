@@ -2,8 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { formatQuote } from '../../shared/format.ts';
 import { OrderRequest } from '../../shared/schemas.ts';
 import { addDays, DAY_MS, HOUR_MS, deskDay, deskMonday, deskTime } from '../../shared/time.ts';
-import { history as demoHistory, UNIVERSE } from '../../engine/src/testing/demo-bars.ts';
-import { POSITIONS } from '../../engine/src/testing/fake-gateway.ts';
+import { generatedBars, tickOf } from '../../engine/src/testing/generated-market.ts';
+import { CONTRACTS } from '../../engine/src/testing/ibkr-double.ts';
+import { POSITIONS } from '../../engine/src/testing/ibkr-double.ts';
 import { createAnalysisStore } from '../../engine/src/analysis/analysis-store.ts';
 import { outcomeOf } from '../../shared/analysis-record.ts';
 import { createLabStore } from '../../engine/src/lab/lab-store.ts';
@@ -24,7 +25,7 @@ const RISK_EUR = 120;
 const COMMISSION = 2;
 const USD_TO_EUR = 0.92;
 // The currency the simulated broker trades each stock in.
-const currencyOf = (symbol: string) => UNIVERSE.find((f) => f.symbol === symbol)?.currency ?? 'EUR';
+const currencyOf = (symbol: string) => CONTRACTS.find((c) => c.symbol === symbol)?.currency ?? 'EUR';
 
 // The demo's closed trades, all in the week before the one the demo is shot in, so that its review has a full week
 // with Hermes' note; the positions and their orders come from the simulated broker itself.
@@ -267,7 +268,7 @@ function labRun(bars: Map<string, Bar[]>, from: number, to: number, versionAt: (
       const managed = version === 2 && setup === PULLBACK;
       const kept = out.trades.length >= oldTrades;
       const logged = kept;
-      const tick = UNIVERSE.find((f) => f.symbol === symbol)!.minTick;
+      const tick = tickOf(symbol);
       const placedAt = evening(s[i]!);
       const nav = labEquity(bars, [s[i]!.time], out.fills)[0]!.nav;
       const price = s[i]!.high;
@@ -381,12 +382,12 @@ export function seedLab(labPath: string, now = Date.now()): void {
   const db = openDatabase(labPath);
   const lab = createLabStore(db);
   const bars = new Map<string, Bar[]>();
-  for (const fixture of UNIVERSE.filter((f) => LAB_SYMBOLS.includes(f.symbol))) {
-    const series = demoHistory(fixture, '1D', LAB_HISTORY_END);
-    bars.set(fixture.symbol, series);
-    lab.symbols.upsert({ symbol: fixture.symbol, name: fixture.name, currency: 'USD', exchange: fixture.exchange, minTick: fixture.minTick });
-    lab.bars.insert(fixture.symbol, series);
-    lab.symbols.harvested(fixture.symbol, now, 'simulated', 'none');
+  for (const contract of CONTRACTS.filter((c) => LAB_SYMBOLS.includes(c.symbol))) {
+    const series = generatedBars(contract.symbol, '1D', LAB_HISTORY_END);
+    bars.set(contract.symbol, series);
+    lab.symbols.upsert({ symbol: contract.symbol, name: contract.name, currency: 'USD', exchange: contract.exchange, minTick: tickOf(contract.symbol) });
+    lab.bars.insert(contract.symbol, series);
+    lab.symbols.harvested(contract.symbol, now, 'simulated', 'none');
   }
   const allBars = bars.get('AAPL')!;
   // The research run's clock: the last bar before the holdout.
@@ -532,9 +533,9 @@ export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | '
   const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'elliott', question: '', indicators: [{ name: 'MA', params: [20, 50] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], visible: null, session: 'regular' }, now - 2 * HOUR);
   analyses.record(asked.id, { answer: lang === 'en' ? ANALYSIS_EN : ANALYSIS, bias: 'haussier', chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], drawingIds: [], plan: { entry: 112, stop: 104.9, target: 128, invalidation: lang === 'en' ? 'A close below 104.90.' : 'Clôture sous 104,90.' } }, now - 2 * HOUR + 6 * 60_000);
   // His past calls, scored as the engine scores them, on the simulated broker's daily bars and its S&P 500.
-  const spx = demoHistory(UNIVERSE.find((f) => f.symbol === 'SPX.IND')!, '1D', now);
+  const spx = generatedBars('SPX.IND', '1D', now);
   for (const call of PAST_CALLS) {
-    const bars = demoHistory(UNIVERSE.find((f) => f.symbol === call.symbol)!, '1D', now);
+    const bars = generatedBars(call.symbol, '1D', now);
     const day = bars[bars.length - 1 - call.daysBack]!;
     const at = day.time + 15 * HOUR;
     const long = call.bias === 'haussier';

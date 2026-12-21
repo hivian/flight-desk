@@ -5,7 +5,7 @@ import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 
 const context: MarketContext = {
   symbol: 'AIR',
@@ -18,7 +18,7 @@ const context: MarketContext = {
 };
 
 // A gateway with a market context for one stock: what the IBKR one gives.
-class ContextGateway extends FakeGateway {
+class ContextGateway extends IbkrDouble {
   marketContext = async (symbol: string) => (symbol === 'AIR' ? context : null);
 }
 
@@ -27,7 +27,7 @@ describe('the market context route', () => {
     const gateway = new ContextGateway({ now: () => SIMULATED_NOW, tickMs: 0 });
     const desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW);
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
-    const plain = buildServer({ ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW), allowedHosts: new Set(['localhost']), logger: false });
+    const plain = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW), allowedHosts: new Set(['localhost']), logger: false });
     try {
       expect((await app.inject(`${API.marketContext}?symbol=AIR`)).json()).toEqual(context);
       expect((await app.inject(`${API.marketContext}?symbol=TM`)).statusCode).toBe(404);

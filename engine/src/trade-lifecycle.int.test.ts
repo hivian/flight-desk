@@ -16,7 +16,7 @@ import { markTestTrades } from './trades/current-trades.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createCoachingStore } from './coaching/coaching-store.ts';
 
-// A trade from its plan to its close, through the engine's API, on a simulated broker that fills as the price moves:
+// A trade from its plan to its close, through the engine's API, on the IBKR double, which fills as the price moves:
 // what leaves for the broker, what the account then holds and risks, and what the closed trade reads.
 // The broker's account: 48 250 € of capital, 1 USD = 0,92 €, 2 € of commission per fill.
 const NAV = 48_250;

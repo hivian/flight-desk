@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { setLanguage } from '../../../shared/i18n.ts';
 import type { Bar, ChartSession, ChartView, Drawing, NewsItem, Period } from '../../../shared/schemas.ts';
 import { DAY_MS } from '../../../shared/time.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
@@ -10,9 +10,9 @@ import { screenContext } from '../voice/voice.ts';
 import { DESK_CLOCK } from './common.ts';
 import type { Screen } from './analysis-tools.ts';
 
-// The simulated broker noting the stock and hours each page is read in, refusing its bars when told, and with a history
+// The IBKR double noting the stock and hours each page is read in, refusing its bars when told, and with a history
 // starting later for the stocks given.
-class WatchedGateway extends FakeGateway {
+class WatchedGateway extends IbkrDouble {
   sessions: (ChartSession | undefined)[] = [];
   symbols: string[] = [];
   refuse = false;

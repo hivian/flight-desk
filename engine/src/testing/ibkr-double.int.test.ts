@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bar, BrokerAccount, Quote } from '../../../shared/schemas.ts';
-import { FakeGateway } from './fake-gateway.ts';
+import { IbkrDouble } from './ibkr-double.ts';
 
-// The Simulation account: prices that move each tick, bars that grow and open anew, the account's P&L that drifts.
-describe('simulated market', () => {
+// The IBKR double on the generated market: prices that move each tick, bars that grow and open anew, the account's
+// P&L that drifts.
+describe('the IBKR double', () => {
   afterEach(() => vi.useRealTimers());
 
   it('moves the prices of the stocks followed, grows the bar and opens the next one, and drifts the account', async () => {
     vi.useFakeTimers();
     const at = { now: Date.UTC(2026, 10, 13, 14, 0) };
-    const gateway = new FakeGateway({ now: () => at.now, tickMs: 1000, simulated: true });
+    const gateway = new IbkrDouble({ now: () => at.now, tickMs: 1000 });
     await gateway.bars('AIR', '1m');
     const bars: Bar[] = [];
     const quotes: Quote[] = [];
@@ -40,7 +41,7 @@ describe('simulated market', () => {
   });
 
   it('trails a stop behind the price once its entry fills, never back, and fills it where the price comes down to it', async () => {
-    const gateway = new FakeGateway({ tickMs: 0, fills: true });
+    const gateway = new IbkrDouble({ tickMs: 0, fills: true });
     await gateway.placeBracket({ ref: 'trail', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 150, stop: 147, target: 170, qty: 10, trail: { unit: 'amount', value: 3 } });
     const mine = (role: string) => gateway.account().orders.find((o) => o.symbol === 'AIR' && o.ownedByDesk && o.role === role);
     expect(mine('entry')).toMatchObject({ tif: 'DAY' });

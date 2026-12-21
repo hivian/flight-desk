@@ -6,7 +6,7 @@ import { MCP_PATH } from '../../../shared/api.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 import type { Bar } from '../../../shared/schemas.ts';
 import { DAY_MS, deskTime } from '../../../shared/time.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk, type Desk } from '../desk.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
@@ -51,7 +51,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 beforeEach(async () => {
   PORT = await freePort();
   labDb = openDatabase(':memory:');
-  desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb });
+  desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb });
   // The trader route stands in: the turn's message is kept, nothing is posted.
   desk.hermes.change({ mcpEnabled: true, mcpHost: HOST, mcpPort: PORT, alerts: { enabled: false, url: null }, reviews: { enabled: false, url: null }, trader: { enabled: true, url: 'http://127.0.0.1:1/webhooks/x', secret: 'a-secret-long-enough-for-it' } });
   desk.lab.store.symbols.upsert({ symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import { checkAlpacaKeys } from '../broker/alpaca-market.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { createSwitchableNews, type NewsFeed } from '../news/news-feed.ts';
@@ -29,7 +29,7 @@ function desk({ env = { alpaca: null, eulerpool: null }, alpacaAnswers }: { env?
   });
   const news = createSwitchableNews(made);
   const app = buildServer({
-    ...createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { fundamentalsReady: () => keys.eulerpool() !== null }),
+    ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { fundamentalsReady: () => keys.eulerpool() !== null }),
     allowedHosts: new Set(['localhost']),
     logger: false,
     news,

@@ -1,11 +1,13 @@
 import { roundToTick } from '../../../shared/risk.ts';
-import type { Bar, Currency, Instrument, Period } from '../../../shared/schemas.ts';
+import type { Bar, Period } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
 
-// A simulated market: the fake broker's stocks and their bars.
+// The tests' market: generated prices, the only ones in the code, read by the tests' brokers (the IBKR double, the fake
+// Alpaca). A symbol's bars are the same for the same moment whatever asks; a symbol it does not know trades as a US
+// stock at a price of its own. Never real data, whose terms forbid passing it on.
 const MINUTES_PER_DAY = 1440;
 const DAYS_PER_WEEK = 7;
-export const MINUTES_PER_SESSION = 390;
+const MINUTES_PER_SESSION = 390;
 const SESSIONS_PER_WEEK = 5;
 const DAYS_PER_MONTH = 30;
 const SESSIONS_PER_MONTH = 21;
@@ -38,9 +40,8 @@ const tradingMinutesPerBar = (period: Period) => {
 };
 
 export const periodMs = (period: Period) => CALENDAR_MINUTES[period] * MINUTE_MS;
-export const seriesKey = (symbol: string, period: Period) => `${symbol}|${period}`;
 
-export const SIMULATION = {
+const GENERATION = {
   historyBars: 1500,
   pageBars: 500,
   seed: 7,
@@ -54,37 +55,36 @@ export const SIMULATION = {
   wickScale: 0.45,
   volumeFloor: 0.35,
   tickVolumeFloor: 0.3,
-  accountEveryTicks: 5,
-  accountNoise: 12,
 };
 
-export type Fixture = Omit<Instrument, 'quotes' | 'tickBands' | 'isin' | 'currency'> & { currency: Currency; price: number; dailyVol: number; minuteVolume: number; isin?: string };
+// How a symbol trades here: its market's calendar, its last price, its daily volatility, its volume a minute and the
+// tick its prices round to.
+type Traded = { market: keyof typeof CALENDARS; price: number; dailyVol: number; minuteVolume: number; minTick: number };
+const US = (price: number, dailyVol: number, minuteVolume: number): Traded => ({ market: 'US', price, dailyVol, minuteVolume, minTick: 0.01 });
+const PARIS = (price: number, dailyVol: number, minuteVolume: number, minTick: number): Traded => ({ market: 'PARIS', price, dailyVol, minuteVolume, minTick });
+const TRADED: Record<string, Traded> = {
+  AAPL: US(187.4, 0.016, 140_000),
+  NVDA: US(118.2, 0.032, 600_000),
+  MSFT: US(415.8, 0.014, 50_000),
+  TSLA: US(244.6, 0.035, 300_000),
+  AMZN: US(184.9, 0.02, 120_000),
+  META: US(521.3, 0.024, 40_000),
+  GOOGL: US(172.6, 0.018, 60_000),
+  SPY: US(602.4, 0.009, 200_000),
+  QQQ: US(521.7, 0.011, 120_000),
+  ASML: PARIS(642.2, 0.022, 2_500, 0.2),
+  AIR: PARIS(152.36, 0.017, 4_000, 0.02),
+  TTE: PARIS(58.12, 0.013, 12_000, 0.01),
+  MC: PARIS(688.4, 0.018, 1_500, 0.1),
+  SAN: PARIS(92.18, 0.012, 5_000, 0.02),
+  BNP: PARIS(62.35, 0.017, 8_000, 0.01),
+  'NQ1!': { market: 'CME', price: 21_480, dailyVol: 0.012, minuteVolume: 3_000, minTick: 0.25 },
+  'ES1!': { market: 'CME', price: 6_020, dailyVol: 0.01, minuteVolume: 8_000, minTick: 0.25 },
+  'SPX.IND': { market: 'INDEX', price: 6_010, dailyVol: 0.01, minuteVolume: 0, minTick: 0.01 },
+  'BTC.USD': { market: 'CRYPTO', price: 95_000, dailyVol: 0.03, minuteVolume: 10, minTick: 0.25 },
+};
 
-export const FIXTURES: Fixture[] = [
-  { symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01, price: 187.4, dailyVol: 0.016, minuteVolume: 140_000 },
-  { symbol: 'NVDA', name: 'Nvidia', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01, price: 118.2, dailyVol: 0.032, minuteVolume: 600_000 },
-  { symbol: 'MSFT', name: 'Microsoft', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01, price: 415.8, dailyVol: 0.014, minuteVolume: 50_000 },
-  { symbol: 'ASML', name: 'ASML Holding', currency: 'EUR', exchange: 'Euronext', minTick: 0.2, price: 642.2, dailyVol: 0.022, minuteVolume: 2_500 },
-  { symbol: 'AIR', name: 'Airbus', currency: 'EUR', exchange: 'Euronext', minTick: 0.02, price: 152.36, dailyVol: 0.017, minuteVolume: 4_000, isin: 'NL0000235190' },
-  { symbol: 'TTE', name: 'TotalEnergies', currency: 'EUR', exchange: 'Euronext', minTick: 0.01, price: 58.12, dailyVol: 0.013, minuteVolume: 12_000 },
-];
-
-// Found by the search, followed once asked for.
-const SEARCHABLE: Fixture[] = [
-  { symbol: 'MC', name: 'LVMH', currency: 'EUR', exchange: 'Euronext', minTick: 0.1, price: 688.4, dailyVol: 0.018, minuteVolume: 1_500 },
-  { symbol: 'SAN', name: 'Sanofi', currency: 'EUR', exchange: 'Euronext', minTick: 0.02, price: 92.18, dailyVol: 0.012, minuteVolume: 5_000 },
-  { symbol: 'BNP', name: 'BNP Paribas', currency: 'EUR', exchange: 'Euronext', minTick: 0.01, price: 62.35, dailyVol: 0.017, minuteVolume: 8_000 },
-  { symbol: 'TSLA', name: 'Tesla', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01, price: 244.6, dailyVol: 0.035, minuteVolume: 300_000 },
-  { symbol: 'AMZN', name: 'Amazon.com', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01, price: 184.9, dailyVol: 0.02, minuteVolume: 120_000 },
-  { symbol: 'META', name: 'Meta Platforms', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01, price: 521.3, dailyVol: 0.024, minuteVolume: 40_000 },
-  { symbol: 'NQ1!', name: 'Nasdaq 100, continu', currency: 'USD', exchange: 'CME', minTick: 0.25, price: 21_480, dailyVol: 0.012, minuteVolume: 3_000 },
-  { symbol: 'ES1!', name: 'S&P 500, continu', currency: 'USD', exchange: 'CME', minTick: 0.25, price: 6_020, dailyVol: 0.01, minuteVolume: 8_000 },
-  { symbol: 'SPX.IND', name: 'S&P 500 Stock Index (indice)', currency: 'USD', exchange: 'CBOE', minTick: 0.01, price: 6_010, dailyVol: 0.01, minuteVolume: 0 },
-  { symbol: 'BTC.USD', name: 'Bitcoin', currency: 'USD', exchange: 'ZEROHASH', minTick: 0.25, price: 95_000, dailyVol: 0.03, minuteVolume: 10 },
-];
-export const UNIVERSE = [...FIXTURES, ...SEARCHABLE];
-
-export function seededRandom(seed: number): () => number {
+function seededRandom(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -95,29 +95,30 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
-function hash(text: string): number {
+export function hash(text: string): number {
   let h = 2_166_136_261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16_777_619);
   return h >>> 0;
 }
 
-export function gaussian(next: () => number): number {
+function gaussian(next: () => number): number {
   return Math.sqrt(-2 * Math.log(1 - next())) * Math.cos(2 * Math.PI * next());
 }
 
-// When a fixture's market trades, in its exchange's zone and in minutes of the day: a stock's regular and extended
+// When a symbol's market trades, in its exchange's zone and in minutes of the day: a stock's regular and extended
 // hours, a future's Globex day without its hour's pause, an index's regular session; on weekdays, but a cryptocurrency
 // all week round. ponytail: no holidays, and a future's Sunday-evening open left out; add them if a chart needs them.
 type Calendar = { zone: string; from: number; to: number; pause?: [number, number]; weekends?: boolean };
-const US_STOCKS: Calendar = { zone: 'America/New_York', from: 4 * 60, to: 20 * 60 };
-const CALENDARS: Record<string, Calendar> = {
-  NASDAQ: US_STOCKS,
-  Euronext: { zone: 'Europe/Paris', from: 9 * 60, to: 17 * 60 + 30 },
+const CALENDARS = {
+  US: { zone: 'America/New_York', from: 4 * 60, to: 20 * 60 },
+  PARIS: { zone: 'Europe/Paris', from: 9 * 60, to: 17 * 60 + 30 },
   CME: { zone: 'America/Chicago', from: 0, to: 24 * 60, pause: [16 * 60, 17 * 60] },
-  CBOE: { zone: 'America/New_York', from: 9 * 60 + 30, to: 16 * 60 },
-  ZEROHASH: { zone: 'UTC', from: 0, to: 24 * 60, weekends: true },
-};
-const calendarOf = (fixture: Fixture) => CALENDARS[fixture.exchange] ?? US_STOCKS;
+  INDEX: { zone: 'America/New_York', from: 9 * 60 + 30, to: 16 * 60 },
+  CRYPTO: { zone: 'UTC', from: 0, to: 24 * 60, weekends: true },
+} satisfies Record<string, Calendar>;
+export const US_SYMBOLS = Object.keys(TRADED).filter((symbol) => TRADED[symbol]!.market === 'US');
+// A symbol not listed: a US stock between 20 and 380.
+const tradedOf = (symbol: string): Traded => TRADED[symbol] ?? US(Math.round((20 + (hash(symbol) / 4_294_967_296) * 360) * 100) / 100, 0.02, 30_000);
 const SATURDAY = 6;
 const MONTHS_PER_BAR: Partial<Record<Period, number>> = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 };
 const WEEKS_PER_BAR: Partial<Record<Period, number>> = { '1W': 1, '2W': 2 };
@@ -129,11 +130,11 @@ const dayBefore = (from: number, back: number) => {
 };
 const trades = (calendar: Calendar, weekday: number) => calendar.weekends === true || (weekday !== 0 && weekday !== SATURDAY);
 
-// The open times of a fixture's last `count` bars up to `now`, oldest first, on its market's calendar: a daily bar at
+// The open times of a symbol's last `count` bars up to `now`, oldest first, on its market's calendar: a daily bar at
 // midnight UTC of its session's date (as IBKR stamps them), a week's on its Monday, a month's on its first session; an
 // intraday bar within the day's hours, from their start.
-export function barTimes(fixture: Fixture, period: Period, now: number, count: number): number[] {
-  const calendar = calendarOf(fixture);
+export function barTimes(symbol: string, period: Period, now: number, count: number): number[] {
+  const calendar: Calendar = CALENDARS[tradedOf(symbol).market];
   const times: number[] = [];
   const today = Math.floor(now / DAY_MS) * DAY_MS;
   const months = MONTHS_PER_BAR[period];
@@ -176,37 +177,40 @@ export function barTimes(fixture: Fixture, period: Period, now: number, count: n
   return times.reverse();
 }
 
-export function history(fixture: Fixture, period: Period, now: number): Bar[] {
-  const next = seededRandom(hash(fixture.symbol + period));
-  const times = barTimes(fixture, period, now, SIMULATION.historyBars);
-  const sigma = fixture.dailyVol * Math.sqrt(tradingMinutesPerBar(period) / MINUTES_PER_SESSION);
+// A symbol's last bars of a period up to `now`, oldest first: a walk with drift, changes of regime, gaps and wicks,
+// scaled to end on its price.
+export function generatedBars(symbol: string, period: Period, now: number): Bar[] {
+  const traded = tradedOf(symbol);
+  const next = seededRandom(hash(symbol + period));
+  const times = barTimes(symbol, period, now, GENERATION.historyBars);
+  const sigma = traded.dailyVol * Math.sqrt(tradingMinutesPerBar(period) / MINUTES_PER_SESSION);
   const raw: Bar[] = [];
-  let price = SIMULATION.startPrice;
+  let price = GENERATION.startPrice;
   let drift = 0;
   let regime = 1;
-  for (let i = SIMULATION.historyBars - 1; i >= 0; i--) {
-    if (i % SIMULATION.driftEveryBars === 0) drift = gaussian(next) * sigma * SIMULATION.driftScale;
+  for (let i = GENERATION.historyBars - 1; i >= 0; i--) {
+    if (i % GENERATION.driftEveryBars === 0) drift = gaussian(next) * sigma * GENERATION.driftScale;
     regime = Math.min(
-      SIMULATION.regimeMax,
-      Math.max(SIMULATION.regimeMin, regime * Math.exp(gaussian(next) * SIMULATION.regimeVolatility)),
+      GENERATION.regimeMax,
+      Math.max(GENERATION.regimeMin, regime * Math.exp(gaussian(next) * GENERATION.regimeVolatility)),
     );
     const s = sigma * regime;
-    const open = price * (1 + gaussian(next) * s * SIMULATION.gapScale);
+    const open = price * (1 + gaussian(next) * s * GENERATION.gapScale);
     const close = open * Math.exp(drift + gaussian(next) * s);
     raw.push({
-      time: times[SIMULATION.historyBars - 1 - i]!,
+      time: times[GENERATION.historyBars - 1 - i]!,
       open,
       close,
-      high: Math.max(open, close) * (1 + Math.abs(gaussian(next)) * s * SIMULATION.wickScale),
-      low: Math.min(open, close) * (1 - Math.abs(gaussian(next)) * s * SIMULATION.wickScale),
+      high: Math.max(open, close) * (1 + Math.abs(gaussian(next)) * s * GENERATION.wickScale),
+      low: Math.min(open, close) * (1 - Math.abs(gaussian(next)) * s * GENERATION.wickScale),
       volume: Math.round(
-        fixture.minuteVolume * tradingMinutesPerBar(period) * regime * (SIMULATION.volumeFloor + next()),
+        traded.minuteVolume * tradingMinutesPerBar(period) * regime * (GENERATION.volumeFloor + next()),
       ),
     });
     price = close;
   }
-  const scale = fixture.price / price;
-  const onTick = (value: number) => roundToTick(value * scale, fixture.minTick);
+  const scale = traded.price / price;
+  const onTick = (value: number) => roundToTick(value * scale, traded.minTick);
   return raw.map((bar) => ({
     ...bar,
     open: onTick(bar.open),
@@ -216,5 +220,25 @@ export function history(fixture: Fixture, period: Period, now: number): Bar[] {
   }));
 }
 
+// A page of bars before `to`, as a broker hands them.
 export const pageOf = (bars: Bar[], to: number | undefined) =>
-  (to === undefined ? bars : bars.filter((bar) => bar.time < to)).slice(-SIMULATION.pageBars).map((bar) => ({ ...bar }));
+  (to === undefined ? bars : bars.filter((bar) => bar.time < to)).slice(-GENERATION.pageBars).map((bar) => ({ ...bar }));
+
+// A symbol's last price, the tick its prices round to, its volume a minute.
+export const priceOf = (symbol: string) => tradedOf(symbol).price;
+export const tickOf = (symbol: string) => tradedOf(symbol).minTick;
+export const minuteVolumeOf = (symbol: string) => tradedOf(symbol).minuteVolume;
+
+// The live prices the brokers stream: from a price, a small step for `ms` of trading, the volume traded meanwhile, and
+// a noise for figures that wander with them; the same steps for the same seed.
+export function quoteWalk(seed = GENERATION.seed) {
+  const next = seededRandom(seed);
+  return {
+    step: (symbol: string, price: number, ms: number) => {
+      const traded = tradedOf(symbol);
+      return roundToTick(price * Math.exp(gaussian(next) * traded.dailyVol * Math.sqrt(ms / (MINUTES_PER_SESSION * MINUTE_MS))), traded.minTick);
+    },
+    volume: (symbol: string, ms: number) => Math.round(tradedOf(symbol).minuteVolume * (ms / MINUTE_MS) * (GENERATION.tickVolumeFloor + next())),
+    noise: (scale: number) => Math.round(gaussian(next) * scale),
+  };
+}

@@ -1,16 +1,18 @@
 import { futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, fxRate, roundToTick } from '../../../shared/risk.ts';
 import { applyFill, roleOf } from '../../../shared/orders.ts';
-import { continuousRoot, isIsin, type ScanCode, type ScanMarket, type ScanRow, type Bar, type BrokerAccount, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
+import { continuousRoot, isIsin, type ScanCode, type ScanMarket, type ScanRow, type Bar, type BrokerAccount, type Currency, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
 import type { WatchItem } from '../../../shared/schemas.ts';
-import { MINUTE_MS } from '../../../shared/time.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from '../broker/gateway.ts';
 import { openRiskPct } from '../broker/ibkr-mapping.ts';
-import { FIXTURES, MINUTES_PER_SESSION, SIMULATION, UNIVERSE, barTimes, gaussian, history, pageOf, seededRandom, seriesKey, type Fixture } from './demo-bars.ts';
+import { barTimes, generatedBars, minuteVolumeOf, pageOf, priceOf, quoteWalk, tickOf } from './generated-market.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const MAX_MATCHES = 12;
-// The exchange of each scanned market, as the simulated stocks name it: none of them trades at Xetra nor in Hong Kong.
+// Its value wanders with the prices: every fifth tick, by a few euros.
+const ACCOUNT_EVERY_TICKS = 5;
+const ACCOUNT_NOISE = 12;
+// The exchange of each scanned market, as the double's contracts name it: none of them trades at Xetra nor in Hong Kong.
 const SCANNED_EXCHANGE: Record<ScanMarket, string> = { US: 'NASDAQ', PARIS: 'Euronext', XETRA: 'IBIS', HK: 'SEHK' };
 
 // The showcase's seed records the fills that opened them, so that Trades shows them as the broker holds them.
@@ -22,7 +24,7 @@ export const POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
 ];
 
 // Placed elsewhere (TWS, mobile): shown, never changed by the desk.
-// The simulated broker's own orders always have a price: it fills an order at the market at once.
+// The double's own orders always have a price: it fills an order at the market at once.
 type FakeOrder = WorkingOrder & { price: number };
 
 const ORDERS: FakeOrder[] = [
@@ -34,22 +36,47 @@ const ORDERS: FakeOrder[] = [
   { id: 'SIM-NVDA-ENTRY', symbol: 'NVDA', action: 'BUY', role: 'entry', price: 112, qty: 50, ownedByDesk: false, bracket: null },
 ];
 
-const toInstrument = ({ symbol, name, currency, exchange, minTick, isin }: Fixture): Instrument => ({
+// The contracts IBKR would answer: those listed from the start, then those the search finds, followed once asked for.
+type Contract = { symbol: string; name: string; currency: Currency; exchange: string; isin?: string };
+const LISTED: Contract[] = [
+  { symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'NVDA', name: 'Nvidia', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'MSFT', name: 'Microsoft', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'ASML', name: 'ASML Holding', currency: 'EUR', exchange: 'Euronext' },
+  { symbol: 'AIR', name: 'Airbus', currency: 'EUR', exchange: 'Euronext', isin: 'NL0000235190' },
+  { symbol: 'TTE', name: 'TotalEnergies', currency: 'EUR', exchange: 'Euronext' },
+];
+export const CONTRACTS: Contract[] = [
+  ...LISTED,
+  { symbol: 'MC', name: 'LVMH', currency: 'EUR', exchange: 'Euronext' },
+  { symbol: 'SAN', name: 'Sanofi', currency: 'EUR', exchange: 'Euronext' },
+  { symbol: 'BNP', name: 'BNP Paribas', currency: 'EUR', exchange: 'Euronext' },
+  { symbol: 'TSLA', name: 'Tesla', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'AMZN', name: 'Amazon.com', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'META', name: 'Meta Platforms', currency: 'USD', exchange: 'NASDAQ' },
+  { symbol: 'NQ1!', name: 'Nasdaq 100, continu', currency: 'USD', exchange: 'CME' },
+  { symbol: 'ES1!', name: 'S&P 500, continu', currency: 'USD', exchange: 'CME' },
+  { symbol: 'SPX.IND', name: 'S&P 500 Stock Index (indice)', currency: 'USD', exchange: 'CBOE' },
+  { symbol: 'BTC.USD', name: 'Bitcoin', currency: 'USD', exchange: 'ZEROHASH' },
+];
+
+// Its prices live, as an IBKR account with its market data subscriptions gives them: the orders at the market go.
+const toInstrument = ({ symbol, name, currency, exchange, isin }: Contract): Instrument => ({
   symbol,
   name,
   currency,
   exchange,
   isin: isin ?? null,
-  minTick,
-  tickBands: [{ lowEdge: 0, increment: minTick }],
-  quotes: 'simulated',
+  minTick: tickOf(symbol),
+  tickBands: [{ lowEdge: 0, increment: tickOf(symbol) }],
+  quotes: 'realtime',
 });
 
-// A simulated fill's commission, in the base currency.
+// A fill's commission, in the base currency.
 const COMMISSION = 2;
 
 const buys = (order: Pick<FakeOrder, 'action'>) => order.action === 'BUY';
-// Where a simulated order fills against the last price, by its type: a limit at its price or better once reached, a
+// Where an order fills against the last price, by its type: a limit at its price or better once reached, a
 // stop or a market order at the last price; null while the price has not reached it. A stop limit is a limit once its
 // stop is reached (#triggered); one without a limit fills as a stop.
 function fillPrice(order: Pick<FakeOrder, 'price' | 'action'>, type: OrderType, last: number): number | null {
@@ -59,27 +86,27 @@ function fillPrice(order: Pick<FakeOrder, 'price' | 'action'>, type: OrderType, 
   if (!reached) return null;
   return type === 'STP' || type === 'STPLMT' ? last : buying ? Math.min(order.price, last) : Math.max(order.price, last);
 }
-const fixtureOf = (symbol: string) => UNIVERSE.find((f) => f.symbol === symbol);
+const contractOf = (symbol: string) => CONTRACTS.find((c) => c.symbol === symbol);
 
-// The tests' stand-in for a broker, on a market of its own: generated stocks and prices, an account in euros.
+// The tests' IBKR: an account in euros with its margin, its cash and its rates to the base, positions and orders placed
+// elsewhere, US, Paris and other contracts, on the tests' generated market (generated-market.ts).
 // fills: the desk's brackets fill as the price reaches them, as at IBKR: a limit entry at its price or better, a stop or
 // market entry at the market; then its stop at the market once touched, or its target at its price or better, the
 // other one cancelled with it; an order alone by its type. Off, nothing fills (the interface tests' broker).
-// simulated: its account says it is the Simulation's.
-type Options = { now?: () => number; tickMs?: number; fills?: boolean; simulated?: boolean };
+type Options = { now?: () => number; tickMs?: number; fills?: boolean };
 
-export class FakeGateway implements BrokerGateway {
+export class IbkrDouble implements BrokerGateway {
   #now: () => number;
-  #next = seededRandom(SIMULATION.seed);
-  #series = new Map<string, { fixture: Fixture; period: Period; bars: Bar[] }>();
+  #walk = quoteWalk();
+  #series = new Map<string, { symbol: string; period: Period; bars: Bar[] }>();
   #lastPrice = new Map<string, number>();
   #barListeners = new Map<string, Set<(bar: Bar) => void>>();
   #accountListeners = new Set<(account: BrokerAccount) => void>();
   #placed = new Map<string, PlacedOrder>();
   #orders: FakeOrder[] = ORDERS.map((order) => ({ ...order }));
   #ticks = 0;
-  // The fixtures, and whatever is held: a position is followed whether it is listed or not, as at IBKR.
-  #followed = new Set([...FIXTURES.map((f) => f.symbol), ...POSITIONS.map((p) => p.symbol)]);
+  // The contracts listed, and whatever is held: a position is followed whether it is listed or not, as at IBKR.
+  #followed = new Set([...LISTED.map((c) => c.symbol), ...POSITIONS.map((p) => p.symbol)]);
   #quoteListeners = new Set<(quote: Quote) => void>();
   #previousClose = new Map<string, number | null>();
   #fills: boolean;
@@ -115,51 +142,50 @@ export class FakeGateway implements BrokerGateway {
     fxToBase: { EUR: 1, USD: 0.92, HKD: 0.11 },
   };
 
-  constructor({ now = Date.now, tickMs = 1000, fills = false, simulated = false }: Options = {}) {
+  constructor({ now = Date.now, tickMs = 1000, fills = false }: Options = {}) {
     this.#now = now;
     this.#fills = fills;
-    if (simulated) this.#account = { ...this.#account, simulated: true };
     if (tickMs > 0) setInterval(() => this.#tick(tickMs), tickMs).unref();
   }
 
   close(): void {}
 
   instruments(): Instrument[] {
-    return UNIVERSE.filter((f) => this.#followed.has(f.symbol)).map(toInstrument);
+    return CONTRACTS.filter((c) => this.#followed.has(c.symbol)).map(toInstrument);
   }
 
   async searchSymbols(query: string): Promise<SymbolMatch[]> {
     const wanted = query.trim().toUpperCase();
     const futures = futureRoots(query);
-    return UNIVERSE.filter((f) => (isIsin(wanted) ? f.isin === wanted : f.symbol.startsWith(wanted) || f.name.toUpperCase().includes(wanted) || futures.includes(continuousRoot(f.symbol) ?? '')))
+    return CONTRACTS.filter((c) => (isIsin(wanted) ? c.isin === wanted : c.symbol.startsWith(wanted) || c.name.toUpperCase().includes(wanted) || futures.includes(continuousRoot(c.symbol) ?? '')))
       .slice(0, MAX_MATCHES)
       .map(({ symbol, name, currency, exchange }) => ({ symbol, name, currency, exchange }));
   }
 
-  // IBKR's scanner on the simulated market: its stocks of that market, by the day's change or by their volume.
+  // IBKR's scanner on the generated market: the contracts of that market, by the day's change or by their volume.
   async scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]> {
     const change = (symbol: string) => {
       const quote = this.quote(symbol);
       return quote?.previousClose ? quote.last / quote.previousClose - 1 : 0;
     };
-    const order: Record<ScanCode, (f: Fixture) => number> = {
-      TOP_PERC_GAIN: (f) => -change(f.symbol),
-      TOP_PERC_LOSE: (f) => change(f.symbol),
-      MOST_ACTIVE: (f) => -f.minuteVolume * f.price,
-      HOT_BY_VOLUME: (f) => -f.minuteVolume,
-      HIGH_VS_52W_HL: (f) => -change(f.symbol),
-      LOW_VS_52W_HL: (f) => change(f.symbol),
+    const order: Record<ScanCode, (symbol: string) => number> = {
+      TOP_PERC_GAIN: (symbol) => -change(symbol),
+      TOP_PERC_LOSE: (symbol) => change(symbol),
+      MOST_ACTIVE: (symbol) => -minuteVolumeOf(symbol) * priceOf(symbol),
+      HOT_BY_VOLUME: (symbol) => -minuteVolumeOf(symbol),
+      HIGH_VS_52W_HL: (symbol) => -change(symbol),
+      LOW_VS_52W_HL: (symbol) => change(symbol),
     };
-    return UNIVERSE.filter((f) => f.exchange === SCANNED_EXCHANGE[market])
-      .sort((a, b) => order[code](a) - order[code](b))
+    return CONTRACTS.filter((c) => c.exchange === SCANNED_EXCHANGE[market])
+      .sort((a, b) => order[code](a.symbol) - order[code](b.symbol))
       .map(({ symbol, name, currency, exchange }, i) => ({ rank: i + 1, symbol, name, currency, exchange }));
   }
 
   async follow(item: WatchItem): Promise<Instrument> {
-    const fixture = UNIVERSE.find((f) => f.symbol === item.symbol && f.currency === item.currency);
-    if (!fixture) throw new Error(`Contrat introuvable ou hors EUR/USD : ${item.symbol}`);
-    this.#followed.add(fixture.symbol);
-    return toInstrument(fixture);
+    const contract = CONTRACTS.find((c) => c.symbol === item.symbol && c.currency === item.currency);
+    if (!contract) throw new Error(`Contrat introuvable ou hors EUR/USD : ${item.symbol}`);
+    this.#followed.add(contract.symbol);
+    return toInstrument(contract);
   }
 
   unfollow(symbol: string): void {
@@ -199,23 +225,23 @@ export class FakeGateway implements BrokerGateway {
   }
 
   lastPrice(symbol: string): number | undefined {
-    return this.#lastPrice.get(symbol) ?? fixtureOf(symbol)?.price;
+    return this.#lastPrice.get(symbol) ?? (contractOf(symbol) && priceOf(symbol));
   }
 
-  // One session only: the simulated prices trade the regular hours.
+  // One session only: the generated market trades its hours, extended ones included.
   async bars(symbol: string, period: Period, to?: number, _session?: ChartSession): Promise<Bar[]> {
     const series = this.#seriesFor(symbol, period);
     return series ? pageOf(series.bars, to) : [];
   }
 
-  // The simulated S&P 500.
+  // The generated S&P 500.
   benchmarkBars(): Promise<Bar[]> {
     return this.bars('SPX.IND', '1D');
   }
 
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, _session?: ChartSession): () => void {
     this.#seriesFor(symbol, period);
-    const key = seriesKey(symbol, period);
+    const key = `${symbol}|${period}`;
     const listeners = this.#barListeners.get(key) ?? new Set();
     listeners.add(listener);
     this.#barListeners.set(key, listeners);
@@ -233,10 +259,9 @@ export class FakeGateway implements BrokerGateway {
   }
 
   quote(symbol: string): Quote | undefined {
-    const fixture = fixtureOf(symbol);
     const last = this.lastPrice(symbol);
-    if (!fixture || last === undefined) return undefined;
-    if (!this.#previousClose.has(symbol)) this.#previousClose.set(symbol, history(fixture, '1D', this.#now()).at(-2)?.close ?? null);
+    if (!contractOf(symbol) || last === undefined) return undefined;
+    if (!this.#previousClose.has(symbol)) this.#previousClose.set(symbol, generatedBars(symbol, '1D', this.#now()).at(-2)?.close ?? null);
     return { symbol, last, previousClose: this.#previousClose.get(symbol) ?? null, session: 'regular' };
   }
 
@@ -292,7 +317,7 @@ export class FakeGateway implements BrokerGateway {
       return [{ id: `${placed.brokerOrderId}-${leg}`, symbol: order.symbol, action: exit, role: leg, price, orderType: leg === 'stop' ? 'STP' : 'LMT', qty: order.qty, ownedByDesk: true, bracket, tif: 'GTC', ...(order.outsideRth && leg === 'target' ? { outsideRth: true } : {}) }];
     });
     this.#refs.set(placed.brokerOrderId, order.ref);
-    // At the market: filled at once at the last price, as the simulated market has no queue.
+    // At the market: filled at once at the last price, as the generated market has no queue.
     if (order.price === null) {
       if (last === undefined) throw new OrderRefused(t('Pas de cours pour {symbol}.', { symbol: order.symbol }));
       this.#fill({ id, symbol: order.symbol, action: order.action, role, price: last, qty: order.qty, ownedByDesk: true, bracket }, last);
@@ -412,12 +437,11 @@ export class FakeGateway implements BrokerGateway {
   // short, never back. A bracket's waits for its entry to fill.
   #trail(symbol: string): void {
     const last = this.lastPrice(symbol);
-    const fixture = fixtureOf(symbol);
-    if (last === undefined || !fixture) return;
+    if (last === undefined || !contractOf(symbol)) return;
     for (const order of this.#orders) {
       if (order.symbol !== symbol || !order.trail || this.#orders.some((o) => o !== order && o.bracket !== null && o.bracket === order.bracket && o.role === 'entry')) continue;
       const distance = order.trail.unit === 'amount' ? order.trail.value : (last * order.trail.value) / 100;
-      const level = roundToTick(buys(order) ? last + distance : last - distance, fixture.minTick);
+      const level = roundToTick(buys(order) ? last + distance : last - distance, tickOf(symbol));
       if (buys(order) ? level < order.price : level > order.price) order.price = level;
     }
   }
@@ -452,24 +476,23 @@ export class FakeGateway implements BrokerGateway {
   }
 
   #currencyOf(symbol: string) {
-    return fixtureOf(symbol)!.currency;
+    return contractOf(symbol)!.currency;
   }
 
   #seriesFor(symbol: string, period: Period) {
-    const key = seriesKey(symbol, period);
+    const key = `${symbol}|${period}`;
     const existing = this.#series.get(key);
     if (existing) return existing;
-    const fixture = fixtureOf(symbol);
-    if (!fixture) return undefined;
-    const bars = history(fixture, period, this.#now());
+    if (!contractOf(symbol)) return undefined;
+    const bars = generatedBars(symbol, period, this.#now());
     const last = this.#lastPrice.get(symbol);
     if (last !== undefined) {
       const bar = bars[bars.length - 1]!;
       Object.assign(bar, { close: last, high: Math.max(bar.high, last), low: Math.min(bar.low, last) });
     } else {
-      this.#lastPrice.set(symbol, fixture.price);
+      this.#lastPrice.set(symbol, priceOf(symbol));
     }
-    const series = { fixture, period, bars };
+    const series = { symbol, period, bars };
     this.#series.set(key, series);
     return series;
   }
@@ -477,23 +500,20 @@ export class FakeGateway implements BrokerGateway {
   #tick(tickMs: number): void {
     const now = this.#now();
     for (const symbol of this.#followed) {
-      const fixture = fixtureOf(symbol);
-      if (fixture && !this.#lastPrice.has(symbol)) this.#lastPrice.set(symbol, fixture.price);
+      if (contractOf(symbol) && !this.#lastPrice.has(symbol)) this.#lastPrice.set(symbol, priceOf(symbol));
     }
     for (const [symbol, price] of this.#lastPrice) {
-      const fixture = fixtureOf(symbol)!;
-      const sigma = fixture.dailyVol * Math.sqrt(tickMs / (MINUTES_PER_SESSION * MINUTE_MS));
-      this.#lastPrice.set(symbol, roundToTick(price * Math.exp(gaussian(this.#next) * sigma), fixture.minTick));
+      this.#lastPrice.set(symbol, this.#walk.step(symbol, price, tickMs));
       this.#trail(symbol);
       if (this.#fills) this.#match(symbol);
     }
-    // A bar opens on its market's calendar only: closed (a night, a weekend), the prices still move, for the simulation
-    // to stay alive, and the last session's bar takes them.
+    // A bar opens on its market's calendar only: closed (a night, a weekend), the prices still move, for the desk to
+    // stay alive, and the last session's bar takes them.
     for (const [key, series] of this.#series) {
-      const price = this.#lastPrice.get(series.fixture.symbol)!;
+      const price = this.#lastPrice.get(series.symbol)!;
       const bars = series.bars;
       let bar = bars[bars.length - 1]!;
-      const time = barTimes(series.fixture, series.period, now, 1)[0]!;
+      const time = barTimes(series.symbol, series.period, now, 1)[0]!;
       if (time > bar.time) {
         bar = {
           time,
@@ -508,15 +528,15 @@ export class FakeGateway implements BrokerGateway {
       bar.close = price;
       bar.high = Math.max(bar.high, price);
       bar.low = Math.min(bar.low, price);
-      bar.volume += Math.round(series.fixture.minuteVolume * (tickMs / MINUTE_MS) * (SIMULATION.tickVolumeFloor + this.#next()));
+      bar.volume += this.#walk.volume(series.symbol, tickMs);
       for (const listener of this.#barListeners.get(key) ?? []) listener({ ...bar });
     }
     for (const symbol of this.#followed) {
       const quote = this.quote(symbol);
       if (quote) for (const listener of this.#quoteListeners) listener(quote);
     }
-    if (++this.#ticks % SIMULATION.accountEveryTicks === 0) {
-      const delta = Math.round(gaussian(this.#next) * SIMULATION.accountNoise);
+    if (++this.#ticks % ACCOUNT_EVERY_TICKS === 0) {
+      const delta = this.#walk.noise(ACCOUNT_NOISE);
       this.#account.dayPnl += delta;
       this.#account.nav += delta;
       this.#emitAccount();

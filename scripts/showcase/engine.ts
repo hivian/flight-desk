@@ -5,13 +5,13 @@ import { createDesk } from '../../engine/src/desk.ts';
 import { createPushFeed } from '../../engine/src/http.ts';
 import { buildServer } from '../../engine/src/server.ts';
 import { createDeskAuth } from '../../engine/src/settings/desk-auth.ts';
-import { FakeGateway } from '../../engine/src/testing/fake-gateway.ts';
+import { IbkrDouble } from '../../engine/src/testing/ibkr-double.ts';
 import { createWatchlistStore, FIRST_LIST } from '../../engine/src/watchlist/watchlists-store.ts';
 
 // The showcase's engine, in this process: the desk and its server on the tests' broker, over the journals seeded in
 // `work` (desk.db, desk-lists.db, desk-lab.db, desk-auth.json). Never the trader's engine nor data/.
 export async function showcaseEngine(work: string): Promise<{ port: number; close: () => Promise<void> }> {
-  const broker = new FakeGateway();
+  const broker = new IbkrDouble();
   const lists = openDatabase(join(work, 'desk-lists.db'));
   createWatchlistStore(lists).seed(
     FIRST_LIST,

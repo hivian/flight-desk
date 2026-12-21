@@ -3,7 +3,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import Fastify from 'fastify';
 import { createServer, type IncomingMessage } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk, type Desk } from '../desk.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
@@ -36,7 +36,7 @@ async function connected(): Promise<Client> {
 
 describe('chart analyses', () => {
   it('takes a plain answer to a message of the conversation, and still wants the shape on a framed analysis', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     const chat = desk.analyses.create({ ...request, kind: 'chat', question: 'Et le volume ?' }, SIMULATED_NOW);
@@ -59,7 +59,7 @@ describe('chart analyses', () => {
       chartPriced: false,
       closes: [{ time: SIMULATED_NOW, close: 50 }],
     });
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { fundamentals });
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { fundamentals });
     desk.prefs.set('chart', { templates: [{ name: 'Fonda', indicators: [{ name: 'PS', params: [] }, { name: 'GM', params: [] }] }] }, SIMULATED_NOW);
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
@@ -79,7 +79,7 @@ describe('chart analyses', () => {
   });
 
   it('lets Hermes ask for an analysis as the buttons do: refused for a stock without bars, and without an analysis route', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     const client = await connected();
@@ -91,7 +91,7 @@ describe('chart analyses', () => {
   });
 
   it('gives up a request Hermes never answered, and refuses its late answer', () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
     const old = desk.analyses.create(request, SIMULATED_NOW - 31 * 60_000);
     const fresh = desk.analyses.create(request, SIMULATED_NOW - 60_000);
     expect(desk.analyses.stalePending(SIMULATED_NOW - 30 * 60_000).map((a) => a.id)).toEqual([old.id]);
@@ -112,7 +112,7 @@ describe('chart analyses', () => {
       name: 'Airbus SE', sector: null, industry: null, country: null, employees: null, website: null, dividends: [], splits: [],
       earnings: [{ date: '2026-10-29', epsActual: 1.5, epsEstimate: 1.2 }, { date: '2027-01-28', epsActual: null, epsEstimate: 1.6 }],
     });
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { onAnalysis, fearGreed, company });
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { onAnalysis, fearGreed, company });
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     // An exchange before: the conversation Hermes reads with the question.
@@ -282,7 +282,7 @@ describe('chart analyses', () => {
   });
 
   it('sends a request to Hermes signed, keeps none Hermes did not receive, and takes its drawings off with it', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     const received: { headers: IncomingMessage['headers']; body: string }[] = [];
     const hermes = createServer((req, res) => {
       let body = '';
@@ -334,8 +334,8 @@ describe('chart analyses', () => {
   });
 });
 
-// The simulated broker noting the hours each page of bars is read in, and failing the units told.
-class HoursGateway extends FakeGateway {
+// The IBKR double noting the hours each page of bars is read in, and failing the units told.
+class HoursGateway extends IbkrDouble {
   sessions: (ChartSession | undefined)[] = [];
   failing = new Set<Period>();
   constructor() {
@@ -410,9 +410,9 @@ describe('the chart as the trader sees it', () => {
   });
 });
 
-// The simulated broker with shorter pages, as IBKR's are on most units, a history that may start later, and a page that
+// The IBKR double with shorter pages, as IBKR's are on most units, a history that may start later, and a page that
 // may fail: each page asked is noted with its end.
-class PagedGateway extends FakeGateway {
+class PagedGateway extends IbkrDouble {
   asked: (number | undefined)[] = [];
   readonly options: { pageBars: number; since?: number; failPage?: number };
   constructor(options: PagedGateway['options']) {
@@ -425,9 +425,9 @@ class PagedGateway extends FakeGateway {
     return (await super.bars(symbol, period, to, session)).slice(-this.options.pageBars).filter((bar) => bar.time >= (this.options.since ?? 0));
   }
 }
-// The whole simulated history of a stock on a unit, every page of it.
+// The whole generated history of a stock on a unit, every page of it.
 async function wholeHistory(symbol: string, period: Period): Promise<Bar[]> {
-  const gateway = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 });
+  const gateway = new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 });
   let bars = await gateway.bars(symbol, period);
   for (let older = await gateway.bars(symbol, period, bars[0]!.time); older.length > 0; older = await gateway.bars(symbol, period, bars[0]!.time)) bars = [...older, ...bars];
   return bars;
@@ -436,7 +436,7 @@ type Read = { from?: string; to?: string; history: 'complete' | 'more'; incomple
 type BarsResult = Read & { bars: (string | number)[][] };
 
 describe('history paged back as the chart does', () => {
-  async function deskOn(gateway: FakeGateway): Promise<Client> {
+  async function deskOn(gateway: IbkrDouble): Promise<Client> {
     desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW, {});
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });

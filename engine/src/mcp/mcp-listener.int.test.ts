@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BrokerExecution } from '../broker/gateway.ts';
-import { FakeGateway } from '../testing/fake-gateway.ts';
+import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk, type Desk } from '../desk.ts';
 import { airbusOrder, SIMULATED_NOW } from '../test-fixtures.ts';
@@ -34,7 +34,7 @@ const fill = (execId: string, side: BrokerExecution['side'], price: number, minu
   execId,
   permId: minute,
   orderRef: null,
-  // A stock the simulated broker does not hold: the two fills make the whole trade.
+  // A stock the IBKR double does not hold: the two fills make the whole trade.
   symbol: 'TTE',
   currency: 'EUR',
   side,
@@ -59,7 +59,7 @@ const json = (result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((re
 
 describe('MCP listener for Hermes', () => {
   it("tells Hermes the desk's language at each session, the one he writes to the trader in", async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     const french = await connected();
@@ -76,7 +76,7 @@ describe('MCP listener for Hermes', () => {
   });
 
   it('serves the desk to a token holder, offers no order tool, and takes one verdict per trade', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     // A trade of the desk: its opening fill carries the order's reference, the decision behind it.
     const order = airbusOrder({ symbol: 'TTE' });
     desk.store.insert({ clientOrderId: order.clientOrderId, request: canonicalOrder(OrderRequest.parse(order)), checks: [], mode: 'paper', submittedAt: SIMULATED_NOW });
@@ -114,7 +114,7 @@ describe('MCP listener for Hermes', () => {
   });
 
   it('stays closed until a token exists, and closes again when the settings say so', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     expect(await desk.mcp.apply({ enabled: true, host: HOST, port: PORT })).toMatchObject({ state: 'off', error: expect.stringContaining('jeton') });
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
@@ -126,7 +126,7 @@ describe('MCP listener for Hermes', () => {
 describe('MCP tools for Hermes, each one', () => {
   it('reads the account, the company, the observation, the alerts and the notes, and keeps a note', async () => {
     const company = { name: 'Airbus SE', sector: 'Industrials' };
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {
       company: async (symbol) => (symbol === 'AIR' ? (company as never) : null),
       liveJournal: createJournalReader(openDatabase(':memory:'), () => ({ takenAt: SIMULATED_NOW - 86_400_000, nav: 27_131, positions: [{ symbol: 'ANT', currency: 'USD', qty: 37, avgCost: 80.5 }] })),
     });
@@ -152,7 +152,7 @@ describe('MCP tools for Hermes, each one', () => {
   });
 
   it('refuses a trade it does not know, an open one, and a verdict citing an unknown rule', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     // Opened, not closed: not to be judged yet.
@@ -167,11 +167,11 @@ describe('MCP tools for Hermes, each one', () => {
   });
 
   it('answers 404 off its path, and says when its port is taken', async () => {
-    desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     expect((await fetch(`http://${HOST}:${PORT}/elsewhere`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(404);
-    const other = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
+    const other = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     other.hermes.setToken(TOKEN);
     expect(await other.mcp.apply({ enabled: true, host: HOST, port: PORT })).toMatchObject({ state: 'error', error: expect.stringContaining('Écoute impossible') });
     await other.mcp.close();
