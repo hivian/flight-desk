@@ -55,8 +55,13 @@ type Props = {
 export function SimpleOrder(props: Props) {
   const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null } = props;
   const [typedQty, setTypedQty] = useState<number | null>(presetQty?.qty ?? null);
+  // Prepared from elsewhere (by voice, from « Maintenant »): its price and its size in view, on a phone too, where they are
+  // under the fold and the price of a stop is left to the trader.
+  const figures = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (presetQty) setTypedQty(presetQty.qty);
+    if (!presetQty) return;
+    setTypedQty(presetQty.qty);
+    figures.current?.scrollIntoView({ block: 'center' });
   }, [presetQty?.at]);
   const [amount, setAmount] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -149,7 +154,7 @@ export function SimpleOrder(props: Props) {
             {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
             {trailable && <TrailBox unit={trailUnit} trail={trail} tickOf={tickOf} onChange={setTrailUnit} />}
           </div>
-          <div className="mt-3 grid gap-1.5">
+          <div ref={figures} className="mt-3 grid gap-1.5">
             {!market && (
               <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onCommit={(text) => {
                 const parsed = parseDecimal(text);

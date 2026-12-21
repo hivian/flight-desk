@@ -59,8 +59,9 @@ type Props = {
   // Shown under the bar, at its middle.
   caution: ReactNode;
   view: View;
-  // On a phone, the lists in the chart's place: their own bar, without the chart's tools.
-  lists: boolean;
+  // On a phone, what stands in the chart's place: the bar without the chart's tools; on « Maintenant », without the
+  // account's figures either, which the screen itself says.
+  front: 'now' | 'lists' | null;
   onView: (view: View) => void;
   instrument: Instrument;
   company: Company | null;
@@ -111,7 +112,7 @@ const SESSION_OPTIONS = translated([
 ] as const satisfies readonly { value: ChartSession; label: string; title: string }[]);
 
 export function TopBar(props: Props) {
-  const { view, lists, instrument, locked } = props;
+  const { view, front, instrument, locked } = props;
   const sectorLine = props.company ? [props.company.sector, props.company.industry, props.company.country].filter(Boolean).join(' · ') : '';
   const [typedPeriod, setTypedPeriod] = useState<string | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -185,7 +186,7 @@ export function TopBar(props: Props) {
       </div>
       {/* The tools in a row of their own that scrolls sideways when the window is narrow: on the desk the bar never wraps,
           on a phone the row is the second one. */}
-      <div className={chartView ? `flex min-w-0 shrink items-center gap-1 overflow-x-auto [scrollbar-width:none] max-desk:order-3 max-desk:w-full max-desk:[&>:first-child]:hidden ${lists ? 'max-desk:hidden' : ''}` : 'hidden'}>
+      <div className={chartView ? `flex min-w-0 shrink items-center gap-1 overflow-x-auto [scrollbar-width:none] max-desk:order-3 max-desk:w-full max-desk:[&>:first-child]:hidden ${front ? 'max-desk:hidden' : ''}` : 'hidden'}>
         <Divider />
         {/* Time: the unit of the candles, and the hours shown, the regular session (RTH) or with the extended hours (ETH). */}
         <PeriodPicker period={props.periods.period} favorites={props.periods.favorites} onChange={props.periods.onPeriod} onFavorites={props.periods.onFavorites} />
@@ -227,7 +228,7 @@ export function TopBar(props: Props) {
         </button>
       </div>
       {/* On a phone it gives its row to the chart, whose position line tells the result; every other screen shows it. */}
-      <div className={`ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 max-desk:order-4 max-desk:ml-0 max-desk:w-full max-desk:flex-nowrap max-desk:overflow-x-auto max-desk:[scrollbar-width:none] ${chartView && !lists ? 'max-desk:hidden' : ''}`}>
+      <div className={`ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 max-desk:order-4 max-desk:ml-0 max-desk:w-full max-desk:flex-nowrap max-desk:overflow-x-auto max-desk:[scrollbar-width:none] ${chartView && front !== 'lists' ? 'max-desk:hidden' : ''}`}>
         {/* Under 1600 px the clocks give way: the bar keeps to one row on a laptop, the account strip leads it. */}
         <div className="hidden min-[1600px]:contents">
           <Clocks />

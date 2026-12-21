@@ -45,6 +45,9 @@ import { useTrades } from './trades/use-trades.ts';
 import { DATE_TIME } from './format.ts';
 import { useHermesDesk } from './analyses/use-hermes-desk.ts';
 import { AlertStack } from './shell/AlertStack.tsx';
+import type { Held } from './now/now.ts';
+import { NowView } from './now/NowView.tsx';
+import { usePhone } from './shell/use-phone.ts';
 import { useFootNotice } from './shell/use-foot-notice.ts';
 import { useSnapshot } from './chart/use-snapshot.ts';
 import type { AnalysisBridge } from './chart/Chart.tsx';
@@ -97,11 +100,15 @@ export function App() {
   // The plan's order type, one for the chart's box and the ticket.
   const [planOrderType, setPlanOrderType] = useState<OrderType>('LMT');
   const [view, setShownView] = useState<View>('chart');
-  // On a phone, one thing at a time: the lists' column takes the chart's place when asked for, and gives it back to
-  // whatever is brought up. On the desk both are always there.
-  const [listsOpen, setListsOpen] = useState(false);
+  // On a phone, one thing at a time: what stands in the chart's place, « Maintenant » first, or the lists' column when
+  // asked for; gone once anything else is brought up. On the desk the chart and the column are always there.
+  const phone = usePhone();
+  const [front, setFront] = useState<'now' | 'lists' | null>(unknown === null ? 'now' : null);
+  const listsOpen = front === 'lists';
+  const nowOpen = phone && view === 'chart' && front === 'now';
+  const shownFront = nowOpen ? 'now' : listsOpen ? 'lists' : null;
   const setView = (next: View) => {
-    setListsOpen(false);
+    setFront(null);
     setShownView(next);
   };
   // How far Hermes' journal is read, and the section it shows: every note when opened from the views, a note's own
@@ -312,13 +319,14 @@ export function App() {
     setTicketOpen(true);
   };
   // The order's window goes with the chart it is worked on, unless an order's outcome is still to be settled there.
-  const openLists = () => {
+  const bringFront = (next: 'now' | 'lists') => {
     setShownView('chart');
-    setListsOpen(true);
+    setFront(next);
+    if (hermesOpen) openHermes(false);
     if (unknown === null) closeTicket();
   };
   const pickSymbol = (next: string) => {
-    setListsOpen(false);
+    setFront(null);
     if (next === instrument.symbol) return;
     setSymbol(next);
     setLayout((current) => ({ ...current, symbol: next }));
@@ -331,6 +339,16 @@ export function App() {
     setTicketOpen(true);
     setVoiceGlow(Date.now());
   };
+  // A stop alone for the shares of a position that no stop covers: its side, its type and its size set, its price left to
+  // the trader.
+  const prepareStop = ({ position, bare }: Held) => {
+    pickSymbol(position.symbol);
+    setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: false } }));
+    simple.setSide(position.qty > 0 ? 'SHORT' : 'LONG');
+    simple.setOrderType('STP');
+    setVoiceQty({ symbol: position.symbol, qty: bare, at: Date.now() });
+    prepared();
+  };
   deskCommand.current = (command: DeskCommand) => {
     switch (command.kind) {
       case 'show': {
@@ -339,8 +357,8 @@ export function App() {
         if (period) setPrefs((current) => ({ ...current, period }));
         if (watchlist) setLayout((current) => ({ ...current, watchlist, aside: 'watchlist' }));
         if (page) setView(page);
-        else if (period) setListsOpen(false);
-        else if (watchlist && !stock && view === 'chart') setListsOpen(true);
+        else if (period) setFront(null);
+        else if (watchlist && !stock && view === 'chart') setFront('lists');
         return;
       }
       case 'indicators':
@@ -430,7 +448,7 @@ export function App() {
       <TopBar
         caution={<Caution link={linkProblem(account, engineReachable)} notice={account?.notices?.[0] ?? null} />}
         view={view}
-        lists={listsOpen}
+        front={shownFront}
         onView={setView}
         instrument={instrument}
         account={account}
@@ -497,7 +515,7 @@ export function App() {
         onCopy={() => shot && void copyShot(shot)}
         onClose={() => setShot(null)}
       />
-      <ViewNav view={view} onView={openView} lists={listsOpen} onLists={openLists} unread={journalRead.read?.unread ?? 0} />
+      <ViewNav view={view} onView={openView} front={shownFront} onFront={bringFront} unread={journalRead.read?.unread ?? 0} />
 
       {other && (
         <section aria-label={other.label} className="relative col-span-2 flex min-h-0 min-w-0 flex-col max-desk:col-span-1 max-desk:col-start-1 max-desk:row-start-2">
@@ -506,9 +524,25 @@ export function App() {
         </section>
       )}
 
+      {nowOpen && (
+        <section aria-label={t('Maintenant')} className="col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto">
+          <NowView
+            account={account}
+            quotes={quotes}
+            instruments={instruments}
+            limitConfig={limitConfig}
+            unread={journalRead.read?.unread ?? 0}
+            onChart={pickSymbol}
+            onStop={prepareStop}
+            onView={openView}
+            hermes={voiceAllowed && <VoiceButton voice={voice} inline />}
+          />
+        </section>
+      )}
+
       {/* Hidden rather than unmounted: the chart keeps its drawings, zoom and plan. */}
       {/* On a phone the chart has the screen between the bar and the views, kept at its size under the lists. */}
-      <main className={view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${listsOpen ? 'max-desk:invisible' : ''}` : 'hidden'}>
+      <main className={view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${listsOpen || nowOpen ? 'max-desk:invisible' : ''}` : 'hidden'}>
         {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
         <Chart
           instrument={instrument}
@@ -602,8 +636,8 @@ export function App() {
       {/* Hermes, a bubble at the foot of the screen on the right; his window opens over it, on the conversation about
           the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed.
           Beside it, what opens his voice without the key. */}
-      {view === 'chart' && voiceAllowed && <VoiceButton voice={voice} />}
-      {view === 'chart' && (
+      {view === 'chart' && !nowOpen && voiceAllowed && <VoiceButton voice={voice} />}
+      {view === 'chart' && !nowOpen && (
         <HermesBubble
           ref={bubble}
           open={hermesOpen}

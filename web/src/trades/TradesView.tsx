@@ -3,12 +3,13 @@ import type { Account, ListingCurrency, Instrument, Quote, TradeSummary, Working
 import { API } from '../../../shared/api.ts';
 import { atBroker, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { tagName, type JournalTag } from '../../../shared/journal-tags.ts';
-import { positionPnl, tickRule, type TickRule } from '../../../shared/risk.ts';
-import { deleteJson, errorText, patchJson } from '../api.ts';
+import { positionPnl, tickOfStock, type TickRule } from '../../../shared/risk.ts';
+import { errorText, patchJson } from '../api.ts';
 import { useJournalTags } from '../limits/journal-tags.ts';
 import { DATE_TIME, formatPrice, formatQty, formatQuote, formatR, SIDE_TAG, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
+import { useCancelOrder } from '../ticket/use-cancel-order.ts';
 import { LoadState, Menu, toolClass, ViewHeader } from '../ui.tsx';
 import { TradeCardDialog } from './TradeCardDialog.tsx';
 import { cardFigures } from './trade-card.ts';
@@ -106,8 +107,6 @@ function MistakesCell({ trade, mistakes, onChange }: { trade: TradeSummary; mist
   );
 }
 
-// A stock the desk does not follow is priced to the cent.
-const CENT: TickRule = () => 0.01;
 const SIDE_OF = { BUY: 'LONG', SELL: 'SHORT' } as const;
 
 type PendingProps = { order: WorkingOrder; tickOf: TickRule; busy: boolean; onCancel: (order: WorkingOrder) => void };
@@ -187,29 +186,13 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
   const [{ setups, mistakes }] = useJournalTags();
   // The trade whose picture is being made.
   const [sharing, setSharing] = useState<TradeSummary | null>(null);
-  // The entry whose cancel is being asked, and how the last one went.
-  const [asking, setAsking] = useState<WorkingOrder | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [outcome, setOutcome] = useState<{ ok: boolean; message: string } | null>(null);
+  const { asking, setAsking, busy, cancel, outcome, setOutcome } = useCancelOrder();
   const [order, setOrder] = useState<Order>('recent');
   const [stock, setStock] = useState('');
   const [setupShown, setSetupShown] = useState('');
   if (!trades) return <LoadState error={error} waiting={t('Chargement des trades…')} />;
   const pending = (account?.orders ?? []).filter((order) => order.role === 'entry');
-  const tickOf = (symbol: string) => {
-    const instrument = instruments.find((i) => i.symbol === symbol);
-    return instrument ? tickRule(instrument) : CENT;
-  };
-  const cancel = (order: WorkingOrder) => {
-    setBusy(true);
-    setOutcome(null);
-    deleteJson(`${API.orders}/${encodeURIComponent(order.id)}`)
-      .then(
-        () => setOutcome({ ok: true, message: t('Ordre annulé.') }),
-        (failure: unknown) => setOutcome({ ok: false, message: errorText(failure) }),
-      )
-      .finally(() => setBusy(false));
-  };
+  const tickOf = (symbol: string) => tickOfStock(instruments, symbol);
   // The trader's tags on a trade: shown at once, put back if the engine refuses them.
   const tag = (trade: TradeSummary, change: { setup?: string | null; mistakes?: string[] }) => {
     update({ ...trade, ...change });
@@ -347,7 +330,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
           </p>
         )}
         <TradeCardDialog trade={sharing} currency={baseCurrency} onClose={() => setSharing(null)} />
-        <CancelOrderDialog order={asking} account={account} tickOf={asking ? tickOf(asking.symbol) : CENT} onConfirm={cancel} onClose={() => setAsking(null)} />
+        <CancelOrderDialog order={asking} account={account} tickOf={tickOf(asking?.symbol ?? '')} onConfirm={cancel} onClose={() => setAsking(null)} />
       </div>
     </div>
   );
