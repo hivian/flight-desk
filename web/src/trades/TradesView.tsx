@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import type { Account, ListingCurrency, Instrument, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
+import type { Account, ListingCurrency, Instrument, Quote, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { atBroker, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
 import { tagName, type JournalTag } from '../../../shared/journal-tags.ts';
-import { tickRule, type TickRule } from '../../../shared/risk.ts';
+import { positionPnl, tickRule, type TickRule } from '../../../shared/risk.ts';
 import { deleteJson, errorText, patchJson } from '../api.ts';
 import { useJournalTags } from '../limits/journal-tags.ts';
 import { DATE_TIME, formatPrice, formatQty, formatQuote, formatR, SIDE_TAG, signClass } from '../format.ts';
@@ -26,16 +26,25 @@ const latest = (trade: TradeSummary) => trade.closedAt ?? trade.openedAt;
 const ORDERS: Record<Order, (a: TradeSummary, b: TradeSummary) => number> = {
   recent: (a, b) => latest(b) - latest(a),
   symbol: (a, b) => a.symbol.localeCompare(b.symbol) || latest(b) - latest(a),
+  // The open ones by their open result, which the view fills in.
   pnl: (a, b) => (b.pnl ?? -Infinity) - (a.pnl ?? -Infinity),
   r: (a, b) => (b.r ?? -Infinity) - (a.r ?? -Infinity),
 };
 const openFirst = (a: TradeSummary, b: TradeSummary) => Number(b.closedAt === null) - Number(a.closedAt === null);
 
+// What an open trade's position is worth against its cost, at the last price, in the account's currency: the figure of
+// the chart's position line. Null without its position on that side, a price or a rate: never a made-up zero.
+function openPnl(trade: TradeSummary, account: Account | null, quote: Quote | undefined): number | null {
+  const position = account?.positions.find((p) => p.symbol === trade.symbol && p.qty !== 0 && p.qty > 0 === (trade.side === 'LONG'));
+  if (!account || !position) return null;
+  const { amount } = positionPnl(position, quote?.last ?? position.marketPrice, account.fxToBase);
+  return Number.isFinite(amount) ? amount : null;
+}
+
 function Pnl({ trade, currency }: { trade: TradeSummary; currency: ListingCurrency }) {
-  // Open, the closing column says so.
   if (trade.pnl === null) return <span className={quiet}>—</span>;
   return (
-    <span className={signClass(trade.pnl)} title={t('Net des frais')}>
+    <span className={signClass(trade.pnl)} title={trade.closedAt === null ? t('Latent, au dernier cours, sur la taille encore détenue') : t('Net des frais')}>
       <Money value={trade.pnl} currency={currency} signed />
     </span>
   );
@@ -167,11 +176,13 @@ type Props = {
   // Its entries still waiting come first; none while the account is not read.
   account: Account | null;
   instruments: readonly Instrument[];
+  // The last prices, by stock: the open trades' P&L follows them.
+  quotes: Readonly<Record<string, Quote>>;
 };
 
 // Every trade on its row, the open ones tinted in the plan's colour, the ones still waiting for their entry above them
 // in the warning's: nothing opens under a row, the figures are all.
-export function TradesView({ baseCurrency, account, instruments }: Props) {
+export function TradesView({ baseCurrency, account, instruments, quotes }: Props) {
   const { trades, error, update } = useTrades();
   const [{ setups, mistakes }] = useJournalTags();
   // The trade whose picture is being made.
@@ -277,8 +288,9 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
             {/* The open trades on top, whatever the order; then the latest event first, its close or else its open. */}
             {trades
               .filter((trade) => (stock === '' || trade.symbol === stock) && (setupShown === '' || (setupShown === NO_SETUP ? trade.setup === null : trade.setup === setupShown)))
-              .toSorted((a, b) => openFirst(a, b) || ORDERS[order](a, b))
-              .map((trade) => {
+              .map((trade) => ({ trade, shown: trade.closedAt === null ? { ...trade, pnl: openPnl(trade, account, quotes[trade.symbol]) } : trade }))
+              .toSorted(({ shown: a }, { shown: b }) => openFirst(a, b) || ORDERS[order](a, b))
+              .map(({ trade, shown }) => {
               const open = trade.closedAt === null;
               return (
                 <tr key={trade.id} className={`border-b border-rule ${open ? 'bg-set/10' : ''}`}>
@@ -300,7 +312,7 @@ export function TradesView({ baseCurrency, account, instruments }: Props) {
                   </td>
                   <td className={`${cell} max-desk:hidden`}>{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</td>
                   <td className={cell}>
-                    <Pnl trade={trade} currency={baseCurrency} />
+                    <Pnl trade={shown} currency={baseCurrency} />
                   </td>
                   <td className={`${cell} text-ink-2 max-desk:hidden`}>
                     <Money value={trade.commissions} currency={baseCurrency} />

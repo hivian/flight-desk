@@ -384,7 +384,7 @@ export function App() {
   };
   // The views beside the chart, each over the whole width.
   const views: Record<Exclude<View, 'chart'>, { label: string; content: () => ReactNode }> = {
-    trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} /> },
+    trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} quotes={quotes} /> },
     analysis: {
       label: t('Performance'),
       content: () => <AnalysisView baseCurrency={baseCurrency} account={account} />,

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import type { Account, Company, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
+import type { Account, Company, Quote, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { SESSION_LOST } from '../api.ts';
 import { Caution } from './Caution.tsx';
 import { LoginGate } from './LoginGate.tsx';
@@ -111,7 +111,7 @@ describe('views', () => {
       entryPrice: id === 'before' ? null : 58, exitPrice: closedAt ? 60 : null, pnl: closedAt ? 18 : null, commissions: 2, r: closedAt ? 1.2 : null, decision: null, review: null, setup: null, mistakes: [],
     });
     vi.stubGlobal('fetch', vi.fn(async () => json([trade('open', null), trade('closed', 1_700_000_100_000), trade('before', null)])));
-    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
+    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} quotes={{}} />);
     await screen.findByRole('cell', { name: 'AIR' });
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows).toHaveLength(3);
@@ -133,8 +133,34 @@ describe('views', () => {
     expect(within(dialog).getByLabelText('Montrer le résultat en EUR')).toBeTruthy();
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async () => json([])));
-    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
+    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} quotes={{}} />);
     await screen.findByText(/Aucun trade relevé/);
+  });
+
+  it('shows an open trade’s P&L at the last price, long and short, in the account’s currency, and nothing it cannot know', async () => {
+    const trade = (symbol: string, side: 'LONG' | 'SHORT'): TradeSummary => ({
+      id: symbol, symbol, currency: 'USD', side, openedAt: 1_700_000_000_000, closedAt: null, qty: 10,
+      entryPrice: 100, exitPrice: null, pnl: null, commissions: 1, r: null, decision: null, review: null, setup: null, mistakes: [],
+    });
+    const position = (symbol: string, qty: number, marketPrice: number) => ({ symbol, qty, avgCost: 100, currency: 'USD', marketPrice, tracked: true });
+    const account = {
+      mode: 'live', connected: true, orders: [], fxToBase: { USD: 0.5 },
+      // Quoted; at the broker's price alone; priced nowhere; held the other way round than the trade.
+      positions: [position('UP', 10, 101), position('DOWN', -10, 104), position('BLIND', 10, Number.NaN), position('FLIP', -10, 90)],
+    } as unknown as Account;
+    vi.stubGlobal('fetch', vi.fn(async () => json([trade('UP', 'LONG'), trade('DOWN', 'SHORT'), trade('BLIND', 'LONG'), trade('FLIP', 'LONG')])));
+    const quotes = { UP: { symbol: 'UP', last: 110 } } as unknown as Readonly<Record<string, Quote>>;
+    render(<TradesView baseCurrency="EUR" account={account} instruments={[]} quotes={quotes} />);
+    await screen.findByRole('cell', { name: 'UP' });
+    const pnl = (symbol: string) => within(screen.getAllByRole('row').find((r) => r.textContent!.includes(symbol))!).getAllByRole('cell')[7]!.textContent!.replace(/\s/g, ' ');
+    // 10 × (110 − 100) × 0.5, then −10 × (104 − 100) × 0.5.
+    expect(pnl('UP')).toBe('+50 €');
+    expect(pnl('DOWN')).toBe('-20 €');
+    expect(pnl('BLIND')).toBe('—');
+    expect(pnl('FLIP')).toBe('—');
+    // By result, the open trades follow the P&L they show.
+    fireEvent.change(screen.getByRole('combobox', { name: 'Trier par' }), { target: { value: 'pnl' } });
+    expect(screen.getAllByRole('row').slice(1, 3).map((r) => within(r).getAllByRole('cell')[2]!.textContent)).toEqual(['UP', 'DOWN']);
   });
 
   it('sets the setup of a trade without one, keeps the ticket’s, tags the mistakes of a closed trade with Hermes’ proposals marked, and filters by setup', async () => {
@@ -159,7 +185,7 @@ describe('views', () => {
         return url === API.trades ? json(trades) : json({ error: 'aucune' }, 404);
       }),
     );
-    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} />);
+    render(<TradesView baseCurrency="EUR" account={null} instruments={[]} quotes={{}} />);
     await screen.findByRole('cell', { name: 'DESK' });
     const row = (symbol: string) => screen.getAllByRole('row').find((r) => r.textContent!.includes(symbol))!;
     // Picked in the ticket: shown, not changeable. Placed elsewhere: chosen here, the retired setups not offered.
@@ -190,7 +216,7 @@ describe('views', () => {
     const account = { mode: 'live', connected: true, positions: [], orders } as unknown as Account;
     const fetch = vi.fn(async (_url: string, _init?: RequestInit) => json([]));
     vi.stubGlobal('fetch', fetch);
-    render(<TradesView baseCurrency="EUR" account={account} instruments={[]} />);
+    render(<TradesView baseCurrency="EUR" account={account} instruments={[]} quotes={{}} />);
     await screen.findByText('SPCX');
     // The two entries, not the stop: a market one, a limit one placed outside the desk.
     const rows = screen.getAllByRole('row').slice(1);
