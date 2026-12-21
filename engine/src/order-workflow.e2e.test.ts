@@ -5,12 +5,14 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import type { OrderRequest } from '../../shared/schemas.ts';
 import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
-import { ScriptedBroker, serveDesk } from './test-fixtures.ts';
+import { ScriptedBroker, serveDesk, serveSimulation, type Scripted } from './test-fixtures.ts';
+import type { BrokerGateway } from './broker/gateway.ts';
 import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 
-// The trader's path in a real browser, against the built interface served by the engine and the simulated broker.
-// Run with `npm run test:e2e`, which builds the interface first.
+// The trader's path in a real browser, against the built interface served by the engine on the Simulation (the fake
+// Alpaca, US stocks), and on the IBKR double for what only an IBKR account has. Run with `npm run test:e2e`, which
+// builds the interface first.
 const RUN = process.env.E2E_TESTS === '1';
 const WEB_ROOT = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const ORDERS_PATH = '**/api/orders';
@@ -21,16 +23,22 @@ const CONFIRM_DELAY_MS = 700;
 describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () => {
   let browser: Browser;
   let db: Db;
-  let broker: ScriptedBroker;
+  let broker: Scripted<BrokerGateway>;
   let app: ReturnType<typeof buildServer>;
   let url: string;
   let page: Page;
   let sent: OrderRequest[];
 
-  const startEngine = async (options: ConstructorParameters<typeof ScriptedBroker>[0] = {}) => {
-    broker = new ScriptedBroker({ now: Date.now, ...options });
+  const startEngine = async (options: { failures?: number; delayMs?: number } = {}) => {
+    ({ app, url, broker } = await serveSimulation(db, WEB_ROOT, {}, options));
+  };
+  // An IBKR account (the IBKR double, in euros): a link that drops, trades placed outside the desk.
+  const startIbkr = async () => {
+    broker = new ScriptedBroker({ now: Date.now });
     ({ app, url } = await serveDesk(db, broker, WEB_ROOT));
   };
+  // The Simulation's order ids, as it names a bracket: its run, the order's rank, the stock.
+  const sentAs = (rank: number) => new RegExp(`^Achat envoyé : ordre SIM-[a-z0-9]+-${rank}-NVDA\\.$`);
 
   const decisions = () => db.prepare('SELECT client_order_id AS id, request_json AS request FROM trade_decision').all() as { id: string; request: string }[];
   const status = (text: RegExp) => page.getByRole('status').filter({ hasText: text }).first().waitFor();
@@ -47,8 +55,8 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
   async function preparePlan(): Promise<void> {
     await page.goto(url);
     await page.getByRole('button', { name: /^Valeur :/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
-    await page.getByRole('option', { name: /^AIR\b/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NVDA');
+    await page.getByRole('option', { name: /^NVDA\b/ }).click();
     await page.getByRole('button', { name: 'Achat', exact: true }).click();
     await page.getByLabel("Ordre avec stop et objectif (outil sur le graphique)").check();
   }
@@ -81,11 +89,11 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await sendOrder();
 
     // Confirmed, the summary and the order's window close; the outcome is told at the foot of the screen.
-    await status(/^Achat envoyé : ordre SIM-1-AIR\.$/);
+    await status(sentAs(1));
     expect(await page.getByRole('dialog', { name: 'Ordre' }).isVisible()).toBe(false);
     expect(broker.calls).toHaveLength(1);
     expect(decisions()).toHaveLength(1);
-    // The plan posed at the last price has a tight stop: at 0,25 % of risk it puts half the simulated capital in AIR.
+    // The plan posed at the last price has a tight stop: at its risk it puts much of the Simulation's capital in NVDA.
     expect(JSON.parse(decisions()[0]!.request)).toMatchObject({ decision: { setup: 'pullback' }, acknowledgedBreaches: expect.arrayContaining(['POSITION_PCT']) });
   });
 
@@ -118,14 +126,15 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await stopPrice.fill(newStop);
     await pendingOrders().getByRole('button', { name: 'Appliquer' }).click();
     await pendingOrders().getByText(`Le stop passe à ${newStop}.`).waitFor();
-    expect(broker.account().orders.find((o) => o.id === 'SIM-1-AIR-stop')?.price).toBe(Number(newStop.replace(',', '.')));
+    expect(broker.account().orders.find((o) => o.ownedByDesk && o.role === 'stop')?.price).toBe(Number(newStop.replace(',', '.')));
 
     await pendingOrders().getByRole('listitem').filter({ hasText: 'Achat' }).getByRole('button', { name: 'Annuler' }).click();
     // Asked first: the entry, its account, and its stop and target going with it.
     const asked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
     await asked.getByText('Son stop et son objectif partent avec elle.').waitFor();
     await asked.getByRole('button', { name: "Supprimer l'ordre" }).click();
-    await pendingOrders().getByText('Ordre annulé.').waitFor();
+    // The stock's last order gone, its section goes with it.
+    await pendingOrders().waitFor({ state: 'detached' });
     expect(broker.account().orders.filter((o) => o.ownedByDesk)).toEqual([]);
     expect(db.prepare('SELECT change FROM order_change ORDER BY id').all()).toEqual([{ change: 'price' }, { change: 'cancel' }]);
   });
@@ -157,7 +166,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
 
     await status(/Le courtier n'a pas confirmé l'ordre \(connexion perdue\)/);
     await page.getByRole('button', { name: 'Renvoyer le même ordre' }).click();
-    await status(/^Achat envoyé : ordre SIM-1-AIR\.$/);
+    await status(sentAs(1));
     expect(broker.calls).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
   });
 
@@ -170,17 +179,17 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
 
     await page.reload();
     await status(/Envoi interrompu avant la réponse du moteur/);
-    await page.getByRole('button', { name: /^Valeur : AIR,/ }).waitFor();
+    await page.getByRole('button', { name: /^Valeur : NVDA,/ }).waitFor();
     await page.getByRole('button', { name: 'Renvoyer le même ordre' }).click();
 
-    await status(/^Achat envoyé : ordre SIM-1-AIR\.$/);
+    await status(sentAs(1));
     expect(sent.map((order) => order.clientOrderId)).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
     await page.reload();
     await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
   });
 
-  it('shows a disconnected broker and blocks the order until the link is back', async () => {
-    await startEngine();
+  it('shows a disconnected broker and blocks the order until the link is back, on an IBKR account', async () => {
+    await startIbkr();
     broker.offline = true;
     await preparePlan();
 
@@ -253,8 +262,8 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     ]);
   });
 
-  it('lets an order go while a trade placed elsewhere has no thesis, listed as any other', async () => {
-    await startEngine();
+  it('lets an order go while a trade placed elsewhere has no thesis, listed as any other, on an IBKR account', async () => {
+    await startIbkr();
     createExecutionStore(db).record([
       { execId: 'tws-1', permId: 7, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'BUY', qty: 10, price: 58, executedAt: Date.now() - 120_000, fxToBase: 1, commission: 3 },
       { execId: 'tws-2', permId: 8, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'SELL', qty: 10, price: 61, executedAt: Date.now() - 60_000, fxToBase: 1, commission: 3 },

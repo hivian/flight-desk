@@ -1,9 +1,11 @@
 import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 import type { AddressInfo } from 'node:net';
+import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { Bar, Period, WatchItem } from '../../../shared/schemas.ts';
 import { MINUTE_MS, zonedTime } from '../../../shared/time.ts';
 import { createAlpacaMarket } from '../broker/alpaca-market.ts';
+import type { BrokerExecution } from '../broker/gateway.ts';
 import { SimulatedBroker } from '../broker/simulated-broker.ts';
 import { generatedBars, priceOf, quoteWalk, US_SYMBOLS } from './generated-market.ts';
 
@@ -121,11 +123,23 @@ function lastPrices() {
 }
 
 // In memory, for a test's createAlpacaMarket or createNewsFeed: their `fetcher` and `connect`, and `trade` to print a
-// trade (15 minutes old by default, as the plan's) on every socket open.
-export function fakeAlpacaMarket({ now = Date.now }: Options = {}) {
+// trade (15 minutes old by default, as the plan's) on every socket open. tradeEveryMs: each stock subscribed prints a
+// small step from its last price that often, as the port's server does; none by default.
+export function fakeAlpacaMarket({ now = Date.now, tradeEveryMs = 0 }: Options & { tradeEveryMs?: number } = {}) {
   const { last, lastOf } = lastPrices();
   const rest = restOf(now, lastOf);
   const streams = new Set<ReturnType<typeof streamOf>>();
+  const walk = quoteWalk();
+  if (tradeEveryMs > 0) {
+    setInterval(() => {
+      const at = now() - DELAY_MS;
+      for (const symbol of new Set([...streams].flatMap((stream) => [...stream.held]))) {
+        const price = walk.step(symbol, lastOf(symbol), tradeEveryMs);
+        last.set(symbol, price);
+        for (const stream of streams) stream.trades([{ symbol, price, at }]);
+      }
+    }, tradeEveryMs).unref();
+  }
   const fetcher = (async (input: URL | string) => {
     const { status, body } = rest(new URL(input));
     return Response.json(body, { status });
@@ -160,13 +174,14 @@ export function fakeAlpacaMarket({ now = Date.now }: Options = {}) {
   };
 }
 
-// The Simulation as the engine opens it, on the fake Alpaca in memory: the trader's `follow` read first. `alpaca.trade`
-// moves a price.
-export async function fakeSimulation({ now = Date.now, follow = [] }: Options & { follow?: WatchItem[] } = {}) {
-  const alpaca = fakeAlpacaMarket({ now });
-  const market = createAlpacaMarket({ key: 'key', secret: 'secret', now, log: () => undefined, fetcher: alpaca.fetcher, connect: alpaca.connect });
+// The Simulation as the engine opens it, on the fake Alpaca in memory: the trader's `follow` read first, its `journal`
+// of fills giving its positions and cash, the stocks named as the engine names them. `alpaca.trade` moves a price.
+export async function fakeSimulation({ now = Date.now, follow = [], journal = [], tradeEveryMs = 0 }: Options & { follow?: WatchItem[]; journal?: BrokerExecution[]; tradeEveryMs?: number } = {}) {
+  const alpaca = fakeAlpacaMarket({ now, tradeEveryMs });
+  const nameOf = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol)?.name ?? null;
+  const market = createAlpacaMarket({ key: 'key', secret: 'secret', now, log: () => undefined, fetcher: alpaca.fetcher, connect: alpaca.connect, nameOf });
   await market.followAll(follow);
-  return { broker: new SimulatedBroker({ market, now }), alpaca };
+  return { broker: new SimulatedBroker({ market, now, journal }), alpaca };
 }
 
 export type FakeAlpaca = { url: string; close: () => Promise<void> };

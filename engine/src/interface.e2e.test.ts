@@ -8,7 +8,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
 import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
-import { ScriptedBroker, serveDesk } from './test-fixtures.ts';
+import { ScriptedBroker, serveDesk, serveSimulation } from './test-fixtures.ts';
 import { TRADER_BROWSER, returningTrader } from './browser-fixtures.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
@@ -24,7 +24,8 @@ import type { PriceAlert } from '../../shared/schemas.ts';
 import { addDays, deskDay } from '../../shared/time.ts';
 
 // The chart, the panes, the menus and the pages in a real browser, against the built interface served by the engine
-// and the simulated broker. Run with `npm run test:e2e`, which builds the interface first.
+// on the Simulation (the fake Alpaca, US stocks), and on the IBKR double for what only an IBKR account has. Run with
+// `npm run test:e2e`, which builds the interface first.
 const RUN = process.env.E2E_TESTS === '1';
 const WEB_ROOT = fileURLToPath(new URL('../../dist/web', import.meta.url));
 const TEST_MS = 30_000;
@@ -56,6 +57,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   let app: ReturnType<typeof buildServer>;
   let url: string;
   let page: Page;
+  // The account the test runs on: the Simulation, or the IBKR double in the block that needs it.
+  let ibkr = false;
 
   // The chart settings a page opens with, written once: a reload keeps what the page changed since.
   // The chart's buy or sell button, then the trade with its tool: the plan on the chart, sized, decided.
@@ -185,7 +188,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       },
       [before.toString('base64'), after.toString('base64')] as const,
     );
-  // A line of the chart double-clicked where it is now, until a dialog opens: the simulated quotes keep moving and the
+  // A line of the chart double-clicked where it is now, until a dialog opens: the quotes keep moving and the
   // price axis follows them, so a row measured even a moment before may sit a few pixels off; a double click that
   // misses a line does nothing, and is made again.
   // ponytail: three tries; seen missing on CI's runners only, the cause not pinned down. Look again if it ever needs more.
@@ -215,8 +218,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   beforeEach(async () => {
     db = openDatabase(':memory:');
+    ibkr = false;
     // Followed from the start: the fills the tests record are the desk's, not an older history.
-    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT));
+    ({ app, url } = await serveSimulation(db, WEB_ROOT));
     page = await browser.newPage({ viewport: VIEWPORT, ...TRADER_BROWSER });
     await returningTrader(page);
     // A step that waits gives up before the test does: its failure names the step, not the test's timeout.
@@ -439,8 +443,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const [prices] = await panes();
     expect(await pixels(prices!, 'series-4')).toBeGreaterThan(0);
     expect(await pixels(prices!, 'series-1')).toBeGreaterThan(0);
+    // The band between the long stop (below) and the short one (above), in pixels at the chart's middle.
+    const band = async (pane: Rect) => {
+      const x = pane.left + pane.width / 2;
+      return (await rowOf(pane, 'series-4', x))! - (await rowOf(pane, 'series-1', x))!;
+    };
+    const adrBand = await band(prices!);
     // By the ATR: written where the page reads its settings from, the engine, then the page reloaded.
-    const adrRow = await rowOf(prices!, 'series-4', prices!.left + prices!.width / 2);
     await page.evaluate(
       async ([url, version, indicator]) => {
         const current = await fetch(url).then((r) => r.json());
@@ -452,9 +461,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.waitForTimeout(SETTLE_MS);
     await page.mouse.move(5, 5);
     const [atrPrices] = await panes();
-    expect(await pixels(atrPrices!, 'series-4')).toBeGreaterThan(0);
-    // A daily range and a 15-minute ATR are not the same distance: the long stop moved.
-    expect(await rowOf(atrPrices!, 'series-4', atrPrices!.left + atrPrices!.width / 2)).not.toBe(adrRow);
+    expect(await rowOf(atrPrices!, 'series-4', atrPrices!.left + atrPrices!.width / 2)).not.toBeNull();
+    // A 15-minute ATR is a far shorter distance than a daily range: the stops close in on the candles, which the price
+    // axis fits (rows alone would not tell, the axis following the lines).
+    expect(await band(atrPrices!)).toBeLessThan(adrBand * 0.75);
   });
 
   it('draws an indicator line plain, or dotted when set so: fewer of its pixels lit', async () => {
@@ -665,7 +675,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
         watchlists: { id: string }[];
       }>;
     const list = (await api('/api/watchlists', { name: 'Liste principale' })).watchlists[0]!.id;
-    await api(`/api/watchlists/${list}/items`, { symbol: 'AIR', currency: 'EUR', exchange: 'SBF' });
+    await api(`/api/watchlists/${list}/items`, { symbol: 'NVDA', currency: 'USD', exchange: 'NASDAQ' });
     await api(`/api/watchlists/${list}/items`, { symbol: 'AAPL', currency: 'USD', exchange: 'NASDAQ' });
     await open();
     await page.getByRole('radio', { name: 'Watchlists' }).click();
@@ -701,9 +711,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('radio', { name: 'Watchlists' }).click();
     await page.getByRole('button', { name: 'Changer de watchlist' }).click();
     await page.getByRole('menuitemradio', { name: /^Scanner/ }).click();
-    // The day's largest rises in the US by default: the simulated market's American stocks.
+    // The day's largest rises in the US by default: Alpaca's movers, TSLA up 5 % among them.
     const results = page.getByRole('list', { name: 'Résultats du scan' });
-    await expect.poll(() => results.getByRole('listitem').count()).toBe(6);
+    await results.getByTitle('Ouvrir le graphique de TSLA').waitFor();
     await page.getByRole('combobox', { name: 'Marché' }).selectOption({ label: 'Xetra' });
     await page.getByText('Aucune valeur pour ce scan.').waitFor();
     await page.getByRole('combobox', { name: 'Marché' }).selectOption({ label: 'États-Unis' });
@@ -737,32 +747,33 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('sums up the closed trades of one stock in the performance page', async () => {
     const closedAt = Date.now() - 3_600_000;
     createExecutionStore(db).record([
-      { execId: 'perf-1', permId: 41, orderRef: null, symbol: 'MC', currency: 'EUR', side: 'BUY', qty: 2, price: 700, executedAt: closedAt - 3_600_000, fxToBase: 1, commission: 1 },
-      { execId: 'perf-2', permId: 42, orderRef: null, symbol: 'MC', currency: 'EUR', side: 'SELL', qty: 2, price: 720, executedAt: closedAt, fxToBase: 1, commission: 1 },
+      { execId: 'perf-1', permId: 41, orderRef: null, symbol: 'META', currency: 'USD', side: 'BUY', qty: 2, price: 700, executedAt: closedAt - 3_600_000, fxToBase: 1, commission: 1 },
+      { execId: 'perf-2', permId: 42, orderRef: null, symbol: 'META', currency: 'USD', side: 'SELL', qty: 2, price: 720, executedAt: closedAt, fxToBase: 1, commission: 1 },
     ]);
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
     await page.getByRole('heading', { name: 'Performance' }).waitFor();
-    // The account as IBKR counts it now, above the period's figures: the simulation's cash and what stands before liquidation.
+    // The account as the broker counts it now, above the period's figures: the Simulation's cash, and as much before
+    // liquidation, a cash account having no margin.
     const now = page.getByRole('region', { name: /^Ton compte aujourd/ });
-    await now.getByText('26 850 €').waitFor();
-    await now.getByText('34 260 €').waitFor();
-    await page.getByRole('combobox', { name: 'Valeur' }).selectOption('MC');
-    // 700 to 720 on 2 shares, less 2 € of commissions.
-    await page.getByText('+38 €', { exact: true }).first().waitFor();
+    await now.getByText('50 000 $US').first().waitFor();
+    expect(await now.getByText('50 000 $US').count()).toBeGreaterThanOrEqual(2);
+    await page.getByRole('combobox', { name: 'Valeur' }).selectOption('META');
+    // 700 to 720 on 2 shares, less 2 $ of commissions.
+    await page.getByText('+38 $US', { exact: true }).first().waitFor();
     await page.getByText('1 gagnant, 0 perdant').waitFor();
-    expect(await page.getByRole('img', { name: /^Résultat cumulé : \+38 € après 1 trade$/ }).count()).toBe(1);
+    expect(await page.getByRole('img', { name: /^Résultat cumulé : \+38 \$US après 1 trade$/ }).count()).toBe(1);
   });
 
   it("keeps Hermes' notes in the journal, the unread ones counted on its button and marked, a note on a stock opening its chart", async () => {
-    db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('conversation', 'MC, 1D : on attend la clôture au-dessus de 720.', Date.now(), 'MC');
+    db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('conversation', 'META, 1D : on attend la clôture au-dessus de 720.', Date.now(), 'META');
     await open();
     await page.getByRole('radio', { name: 'Journal, 1 note non lue' }).click();
     await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
-    await page.getByRole('listitem').filter({ hasText: 'MC, 1D : on attend la clôture au-dessus de 720.' }).getByText('Nouveau').waitFor();
+    await page.getByRole('listitem').filter({ hasText: 'META, 1D : on attend la clôture au-dessus de 720.' }).getByText('Nouveau').waitFor();
     // Read as the journal opens: the count leaves the button.
     await page.getByRole('radio', { name: 'Journal', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'MC', exact: true }).click();
+    await page.getByRole('button', { name: 'META', exact: true }).click();
     expect(await page.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('true');
   });
 
@@ -804,8 +815,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // A Wednesday of November 2026, reached from the current month with the arrows.
     const closedAt = Date.UTC(2026, 10, 4, 15);
     createExecutionStore(db).record([
-      { execId: 'cal-1', permId: 31, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'BUY', qty: 5, price: 60, executedAt: closedAt - 3_600_000, fxToBase: 1, commission: 1 },
-      { execId: 'cal-2', permId: 32, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'SELL', qty: 5, price: 64, executedAt: closedAt, fxToBase: 1, commission: 1 },
+      { execId: 'cal-1', permId: 31, orderRef: null, symbol: 'MSFT', currency: 'USD', side: 'BUY', qty: 5, price: 60, executedAt: closedAt - 3_600_000, fxToBase: 1, commission: 1 },
+      { execId: 'cal-2', permId: 32, orderRef: null, symbol: 'MSFT', currency: 'USD', side: 'SELL', qty: 5, price: 64, executedAt: closedAt, fxToBase: 1, commission: 1 },
     ]);
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
@@ -815,19 +826,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await page.getByRole('button', { name: 'Mois précédent' }).click();
     }
     await page.getByRole('heading', { name: 'novembre 2026' }).waitFor();
-    // 60 to 64 on 5 shares, less 2 € of commissions. Within the calendar's block: the period's list names TTE too.
+    // 60 to 64 on 5 shares, less 2 $ of commissions. Within the calendar's block: the period's list names MSFT too.
     const calendar = page.getByRole('region', { name: 'Calendrier' });
-    const day = calendar.getByLabel('Calendrier du mois').getByRole('button', { name: /^4 \+18 €/ });
+    const day = calendar.getByLabel('Calendrier du mois').getByRole('button', { name: /^4 \+18 \$US/ });
     await day.click();
     await calendar.getByRole('heading', { name: 'mercredi 4 novembre' }).waitFor();
-    expect(await calendar.getByRole('listitem').filter({ hasText: 'TTE' }).filter({ hasText: '+18 €' }).count()).toBe(1);
+    expect(await calendar.getByRole('listitem').filter({ hasText: 'MSFT' }).filter({ hasText: '+18 $US' }).count()).toBe(1);
   });
 
   it('adopts a rule Hermes proposed, recalls it in the ticket, and retires it', async () => {
-    createRulesStore(db).propose('Pas de nouvelle entrée après deux pertes dans la journée', 'TTE et AIR, perdus le même jour.', Date.now());
+    createRulesStore(db).propose('Pas de nouvelle entrée après deux pertes dans la journée', 'MSFT et NVDA, perdus le même jour.', Date.now());
     await open();
     await page.getByRole('radio', { name: 'Règles' }).click();
-    await page.getByText('TTE et AIR, perdus le même jour.').waitFor();
+    await page.getByText('MSFT et NVDA, perdus le même jour.').waitFor();
     await page.getByRole('button', { name: 'Adopter' }).click();
     await page.getByText('Proposée par Hermes. Aucun trade jugé').waitFor();
 
@@ -862,103 +873,6 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Each tab still live: the account comes on every one.
     for (const tab of tabs) await tab.getByText('Capital').first().waitFor();
     await context.close();
-  });
-
-  it("confirms a stop moved on the chart from its line, and asks before closing the position from its cross", async () => {
-    // A bracket of the desk on AIR under the market, its stop within the candles shown (the price axis fits them alone):
-    // the desk's to move.
-    const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
-    const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
-    const [entry, stop] = [floor + 0.6, floor + 0.3].map((price) => Number(price.toFixed(2))) as [number, number];
-    const order = { clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] };
-    const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
-    expect(placed.status, await placed.text()).toBe(200);
-    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
-    await open();
-    await page.getByRole('button', { name: /Changer de valeur/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
-    await page.getByRole('option', { name: /^AIR\b/ }).click();
-    await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
-    // Moved, not sent: typed in the ticket without applying it, as a drag on the line would leave it.
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    const stopField = page.getByLabel('Prix stop');
-    const moved = (stop + 0.1).toFixed(2).replace('.', ',');
-    await stopField.fill(moved);
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(SETTLE_MS);
-    const [prices] = await panes();
-    // The desk's stop, the lowest line within the candles: the one placed outside the desk sits far under them, at 140.
-    const stopRow = await rowOf(prices!, 'critical', prices!.left + prices!.width / 2, true);
-    expect(stopRow).not.toBeNull();
-    const confirm = await columnOf(prices!, 'good', stopRow!);
-    expect(confirm).not.toBeNull();
-    await page.mouse.click(confirm! - 3, stopRow!);
-    await page.getByText('Ordre déplacé chez IBKR.').waitFor();
-    await expect.poll(() => stopField.inputValue()).toBe(moved);
-
-    // A double click on the desk's stop opens its price and quantity; a part of the position says what it leaves.
-    await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
-    const edit = page.getByRole('dialog', { name: "Modifier l'ordre" });
-    await edit.getByLabel('Actions').fill('3');
-    await edit.getByText('Ce stop ne protégera que 3 des 30 actions.').waitFor();
-    await edit.getByRole('button', { name: 'Appliquer chez IBKR' }).click();
-    await page.getByText('Stop de AIR modifié chez IBKR.').waitFor();
-    // Cancelled from the same window, whatever it leaves: the desk refuses no cancel.
-    await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
-    await edit.getByRole('button', { name: "Supprimer l'ordre" }).click();
-    const cancelAsked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
-    await cancelAsked.getByText('Supprimer le stop AIR ?').waitFor();
-    await cancelAsked.getByRole('button', { name: "Supprimer l'ordre" }).click();
-    await page.getByText('Ordre supprimé chez IBKR.').waitFor();
-
-    // The short of 30 AIR held, its cross at the end of its line, past its loss: asked, then refused, its stop having
-    // been placed outside the desk.
-    // Its cost, 149,80, lies under the quarter-hours' candles, which the price axis fits: the hours' take it in.
-    await page.getByRole('radiogroup', { name: 'Unité de temps' }).getByRole('radio', { name: '1 heure' }).click();
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(SETTLE_MS);
-    const positionRow = await rowOf(prices!, 'ink-2', prices!.left + 4);
-    expect(positionRow).not.toBeNull();
-    const cross = await columnOf(prices!, 'critical', positionRow!);
-    expect(cross).not.toBeNull();
-    await page.mouse.click(cross! - 3, positionRow!);
-    const asked = page.getByRole('dialog', { name: 'Clôturer la position' });
-    await asked.getByText('Vendre 30 actions au marché, sur le compte démo', { exact: false }).waitFor();
-    await asked.getByRole('button', { name: 'Clôturer au marché' }).click();
-    await page.getByText('passés hors du poste', { exact: false }).waitFor();
-  });
-
-  it('merges two desk stops of a stock, one dropped on the other, into one after asking', async () => {
-    const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
-    const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
-    const at = (offset: number) => Number((floor + offset).toFixed(2));
-    const bracket = (entry: number, stop: number) => ({ clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] });
-    for (const order of [bracket(at(1), at(0.2)), bracket(at(1.2), at(0.7))]) {
-      const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
-      expect(placed.status, await placed.text()).toBe(200);
-    }
-    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
-    await open();
-    await page.getByRole('button', { name: /Changer de valeur/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
-    await page.getByRole('option', { name: /^AIR\b/ }).click();
-    await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
-    await page.mouse.move(5, 5);
-    await page.waitForTimeout(SETTLE_MS);
-    const [prices] = await panes();
-    const x = prices!.left + prices!.width / 2;
-    const low = await rowOf(prices!, 'critical', x, true);
-    expect(low).not.toBeNull();
-    const high = await rowOf(prices!, 'critical', x, true, low! - 4);
-    expect(high).not.toBeNull();
-    await page.mouse.move(x, low!);
-    await page.mouse.down();
-    await page.mouse.move(x, high!, { steps: 10 });
-    await page.mouse.up();
-    const asked = page.getByRole('dialog', { name: 'Fusionner les ordres' });
-    await asked.getByText('Fusionner en un stop de 10 ?').waitFor();
-    await asked.getByRole('button', { name: 'Fusionner' }).click();
-    await page.getByText('Ordres fusionnés : 10 actions.').waitFor();
   });
 
   it('clears every indicator and every drawing from the chart’s context menu', async () => {
@@ -1199,21 +1113,15 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);
     await expect.poll(() => pixels(prices!, 'critical')).toBeLessThan(shown / 2);
-    await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(0);
-    // One figure back: the stop's chip with it.
+    const bare = await pixels(prices!, 'critical');
+    // The line, though: thin, it may fall between two rows of pixels and be blended in both, which rowOf still reads.
+    await expect.poll(() => rowOf(prices!, 'critical', x, true)).not.toBeNull();
+    // One figure back, its price: the stop's chip with it (a stop shows no R, always one).
     await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
-    await settings.getByLabel('R', { exact: true }).check();
+    await settings.getByLabel('Prix', { exact: true }).check();
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);
-    await expect.poll(async () => (await pixels(prices!, 'critical')) > shown / 4).toBe(true);
-  });
-
-  it('finds a followed stock by its ISIN', async () => {
-    await open();
-    await page.getByRole('button', { name: /Changer de valeur/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NL0000235190');
-    await page.getByRole('option', { name: /^AIR\b/ }).waitFor();
-    expect(await page.getByRole('option').count()).toBe(1);
+    await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(bare + 100);
   });
 
   it('keeps the plan posed on each stock: another chart and back, then a reload, find it again', async () => {
@@ -1226,7 +1134,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await page.getByRole('button', { name: new RegExp(`^Valeur : ${symbol}`) }).waitFor();
     };
     const first = await shown();
-    const other = first === 'AIR' ? 'TTE' : 'AIR';
+    const other = first === 'NVDA' ? 'MSFT' : 'NVDA';
     await trade();
     const planned = page.getByRole('button', { name: new RegExp(`^Acheter .*${first}`) });
     await planned.waitFor();
@@ -1239,36 +1147,6 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.reload();
     await page.getByRole('button', { name: 'Achat', exact: true }).click();
     await planned.waitFor();
-  });
-
-  it('finds a cash index by its ticker, charts it and keeps its ticket closed to orders', async () => {
-    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
-    await open();
-    await page.getByRole('button', { name: /Changer de valeur/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('spx');
-    await page.getByRole('option', { name: /SPX\.IND/ }).click();
-    await page.getByRole('button', { name: /^Valeur : SPX\.IND/ }).waitFor();
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    await page.getByText('SPX.IND est un indice', { exact: false }).waitFor();
-    expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
-    const [prices] = await panes();
-    expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
-  });
-
-  it('finds an index by its name, charts its continuous future and keeps its ticket closed to orders', async () => {
-    // A stock found by the search joins the list on screen: the engine under test starts without one.
-    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
-    await open();
-    await page.getByRole('button', { name: /Changer de valeur/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('nasdaq');
-    await page.getByRole('option', { name: /NQ1!/ }).click();
-    await page.getByRole('button', { name: /^Valeur : NQ1!/ }).waitFor();
-    // Its order's window says so, its send button stays shut.
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    await page.getByText('NQ1! est un future continu', { exact: false }).waitFor();
-    expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
-    const [prices] = await panes();
-    expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
   });
 
   it('shows the news as they come, counts the unread ones on the tab, and filters them by category', async () => {
@@ -1286,7 +1164,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const headline = (id: number, section: string, text: string, symbols = ['AAPL']) => ({ T: 'n', id, headline: text, summary: '', url: `https://www.benzinga.com/${section}/${id}`, symbols, created_at: new Date().toISOString() });
     hear([{ T: 'success', msg: 'authenticated' }, headline(1, 'markets/market-summary', 'Nasdaq closes at a record high')]);
     await app.close();
-    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, { news: feed }));
+    // AAPL held: its fill in the journal the Simulation reads as it opens.
+    createExecutionStore(db).record([{ execId: 'aapl', permId: 1, orderRef: null, symbol: 'AAPL', currency: 'USD', side: 'BUY', qty: 20, price: 180, executedAt: Date.now() - 3_600_000, fxToBase: 1, commission: 1 }]);
+    ({ app, url } = await serveSimulation(db, WEB_ROOT, { news: feed }));
     await open();
     const tabs = page.getByRole('radiogroup', { name: 'Colonne de droite' });
     // Never opened in this browser: the headline already there is unread.
@@ -1329,7 +1209,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const authPath = join(dir, 'desk-auth.json');
     setDeskPassword(authPath, 'mot de passe du poste');
     await app.close();
-    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, { auth: createDeskAuth(authPath, Date.now) }));
+    ({ app, url } = await serveSimulation(db, WEB_ROOT, { auth: createDeskAuth(authPath, Date.now) }));
     await page.goto(url);
     const password = page.getByLabel('Mot de passe');
     await password.fill('faux');
@@ -1356,16 +1236,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
     await page.getByRole('button', { name: new RegExp(`^Valeur : ${symbol}`) }).waitFor();
   };
-  const restart = async (options: Parameters<typeof serveDesk>[3]) => {
+  // The engine again, on the account the test runs on, with other options.
+  const restart = async (options: Parameters<typeof serveSimulation>[2]) => {
     await app.close();
-    ({ app, url } = await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, options));
+    ({ app, url } = ibkr ? await serveDesk(db, new ScriptedBroker({ now: Date.now }), WEB_ROOT, options) : await serveSimulation(db, WEB_ROOT, options));
   };
+
   // Counted from the desk's day, as the page counts « dans N jours »: UTC's date is a day behind late in the Paris evening.
   const dayFromToday = (days: number) => addDays(deskDay(Date.now()), days);
 
   it('comes back on the stock on screen after a reload', async () => {
     await open();
-    const other = (await shownSymbol()) === 'AIR' ? 'TTE' : 'AIR';
+    const other = (await shownSymbol()) === 'NVDA' ? 'MSFT' : 'NVDA';
     await pickStock(other);
     await page.reload();
     await page.getByRole('button', { name: new RegExp(`^Valeur : ${other}`) }).waitFor();
@@ -1373,16 +1255,17 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it('marks the trades still open in the trades view, with nothing to unfold under a row', async () => {
     const fill = (execId: string, symbol: string, side: 'BUY' | 'SELL', qty: number, price: number, minutesAgo: number) => ({
-      execId, permId: minutesAgo, orderRef: null, symbol, currency: 'EUR' as const, side, qty, price, executedAt: Date.now() - minutesAgo * 60_000, fxToBase: 1, commission: 1,
+      execId, permId: minutesAgo, orderRef: null, symbol, currency: 'USD' as const, side, qty, price, executedAt: Date.now() - minutesAgo * 60_000, fxToBase: 1, commission: 1,
     });
-    // TTE bought and sold; AIR bought, the 30 shares the simulated broker holds.
-    createExecutionStore(db).record([fill('t1', 'TTE', 'BUY', 10, 58, 120), fill('t2', 'TTE', 'SELL', 10, 60, 60), fill('a1', 'AIR', 'BUY', 30, 149.8, 30)]);
+    // MSFT bought and sold; AAPL bought, the 30 shares the Simulation holds once it reads its journal again.
+    createExecutionStore(db).record([fill('t1', 'MSFT', 'BUY', 10, 410, 120), fill('t2', 'MSFT', 'SELL', 10, 414, 60), fill('a1', 'AAPL', 'BUY', 30, 180.5, 30)]);
+    await restart({});
     await open();
     await page.getByRole('radio', { name: 'Trades' }).click();
     const open_ = page.getByRole('row').filter({ hasText: 'en cours' });
     await open_.first().waitFor();
-    expect(await open_.filter({ hasText: 'AIR' }).count()).toBe(1);
-    expect(await page.getByRole('row').filter({ hasText: 'TTE' }).filter({ hasText: 'en cours' }).count()).toBe(0);
+    expect(await open_.filter({ hasText: 'AAPL' }).count()).toBe(1);
+    expect(await page.getByRole('row').filter({ hasText: 'MSFT' }).filter({ hasText: 'en cours' }).count()).toBe(0);
     expect(await page.getByRole('button', { name: /Ouvrir la thèse/ }).count()).toBe(0);
   });
 
@@ -1429,10 +1312,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await restart({ pushes: pushes.feed });
     await open();
     const notice = page.getByRole('status').filter({ hasText: 'stop exécuté' });
-    const hit = { execId: 'x', permId: 1, orderRef: null, symbol: 'AIR', currency: 'EUR', side: 'SELL', qty: 30, price: 148.6, executedAt: Date.now(), fxToBase: 1, commission: 1 } satisfies BrokerExecution;
+    const hit = { execId: 'x', permId: 1, orderRef: null, symbol: 'AAPL', currency: 'USD', side: 'SELL', qty: 30, price: 178.6, executedAt: Date.now(), fxToBase: 1, commission: 1 } satisfies BrokerExecution;
     // Pushed until the page's stream has it: the stream opens with the page.
     await expect.poll(async () => (pushes.push(STREAM_EVENT.fill, fillEvent(hit, 'stop')), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
-    expect((await notice.innerText()).replace(/\s/g, ' ')).toBe('AIR : stop exécuté, 30 actions à 148,60 €.');
+    expect((await notice.innerText()).replace(/\s/g, ' ')).toBe('AAPL : stop exécuté, 30 actions à 178,60 $US.');
     expect(await notice.getAttribute('class')).toContain('border-critical');
   });
 
@@ -1440,13 +1323,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const pushes = createPushFeed();
     await restart({ pushes: pushes.feed });
     await open();
-    const body = 'Signal du jour : MC, un rapport battu.';
+    const body = 'Signal du jour : META, un rapport battu.';
     const writtenAt = Date.now();
-    const id = Number(db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('signal', body, writtenAt, 'MC').lastInsertRowid);
-    const notice = page.getByRole('status').filter({ hasText: 'Hermes : Signal du jour sur MC' });
-    await expect.poll(async () => (pushes.push(STREAM_EVENT.note, { id, kind: 'signal', body, writtenAt, symbol: 'MC' }), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
+    const id = Number(db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('signal', body, writtenAt, 'META').lastInsertRowid);
+    const notice = page.getByRole('status').filter({ hasText: 'Hermes : Signal du jour sur META' });
+    await expect.poll(async () => (pushes.push(STREAM_EVENT.note, { id, kind: 'signal', body, writtenAt, symbol: 'META' }), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
     await page.getByRole('radio', { name: 'Journal, 1 note non lue' }).waitFor();
-    await notice.getByRole('button', { name: /^Hermes : Signal du jour sur MC/ }).click();
+    await notice.getByRole('button', { name: /^Hermes : Signal du jour sur META/ }).click();
     await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
     expect(await page.getByRole('radiogroup', { name: 'Notes montrées' }).getByRole('radio', { checked: true }).innerText()).toMatch(/^Signaux/);
     await page.getByRole('listitem').filter({ hasText: body }).getByText('Nouveau').waitFor();
@@ -1495,38 +1378,6 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const LABEL_INSET = 8;
     await page.mouse.click(pane!.left + pane!.width - LABEL_INSET - 12, y - 40);
     await expect.poll(async () => (await alerts()).length).toBe(0);
-  });
-
-  it("opens the next report's details from the top bar: its date, the EPS expected, the last reports", async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'company-'));
-    const company = {
-      name: 'Airbus SE', sector: 'Industrials', industry: 'Aerospace & Defense', country: 'NL', employees: null, website: null,
-      earnings: [{ date: dayFromToday(-90), epsActual: 1.41, epsEstimate: 1.2 }, { date: dayFromToday(5), epsActual: null, epsEstimate: 3.01 }],
-      dividends: [], splits: [],
-    };
-    await restart({ company: createCompanyStore(dir, 'k', { fetch: async () => company }) });
-    await open();
-    await pickStock('AIR');
-    await page.getByRole('button', { name: /^Résultats dans 5 jours/ }).click();
-    await page.getByText('BPA attendu 3,01').waitFor();
-    await page.getByText('Industrials · Aerospace & Defense · NL').waitFor();
-    await page.getByText('attendu 1,20').waitFor();
-    rmSync(dir, { recursive: true, force: true });
-  });
-
-  it("asks the engine for a stock's fundamentals once the FCF yield is on its chart", async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'fundamentals-'));
-    const statements = {
-      currency: 'EUR',
-      quarters: ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31'].map((period) => ({ period, revenue: 1000, eps: 1, ebit: 150, amortization: 50, fcf: 100, netDebt: 1000, shares: 100 })),
-      closes: [{ time: Date.parse('2025-12-31T16:00:00Z'), close: 50 }],
-    };
-    await restart({ fundamentals: createFundamentalsStore(dir, 'k', { fetch: async () => statements }) });
-    const asked = page.waitForResponse((response) => response.url().includes('/api/fundamentals?symbol=AIR') && response.status() === 200);
-    await page.addInitScript(() => localStorage.setItem('flight-desk:layout', JSON.stringify({ symbol: 'AIR' })));
-    await open([setting('FCFY', [], ['series-4'])]);
-    expect(await (await asked).json()).toMatchObject({ currency: 'EUR', chartPriced: true });
-    rmSync(dir, { recursive: true, force: true });
   });
 
   it('keeps the Hermes alert route from the settings, and asks for the Flex token the first time', async () => {
@@ -1637,5 +1488,182 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const heading = page.getByRole('heading', { name: 'Calendrier', exact: true });
     await heading.waitFor();
     await expect.poll(async () => (await heading.boundingBox())?.y ?? 9999).toBeLessThan(VIEWPORT.height / 2);
+  });
+
+  // What only an IBKR account has, on the IBKR double (an account in euros): positions and orders placed outside the
+  // desk, a Paris stock found by its ISIN, a cash index and a continuous future charted, and the company's reports and
+  // fundamentals, which Eulerpool gives by ISIN. The Simulation has none of these: Alpaca prices US stocks only, names
+  // no ISIN, and its account holds what the desk filled.
+  describe('on an IBKR account', () => {
+    beforeEach(async () => {
+      ibkr = true;
+      await restart({});
+    });
+
+    it("confirms a stop moved on the chart from its line, and asks before closing the position from its cross", async () => {
+      // A bracket of the desk on AIR under the market, its stop within the candles shown (the price axis fits them alone):
+      // the desk's to move.
+      const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
+      const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
+      const [entry, stop] = [floor + 0.6, floor + 0.3].map((price) => Number(price.toFixed(2))) as [number, number];
+      const order = { clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] };
+      const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
+      expect(placed.status, await placed.text()).toBe(200);
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await open();
+      await page.getByRole('button', { name: /Changer de valeur/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
+      await page.getByRole('option', { name: /^AIR\b/ }).click();
+      await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
+      // Moved, not sent: typed in the ticket without applying it, as a drag on the line would leave it.
+      await page.getByRole('button', { name: 'Achat', exact: true }).click();
+      const stopField = page.getByLabel('Prix stop');
+      const moved = (stop + 0.1).toFixed(2).replace('.', ',');
+      await stopField.fill(moved);
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(SETTLE_MS);
+      const [prices] = await panes();
+      // The desk's stop, the lowest line within the candles: the one placed outside the desk sits far under them, at 140.
+      const stopRow = await rowOf(prices!, 'critical', prices!.left + prices!.width / 2, true);
+      expect(stopRow).not.toBeNull();
+      const confirm = await columnOf(prices!, 'good', stopRow!);
+      expect(confirm).not.toBeNull();
+      await page.mouse.click(confirm! - 3, stopRow!);
+      await page.getByText('Ordre déplacé chez IBKR.').waitFor();
+      await expect.poll(() => stopField.inputValue()).toBe(moved);
+
+      // A double click on the desk's stop opens its price and quantity; a part of the position says what it leaves.
+      await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
+      const edit = page.getByRole('dialog', { name: "Modifier l'ordre" });
+      await edit.getByLabel('Actions').fill('3');
+      await edit.getByText('Ce stop ne protégera que 3 des 30 actions.').waitFor();
+      await edit.getByRole('button', { name: 'Appliquer chez IBKR' }).click();
+      await page.getByText('Stop de AIR modifié chez IBKR.').waitFor();
+      // Cancelled from the same window, whatever it leaves: the desk refuses no cancel.
+      await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
+      await edit.getByRole('button', { name: "Supprimer l'ordre" }).click();
+      const cancelAsked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
+      await cancelAsked.getByText('Supprimer le stop AIR ?').waitFor();
+      await cancelAsked.getByRole('button', { name: "Supprimer l'ordre" }).click();
+      await page.getByText('Ordre supprimé chez IBKR.').waitFor();
+
+      // The short of 30 AIR held, its cross at the end of its line, past its loss: asked, then refused, its stop having
+      // been placed outside the desk.
+      // Its cost, 149,80, lies under the quarter-hours' candles, which the price axis fits: the hours' take it in.
+      await page.getByRole('radiogroup', { name: 'Unité de temps' }).getByRole('radio', { name: '1 heure' }).click();
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(SETTLE_MS);
+      const positionRow = await rowOf(prices!, 'ink-2', prices!.left + 4);
+      expect(positionRow).not.toBeNull();
+      const cross = await columnOf(prices!, 'critical', positionRow!);
+      expect(cross).not.toBeNull();
+      await page.mouse.click(cross! - 3, positionRow!);
+      const asked = page.getByRole('dialog', { name: 'Clôturer la position' });
+      await asked.getByText('Vendre 30 actions au marché, sur le compte démo', { exact: false }).waitFor();
+      await asked.getByRole('button', { name: 'Clôturer au marché' }).click();
+      await page.getByText('passés hors du poste', { exact: false }).waitFor();
+    });
+
+    it('merges two desk stops of a stock, one dropped on the other, into one after asking', async () => {
+      const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
+      const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
+      const at = (offset: number) => Number((floor + offset).toFixed(2));
+      const bracket = (entry: number, stop: number) => ({ clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] });
+      for (const order of [bracket(at(1), at(0.2)), bracket(at(1.2), at(0.7))]) {
+        const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
+        expect(placed.status, await placed.text()).toBe(200);
+      }
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await open();
+      await page.getByRole('button', { name: /Changer de valeur/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
+      await page.getByRole('option', { name: /^AIR\b/ }).click();
+      await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
+      await page.mouse.move(5, 5);
+      await page.waitForTimeout(SETTLE_MS);
+      const [prices] = await panes();
+      const x = prices!.left + prices!.width / 2;
+      const low = await rowOf(prices!, 'critical', x, true);
+      expect(low).not.toBeNull();
+      const high = await rowOf(prices!, 'critical', x, true, low! - 4);
+      expect(high).not.toBeNull();
+      await page.mouse.move(x, low!);
+      await page.mouse.down();
+      await page.mouse.move(x, high!, { steps: 10 });
+      await page.mouse.up();
+      const asked = page.getByRole('dialog', { name: 'Fusionner les ordres' });
+      await asked.getByText('Fusionner en un stop de 10 ?').waitFor();
+      await asked.getByRole('button', { name: 'Fusionner' }).click();
+      await page.getByText('Ordres fusionnés : 10 actions.').waitFor();
+    });
+
+    it('finds a followed stock by its ISIN', async () => {
+      await open();
+      await page.getByRole('button', { name: /Changer de valeur/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NL0000235190');
+      await page.getByRole('option', { name: /^AIR\b/ }).waitFor();
+      expect(await page.getByRole('option').count()).toBe(1);
+    });
+
+    it('finds a cash index by its ticker, charts it and keeps its ticket closed to orders', async () => {
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await open();
+      await page.getByRole('button', { name: /Changer de valeur/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('spx');
+      await page.getByRole('option', { name: /SPX\.IND/ }).click();
+      await page.getByRole('button', { name: /^Valeur : SPX\.IND/ }).waitFor();
+      await page.getByRole('button', { name: 'Achat', exact: true }).click();
+      await page.getByText('SPX.IND est un indice', { exact: false }).waitFor();
+      expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
+      const [prices] = await panes();
+      expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
+    });
+
+    it('finds an index by its name, charts its continuous future and keeps its ticket closed to orders', async () => {
+      // A stock found by the search joins the list on screen: the engine under test starts without one.
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await open();
+      await page.getByRole('button', { name: /Changer de valeur/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('nasdaq');
+      await page.getByRole('option', { name: /NQ1!/ }).click();
+      await page.getByRole('button', { name: /^Valeur : NQ1!/ }).waitFor();
+      // Its order's window says so, its send button stays shut.
+      await page.getByRole('button', { name: 'Achat', exact: true }).click();
+      await page.getByText('NQ1! est un future continu', { exact: false }).waitFor();
+      expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
+      const [prices] = await panes();
+      expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
+    });
+
+    it("opens the next report's details from the top bar: its date, the EPS expected, the last reports", async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'company-'));
+      const company = {
+        name: 'Airbus SE', sector: 'Industrials', industry: 'Aerospace & Defense', country: 'NL', employees: null, website: null,
+        earnings: [{ date: dayFromToday(-90), epsActual: 1.41, epsEstimate: 1.2 }, { date: dayFromToday(5), epsActual: null, epsEstimate: 3.01 }],
+        dividends: [], splits: [],
+      };
+      await restart({ company: createCompanyStore(dir, 'k', { fetch: async () => company }) });
+      await open();
+      await pickStock('AIR');
+      await page.getByRole('button', { name: /^Résultats dans 5 jours/ }).click();
+      await page.getByText('BPA attendu 3,01').waitFor();
+      await page.getByText('Industrials · Aerospace & Defense · NL').waitFor();
+      await page.getByText('attendu 1,20').waitFor();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    it("asks the engine for a stock's fundamentals once the FCF yield is on its chart", async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'fundamentals-'));
+      const statements = {
+        currency: 'EUR',
+        quarters: ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31'].map((period) => ({ period, revenue: 1000, eps: 1, ebit: 150, amortization: 50, fcf: 100, netDebt: 1000, shares: 100 })),
+        closes: [{ time: Date.parse('2025-12-31T16:00:00Z'), close: 50 }],
+      };
+      await restart({ fundamentals: createFundamentalsStore(dir, 'k', { fetch: async () => statements }) });
+      const asked = page.waitForResponse((response) => response.url().includes('/api/fundamentals?symbol=AIR') && response.status() === 200);
+      await page.addInitScript(() => localStorage.setItem('flight-desk:layout', JSON.stringify({ symbol: 'AIR' })));
+      await open([setting('FCFY', [], ['series-4'])]);
+      expect(await (await asked).json()).toMatchObject({ currency: 'EUR', chartPriced: true });
+      rmSync(dir, { recursive: true, force: true });
+    });
   });
 });

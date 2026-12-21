@@ -12,7 +12,9 @@ import { createPushFeed } from './http.ts';
 import { fakeServer } from './mcp/fake-mcp-server.ts';
 import { registerVoiceTools } from './mcp/voice-tools.ts';
 import { buildServer } from './server.ts';
-import { ScriptedBroker } from './test-fixtures.ts';
+import type { BrokerGateway } from './broker/gateway.ts';
+import { simulationOn, type Scripted } from './test-fixtures.ts';
+import { createExecutionStore } from './trades/execution-store.ts';
 import { createDeskVoice, type DeskVoice } from './voice/desk-voice.ts';
 
 // The desk driven by voice, in a real browser: Hermes' tools called as the MCP server would during a voice turn, their
@@ -31,7 +33,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
   let app: ReturnType<typeof buildServer>;
   let page: Page;
   let voice: DeskVoice;
-  let broker: ScriptedBroker;
+  let broker: Scripted<BrokerGateway>;
   let call: ReturnType<typeof fakeServer>['call'];
 
   const shot = async (name: string) => {
@@ -57,7 +59,9 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
 
   beforeEach(async () => {
     const db = openDatabase(':memory:');
-    broker = new ScriptedBroker({ now: Date.now });
+    // The Simulation holding 20 AAPL, bought an hour ago.
+    createExecutionStore(db).record([{ execId: 'aapl', permId: 1, orderRef: null, symbol: 'AAPL', currency: 'USD', side: 'BUY', qty: 20, price: 180, executedAt: Date.now() - 3_600_000, fxToBase: 1, commission: 1 }]);
+    ({ broker } = await simulationOn(db));
     const pushes = createPushFeed();
     voice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
     const desk = createDesk(db, broker, Date.now, { voice });
@@ -82,6 +86,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
   afterEach(async () => {
     await page.context().close();
     await app.close();
+    broker.close?.();
   });
 
   it('takes turns by the one key, and Escape closes it once a dialog open over it is closed; a button opens it too', async () => {
@@ -151,7 +156,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
 
   it('leaves the page alone when another conversation is the one talking', async () => {
     voice.begin('another-page', 'Montre Apple');
-    expect(voice.command({ kind: 'show', symbol: 'AIR', view: 'chart' }, 'AIR')).toBe(true);
+    expect(voice.command({ kind: 'show', symbol: 'AAPL', view: 'chart' }, 'AAPL')).toBe(true);
     await said('Et Nvidia ?');
     await call('show_on_desk', { symbol: 'NVDA' });
     await expect.poll(stock).toBe('NVDA');

@@ -3,15 +3,15 @@ import { formatQuote } from '../../shared/format.ts';
 import { OrderRequest } from '../../shared/schemas.ts';
 import { addDays, DAY_MS, HOUR_MS, deskDay, deskMonday, deskTime } from '../../shared/time.ts';
 import { generatedBars, tickOf } from '../../engine/src/testing/generated-market.ts';
-import { CONTRACTS } from '../../engine/src/testing/ibkr-double.ts';
-import { POSITIONS } from '../../engine/src/testing/ibkr-double.ts';
+import { LAB_UNIVERSE as LAB_STOCKS } from '../../shared/lab-universe.ts';
 import { createAnalysisStore } from '../../engine/src/analysis/analysis-store.ts';
 import { outcomeOf } from '../../shared/analysis-record.ts';
 import { createLabStore } from '../../engine/src/lab/lab-store.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../shared/risk.ts';
 import { averageTrueRange } from '../../shared/indicator-math.ts';
 import type { LabOrder } from '../../shared/lab.ts';
-import type { Bar } from '../../shared/schemas.ts';
+import type { Bar, OpenPosition, WatchItem } from '../../shared/schemas.ts';
+import type { SingleOrder } from '../../engine/src/broker/gateway.ts';
 import { createCoachingStore } from '../../engine/src/coaching/coaching-store.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
 import { canonicalOrder, createDecisionStore } from '../../engine/src/trading/decision-store.ts';
@@ -20,19 +20,30 @@ import { createTradeTagStore } from '../../engine/src/trades/trade-tags.ts';
 
 const DAY = DAY_MS;
 const HOUR = HOUR_MS;
-// Each trade sized on this risk to its stop, in euros, as the ticket sizes from the risk chosen.
-const RISK_EUR = 120;
+// Each trade sized on this risk to its stop, in dollars, as the ticket sizes from the risk chosen.
+const RISK_USD = 120;
 const COMMISSION = 2;
-const USD_TO_EUR = 0.92;
-// The currency the simulated broker trades each stock in.
-const currencyOf = (symbol: string) => CONTRACTS.find((c) => c.symbol === symbol)?.currency ?? 'EUR';
+
+// The Simulation's first list in the demo: US stocks, the only ones it prices.
+export const SHOWCASE_LIST: WatchItem[] = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META', 'GOOGL'].map((symbol) => ({ symbol, currency: 'USD', primaryExchange: 'NASDAQ' }));
+// The positions held as the demo opens, a short among them, and the stop the trader placed on each.
+export const SHOWCASE_POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
+  { symbol: 'AAPL', qty: 20, avgCost: 182.1 },
+  { symbol: 'NVDA', qty: 40, avgCost: 112.4 },
+  { symbol: 'TSLA', qty: -10, avgCost: 251.3 },
+];
+export const SHOWCASE_STOPS: Omit<SingleOrder, 'ref'>[] = [
+  { symbol: 'AAPL', action: 'SELL', orderType: 'STP', price: 176, qty: 20 },
+  { symbol: 'NVDA', action: 'SELL', orderType: 'STP', price: 106, qty: 40 },
+  { symbol: 'TSLA', action: 'BUY', orderType: 'STP', price: 262, qty: 10 },
+];
 
 // The demo's closed trades, all in the week before the one the demo is shot in, so that its review has a full week
-// with Hermes' note; the positions and their orders come from the simulated broker itself.
+// with Hermes' note; the positions come after them.
 const TRADES = [
-  { symbol: 'MC', entry: 640, stop: 628, target: 664, exit: 662, day: 0, setup: 'support', verdict: 'plan_followed', reasons: "Entrée sur le retour au support de 640 comme prévu, sortie à l'objectif. L'invalidation (clôture sous 628) n'a jamais été approchée." },
-  { symbol: 'SAN', entry: 94.1, stop: 92.6, target: 97.1, exit: 93.2, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: "Sortie à 93,20 alors que l'invalidation (clôture sous 92,60) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
-  { symbol: 'BNP', entry: 62, stop: 60.8, target: 64.4, exit: 60.75, day: 1, setup: 'breakout', verdict: 'wrong_thesis', reasons: 'La cassure attendue n’a pas eu lieu, le stop a joué au niveau prévu. Perte de 1 R conforme au plan.' },
+  { symbol: 'MSFT', entry: 405, stop: 398, target: 419, exit: 418, day: 0, setup: 'support', verdict: 'plan_followed', reasons: "Entrée sur le retour au support de 405 comme prévu, sortie à l'objectif. L'invalidation (clôture sous 398) n'a jamais été approchée." },
+  { symbol: 'GOOGL', entry: 168.4, stop: 165.9, target: 173.4, exit: 166.6, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: "Sortie à 166,60 alors que l'invalidation (clôture sous 165,90) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
+  { symbol: 'AAPL', entry: 182, stop: 179, target: 188, exit: 178.9, day: 1, setup: 'breakout', verdict: 'wrong_thesis', reasons: 'La cassure attendue n’a pas eu lieu, le stop a joué au niveau prévu. Perte de 1 R conforme au plan.' },
   { symbol: 'NVDA', entry: 117.09, stop: 114, target: 121, exit: 114.2, day: 1, setup: 'reversal', mistakes: ['fomo'], verdict: null, reasons: null },
   { symbol: 'TSLA', entry: 250, stop: 242, target: 266, exit: 266, day: 2, setup: 'breakout', verdict: null, reasons: null },
   { symbol: 'META', entry: 590, stop: 578, target: 614, exit: 579, day: 3, setup: 'reversal', mistakes: ['early-entry'], verdict: null, reasons: null },
@@ -43,7 +54,7 @@ const TRADES = [
 // The weeks before, a few trades each with no verdict: enough history for the calendar and the curve.
 const HISTORY_WEEKS = 4;
 const HISTORY_DAYS = [0, 2, 3];
-const HISTORY_STOCKS: Record<string, number> = { TTE: 58.4, AIR: 148.2, ASML: 612, MSFT: 405, AAPL: 176.5, BNP: 60.4, MC: 618, TSLA: 231, SAN: 90.2, NVDA: 108.6, META: 566, AMZN: 196.4 };
+const HISTORY_STOCKS: Record<string, number> = { MSFT: 405, AAPL: 176.5, GOOGL: 164.2, TSLA: 231, QQQ: 506, NVDA: 108.6, META: 566, AMZN: 196.4, SPY: 588 };
 // Results in R, in turn: wins larger than losses, as a desk that keeps its stops would show.
 const HISTORY_R = [1.5, -1, 0.6, -1, 2.1, -0.5, 1.2, -1, 0.8, 2.4, -1, 0.3];
 const HISTORY_P = [0.55, 0.6, 0.65, 0.7];
@@ -85,16 +96,16 @@ export function monthsBackToSeededWeek(now = Date.now()): number {
 }
 
 const WEEKLY_NOTE =
-  "Semaine de 7 trades, 3 suivis du plan.\n\nTon point faible reste la sortie : SAN quitté avant l'invalidation, AMZN gardé après elle. Les deux erreurs vont dans des sens opposés, ce qui montre que la règle n'est pas encore un réflexe.\n\nPour la semaine prochaine : note l'invalidation en prix dans le ticket et ne sors qu'à elle ou à l'objectif.";
+  "Semaine de 7 trades, 3 suivis du plan.\n\nTon point faible reste la sortie : GOOGL quitté avant l'invalidation, AMZN gardé après elle. Les deux erreurs vont dans des sens opposés, ce qui montre que la règle n'est pas encore un réflexe.\n\nPour la semaine prochaine : note l'invalidation en prix dans le ticket et ne sors qu'à elle ou à l'objectif.";
 
 // Hermes' other notes of that week, one per section of the journal: the daily signal, a stock's dossier, the
 // observation month's review, a conversation at the desk. Hours from the week's Monday.
 const NOTES = [
   { kind: 'review', hours: 9, symbol: null, body: "Bilan de la période d'observation, du 3 novembre au 3 décembre\n\n42 ordres envoyés, 9 au-delà d'une limite : 6 fois le nombre de trades du jour, 3 fois le risque par trade. Les dépassements viennent tous des après-midi qui suivent une perte.\n\nLimites que je fixerais : risque par trade 0,75 %, perte du jour 2 %, 4 trades par jour." },
   { kind: 'signal', hours: 3 * 24 + 8, symbol: 'NVDA', body: "Signal du jour : NVDA — un volume à 2,6 fois sa moyenne de 20 séances, sans nouvelle, sur un plus haut de trois mois.\n\nHypothèse (confiance moyenne) : des achats d'institutions avant les résultats. À surveiller : une clôture sous 114 l'invaliderait d'ici deux semaines." },
-  { kind: 'note', hours: 6 * 24 + 18, symbol: 'MC', body: "MC — aucune position ; le trade de la semaine, acheté lundi sur le support de 640 et vendu à l'objectif. Le titre tient au-dessus de sa moyenne de 50 séances ; la prochaine résistance est vers 680." },
+  { kind: 'note', hours: 6 * 24 + 18, symbol: 'MSFT', body: "MSFT — aucune position ; le trade de la semaine, acheté lundi sur le support de 405 et vendu à l'objectif. Le titre tient au-dessus de sa moyenne de 50 séances ; la prochaine résistance est vers 430." },
   { kind: 'note', hours: 6 * 24 + 18, symbol: 'AMZN', body: "AMZN — aucune position ; gagnant malgré une invalidation franchie mardi. Le titre a repris 218, mais le gain vient du marché, pas du plan." },
-  { kind: 'conversation', hours: 5 * 24 + 11, symbol: 'MC', body: 'MC, 1D : biais haussier tant que 628 tient. On attend une clôture au-dessus de 664 pour parler de reprise de tendance.' },
+  { kind: 'conversation', hours: 5 * 24 + 11, symbol: 'MSFT', body: 'MSFT, 1D : biais haussier tant que 398 tient. On attend une clôture au-dessus de 419 pour parler de reprise de tendance.' },
 ] as const;
 
 // Monday at midnight, in the desk's zone, of the week before the one of `now`: the week the engine's review names.
@@ -112,9 +123,9 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
     const id = randomUUID();
     const opened = t.at + 10 * HOUR;
     const closed = opened + 5 * HOUR;
-    const currency = currencyOf(t.symbol);
-    const fx = currency === 'USD' ? USD_TO_EUR : 1;
-    const qty = Math.max(1, Math.round(RISK_EUR / ((t.entry - t.stop) * fx)));
+    const currency = 'USD';
+    const fx = 1;
+    const qty = Math.max(1, Math.round(RISK_USD / (t.entry - t.stop)));
     const price = formatQuote;
     const invalidation = 'invalidation' in t ? t.invalidation : t.stop;
     // Read as the engine reads a request: a seed the engine would refuse fails here.
@@ -142,14 +153,12 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
     // A trade is named by its first fill.
     if (t.verdict) coaching.recordReview(buy.execId, t.verdict, t.reasons!, closed + HOUR);
   }
-  // The fills that opened the simulated broker's positions, at its average cost, after every closed trade on the same
-  // stock: without them the engine reads each position as held before the first fill, its closed trades folded into it.
-  // Placed elsewhere, as their orders are: no decision.
-  POSITIONS.forEach(({ symbol, qty, avgCost }, i) => {
+  // The fills that opened the positions, at their average cost, after every closed trade on the same stock: the
+  // Simulation rebuilds its positions and cash from them. No decision: the demo's open trades have no thesis.
+  SHOWCASE_POSITIONS.forEach(({ symbol, qty, avgCost }, i) => {
     const at = monday + 4 * DAY + 16 * HOUR + i * 10 * 60_000;
-    const currency = currencyOf(symbol);
     const side = qty > 0 ? 'BUY' : 'SELL';
-    executions.record([{ execId: `${symbol}-${side}-${at}`, permId: at % 1e6, orderRef: null, symbol, currency, side, qty: Math.abs(qty), price: avgCost, executedAt: at, fxToBase: currency === 'USD' ? USD_TO_EUR : 1, commission: COMMISSION }]);
+    executions.record([{ execId: `${symbol}-${side}-${at}`, permId: at % 1e6, orderRef: null, symbol, currency: 'USD', side, qty: Math.abs(qty), price: avgCost, executedAt: at, fxToBase: 1, commission: COMMISSION }]);
   });
   // Hermes' weekly note, written on the Sunday evening of that week.
   coaching.recordNote('weekly', WEEKLY_NOTE, monday + 6 * DAY + 20 * HOUR);
@@ -157,7 +166,7 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
   db.close();
 }
 
-// The lab's demo: six US stocks of the simulated broker's history, and a run where Hermes traded his rules over the
+// The lab's demo: six US stocks of the generated market's history, and a run where Hermes traded his rules over the
 // last months, its strategy revised once, its notes and its last turns. Nothing of it reaches the account's DB.
 const LAB_SYMBOLS = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META'];
 const EN = process.env.SHOWCASE_LANG === 'en';
@@ -382,12 +391,12 @@ export function seedLab(labPath: string, now = Date.now()): void {
   const db = openDatabase(labPath);
   const lab = createLabStore(db);
   const bars = new Map<string, Bar[]>();
-  for (const contract of CONTRACTS.filter((c) => LAB_SYMBOLS.includes(c.symbol))) {
-    const series = generatedBars(contract.symbol, '1D', LAB_HISTORY_END);
-    bars.set(contract.symbol, series);
-    lab.symbols.upsert({ symbol: contract.symbol, name: contract.name, currency: 'USD', exchange: contract.exchange, minTick: tickOf(contract.symbol) });
-    lab.bars.insert(contract.symbol, series);
-    lab.symbols.harvested(contract.symbol, now, 'simulated', 'none');
+  for (const stock of LAB_STOCKS.filter((item) => LAB_SYMBOLS.includes(item.symbol))) {
+    const series = generatedBars(stock.symbol, '1D', LAB_HISTORY_END);
+    bars.set(stock.symbol, series);
+    lab.symbols.upsert({ symbol: stock.symbol, name: stock.name, currency: 'USD', exchange: 'NASDAQ', minTick: tickOf(stock.symbol) });
+    lab.bars.insert(stock.symbol, series);
+    lab.symbols.harvested(stock.symbol, now, 'simulated', 'none');
   }
   const allBars = bars.get('AAPL')!;
   // The research run's clock: the last bar before the holdout.
@@ -509,7 +518,7 @@ const PAST_CALLS = [
   { symbol: 'AMZN', daysBack: 32, bias: 'baissier' },
   { symbol: 'META', daysBack: 56, bias: 'haussier' },
   { symbol: 'NVDA', daysBack: 56, bias: 'haussier' },
-  { symbol: 'AIR', daysBack: 48, bias: 'haussier' },
+  { symbol: 'GOOGL', daysBack: 48, bias: 'haussier' },
   { symbol: 'AAPL', daysBack: 25, bias: 'haussier' },
   { symbol: 'META', daysBack: 25, bias: 'haussier' },
   { symbol: 'MSFT', daysBack: 64, bias: 'haussier' },
@@ -532,7 +541,7 @@ export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | '
   const analyses = createAnalysisStore(db);
   const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'elliott', question: '', indicators: [{ name: 'MA', params: [20, 50] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], visible: null, session: 'regular' }, now - 2 * HOUR);
   analyses.record(asked.id, { answer: lang === 'en' ? ANALYSIS_EN : ANALYSIS, bias: 'haussier', chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], drawingIds: [], plan: { entry: 112, stop: 104.9, target: 128, invalidation: lang === 'en' ? 'A close below 104.90.' : 'Clôture sous 104,90.' } }, now - 2 * HOUR + 6 * 60_000);
-  // His past calls, scored as the engine scores them, on the simulated broker's daily bars and its S&P 500.
+  // His past calls, scored as the engine scores them, on the generated market's daily bars and its S&P 500.
   const spx = generatedBars('SPX.IND', '1D', now);
   for (const call of PAST_CALLS) {
     const bars = generatedBars(call.symbol, '1D', now);
