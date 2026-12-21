@@ -1,7 +1,7 @@
 ---
 name: flight-desk-signal
 description: Each trading day, find the one irregularity worth the trader's attention among the stocks held on the real account and in the desk's watchlists, a measured break from a stock's own norm crossed with a second independent source, turned into a falsifiable hypothesis, and follow up on the previous ones.
-version: 1.3.0
+version: 1.4.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -64,16 +64,24 @@ Not delivered, even as support:
 
 ## The message
 
-In the desk's language (the Flight Desk MCP server's instructions name it), Discord, 120 to 200 words, no preamble. The headings below are the French ones; on an English desk: **Daily signal, [date]: [TICKER] — …**, Finding, Why it is unusual, Hypothesis (low, medium or high confidence), To watch, For your positions, Follow-up.
+In the desk's language (the Flight Desk MCP server's instructions name it), Discord, **80 to 130 words**, no preamble. The trader reads it on a phone in a minute: every line says one thing, in plain words.
 
-**Signal du jour, [date] : [VALEUR] — [the irregularity in one sentence]**
+**Signal du jour, [date] : [VALEUR] — [what is happening, in plain words, under 12 words]**
 
-- **Constat** : the facts, with their numbers and their norm (percentile, multiple, deviations).
-- **Pourquoi c'est inhabituel** : against what this stock, its sector or the market usually does.
-- **Hypothèse** : the story ending or starting, or the context changing. Say how confident you are (faible, moyenne, forte) and why.
-- **À surveiller** : what would confirm it and what would invalidate it, observable, with a horizon (days or weeks).
-- **Pour tes positions** : what it changes for a position held or for the thesis of a watched name. Never an order.
+- **Ce qui se passe** : two short sentences, at most three numbers, each with its norm (« au plus bas d'un an », « 3 fois son volume habituel »).
+- **Pourquoi ça compte** : one sentence, against what this stock, its sector or the market usually does.
+- **Ma lecture** (confiance faible, moyenne ou forte) : the story ending or starting, in one or two sentences, and why that confidence. A news fact names its source and date as `get_news` gave it; a reading with no source is not written.
+- **Ce qui tranchera** ([horizon]) : « confirmé si … » and « invalidé si … », one observable condition each.
+- **Pour toi** : one sentence on what it changes for a position held or a watched name's thesis. Never an order.
 - **Suivi** : the outcome of a previous signal, one line, when one resolved.
+
+On an English desk: **Daily signal, [date]: [TICKER] — …**, What is happening, Why it matters, My reading (low, medium or high confidence), What will decide it, For you, Follow-up.
+
+Write it as the desk's language is written, not translated:
+- No jargon a trader must decode: say « les options paient cher la protection » rather than « l'implicite au 88e centile », « fait moins bien que son secteur » rather than « RS NVDA/SMH à 0,285 ». Keep a technical figure only when the test below needs it, and say once what it is.
+- No calques from English (in French: « prixer », « pricer », « l'implicite » as a noun, « pairs IA »).
+- No chains of figures in parentheses, no semicolons stringing three facts together.
+- Before delivering, reread it once as an editor would: spelling, agreement, the language's typography (in French « » quotes and a space before : ; ? !), every name and figure as the tools gave it. Fix, then send.
 
 When the screen ran on measured bars and nothing passes the bar: « Signal du jour, [date] : rien qui passe le filtre aujourd'hui. » ("Daily signal, [date]: nothing passes the filter today.") and the follow-up line if any. Record that too. Without the measure, there is no message at all (No IBKR, no signal).
 
