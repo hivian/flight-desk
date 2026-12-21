@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,15 @@ const AAPL: Bar[] = [
   { time: day(6), open: 108, high: 109, low: 107, close: 107, volume: 1_000_000 },
 ];
 
+// A free port from the system: a random one could fall in the range it hands out to outgoing connections.
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createServer().once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
 let PORT = 0;
 let desk: Desk;
 let labDb: Db;
@@ -39,7 +49,7 @@ const call = async (name: string, args: Record<string, unknown>) => client.callT
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 beforeEach(async () => {
-  PORT = 20_000 + Math.floor(Math.random() * 20_000);
+  PORT = await freePort();
   labDb = openDatabase(':memory:');
   desk = createDesk(openDatabase(':memory:'), new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb });
   // The trader route stands in: the turn's message is kept, nothing is posted.

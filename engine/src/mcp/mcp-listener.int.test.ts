@@ -1,3 +1,4 @@
+import { createServer, type AddressInfo } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -15,9 +16,18 @@ import { createJournalReader } from '../trades/journal-reader.ts';
 const HOST = '127.0.0.1';
 // A port of its own for each test: the test's fetch keeps a connection to the last port alive, and one reused on a
 // listener closed and opened again is reset.
+// A free port from the system: a random one could fall in the range it hands out to outgoing connections.
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const probe = createServer().once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const { port } = probe.address() as AddressInfo;
+      probe.close(() => resolve(port));
+    });
+  });
 let PORT = 0;
-beforeEach(() => {
-  PORT = 20_000 + Math.floor(Math.random() * 20_000);
+beforeEach(async () => {
+  PORT = await freePort();
 });
 const TOKEN = 'a-token-long-enough-for-the-test';
 const fill = (execId: string, side: BrokerExecution['side'], price: number, minute: number): BrokerExecution => ({
