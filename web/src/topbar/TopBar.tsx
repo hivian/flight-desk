@@ -150,12 +150,13 @@ export function TopBar(props: Props) {
           onClick={() => props.onSearch('')}
           aria-label={t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: instrument.symbol, name: instrument.name })}
           title={`${t('Changer de valeur (ou tape son nom sur le graphique)')}${sectorLine ? `\n${sectorLine}` : ''}`}
-          className="flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted disabled:opacity-60 max-desk:shrink max-desk:overflow-hidden"
+          className="flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink max-desk:overflow-hidden"
         >
           <SearchIcon size={14} />
           <span className="text-[15px] font-bold tracking-wide text-ink max-desk:truncate">{instrument.symbol}</span>
-          {/* Under 1536 px the name gives way, so the bar keeps to one row; the ticker and the title still name the stock. */}
-          <span className="hidden max-w-32 truncate text-2xs text-ink-2 2xl:inline">{instrument.name}</span>
+          {/* Under 1680 px the name gives way, so the bar keeps to one row, and above it is the first cut short; the ticker and
+              the title still name the stock. */}
+          <span className="hidden max-w-32 truncate text-2xs text-ink-2 min-[1680px]:inline">{instrument.name}</span>
         </button>
         {/* On a phone the report and the quotes' state give way: the ticket says both, and the row keeps the cog. */}
         {props.company && (
@@ -164,8 +165,9 @@ export function TopBar(props: Props) {
           </div>
         )}
         {!props.company && props.companyMissing && (
-          <span title={props.companyMissing} className="text-2xs whitespace-nowrap text-muted max-desk:hidden">
-            {t('Résultats : non disponible en Simulation')}
+          // Short, or at 1600 px it pushed the clocks over the tools: the title says why.
+          <span title={props.companyMissing} className="mr-2 text-2xs whitespace-nowrap text-muted max-desk:hidden">
+            {t('Résultats : n. d.')}
           </span>
         )}
         <div className="desk:contents max-desk:hidden">
@@ -191,6 +193,7 @@ export function TopBar(props: Props) {
           value={props.periods.session}
           onChange={props.periods.onSession}
           size="sm"
+          className="shrink-0"
         />
         <Divider />
         {/* What is read on it: the indicators and their templates. The chart's own look (candles, scale, view) sits at

@@ -208,7 +208,7 @@ function SettingsPanel({ setting, benchmarks, onChange, onSaveDefault, onCancel,
               onClick={() => editParams([...texts, String(nextPeriod)])}
               className="justify-self-start rounded-control border border-rule px-2.5 py-1 text-2xs text-ink-2 hover:border-set hover:text-ink"
             >
-              + Ajouter une moyenne ({nextPeriod})
+              {t('+ Ajouter une moyenne ({period})', { period: String(nextPeriod) })}
             </button>
           )}
           {invalid.some(Boolean) && (
@@ -259,7 +259,7 @@ function SettingsPanel({ setting, benchmarks, onChange, onSaveDefault, onCancel,
 
       {levelSpec && entry.levels && setting.levels && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-2xs text-muted">Niveaux, de {entry.levels.min} à {entry.levels.max}</legend>
+          <legend className="mb-1.5 text-2xs text-muted">{t('Niveaux, de {min} à {max}', { min: entry.levels.min, max: entry.levels.max })}</legend>
           {setting.levels.map((level, i) => {
             const label = entry.levels!.labels[i] ?? t('Niveau {n}', { n: i + 1 });
             return (

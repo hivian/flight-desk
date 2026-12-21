@@ -69,7 +69,7 @@ describe('rules and settings', () => {
     render(<LimitsView config={LIMITS} onChanged={onChanged} currency="EUR" />);
     await screen.findByRole('heading', { name: "Mois d'observation, jour 1 sur 30" });
     expect(screen.getAllByText('Risque de ce trade').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/1 ordres, jusqu'à 1,4/)).toBeTruthy();
+    expect(screen.getByText(/1 ordre, jusqu’à 1,4/)).toBeTruthy();
 
     const dayLoss = screen.getAllByRole('listitem').find((li) => li.textContent!.includes('Perte du jour'))!;
     fireEvent.click(dayLoss.querySelector('button')!);

@@ -10,6 +10,7 @@ import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
 import { ScriptedBroker, serveDesk, serveSimulation } from './test-fixtures.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
+import { createAnalysisStore } from './analysis/analysis-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createNewsFeed, PUSH_DELAY_MS } from './news/news-feed.ts';
@@ -277,6 +278,35 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByText('Plan sélectionné : Retour arrière pour le retirer').waitFor();
     await page.keyboard.press('Backspace');
     await page.getByRole('button', { name: 'Poser une position courte', exact: true }).waitFor();
+  });
+
+  it("keeps the end of Hermes' answer in view with the plan it offers, and takes that plan off with a ticket closed unsent", async () => {
+    const analyses = createAnalysisStore(db);
+    const asked = analyses.create({ symbol: 'AAPL', period: '1D', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, Date.now());
+    const answer = Array.from({ length: 60 }, (_, i) => `Paragraphe ${i + 1} de la lecture du graphique.`).join('\n\n');
+    analyses.record(asked.id, { answer, bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: { entry: 230, stop: 220, target: 250, invalidation: 'Clôture sous 220.' } }, Date.now());
+    try {
+      await open();
+      await page.getByTitle(/^Demander à Hermes|Hermes a répondu/).first().click();
+      const plan = page.getByRole('button', { name: 'Faire un plan' });
+      await plan.waitFor();
+      await page.waitForTimeout(SETTLE_MS);
+      // The conversation's room shrinks once it is at its end, as when his notes on the stock load above it: here by the
+      // question's field, made taller.
+      await page.getByLabel('Question à Hermes').evaluate((field) => (field.style.height = '200px'));
+      await page.waitForTimeout(SETTLE_MS);
+      const seen = await plan.evaluate((button) => {
+        const { x, y, width, height } = button.getBoundingClientRect();
+        return document.elementFromPoint(x + width / 2, y + height / 2) === button;
+      });
+      expect(seen).toBe(true);
+      await plan.click();
+      await page.getByRole('button', { name: 'Retirer la position longue' }).waitFor();
+      await page.getByRole('button', { name: "Fermer l'ordre" }).click();
+      await page.getByRole('button', { name: 'Poser une position longue', exact: true }).waitFor();
+    } finally {
+      analyses.remove(asked.id);
+    }
   });
 
   it("takes the trade tool its box drew off the chart once the ticket closes unsent; keeps one posed first, and a sent order's lines", async () => {

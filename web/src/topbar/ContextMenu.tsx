@@ -2,14 +2,16 @@ import { useEffect, useId, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { locale, msg, t, translated } from '../../../shared/i18n.ts';
 import type { MarketContext, ShortableLevel } from '../../../shared/market-context.ts';
-import { formatQuote } from '../../../shared/format.ts';
+import { formatPct, formatQuote } from '../../../shared/format.ts';
 import { getJson } from '../api.ts';
+import { dateFormat } from '../format.ts';
 import { Menu } from '../ui.tsx';
 
 const LEVEL_COPY = translated<Record<ShortableLevel, string>>({ easy: msg('facile'), available: msg('disponible'), hard: msg('difficile') });
-const pct = (value: number, digits = 1) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: digits, signDisplay: 'exceptZero' }).format(value)} %`;
+const pct = (value: number, digits = 1) => formatPct(value, digits, true);
 const plain = (value: number, digits = 0) => new Intl.NumberFormat(locale(), { maximumFractionDigits: digits }).format(value);
-const expiryOf = (digits: string) => `${digits.slice(6, 8)}/${digits.slice(4, 6)}`;
+const DAY = dateFormat({ timeZone: 'UTC', day: 'numeric', month: 'short' });
+const expiryOf = (digits: string) => DAY.format(Date.UTC(Number(digits.slice(0, 4)), Number(digits.slice(4, 6)) - 1, Number(digits.slice(6, 8))));
 
 // A stock's market context from the broker, in the bar: the button says the implied volatility and the strength
 // against the S&P 500 over twenty sessions; its menu, the rest. Nothing while the broker has none.
@@ -30,7 +32,7 @@ export function ContextMenu({ symbol }: { symbol: string }) {
   if (!context) return null;
   const { shortable, impliedVolatility: iv, relativeStrength, regime, impliedMove } = context;
   const rs20 = relativeStrength.find((r) => r.benchmark === 'SPX' && r.sessions === 20);
-  const label = [iv ? `IV ${plain(iv.currentPct)} %` : null, rs20 ? `RS ${pct(rs20.differencePct, 0)}` : null].filter(Boolean).join(' · ');
+  const label = [iv ? `IV ${formatPct(iv.currentPct, 0)}` : null, rs20 ? `RS ${pct(rs20.differencePct, 0)}` : null].filter(Boolean).join(' · ');
   return (
     <Menu id={id} label={t('Contexte de marché de {symbol}', { symbol })} button={<span className="text-2xs whitespace-nowrap text-muted">{label || t('Contexte')}</span>}>
       <div className="grid w-80 gap-3 p-2 text-2xs">
@@ -47,7 +49,7 @@ export function ContextMenu({ symbol }: { symbol: string }) {
           <div>
             <p className="text-muted">{t('Volatilité implicite')}</p>
             <p className="text-ink">
-              {plain(iv.currentPct)} % · {t('rang {rank} %, percentile {percentile} % sur {days} jours ({low}–{high} %)', { rank: plain(iv.rankPct), percentile: plain(iv.percentilePct), days: iv.days, low: plain(iv.lowPct), high: plain(iv.highPct) })}
+              {formatPct(iv.currentPct, 0)} · {t('rang {rank} %, percentile {percentile} % sur {days} jours ({low}–{high} %)', { rank: plain(iv.rankPct), percentile: plain(iv.percentilePct), days: iv.days, low: plain(iv.lowPct), high: plain(iv.highPct) })}
             </p>
           </div>
         )}

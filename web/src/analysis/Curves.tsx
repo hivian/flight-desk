@@ -64,9 +64,9 @@ export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; u
           <>
             {trade.symbol}, {t('{label} :', { label: DATE_TIME.format(trade.closedAt) })}{' '}
             <span className={signClass(unit === 'money' ? trade.pnl : (trade.r ?? 0))}>
-              {unit === 'money' ? <Money value={trade.pnl} currency={currency} signed /> : trade.r === null ? 'sans R' : formatR(trade.r, true)}
+              {unit === 'money' ? <Money value={trade.pnl} currency={currency} signed /> : trade.r === null ? t('sans R') : formatR(trade.r, true)}
             </span>
-            , cumul <span className="text-ink">{unit === 'money' ? <Money value={values[i]!} currency={currency} signed /> : formatR(values[i]!, true)}</span>
+            , {t('cumul')} <span className="text-ink">{unit === 'money' ? <Money value={values[i]!} currency={currency} signed /> : formatR(values[i]!, true)}</span>
           </>
         );
       }}

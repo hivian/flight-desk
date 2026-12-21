@@ -237,10 +237,12 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
 
     await page.reload();
     await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
-    await page.waitForTimeout(500);
-    await page.mouse.click(spot.x, spot.y);
-    await page.keyboard.press('Backspace');
-    await until(() => saved().length === 0);
+    // The drawing comes back some time after the page: picked and deleted again until it was there.
+    for (let tries = 0; saved().length > 0 && tries < 20; tries += 1) {
+      await page.mouse.click(spot.x, spot.y);
+      await page.keyboard.press('Backspace');
+      await page.waitForTimeout(250);
+    }
     expect(saved()).toEqual([]);
   });
 

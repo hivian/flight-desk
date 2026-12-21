@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatMoney, formatUnitPrice } from './format.ts';
+import { formatMoney, formatPct, formatUnitPrice } from './format.ts';
+import { setLanguage } from './i18n.ts';
 
 // Intl's spaces (narrow, no-break) as plain ones.
 const plain = (text: string) => text.replace(/[  ]/g, ' ');
@@ -11,5 +12,14 @@ describe('money in any currency', () => {
     expect(plain(formatUnitPrice(72.5, 'GBX'))).toBe('72,50 GBX');
     expect(plain(formatMoney(725_000, 'GBX'))).toBe('7 250 £GB');
     expect(plain(formatMoney(-1234, 'CHF', true))).toBe('-1 234 CHF');
+  });
+});
+
+describe('a percentage', () => {
+  it('is written as its language writes it', () => {
+    expect(plain(formatPct(71.26))).toBe('71,3 %');
+    setLanguage('en');
+    expect(formatPct(71.26)).toBe('71.3%');
+    setLanguage('fr');
   });
 });

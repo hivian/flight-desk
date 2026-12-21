@@ -50,12 +50,12 @@ function Ask({ order, account, tickOf, onConfirm, onClose }: Omit<Props, 'order'
       {order.role === 'entry' && order.bracket !== null && <p className="text-2xs text-ink-2">{t('Son stop et son objectif partent avec elle.')}</p>}
       {alongside.map((o) => (
         <p key={o.id} className="text-2xs text-warning">
-          {LEVEL_COPY[o.role].subject} lié de {formatCount(o.qty)} part avec lui : IBKR annule les deux ensemble.
+          {t('{level} lié de {qty} part avec lui : {broker} annule les deux ensemble.', { level: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), broker: account?.simulated ? t('la Simulation') : 'IBKR' })}
         </p>
       ))}
       {exposed > 0 && (
         <p role="alert" className="text-2xs text-warning">
-          {formatCount(exposed)} actions {order.symbol} resteront sans stop.
+          {t('{count} action {symbol} restera sans stop.', { count: exposed, symbol: order.symbol })}
         </p>
       )}
       <div className="flex justify-end gap-2">

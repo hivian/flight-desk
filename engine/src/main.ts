@@ -77,8 +77,12 @@ const FLEX_SYNC_MS = FLEX_SYNC_HOURS * HOUR_MS;
 const FLEX_CHECK_MS = 15 * MINUTE_MS;
 // Time for the answer to the switch request to leave before the server it came through closes.
 const SWITCH_DELAY_MS = 200;
-// How long a switch request, and the start, wait for an account to open: well under Cloudflare's 100 s.
+// How long a switch request waits for an account to open, and the start for one not chosen: well under Cloudflare's 100 s.
 const SWITCH_ANSWER_MS = 20_000;
+// How long the start waits for the account chosen: the library sends IBKR 40 requests a second, some six a stock, and lists
+// of 300 stocks take about 50 s (21 Dec. 2026); given 20 s, the desk came back on the Simulation at every restart.
+// ponytail: past some 400 stocks it is short again; follow them after the account opens, then.
+const START_CHOSEN_MS = 75_000;
 
 // Every file the engine writes (database, journals, password hash) is its owner's alone.
 process.umask(0o077);
@@ -558,6 +562,7 @@ const session = createAccountSession<Prepared>({
   remember: (mode) => writeFileSync(choiceFile, JSON.stringify({ mode })),
   swapDelayMs: SWITCH_DELAY_MS,
   answerWithinMs: SWITCH_ANSWER_MS,
+  chosenWithinMs: START_CHOSEN_MS,
   log: (failure, message) => console.error(`${message} : ${messageOf(failure)}`),
 });
 

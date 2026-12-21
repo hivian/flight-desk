@@ -77,7 +77,7 @@ export function ColorPicker({ label, value, onChange }: { label: string; value: 
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </span>
-          {custom ? `Couleur choisie ${custom}` : 'Autre couleur…'}
+          {custom ? t('Couleur choisie {color}', { color: custom }) : t('Autre couleur…')}
         </label>
       </div>
     </>

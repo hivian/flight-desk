@@ -6,7 +6,7 @@ import { DEFAULT_RISK_PCT } from '../../../shared/risk.ts';
 import { z } from 'zod';
 import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, putJson } from '../api.ts';
-import { formatNumberText, parseDecimal } from '../format.ts';
+import { formatNumberText, formatPct, parseDecimal } from '../format.ts';
 import { previewLanguage, useLanguage } from '../language.ts';
 import { DataSourcesForm, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
@@ -520,7 +520,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
   const rows: { label: string; value: string; on: boolean }[] = [
     { label: t('Compte'), value: session?.name ?? '…', on: true },
     { label: t('Courtier'), value: session?.mode ? MODE_COPY[session.mode].account : '…', on: true },
-    { label: t('Risque par trade'), value: limitConfig ? `${formatNumberText(limitConfig.limits.TRADE_RISK_PCT)} %` : '…', on: true },
+    { label: t('Risque par trade'), value: limitConfig ? formatPct(limitConfig.limits.TRADE_RISK_PCT, 2) : '…', on: true },
     { label: t('Clés Alpaca'), value: data?.news.configured ? t('Actives') : t('Désactivées'), on: data?.news.configured ?? false },
     { label: t('Fondamentaux'), value: data?.fundamentals.configured ? t('Actifs') : t('Désactivés'), on: data?.fundamentals.configured ?? false },
   ];

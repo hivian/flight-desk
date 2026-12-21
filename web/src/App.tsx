@@ -248,8 +248,9 @@ export function App() {
     if (planShown && !plan.plan) planFor(simple.side);
     setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown } }));
   };
-  // The trade tool the ticket's box put on the chart goes when the trader closes the ticket unsent; one posed from the
-  // chart stays, as does the plan of an order sent.
+  // The trade tool the ticket's box or a plan of Hermes put on the chart goes when the trader closes the ticket unsent; one
+  // posed from the chart stays, as does the plan of an order sent. Hermes' reasons go too: they are his plan's, never
+  // those of the trader's next order.
   const tickPlan = (planShown: boolean) => {
     ticketDrewPlan.current = planShown;
     setPlanShown(planShown);
@@ -257,6 +258,7 @@ export function App() {
   const closeTicket = () => {
     if (ticketDrewPlan.current) setPlanShown(false);
     ticketDrewPlan.current = false;
+    setPlanDecision(null);
     setTicketOpen(false);
   };
   const toggleTool = (side: Side | null) => {
@@ -297,6 +299,7 @@ export function App() {
   };
   const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }) => {
     plan.editFor(decision.symbol, levels);
+    ticketDrewPlan.current = true;
     setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: true } }));
     setPlanDecision(decision);
     setTicketOpen(true);

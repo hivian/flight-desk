@@ -3,12 +3,11 @@ import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis,
 import { BIAS_CLASS, Markdown } from '../Markdown.tsx';
 import { Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
-import { formatQuote } from '../../../shared/format.ts';
+import { formatPct, formatQuote } from '../../../shared/format.ts';
 import { PERIOD_TITLE } from '../topbar/periods.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { API } from '../../../shared/api.ts';
 import { moveOf, netMoveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
-import { locale } from '../../../shared/i18n.ts';
 import { getJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
@@ -16,7 +15,7 @@ import { useEngineData } from '../use-engine.ts';
 import { NoteEntry } from '../journal/JournalView.tsx';
 
 // A move after an analysis, signed its bias' way: +3,2 %.
-const movePercent = (move: number) => `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, signDisplay: 'always' }).format(move)} %`;
+const movePercent = (move: number) => formatPct(move, 1, true);
 
 // Hermes' record, read again as the conversation grows: an answer may have been scored since.
 function useAnalysisRecord(exchanges: number): AnalysisRecord | null {
@@ -274,7 +273,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
     else onAsk(`${t('Analyse fondamentale complète : valorisation, croissance, rentabilité, résultats et risques, avec les indicateurs du modèle Fonda.')}${extra ? ` ${extra}` : ''}`, 'fundamental');
   };
   const analysisMenu = `${useId()}-analysis`;
-  const thread = useRef<HTMLOListElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const exchanges = list?.filter((a) => a.status === 'done').length ?? 0;
   const record = useAnalysisRecord(exchanges);
@@ -282,11 +281,11 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
   // The engine lists the newest first; a conversation reads from the oldest.
   const ordered = useMemo(() => (list ? [...list].reverse() : null), [list]);
   const last = ordered?.at(-1);
-  // A question asked, an answer come in, the window opened: the end of the conversation in view. A frame later: the
-  // window is shown by its own effect, after this one, and has no height before.
+  // A question asked, an answer come in, the window opened: the end of the conversation in view, 0 in a column laid out
+  // from its foot. A frame later: the window is shown by its own effect, after this one, and has no height before.
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+      if (thread.current) thread.current.scrollTop = 0;
     });
     return () => cancelAnimationFrame(frame);
   }, [last?.id, last?.status, hidden]);
@@ -329,7 +328,10 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
       )}
       {/* Mounted with the window: the notes read again each time it opens. */}
       {!hidden && <StockNotes symbol={symbol} />}
-      <ol ref={thread} aria-label={t('Analyses de {symbol}', { symbol })} className="min-h-0 flex-1 overflow-y-auto">
+      {/* Laid out from its foot: what loads after (the notes above, the record under the question) takes its room from the
+          top, and the end of the answer, « Faire un plan » with it, stays in view. */}
+      <div ref={thread} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+      <ol aria-label={t('Analyses de {symbol}', { symbol })} className="shrink-0 grow">
         {list?.length === 0 && (
           <li className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-2xs text-muted">
             <span className="text-hermes/60">
@@ -440,6 +442,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           </li>
         ))}
       </ol>
+      </div>
       <form
         // Enter or the button: a message of the conversation, answered in a few plain lines, or the framed analysis
         // picked in the menu, the text typed as a focus.
