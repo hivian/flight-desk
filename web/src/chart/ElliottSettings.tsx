@@ -40,7 +40,7 @@ export function ElliottSettings({ look, onChange, tool, onSaveDefault, templates
               <select value={look.degree} onChange={(event) => onChange({ ...look, degree: event.target.value as ElliottDegree })} className="field py-1">
                 {ELLIOTT_DEGREES.map((degree) => (
                   <option key={degree} value={degree}>
-                    {`${DEGREE_NAME[degree]} : ${sample(degree)}`}
+                    {`${t('{label} :', { label: DEGREE_NAME[degree] })} ${sample(degree)}`}
                   </option>
                 ))}
               </select>

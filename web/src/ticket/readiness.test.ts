@@ -36,6 +36,19 @@ describe('orderReadiness', () => {
     expect(ready({ sizing: fixed, orderType: 'MKT', lastPrice: 101 }).exposure?.riskAmount).toBe(30);
   });
 
+  it('sizes each entry type by the risk from where it fills: a limit or a stop at its price, the market at the last', () => {
+    // 125 € at risk (0.25 % of 50 000): 2 € a share from an entry at 100 to the stop at 98, 3 € from the market at 101.
+    const qty = (orderType: 'LMT' | 'STP' | 'MKT', lastPrice: number | null, entry = 100) =>
+      ready({ orderType, lastPrice, plan: { ...plan, entry } }).exposure?.qty;
+    expect(qty('LMT', 101)).toBe(62);
+    expect(qty('STP', 99)).toBe(62);
+    expect(qty('MKT', 101)).toBe(41);
+    // Without a last price, the market order is told from the plan's entry; an entry moved resizes them all.
+    expect(qty('MKT', null)).toBe(62);
+    expect(qty('LMT', 101, 99)).toBe(125);
+    expect(qty('STP', 101, 99)).toBe(125);
+  });
+
   it('lets a complete order within every limit through', () => {
     const result = ready();
     expect(result.blocker).toBeNull();

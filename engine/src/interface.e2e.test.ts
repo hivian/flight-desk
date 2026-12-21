@@ -275,6 +275,54 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('button', { name: 'Poser une position courte', exact: true }).waitFor();
   });
 
+  it("takes the trade tool its box drew off the chart once the ticket closes unsent; keeps one posed first, and a sent order's lines", async () => {
+    await open();
+    const posed = page.getByRole('button', { name: 'Retirer la position longue' });
+    const free = page.getByRole('button', { name: 'Poser une position longue', exact: true });
+    const box = page.getByLabel('Ordre avec stop et objectif (outil sur le graphique)');
+    const closeTicket = () => page.getByRole('button', { name: "Fermer l'ordre" }).click();
+    // Ticked in the ticket, then the ticket closed without sending: the plan its box drew goes with it.
+    await trade();
+    await posed.waitFor();
+    await closeTicket();
+    await free.waitFor();
+
+    // Posed from the chart first, the ticket opened ticked and closed: the trader's plan stays.
+    await page.getByRole('button', { name: 'Plan de trade : tous les outils' }).click();
+    await page.getByRole('menuitemradio', { name: 'Position longue' }).click();
+    await posed.waitFor();
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    expect(await box.isChecked()).toBe(true);
+    await closeTicket();
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await posed.isVisible()).toBe(true);
+
+    // Sent: the order's stop line crosses the whole chart at the plan's stop, where the plan's box, after the last
+    // candle, does not reach.
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const middle = prices!.left + prices!.width / 2;
+    const stopRow = await rowOf(prices!, 'critical', prices!.left + prices!.width - 40);
+    expect(stopRow).not.toBeNull();
+    // The quotes move on and the axis with them: a few pixels either way.
+    const lineAtStop = async () => {
+      const row = await rowOf(prices!, 'critical', middle, true, stopRow! + 4);
+      return row !== null && row >= stopRow! - 4;
+    };
+    expect(await lineAtStop()).toBe(false);
+    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByRole('button', { name: /^Acheter / }).click();
+    const confirm = page.getByRole('button', { name: "Confirmer l'envoi" });
+    await confirm.waitFor();
+    // The ticket ignores a confirmation this soon after opening its summary (Ticket.tsx).
+    await page.waitForTimeout(700);
+    await confirm.click();
+    await page.getByRole('status').filter({ hasText: /^Achat envoyé/ }).first().waitFor();
+    await page.mouse.move(5, 5);
+    await expect.poll(lineAtStop).toBe(true);
+  });
+
   it('moves a level of the plan alone by its line, and the whole plan by its entry', async () => {
     await open();
     await trade();

@@ -451,7 +451,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           <ul className="grid gap-0.5 text-2xs text-ink-2">
             {events.map((e, i) => (
               <li key={i}>
-                {DAY.format(realTime(run, e.at))} : {e.text}
+                {t('{label} :', { label: DAY.format(realTime(run, e.at)) })} {e.text}
               </li>
             ))}
           </ul>

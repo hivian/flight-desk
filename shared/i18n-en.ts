@@ -47,7 +47,7 @@ export const EN: Record<string, string | Plural> = {
   'limite de {trades} par jour atteinte': 'limit of {trades} a day reached',
   'perte du jour de {loss}, ta limite est {limit}': 'day loss of {loss}, your limit is {limit}',
   'perte du jour inconnue, IBKR ne l’a pas encore donnée': 'day loss unknown, IBKR has not given it yet',
-  'Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de {city}. Sorties, stops et annulations restent permis.': 'Day lock ({why}): no new entry order before midnight, {city} time. Exits, stops and cancels still go.',
+  'Verrou du jour ({why}) : aucun nouvel ordre d’entrée avant minuit, heure de {city}. Sorties, stops et annulations restent permis.': 'Day lock ({why}): no new entry order before midnight, desk time ({city}). Exits, stops and cancels still go.',
 
   // Plan and market refusals (shared/copy.ts)
   'Il manque un prix.': 'A price is missing.',
@@ -1065,11 +1065,11 @@ export const EN: Record<string, string | Plural> = {
   'Avant liquidation': 'Before liquidation',
   'Réserve de marge {pct}, {word}': 'Margin cushion {pct}, {word}',
   'Réserve de marge inconnue': 'Margin cushion unknown',
-  'à zéro, IBKR vend des positions de lui-même.': 'at zero, IBKR sells positions on its own.',
+  '{cushion} : à zéro, IBKR vend des positions de lui-même.': '{cushion}. When it reaches zero, IBKR sells positions on its own.',
   'Ton compte aujourd’hui': 'Your account today',
   'Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.': 'IBKR’s live figures, whatever the period picked below.',
   'Valeur nette de liquidation': 'Net liquidation value',
-  'Le compte tout vendu, cash compris': 'The account sold out, cash included',
+  'Le compte tout vendu, cash compris': 'If everything were sold, cash included',
   Avoirs: 'Holdings',
   Cash: 'Cash',
   'Négatif : emprunté sur marge, avec intérêts': 'Negative: borrowed on margin, with interest',
@@ -1584,7 +1584,7 @@ export const EN: Record<string, string | Plural> = {
   '{count} plan noté': { one: '{count} plan scored', other: '{count} plans scored' },
   'plans sur {calls} : objectif d’abord {target}, stop d’abord {stop}, ni l’un ni l’autre {neither}': 'plans out of {calls}: target first {target}, stop first {stop}, neither {neither}',
   'Bilan de Hermes contre le S&P 500 : {record}': 'Hermes’ record against the S&P 500: {record}',
-  // A scenario's bias, before what it says.
+  // A label before what it names: a scenario's bias, a date before its event.
   '{label} :': '{label}:',
   'aucun taux sous {min} appels': 'no rate under {min} calls',
   'Analyses sur un jour et plus, biais jugé sur l’écart avec le S&P 500, plan sur le niveau touché en premier en 20 séances': 'Analyses on a day and above, the bias judged on the gap with the S&P 500, the plan on the level touched first within 20 sessions',
@@ -1987,6 +1987,7 @@ export const EN: Record<string, string | Plural> = {
   'gris des niveaux': 'level grey',
   'aucune': 'none',
   '{label} : {color}': '{label}: {color}',
+  'autre couleur': 'other colour',
   'Ai-je un plan pour chaque position ouverte ?': 'Do I have a plan for each open position?',
 
   '« Règle n° 1 : ne jamais perdre d’argent. Règle n° 2 : ne jamais oublier la règle n° 1. » Warren Buffett': '“Rule No. 1: never lose money. Rule No. 2: never forget rule No. 1.” Warren Buffett',

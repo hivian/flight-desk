@@ -56,7 +56,7 @@ export function IndicatorTemplates({ templates, hasIndicators, onSave, onApply, 
               <button
                 type="button"
                 aria-pressed={template.favorite}
-                aria-label={`${template.favorite ? t('Retirer des favoris') : t('Mettre en favori')} : ${template.name}`}
+                aria-label={`${t('{label} :', { label: template.favorite ? t('Retirer des favoris') : t('Mettre en favori') })} ${template.name}`}
                 title={template.favorite ? t('Retirer des favoris') : t('Mettre en favori : en tête de la liste')}
                 onClick={() => onFavorite(template.id)}
                 className={`grid size-6 place-items-center rounded-control ${template.favorite ? 'text-warning' : 'text-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100'}`}

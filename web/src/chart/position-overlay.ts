@@ -1,6 +1,6 @@
 import { registerOverlay, type Overlay, type OverlayFigure, type Point } from 'klinecharts';
 import { LEVEL_COPY, planIssueMessage, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { distancePct, planIssue, sizePlan, snapToTick, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
+import { distancePct, measuredPlan, planIssue, sizePlan, snapToTick, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
 import type { ListingCurrency, PlanLevel, Side, OrderType } from '../../../shared/schemas.ts';
 import { formatFixed, formatMoney, formatPct, formatPrice, formatR } from '../format.ts';
 import { LEVEL_STYLE, levelTagColors } from '../plan-levels.ts';
@@ -83,7 +83,7 @@ export function registerPositionOverlay(): void {
       const { tokens, tickOf } = data;
       const plan = planFromPoints(data.side, overlay.points, tickOf);
       const atMarket = data.orderType === 'MKT' && data.lastPrice !== null && data.lastPrice > 0;
-      const measured = atMarket ? { ...plan, entry: data.lastPrice! } : plan;
+      const measured = measuredPlan(plan, data.orderType, data.lastPrice);
       const sized = sizePlan(measured, data.sizing);
       const issue = planIssue(plan);
       const left = entry.x;

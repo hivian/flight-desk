@@ -207,7 +207,8 @@ export function SimpleOrder(props: Props) {
           <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>
         </Section>
       </fieldset>
-      <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
+      {/* In the flow, as the ticket's: pinned to the window's foot, it covered the rows scrolling under it. */}
+      <div className="mt-auto border-t border-rule px-4 pt-3 pb-4">
         <SendBar
           blocker={blocker}
           ready={`${effect} ${MODE_COPY[choice].account}.`}

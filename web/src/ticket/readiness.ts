@@ -1,6 +1,6 @@
 import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, dayLockMessage, marketRefusalMessage, planIssueMessage } from '../../../shared/copy.ts';
 import { againstPosition, closesPosition, exitRole, exitThroughMarket, exposureWithPair, legIssue, loneExits, sideOf, stopPastPrice, workingExits, type OrderAction } from '../../../shared/orders.ts';
-import { breachedKinds, checks, dayLock, marketRefusal, planIssue, sizePlan, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { breachedKinds, checks, dayLock, marketRefusal, measuredPlan, planIssue, sizePlan, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { chartOnly, isCryptoSymbol, lotMessage, type Account, type OrderType, type Check, type LimitConfig, type LimitKind } from '../../../shared/schemas.ts';
 import type { AttachedLegs } from './SimpleOrder.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
@@ -42,7 +42,7 @@ export type Readiness = {
 export function orderReadiness({ symbol, plan, sizing, account, limitConfig, orderType, lastPrice }: ReadinessInput): Readiness {
   const issue = plan ? planIssue(plan) : null;
   // An order at the market fills at the market, not at the plan's entry: measured from the last price, as the engine does.
-  const measured = plan && orderType === 'MKT' && lastPrice !== null && lastPrice > 0 ? { ...plan, entry: lastPrice } : plan;
+  const measured = plan && measuredPlan(plan, orderType, lastPrice);
   const exposure = measured ? sizePlan(measured, sizing) : null;
   const results = exposure && plan ? checks(exposure, account, limitConfig, { symbol, side: plan.side, fxToBase: sizing.fxToBase }) : [];
   const held = account.positions.find((p) => p.symbol === symbol)?.qty ?? 0;

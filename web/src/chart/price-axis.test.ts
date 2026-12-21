@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.hoisted(() => {
   (globalThis as { window?: unknown }).window ??= { navigator: { userAgent: 'node' } };
 });
+import { HLC_BAND } from './custom-indicators.ts';
 import { resetView, setPriceScale, visiblePrices } from './price-axis.ts';
 import { CANDLE_PANE } from './theme.ts';
 
@@ -30,8 +31,36 @@ describe('price axis', () => {
     resetView(chart, 'logarithm');
     expect(chart.setBarSpace).toHaveBeenCalledWith(10);
     expect(chart.scrollToRealTime).toHaveBeenCalled();
-    expect(chart.overrideYAxis).toHaveBeenCalledWith({ paneId: CANDLE_PANE, name: 'logarithm' });
+    expect(chart.overrideYAxis).toHaveBeenCalledWith(expect.objectContaining({ paneId: CANDLE_PANE, name: 'logarithm' }));
     setPriceScale(chart, 'normal');
-    expect(chart.overrideYAxis).toHaveBeenLastCalledWith({ paneId: CANDLE_PANE, name: 'normal' });
+    expect(chart.overrideYAxis).toHaveBeenLastCalledWith(expect.objectContaining({ paneId: CANDLE_PANE, name: 'normal' }));
+  });
+
+  it('keeps the highest candle and its price mark under the legend, however short the pane', () => {
+    // The legend 52 px down, a row of 12 + 4 + 4 px per indicator on the prices; the mark 7 px over the high, ± 6.
+    const chartWith = (height: number, indicators: string[]) =>
+      ({
+        getSize: () => ({ height }),
+        getIndicators: () => indicators.map((name) => ({ name })),
+        getStyles: () => ({ candle: { tooltip: { offsetTop: 52 }, priceMark: { high: { textSize: 12 } } }, indicator: { tooltip: { title: { size: 12, marginTop: 4, marginBottom: 4 } } } }),
+      }) as unknown as Chart;
+    // The band above the prices once klinecharts adds its gaps (20 % of the range above, 10 % below), in pixels.
+    const bandAbove = (scale: 'normal' | 'logarithm', height: number, indicators: string[]) => {
+      const chart = chartOf(height);
+      setPriceScale(chart, scale);
+      const { createRange } = vi.mocked(chart.overrideYAxis).mock.calls[0]![0] as unknown as { createRange: (params: unknown) => { realFrom: number; realTo: number; realRange: number } };
+      const from = 100;
+      const to = 200;
+      const range = createRange({ chart: chartWith(height, indicators), paneId: CANDLE_PANE, defaultRange: { from, to, range: 100, realFrom: from, realTo: to, realRange: 100, displayFrom: from, displayTo: to, displayRange: 100 } });
+      const high = scale === 'normal' ? to : Math.log10(1 + to);
+      return ((range.realTo + 0.2 * range.realRange - high) / (1.3 * range.realRange)) * height;
+    };
+    // Tall, klinecharts' own band (20 / 130 of the pane) is room enough.
+    expect(bandAbove('normal', 900, ['MA'])).toBeCloseTo((900 * 0.2) / 1.3);
+    // Shortened by indicator panes: 52 + 20 for the SMA's row (none for the HLC band) + 7 + 6 + 2 for the mark.
+    expect(bandAbove('normal', 400, ['MA', HLC_BAND])).toBeCloseTo(87);
+    expect(bandAbove('logarithm', 400, ['MA', 'BOLL'])).toBeCloseTo(107);
+    // A pane too short for it: half of it at most, the candles keep the rest.
+    expect(bandAbove('normal', 120, ['MA'])).toBeCloseTo(60);
   });
 });

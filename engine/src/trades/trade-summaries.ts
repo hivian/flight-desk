@@ -21,13 +21,13 @@ function decisionOf(trade: Trade, { orderOf }: DecisionSources): TradeDecision |
 // its R measures the result against the risk taken to that decision's stop.
 export function tradeSummaries(trades: readonly Trade[], sources: DecisionSources): TradeSummary[] {
   return trades.map((trade) => {
-    const { orderRefs: _refs, execIds, entryFxToBase, ...rest } = trade;
+    const { orderRefs: _refs, execIds, entryFxToBase, maxQty, ...rest } = trade;
     // Its first recorded fill: every trade has one, even one opened before the fills were recorded.
     const id = execIds[0]!;
     const decision = decisionOf(trade, sources);
     const risk =
       decision?.stop != null && rest.entryPrice !== null && entryFxToBase !== null
-        ? Math.abs(rest.entryPrice - decision.stop) * rest.qty * entryFxToBase
+        ? Math.abs(rest.entryPrice - decision.stop) * maxQty * entryFxToBase
         : 0;
     const tags = sources.tagsOf?.(id);
     return {

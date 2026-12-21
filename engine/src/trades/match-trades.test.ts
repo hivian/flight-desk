@@ -75,6 +75,15 @@ describe('matchTrades', () => {
     ]);
   });
 
+  it('sizes an open trade at the position held now, its largest size kept apart for the risk', () => {
+    const [scaled] = matchTrades([fill('BUY', 50, 100), fill('SELL', 30, 110)], { AIR: 20 });
+    expect(scaled).toMatchObject({ qty: 20, maxQty: 50, entryPrice: 100, exitPrice: 110, closedAt: null });
+
+    // A round trip on top of a position held before the first fill: one open trade, of the broker's 20 shares.
+    const [earlier] = matchTrades([fill('BUY', 49, 176.5), fill('SELL', 49, 182.07)], { AIR: 20 });
+    expect(earlier).toMatchObject({ qty: 20, maxQty: 69, entryPrice: null, closedAt: null });
+  });
+
   it('reads the fills alone while IBKR has not listed the positions, rather than as a reversed trade', () => {
     const [trade] = matchTrades([fill('BUY', 5, 80, { symbol: 'TTE' })], null);
 

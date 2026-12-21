@@ -11,7 +11,7 @@ export type Planned = { price: number; source: LabLevelSource } | null;
 type Detail = Pick<LabTrade, 'bracket' | 'plan' | 'steps' | 'exit' | 'closeTurn' | 'risk' | 'slippage' | 'excursion' | 'changesFrom'>;
 
 export type DetailInput = {
-  trade: Pick<Trade, 'side' | 'openedAt' | 'closedAt' | 'entryPrice' | 'qty' | 'entryFxToBase' | 'execIds'>;
+  trade: Pick<Trade, 'side' | 'openedAt' | 'closedAt' | 'entryPrice' | 'maxQty' | 'entryFxToBase' | 'execIds'>;
   // The run's fills and changes: the trade's are picked from them.
   fills: readonly LabFill[];
   changes: readonly LabOrderChange[];
@@ -111,7 +111,7 @@ export function labTradeDetail(input: DetailInput): Detail {
   const starts = changes.filter((change) => change.change === 'log_start').map((change) => change.at);
 
   const fx = trade.entryFxToBase;
-  const risk = input.stop !== null && trade.entryPrice !== null && fx !== null ? Math.abs(trade.entryPrice - input.stop) * trade.qty * fx : null;
+  const risk = input.stop !== null && trade.entryPrice !== null && fx !== null ? Math.abs(trade.entryPrice - input.stop) * trade.maxQty * fx : null;
   return {
     bracket: brackets.find((bracket) => !isClose(bracket)) ?? null,
     plan: planOf(input, brackets, placedPrice),

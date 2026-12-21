@@ -805,6 +805,7 @@ export type TradeSummary = {
   side: Side;
   openedAt: number;
   closedAt: number | null;
+  // The largest size held; an open trade's, the size held now (the broker's position).
   qty: number;
   // Average prices in the stock's currency; no entry for a position opened before the fills were recorded.
   entryPrice: number | null;

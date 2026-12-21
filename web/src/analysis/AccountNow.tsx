@@ -56,7 +56,9 @@ function LiquidationMeter({ excess, cushion, currency }: { excess: number | unde
         <span className={`block h-full rounded-full ${look.bar}`} style={{ width: `${share * 100}%` }} />
       </div>
       <span className="text-2xs text-ink-2">
-        {known ? t('Réserve de marge {pct}, {word}', { pct: formatPct(cushion * 100, 0), word: t(look.word) }) : t('Réserve de marge inconnue')} : {t('à zéro, IBKR vend des positions de lui-même.')}
+        {t('{cushion} : à zéro, IBKR vend des positions de lui-même.', {
+          cushion: known ? t('Réserve de marge {pct}, {word}', { pct: formatPct(cushion * 100, 0), word: t(look.word) }) : t('Réserve de marge inconnue'),
+        })}
       </span>
     </div>
   );

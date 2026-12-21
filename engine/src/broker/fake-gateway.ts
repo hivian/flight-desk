@@ -15,7 +15,8 @@ const MAX_MATCHES = 12;
 // The exchange of each scanned market, as the simulated stocks name it: none of them trades at Xetra nor in Hong Kong.
 const SCANNED_EXCHANGE: Record<ScanMarket, string> = { US: 'NASDAQ', PARIS: 'Euronext', XETRA: 'IBIS', HK: 'SEHK' };
 
-const POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
+// The showcase's seed records the fills that opened them, so that Trades shows them as the broker holds them.
+export const POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
   { symbol: 'AAPL', qty: 20, avgCost: 182.4 },
   { symbol: 'AIR', qty: 30, avgCost: 149.8 },
   // A short, for the orders that buy one back; on a stock no bracket of the suites trades.
