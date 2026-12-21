@@ -47,7 +47,7 @@ type HistoryOptions = {
   get?: FetchText;
   wait?: (ms: number) => Promise<unknown>;
   record?: (executions: BrokerExecution[]) => unknown;
-  // The id of the account the desk trades; null when the broker gives none (the simulated one).
+  // The id of the account the desk trades; null when the broker gives none (the Simulation).
   account?: () => string | null;
   log?: (line: string) => void;
 };

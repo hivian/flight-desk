@@ -31,9 +31,8 @@ type Deps = {
 const DEFAULT_PACE_MS = 1000;
 // Pages of daily bars per stock: a guard against a broker that never reaches the start.
 const MAX_PAGES = 30;
-// IBKR's TRADES bars are adjusted for splits, not for dividends; the simulated ones for nothing.
+// IBKR's TRADES bars are adjusted for splits, not for dividends.
 const IBKR_ADJUSTMENT = 'split';
-const SIMULATED_ADJUSTMENT = 'none';
 // Alpaca adjusts for splits, not for spin-offs, whatever its `adjustment` says (spin-off, split,spin-off: the same closes,
 // 21 Dec. 2026): a stock's days before one are on another price level, its ex-day a fall that never was (MRK, Organon
 // spun off one for ten on 3 June 2021: 4.9 % too high before, the day at -2.6 % for +2.2 % adjusted). Its bars start
@@ -94,8 +93,8 @@ export function createHarvester({ store, gateway, now, log, company = async () =
     } finally {
       if (!known) gateway.unfollow(item.symbol);
     }
-    const simulated = instrument.quotes === 'simulated';
-    return { source: simulated ? 'simulated' : 'ibkr', adjustment: simulated ? SIMULATED_ADJUSTMENT : IBKR_ADJUSTMENT };
+    // Only an IBKR account harvests from its gateway: the Simulation harvests from Alpaca, or not at all (lab-routes).
+    return { source: 'ibkr', adjustment: IBKR_ADJUSTMENT };
   }
 
   // Alpaca's bars up to yesterday: today's is still forming, and its last 15 minutes are not served to the free plan.

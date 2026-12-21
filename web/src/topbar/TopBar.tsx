@@ -28,7 +28,7 @@ const CAMERA_ICON = (
   </svg>
 );
 // Short enough for the bar; the full wording sits in the tooltip.
-const QUOTES_TAG = translated({ realtime: null, delayed: msg('Différé 15 min'), simulated: msg('Simulé'), alpaca: msg('Différé 15 min'), unavailable: msg('Indisponible') } as const);
+const QUOTES_TAG = translated({ realtime: null, delayed: msg('Différé 15 min'), alpaca: msg('Différé 15 min'), unavailable: msg('Indisponible') } as const);
 
 // Between two groups of the bar, with room on each side: a group reads as one.
 const Divider = () => <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-rule" />;

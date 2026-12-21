@@ -57,8 +57,8 @@ const PROFILE_WASH = { valueArea: 0.5, outside: 0.2 };
 const SELLERS_SHADE = 0.55;
 const PROFILE_ROW_GAP = 1;
 
-// The daily bars behind the ADR of an intraday chart, once per stock and day. Never simulated ones: without the broker's,
-// the ADR is worked out from the chart's own bars, real or simulated as the chart is.
+// The daily bars behind the ADR of an intraday chart, once per stock and day: the broker's; without them, the ADR is
+// worked out from the chart's own bars.
 // ponytail: kept for the page's life, a new day needs a reload.
 const dailyBars = new Map<string, Promise<KLineData[]>>();
 function dailyOf(symbol: string): Promise<KLineData[]> {

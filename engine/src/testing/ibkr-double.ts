@@ -16,7 +16,7 @@ const ACCOUNT_NOISE = 12;
 const SCANNED_EXCHANGE: Record<ScanMarket, string> = { US: 'NASDAQ', PARIS: 'Euronext', XETRA: 'IBIS', HK: 'SEHK' };
 
 // The showcase's seed records the fills that opened them, so that Trades shows them as the broker holds them.
-export const POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
+const POSITIONS: Pick<OpenPosition, 'symbol' | 'qty' | 'avgCost'>[] = [
   { symbol: 'AAPL', qty: 20, avgCost: 182.4 },
   { symbol: 'AIR', qty: 30, avgCost: 149.8 },
   // A short, for the orders that buy one back; on a stock no bracket of the suites trades.

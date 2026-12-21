@@ -48,7 +48,6 @@ export const CLOSE_UNIT_COPY = translated<Record<CloseUnit, string>>({
 export const QUOTES_COPY = translated<Record<Quotes, string | null>>({
   realtime: null,
   delayed: msg('Cotations différées de 15 min'),
-  simulated: msg('Cotations simulées'),
   alpaca: msg('Prix réels d’Alpaca (toutes les places US), différés de 15 min : la Simulation exécute tes ordres sur eux'),
   unavailable: msg('Alpaca ne couvre que les actions américaines : aucun prix pour cette valeur dans la Simulation'),
 });
