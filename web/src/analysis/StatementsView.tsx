@@ -78,7 +78,7 @@ export function StatementsView({ broker }: { broker: StatementBroker }) {
   const money = (value: number, signed = false) => <Money value={value} currency={report.currency} signed={signed} />;
   const { totals, stats } = report;
   return (
-    <div className="min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8" onDragOver={(event) => event.preventDefault()} onDrop={dropped}>
+    <div className="relative min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8" onDragOver={(event) => event.preventDefault()} onDrop={dropped}>
       <div className="mx-auto grid max-w-4xl">
         <ViewHeader title={copy.title}>{copy.lead}</ViewHeader>
         <Block

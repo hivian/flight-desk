@@ -198,7 +198,7 @@ describe('AnalysesPanel', () => {
     const content = screen.getByText('la conversation').parentElement!;
     expect(content.className).toContain('h-[min(640px');
     fireEvent.click(screen.getByRole('button', { name: 'Agrandir la fenêtre de Hermes', hidden: true }));
-    expect(content.className).toContain('h-[calc(100vh-120px)]');
+    expect(content.className).toContain('h-[calc(100dvh-120px-var(--foot))]');
     expect(content.closest('dialog')!.className).toContain('w-[min(960px');
     fireEvent.click(screen.getByRole('button', { name: 'Réduire la fenêtre de Hermes', hidden: true }));
     expect(content.closest('dialog')!.className).toContain('w-[min(400px');

@@ -59,6 +59,8 @@ type Props = {
   // Shown under the bar, at its middle.
   caution: ReactNode;
   view: View;
+  // On a phone, the lists in the chart's place: their own bar, without the chart's tools.
+  lists: boolean;
   onView: (view: View) => void;
   instrument: Instrument;
   company: Company | null;
@@ -109,7 +111,7 @@ const SESSION_OPTIONS = translated([
 ] as const satisfies readonly { value: ChartSession; label: string; title: string }[]);
 
 export function TopBar(props: Props) {
-  const { view, instrument, locked } = props;
+  const { view, lists, instrument, locked } = props;
   const sectorLine = props.company ? [props.company.sector, props.company.industry, props.company.country].filter(Boolean).join(' · ') : '';
   const [typedPeriod, setTypedPeriod] = useState<string | null>(null);
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -134,7 +136,7 @@ export function TopBar(props: Props) {
   const quotesWarn = instrument.quotes === 'delayed' || instrument.quotes === 'unavailable';
 
   return (
-    <header className="panel-metal relative col-span-full flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-rule bg-panel px-3 py-1.5 desk:flex-nowrap">
+    <header className="panel-metal relative col-span-full flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-rule bg-panel px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
       {/* The mark always; its name once the bar has room for it. */}
       <span className="mr-1 flex items-center gap-2" title="Flight Desk">
         <Logo size={26} />
@@ -150,7 +152,7 @@ export function TopBar(props: Props) {
           onClick={() => props.onSearch('')}
           aria-label={t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: instrument.symbol, name: instrument.name })}
           title={`${t('Changer de valeur (ou tape son nom sur le graphique)')}${sectorLine ? `\n${sectorLine}` : ''}`}
-          className="flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink max-desk:overflow-hidden"
+          className="touch flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink max-desk:overflow-hidden"
         >
           <SearchIcon size={14} />
           <span className="text-[15px] font-bold tracking-wide text-ink max-desk:truncate">{instrument.symbol}</span>
@@ -183,7 +185,7 @@ export function TopBar(props: Props) {
       </div>
       {/* The tools in a row of their own that scrolls sideways when the window is narrow: on the desk the bar never wraps,
           on a phone the row is the second one. */}
-      <div className={chartView ? 'flex min-w-0 shrink items-center gap-1 overflow-x-auto [scrollbar-width:none] max-desk:order-3 max-desk:w-full max-desk:[&>:first-child]:hidden' : 'hidden'}>
+      <div className={chartView ? `flex min-w-0 shrink items-center gap-1 overflow-x-auto [scrollbar-width:none] max-desk:order-3 max-desk:w-full max-desk:[&>:first-child]:hidden ${lists ? 'max-desk:hidden' : ''}` : 'hidden'}>
         <Divider />
         {/* Time: the unit of the candles, and the hours shown, the regular session (RTH) or with the extended hours (ETH). */}
         <PeriodPicker period={props.periods.period} favorites={props.periods.favorites} onChange={props.periods.onPeriod} onFavorites={props.periods.onFavorites} />
@@ -224,7 +226,8 @@ export function TopBar(props: Props) {
           {CAMERA_ICON}
         </button>
       </div>
-      <div className="ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 max-desk:order-4 max-desk:ml-0 max-desk:w-full max-desk:flex-nowrap max-desk:overflow-x-auto max-desk:[scrollbar-width:none]">
+      {/* On a phone it gives its row to the chart, whose position line tells the result; every other screen shows it. */}
+      <div className={`ml-auto flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 max-desk:order-4 max-desk:ml-0 max-desk:w-full max-desk:flex-nowrap max-desk:overflow-x-auto max-desk:[scrollbar-width:none] ${chartView && !lists ? 'max-desk:hidden' : ''}`}>
         {/* Under 1600 px the clocks give way: the bar keeps to one row on a laptop, the account strip leads it. */}
         <div className="hidden min-[1600px]:contents">
           <Clocks />
@@ -232,7 +235,8 @@ export function TopBar(props: Props) {
         </div>
         <AccountStrip account={props.account} />
       </div>
-      {/* Always on screen, whatever the view or the width: the account's lamp, the eye, the settings. */}
+      {/* Always on screen, whatever the view or the width: the account's lamp and the eye; the settings too, among the
+          views' « Plus » on a phone. */}
       <div className="ml-3 flex shrink-0 items-center gap-3 max-desk:order-2 max-desk:ml-auto max-desk:gap-2">
         {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} feed={props.account.feed} />}
         <IncognitoToggle />
@@ -243,7 +247,7 @@ export function TopBar(props: Props) {
           title={t('Réglages : connexion de Hermes')}
           // A second click goes back to the chart.
           onClick={() => props.onView(view === 'settings' ? 'chart' : 'settings')}
-          className={`flex h-7 w-7 items-center justify-center rounded-control hover:bg-raised ${view === 'settings' ? 'bg-raised text-set' : 'text-ink-2 hover:text-ink'}`}
+          className={`flex h-7 w-7 items-center justify-center rounded-control hover:bg-raised max-desk:hidden ${view === 'settings' ? 'bg-raised text-set' : 'text-ink-2 hover:text-ink'}`}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />

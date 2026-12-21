@@ -99,7 +99,7 @@ export function JournalView({ onSymbol, read, onRead, filter, onFilter }: { onSy
     ),
   }));
   return (
-    <div className="min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
+    <div className="relative min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
       <div className="mx-auto max-w-4xl">
         <ViewHeader title={t('Journal de Hermes')}>
           {t('Ce que Hermes écrit pour toi, les plus récentes d’abord ; une note sur un titre ouvre son graphique.')}

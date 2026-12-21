@@ -14,7 +14,7 @@ type Outcome = { ok: boolean; message: string };
 type Change = (call: () => Promise<void>, done: string, after?: () => void) => void;
 
 const orderUrl = (id: string) => `${API.orders}/${encodeURIComponent(id)}`;
-const actionClass = 'rounded-control border border-rule px-2 py-1 text-2xs hover:border-set disabled:text-muted';
+const actionClass = 'touch rounded-control border border-rule px-2 py-1 text-2xs hover:border-set disabled:text-muted';
 
 type RowProps = {
   order: WorkingOrder;
@@ -89,7 +89,7 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
               if (event.key === 'Enter') apply();
               if (event.key === 'Escape') discard();
             }}
-            className={`w-full rounded-control border bg-field px-2 py-1 text-right tabular-nums focus:border-set focus:outline-none ${
+            className={`touch w-full rounded-control border bg-field px-2 py-1 text-right tabular-nums focus:border-set focus:outline-none ${
               changed ? 'border-set' : 'border-rule'
             }`}
           />

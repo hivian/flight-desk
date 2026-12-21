@@ -96,7 +96,14 @@ export function App() {
   const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
   // The plan's order type, one for the chart's box and the ticket.
   const [planOrderType, setPlanOrderType] = useState<OrderType>('LMT');
-  const [view, setView] = useState<View>('chart');
+  const [view, setShownView] = useState<View>('chart');
+  // On a phone, one thing at a time: the lists' column takes the chart's place when asked for, and gives it back to
+  // whatever is brought up. On the desk both are always there.
+  const [listsOpen, setListsOpen] = useState(false);
+  const setView = (next: View) => {
+    setListsOpen(false);
+    setShownView(next);
+  };
   // How far Hermes' journal is read, and the section it shows: every note when opened from the views, a note's own
   // section when opened from its notice.
   const journalRead = useJournalRead();
@@ -304,7 +311,14 @@ export function App() {
     setPlanDecision(decision);
     setTicketOpen(true);
   };
+  // The order's window goes with the chart it is worked on, unless an order's outcome is still to be settled there.
+  const openLists = () => {
+    setShownView('chart');
+    setListsOpen(true);
+    if (unknown === null) closeTicket();
+  };
   const pickSymbol = (next: string) => {
+    setListsOpen(false);
     if (next === instrument.symbol) return;
     setSymbol(next);
     setLayout((current) => ({ ...current, symbol: next }));
@@ -325,6 +339,8 @@ export function App() {
         if (period) setPrefs((current) => ({ ...current, period }));
         if (watchlist) setLayout((current) => ({ ...current, watchlist, aside: 'watchlist' }));
         if (page) setView(page);
+        else if (period) setListsOpen(false);
+        else if (watchlist && !stock && view === 'chart') setListsOpen(true);
         return;
       }
       case 'indicators':
@@ -405,15 +421,16 @@ export function App() {
     <div
       data-incognito={incognito || undefined}
       style={{ '--aside': `${layout.asideWidth}px` } as CSSProperties}
-      className="grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-auto max-desk:grid-cols-1 max-desk:grid-rows-[auto_auto_auto_auto]"
+      className="grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-dvh max-desk:grid-cols-1 max-desk:grid-rows-[auto_minmax(0,1fr)_auto]"
     >
       <OnboardingSteps limitConfig={limitConfig} onLimitsChanged={replaceLimits} />
       {/* On the live account a red line runs along the top of every view. */}
-      {account?.mode === 'live' && <span aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-50 h-[3px] bg-critical" />}
+      {account?.mode === 'live' && <span aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-50 h-[3px] bg-critical" />}
       <MantraGate />
       <TopBar
         caution={<Caution link={linkProblem(account, engineReachable)} notice={account?.notices?.[0] ?? null} />}
         view={view}
+        lists={listsOpen}
         onView={setView}
         instrument={instrument}
         account={account}
@@ -480,19 +497,18 @@ export function App() {
         onCopy={() => shot && void copyShot(shot)}
         onClose={() => setShot(null)}
       />
-      <ViewNav view={view} onView={openView} unread={journalRead.read?.unread ?? 0} />
+      <ViewNav view={view} onView={openView} lists={listsOpen} onLists={openLists} unread={journalRead.read?.unread ?? 0} />
 
       {other && (
-        <section aria-label={other.label} className="relative col-span-2 flex min-h-0 flex-col max-desk:col-span-1">
+        <section aria-label={other.label} className="relative col-span-2 flex min-h-0 min-w-0 flex-col max-desk:col-span-1 max-desk:col-start-1 max-desk:row-start-2">
           <VoiceBar voice={voice} onOpen={setView} />
           {other.content()}
         </section>
       )}
 
       {/* Hidden rather than unmounted: the chart keeps its drawings, zoom and plan. */}
-      {/* On a phone the chart takes most of the screen and the page scrolls to the column under it; the other views run as
-          long as they are. */}
-      <main className={view === 'chart' ? 'relative min-h-0 min-w-0 max-desk:h-[70vh]' : 'hidden'}>
+      {/* On a phone the chart has the screen between the bar and the views, kept at its size under the lists. */}
+      <main className={view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${listsOpen ? 'max-desk:invisible' : ''}` : 'hidden'}>
         {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
         <Chart
           instrument={instrument}
@@ -541,7 +557,7 @@ export function App() {
 
       <aside
         aria-label={t('Colonne de droite')}
-        className={view === 'chart' ? 'relative flex min-h-0 flex-col border-l border-rule bg-aside max-desk:h-[60vh] max-desk:border-t max-desk:border-l-0' : 'hidden'}
+        className={view === 'chart' ? `relative flex min-h-0 flex-col border-l border-rule bg-aside max-desk:col-start-1 max-desk:row-start-2 max-desk:border-l-0 ${listsOpen ? '' : 'max-desk:hidden'}` : 'hidden'}
       >
         <AsideHandle width={layout.asideWidth} onWidth={(asideWidth) => setLayout((current) => ({ ...current, asideWidth }))} />
         <div className="border-b border-rule px-3 py-2">
@@ -655,9 +671,9 @@ export function App() {
         onClose={() => setTicketOpen(false)}
         // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
         // Stacked under 1100 px, under the bar and the row of views. Its bar is a handle: it is moved where wanted.
-        className={`top-0! right-auto! left-28! z-40 mx-0! mt-24 w-[min(380px,calc(100vw-32px))] max-desk:left-4! max-desk:mt-14 ${voiceGlow ? 'voice-prepared' : ''}`}
+        className={`top-0! right-auto! left-28! z-40 mx-0! mt-24 w-[min(380px,calc(100vw-32px))] max-desk:left-4! max-desk:mt-[calc(env(safe-area-inset-top,0px)+56px)] ${voiceGlow ? 'voice-prepared' : ''}`}
       >
-        <div className="flex max-h-[calc(100vh-112px)] flex-col">
+        <div className="flex max-h-[calc(100dvh-112px-var(--foot))] flex-col">
           {/* Its title bar, where it is caught to be moved, out of the scroll. */}
           <div data-handle className="flex shrink-0 items-center justify-between border-b border-rule py-1 pr-1.5 pl-4">
             <h2 className="flex items-center gap-2 text-2xs text-muted">
@@ -673,7 +689,7 @@ export function App() {
               aria-label={t("Fermer l'ordre")}
               disabled={unknown !== null}
               onClick={closeTicket}
-              className="grid size-7 place-items-center rounded-control text-muted hover:text-ink disabled:invisible"
+              className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink disabled:invisible"
             >
               ✕
             </button>
@@ -741,7 +757,7 @@ export function App() {
         }}
       />
       {footNotice && (
-        <p role="status" className={`fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-control border bg-panel px-4 py-2 text-ink shadow-dialog ${FOOT_BORDER[footNotice.tone]}`}>
+        <p role="status" className={`fixed bottom-[calc(var(--foot)+24px)] left-1/2 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-control border bg-panel px-4 py-2 text-ink shadow-dialog ${FOOT_BORDER[footNotice.tone]}`}>
           {footNotice.text}
         </p>
       )}

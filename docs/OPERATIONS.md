@@ -64,13 +64,14 @@ The engine listens on the machine only, at http://127.0.0.1:8650, and serves the
 
 ### From your phone
 
-The page fits a phone: chart, positions, ticket, alerts and Hermes' window. To reach it away from the machine without opening it to the internet, [Tailscale](https://tailscale.com) is the shortest way (free for personal use; WireGuard, nothing exposed):
+On a phone the desk is laid out as an app: the lists, the chart, the trades and the journal one tap away at the foot of the screen, the other pages behind **More**. To reach it away from the machine without opening it to the internet, [Tailscale](https://tailscale.com) is the shortest way (free for personal use; WireGuard, nothing exposed):
 
 1. Create the desk account first (above): the first to open a desk without one creates it.
 2. Install Tailscale on the machine and on the phone, logged in to the same tailnet.
 3. On the machine, publish the desk to your tailnet only, over HTTPS: `tailscale serve --bg 8650`. It prints the address, `https://<machine>.<tailnet>.ts.net`.
 4. Add that host name to `DESK_ALLOWED_HOSTS` in `.env` (the desk refuses any other host), then restart the desk.
 5. Open the address on the phone and log in with the desk password. Only your devices on the tailnet reach it, encrypted end to end.
+6. Put it on the home screen, where it opens full screen, without the browser's bars: on an iPhone, Safari's **Share** menu, then **Add to Home Screen**; on Android, Chrome's menu, then **Install app**. The installed app keeps its own session: it asks for the password once.
 
 Never `tailscale funnel`: it opens the desk to the whole internet.
 

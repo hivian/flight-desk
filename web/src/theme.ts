@@ -24,6 +24,9 @@ const resolve = (): Theme => (choice === 'system' ? (systemLight().matches ? 'li
 
 function apply() {
   document.documentElement.dataset.theme = resolve();
+  // The phone's status bar follows the desk's bar under it.
+  const bar = getComputedStyle(document.documentElement).getPropertyValue('--color-panel').trim();
+  if (bar) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bar);
   for (const listener of listeners) listener();
 }
 

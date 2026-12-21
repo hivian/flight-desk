@@ -7,12 +7,15 @@ async function loadTheme({ stored, systemLight = false }: { stored: string | nul
   let systemChange: (() => void) | null = null;
   const media = { matches: systemLight, addEventListener: (_: string, listener: () => void) => (systemChange = listener) };
   vi.stubGlobal('window', { matchMedia: () => media });
-  vi.stubGlobal('document', { documentElement: root });
+  const statusBar = { content: '', setAttribute: (_: string, value: string) => (statusBar.content = value) };
+  vi.stubGlobal('document', { documentElement: root, querySelector: () => statusBar });
+  // The bar's colour in each theme, as styles.css gives it.
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => (root.dataset.theme === 'light' ? ' #ffffff' : ' #232930') }));
   vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value) });
   vi.resetModules();
   const theme = await import('./theme.ts');
   theme.initTheme();
-  return { theme, root, saved, media, system: () => systemChange?.() };
+  return { theme, root, saved, media, statusBar, system: () => systemChange?.() };
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -24,9 +27,12 @@ describe('theme', () => {
   });
 
   it('applies and keeps the choice', async () => {
-    const { theme, root, saved } = await loadTheme({ stored: null });
+    const { theme, root, saved, statusBar } = await loadTheme({ stored: null });
+    expect(statusBar.content).toBe('#232930');
     theme.setThemeChoice('light');
     expect(root.dataset.theme).toBe('light');
+    // The phone's status bar goes with it.
+    expect(statusBar.content).toBe('#ffffff');
     expect(saved.get('flight-desk:theme')).toBe('light');
   });
 

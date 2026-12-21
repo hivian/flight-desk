@@ -14,22 +14,34 @@ describe('small views', () => {
 
   it('switches between the views from the left column, the one on screen pressed', () => {
     const onView = vi.fn();
-    render(<ViewNav view="trades" onView={onView} />);
+    render(<ViewNav view="trades" onView={onView} lists={false} onLists={() => {}} />);
     expect(screen.getByRole('radio', { name: 'Trades' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('false');
     fireEvent.click(screen.getByRole('radio', { name: 'Règles' }));
     expect(onView).toHaveBeenCalledWith('limits');
   });
 
+  it('gives a phone the lists in the chart’s place, and the pages read less often behind « Plus »', () => {
+    const onView = vi.fn();
+    const onLists = vi.fn();
+    const { rerender } = render(<ViewNav view="chart" onView={onView} lists={false} onLists={onLists} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Valeurs' }));
+    expect(onLists).toHaveBeenCalledOnce();
+    rerender(<ViewNav view="chart" onView={onView} lists onLists={onLists} />);
+    expect(screen.getAllByRole('radio', { checked: true }).map((tab) => tab.textContent)).toEqual(['Valeurs']);
+    fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
+    expect(onView).toHaveBeenCalledWith('settings');
+  });
+
   it('counts the notes of the journal not read yet on its button, said in words, nine shown at most', () => {
-    const { rerender } = render(<ViewNav view="chart" onView={() => {}} unread={3} />);
+    const { rerender } = render(<ViewNav view="chart" onView={() => {}} lists={false} onLists={() => {}} unread={3} />);
     const journal = screen.getByRole('radio', { name: 'Journal, 3 notes non lues' });
     expect(journal.textContent).toBe('3Journal');
-    rerender(<ViewNav view="chart" onView={() => {}} unread={1} />);
+    rerender(<ViewNav view="chart" onView={() => {}} lists={false} onLists={() => {}} unread={1} />);
     screen.getByRole('radio', { name: 'Journal, 1 note non lue' });
-    rerender(<ViewNav view="chart" onView={() => {}} unread={12} />);
+    rerender(<ViewNav view="chart" onView={() => {}} lists={false} onLists={() => {}} unread={12} />);
     expect(screen.getByRole('radio', { name: 'Journal, 12 notes non lues' }).textContent).toBe('9+Journal');
-    rerender(<ViewNav view="chart" onView={() => {}} unread={0} />);
+    rerender(<ViewNav view="chart" onView={() => {}} lists={false} onLists={() => {}} unread={0} />);
     expect(screen.getByRole('radio', { name: 'Journal' }).textContent).toBe('Journal');
   });
 

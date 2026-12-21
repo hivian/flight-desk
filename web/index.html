@@ -2,9 +2,15 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Flight Desk</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- Installed on a phone. With the login's cookie: behind an identity proxy the manifest would come back as its login page. -->
+    <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <meta name="apple-mobile-web-app-title" content="Flight Desk" />
+    <!-- The phone's status bar in the colour of the desk's bar; theme.ts keeps it on the theme chosen. -->
+    <meta name="theme-color" content="#232930" />
   </head>
   <body>
     <div id="root"></div>

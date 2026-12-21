@@ -42,7 +42,7 @@ export function SettingsView() {
   const hermes = useHermesSettings();
   const scroller = useRef<HTMLDivElement>(null);
   return (
-    <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
+    <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl pt-5">
         <ViewHeader title={t('Réglages')}>{t('Le poste et ce navigateur, la liaison avec Hermes, les sources de données, et l’historique du compte chez IBKR.')}</ViewHeader>
         <AnchorNav anchors={BLOCKS} scroller={scroller} />

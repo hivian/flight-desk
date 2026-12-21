@@ -465,7 +465,7 @@ export function Chart(props: Props) {
                 if (shown) posePlan(value);
               }}
               // Smaller on a phone: the plan's tags at the top of a narrow chart stay clear of them.
-              className={`btn h-9 min-w-28 text-base disabled:opacity-50 max-desk:h-8 max-desk:min-w-20 max-desk:text-sm ${SIDE_LOOK[value]}`}
+              className={`btn h-9 min-w-28 text-base disabled:opacity-50 max-desk:h-9 max-desk:min-w-20 max-desk:text-sm ${SIDE_LOOK[value]}`}
             >
               {SIDE_COPY[value].newPlan}
             </button>

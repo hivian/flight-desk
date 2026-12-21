@@ -128,7 +128,7 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
   );
 
   return (
-    <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
+    <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl pt-5">
         <ViewHeader title={t('Règles')}>
           {t('Les limites de risque contrôlent chaque ordre, les règles de process cadrent ta façon de trader.')}

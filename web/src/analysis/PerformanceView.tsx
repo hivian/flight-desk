@@ -83,15 +83,15 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
   // The anchors' row sticks at the very top: the scroller carries no padding of its own, which Chrome would keep
   // above a sticky child.
   return (
-    <div ref={scroller} className="min-h-0 overflow-auto px-4 pb-6 desk:px-8">
-      <div className="mx-auto grid max-w-4xl pt-5">
+    <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
+      <div className="mx-auto grid max-w-4xl grid-cols-1 pt-5">
         <ViewHeader title={t('Performance')}>
           {t('Ton compte, tes trades sur la période choisie, le calendrier et les années.')}
         </ViewHeader>
 
         <AnchorNav anchors={ANCHORS.filter((a) => (a.id === 'account-now' ? account !== null : a.id === 'fiscal-years' ? years.length > 0 : true))} scroller={scroller} />
 
-        <div className="grid divide-y divide-rule-strong">
+        <div className="grid grid-cols-1 divide-y divide-rule-strong">
           {account && <AccountNow account={account} />}
           <Block
             id="period"
@@ -246,10 +246,10 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                       <thead className="text-muted">
                         <tr className="border-b border-rule">
                           <th className="py-1.5 pr-3 text-left font-normal">{t('Setup')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Trades')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Taux de réussite')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Expectancy')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Résultat net')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Trades')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Taux de réussite')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Expectancy')}</th>
+                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Résultat net')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -269,8 +269,8 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                         <thead className="text-muted">
                           <tr className="border-b border-rule">
                             <th className="py-1.5 pr-3 text-left font-normal">{t('Erreur')}</th>
-                            <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Trades')}</th>
-                            <th className="w-px py-1.5 pl-3 text-right font-normal whitespace-nowrap">{t('Total R')}</th>
+                            <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Trades')}</th>
+                            <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Total R')}</th>
                           </tr>
                         </thead>
                         <tbody>

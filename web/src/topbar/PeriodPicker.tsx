@@ -34,7 +34,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites }: Props
               aria-label={PERIOD_TITLE[p]}
               title={PERIOD_TITLE[p]}
               onClick={() => onChange(p)}
-              className={`h-7 rounded-control px-1.5 tabular-nums ${
+              className={`touch h-7 rounded-control px-1.5 tabular-nums ${
                 selected ? 'font-bold text-set' : favorites.includes(p) ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-muted italic'
               }`}
             >
@@ -65,7 +65,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites }: Props
                       popoverTarget={MENU_ID}
                       popoverTargetAction="hide"
                       onClick={() => onChange(p)}
-                      className="flex-1 px-2 py-1.5 text-left"
+                      className="touch flex-1 px-2 py-1.5 text-left"
                     >
                       {PERIOD_TITLE[p]}
                     </button>
@@ -75,7 +75,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites }: Props
                       aria-label={favorite ? t('Retirer {period} de la barre', { period: PERIOD_TITLE[p] }) : t('Épingler {period} dans la barre', { period: PERIOD_TITLE[p] })}
                       title={favorite ? t('Retirer de la barre') : t('Épingler dans la barre')}
                       onClick={() => toggleFavorite(p)}
-                      className={`px-2 py-1.5 ${favorite ? 'text-warning' : 'text-muted hover:text-ink'}`}
+                      className={`touch grid place-items-center px-2 py-1.5 ${favorite ? 'text-warning' : 'text-muted hover:text-ink'}`}
                     >
                       <StarIcon filled={favorite} />
                     </button>

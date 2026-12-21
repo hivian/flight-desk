@@ -78,7 +78,7 @@ export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: b
       aria-expanded={open}
       title={status ?? t('Demander à Hermes')}
       onClick={onToggle}
-      className="hermes-bubble fixed right-4 bottom-4 z-40 max-desk:bottom-20 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
+      className="hermes-bubble fixed right-4 bottom-[calc(var(--foot)+16px)] z-40 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
     >
       <span className="sr-only">
         {t('Demander à Hermes')}
@@ -105,7 +105,7 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
   return (
     <div
       role="status"
-      className={`fixed top-14 left-1/2 z-50 flex w-[min(640px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 rounded-window border bg-panel py-2 pr-1.5 pl-3 text-ink shadow-dialog ${failed ? 'border-critical' : 'border-hermes/60'}`}
+      className={`fixed top-14 max-desk:top-[calc(env(safe-area-inset-top,0px)+8px)] left-1/2 z-50 flex w-[min(640px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 rounded-window border bg-panel py-2 pr-1.5 pl-3 text-ink shadow-dialog ${failed ? 'border-critical' : 'border-hermes/60'}`}
     >
       <button type="button" onClick={onOpen} aria-label={t('Ouvrir l’analyse de {symbol} sur le graphique', { symbol: analysis.symbol })} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left hover:bg-raised">
         <span className={`shrink-0 ${failed ? 'text-critical-ink' : 'text-hermes'}`}>{failed ? <WarningIcon size={16} /> : <Caduceus size={18} />}</span>
@@ -130,15 +130,15 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
 // The window's two sizes: beside the chart, or large, for a long analysis read at ease. The large one takes the height
 // under the bar and widens to the left from the corner it sits in.
 const WINDOW_SIZE = {
-  normal: { width: 'w-[min(400px,calc(100vw-32px))]', height: 'h-[min(640px,calc(100vh-120px))]' },
-  large: { width: 'w-[min(960px,calc(100vw-32px))]', height: 'h-[calc(100vh-120px)]' },
+  normal: { width: 'w-[min(400px,calc(100vw-32px))]', height: 'h-[min(640px,calc(100dvh-120px-var(--foot)))]' },
+  large: { width: 'w-[min(960px,calc(100vw-32px))]', height: 'h-[calc(100dvh-120px-var(--foot))]' },
 };
 
 export function HermesWindow({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const [large, setLarge] = useState(false);
   const size = WINDOW_SIZE[large ? 'large' : 'normal'];
   return (
-    <Dialog open={open} modal={false} keepMounted movable label={t('Hermes')} onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[76px]! left-auto! z-40 mx-0! ${size.width}`}>
+    <Dialog open={open} modal={false} keepMounted movable label={t('Hermes')} onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[calc(var(--foot)+76px)]! max-desk:bottom-[calc(var(--foot)+8px)]! left-auto! z-40 mx-0! ${size.width}`}>
       <div
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
@@ -160,13 +160,13 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
               aria-label={large ? t('Réduire la fenêtre de Hermes') : t('Agrandir la fenêtre de Hermes')}
               title={large ? t('Réduire la fenêtre de Hermes') : t('Agrandir la fenêtre de Hermes')}
               onClick={() => setLarge(!large)}
-              className="grid size-7 place-items-center rounded-control text-muted hover:text-ink"
+              className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink"
             >
               <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
                 {large ? <path d="M1.5 12.5l4-4M5.5 12V8.5H2M12.5 1.5l-4 4M8.5 2v3.5H12" /> : <path d="M8.5 1.5h4v4M12.5 1.5l-4 4M5.5 12.5h-4v-4M1.5 12.5l4-4" />}
               </svg>
             </button>
-            <button type="button" aria-label={t('Fermer la fenêtre de Hermes')} onClick={onClose} className="grid size-7 place-items-center rounded-control text-muted hover:text-ink">
+            <button type="button" aria-label={t('Fermer la fenêtre de Hermes')} onClick={onClose} className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink">
               ✕
             </button>
           </div>
@@ -319,7 +319,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           ) : (
             <>
               <span className="text-muted">{t('Conversation sur {symbol}', { symbol })}</span>
-              <button type="button" onClick={() => setClearing(true)} className="ml-auto hover:text-ink">
+              <button type="button" onClick={() => setClearing(true)} className="touch ml-auto hover:text-ink">
                 {t('Effacer la conversation')}
               </button>
             </>
@@ -386,7 +386,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                 aria-label={t('Supprimer l’analyse et ses tracés')}
                 title={t('Supprimer l’analyse et ses tracés')}
                 onClick={() => onRemove(analysis)}
-                className="ml-auto grid size-6 place-items-center rounded-control hover:bg-raised hover:text-ink"
+                className="touch ml-auto grid size-6 place-items-center rounded-control hover:bg-raised hover:text-ink"
               >
                 ✕
               </button>

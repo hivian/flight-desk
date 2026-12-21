@@ -650,6 +650,7 @@ export const EN: Record<string, string | Plural> = {
   'Ticker, nom ou ISIN de la valeur': 'Ticker, name or ISIN of the symbol',
   'Échap': 'Esc',
   Valeurs: 'Symbols',
+  Plus: 'More',
   'Mes positions': 'My positions',
   Suivies: 'Followed',
   'Autres valeurs': 'Other symbols',

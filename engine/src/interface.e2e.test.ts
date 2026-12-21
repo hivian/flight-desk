@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type Page } from 'playwright';
+import { chromium, devices, type Browser, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
 import { openDatabase, type Db } from './db/database.ts';
@@ -42,6 +42,8 @@ const SETTLE_MS = 800;
 const STILL_SHARE = 0.02;
 // A dialog slides in as it opens (desk-dialog, styles.css).
 const DIALOG_OPENING_MS = 200;
+// The least height of a control for a finger, Apple's and Google's advice.
+const FINGER_PX = 44;
 
 type Rect = { top: number; left: number; width: number; height: number };
 type Setting = { name: string; params: number[]; colors: string[]; width: number; visible: boolean; levels?: unknown[]; hiddenLines?: number[]; collapsed?: boolean };
@@ -902,6 +904,69 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     }
     // Each tab still live: the account comes on every one.
     for (const tab of tabs) await tab.getByText('Capital').first().waitFor();
+    await context.close();
+  });
+
+  it('stands whole on a phone: views under the thumb, nothing past the screen, every control wide enough for a finger', async () => {
+    const post = (path: string, body: unknown) => fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const { watchlists } = (await (await post('/api/watchlists', { name: 'Liste principale' })).json()) as { watchlists: { id: string }[] };
+    await post(`/api/watchlists/${watchlists[0]!.id}/items`, { symbol: 'MSFT', currency: 'USD', exchange: 'NASDAQ' });
+    const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
+    await mantraRead(context);
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await phone.goto(url);
+    const tab = (name: string | RegExp) => phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name });
+    // The controls on screen lower than a fingertip, and the fields whose text iOS would zoom into; a box in a label is
+    // as tall as its label.
+    const tooSmall = () =>
+      phone.evaluate((finger) => {
+        const seen = [...document.querySelectorAll<HTMLElement>('button, a[href], input, select, textarea')].filter((each) => each.checkVisibility({ visibilityProperty: true }));
+        const low = seen.map((each) => (each.matches('label input') ? each.closest('label')! : each)).filter((each) => each.getBoundingClientRect().height < finger - 0.5);
+        const zoomed = seen.filter((each) => each.matches('input:not([type=checkbox], [type=radio]), select, textarea') && parseFloat(getComputedStyle(each).fontSize) < 16);
+        return [...low, ...zoomed].map((each) => each.getAttribute('aria-label') ?? each.textContent);
+      }, FINGER_PX);
+    // The page itself never scrolls, down or sideways; nor does a view sideways.
+    const past = () =>
+      phone.evaluate(() => {
+        const boxes = [document.documentElement, ...document.querySelectorAll<HTMLElement>('section > .overflow-auto')].filter((each) => each.checkVisibility());
+        return { down: document.documentElement.scrollHeight - innerHeight, sideways: Math.max(...boxes.map((each) => each.scrollWidth - each.clientWidth)) };
+      });
+
+    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    expect(await past()).toEqual({ down: 0, sideways: 0 });
+    expect(await tooSmall()).toEqual([]);
+    const foot = await phone.getByRole('navigation', { name: 'Vues' }).boundingBox();
+    expect(foot!.y + foot!.height).toBe(devices['iPhone 14'].viewport.height);
+    await phone.getByRole('button', { name: 'Achat', exact: true }).tap();
+    await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor();
+    expect(await tooSmall()).toEqual([]);
+
+    // The lists take the chart's place, the order's window away; a stock picked brings its chart back.
+    await tab('Valeurs').tap();
+    await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor({ state: 'hidden' });
+    expect(await tooSmall()).toEqual([]);
+    await phone.getByRole('complementary').getByRole('button', { name: /MSFT/ }).first().tap();
+    await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
+    expect(await tab('Graphique').getAttribute('aria-checked')).toBe('true');
+
+    for (const name of ['Trades', /^Journal/]) {
+      await tab(name).tap();
+      expect(await past(), String(name)).toEqual({ down: 0, sideways: 0 });
+    }
+    for (const name of ['Performance', 'Règles', 'Labo', 'Réglages']) {
+      await phone.getByRole('button', { name: 'Plus', exact: true }).tap();
+      await phone.getByRole('button', { name, exact: true }).tap();
+      await phone.getByRole('heading', { name, level: 1 }).waitFor();
+      expect(await past(), name).toEqual({ down: 0, sideways: 0 });
+    }
+
+    // Installed on the home screen: its manifest and every icon served.
+    const manifest = await context.request.get(`${url}${await phone.locator('link[rel=manifest]').getAttribute('href')}`);
+    expect(manifest.headers()['content-type']).toContain('application/manifest+json');
+    const { display, icons } = (await manifest.json()) as { display: string; icons: { src: string }[] };
+    expect(display).toBe('standalone');
+    for (const src of [...icons.map((each) => each.src), '/icon-180.png']) expect((await context.request.get(`${url}${src}`)).headers()['content-type'], src).toBe('image/png');
     await context.close();
   });
 
