@@ -54,9 +54,11 @@ const PROFILE = line('VRVP', [32, 70, 16], ['series-5', 'series-5', 'series-1'])
 
 // The demo's prices are generated, never Alpaca's: where the desk names their source (the quote tag by the stock, the
 // account's annunciator), the pictures and the film say demo prices instead, so that none passes for a real quote.
+// It has no report dates either: said in two words, not as something the Simulation lacks (it reads them from Eulerpool).
 const DEMO_LABELS: Record<string, string> = {
   [t('Différé 15 min')]: say('Cours de démo', 'Demo prices'),
   [t('différé 15 min')]: say('cours de démo', 'demo prices'),
+  [t('Résultats : non disponible en Simulation')]: say('Pas de résultats', 'No reports'),
 };
 export const labelDemoPrices = (page: Page) =>
   page.addInitScript((labels: Record<string, string>) => {
@@ -409,7 +411,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
 
 // A caption over the film, in the showcase's language: what the step shows, read at a glance. A popover, in the top
 // layer: raised again at each caption, it stays above the dialogs opened since. Null puts it away. `spoken`: words said
-// aloud, as a subtitle over two lines at most.
+// aloud, as a subtitle over two lines at most, left of Hermes' voice bar.
 export async function caption(page: Page, text: string | null, spoken = false) {
   await page.evaluate(([text, spoken]) => {
     let box = document.getElementById('showcase-caption');
@@ -425,7 +427,7 @@ export async function caption(page: Page, text: string | null, spoken = false) {
       document.body.append(box);
     }
     if (box.matches(':popover-open')) box.hidePopover();
-    Object.assign(box.style, spoken ? { whiteSpace: 'normal', width: '1150px', textAlign: 'center', fontSize: '24px', fontWeight: '500' } : { whiteSpace: 'nowrap', width: '', textAlign: '', fontSize: '26px', fontWeight: '600' });
+    Object.assign(box.style, { left: spoken ? '43%' : '50%' }, spoken ? { whiteSpace: 'normal', width: '1150px', textAlign: 'center', fontSize: '24px', fontWeight: '500' } : { whiteSpace: 'nowrap', width: '', textAlign: '', fontSize: '26px', fontWeight: '600' });
     box.textContent = text ?? '';
     if (text) box.showPopover();
   }, [text, spoken] as const);

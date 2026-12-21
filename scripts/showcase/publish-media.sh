@@ -15,7 +15,7 @@ mkdir -p "$site" "$readme"
 
 # The showcase's file names, then the published ones.
 while read -r shot name; do
-  "$ffmpeg" -loglevel error -y -i "$from/$shot.png" -vf "scale=1600:-2:flags=lanczos" -c:v libwebp -quality 82 "$site/$name.webp"
+  "$ffmpeg" -nostdin -loglevel error -y -i "$from/$shot.png" -vf "scale=1600:-2:flags=lanczos" -c:v libwebp -quality 82 "$site/$name.webp"
 done <<'LIST'
 01-graphique-indicateurs chart
 02-plan-et-ticket plan-and-ticket
