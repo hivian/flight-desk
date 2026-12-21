@@ -28,8 +28,9 @@ export const formatMoney = (value: number, currency: ListingCurrency, signed = f
     ? formatMoney(value / PENCE, 'GBP', signed)
     : format(value, { style: 'currency', currency, maximumFractionDigits: 0, signDisplay: sign(signed) });
 
+// The sign as the language writes it: after a space in French (71 %), against the figure in English (71%).
 export const formatPct = (value: number, digits = 1, signed = false) =>
-  `${format(value, { maximumFractionDigits: digits, signDisplay: sign(signed) })} %`;
+  `${format(value, { maximumFractionDigits: digits, signDisplay: sign(signed) })}${locale().startsWith('fr') ? ' ' : ''}%`;
 
 export const formatR = (value: number, signed = false) =>
   `${format(value, { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: sign(signed) })} R`;

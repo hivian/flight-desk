@@ -129,7 +129,7 @@ export const NewsTabLabel = ({ unread }: { unread: number }) => (
     {unread > 0 && (
       <span className="rounded-full bg-raised px-1.5 text-[10px] leading-[14px] tabular-nums text-ink-2">
         {unread}
-        <span className="sr-only"> non lue{unread > 1 ? 's' : ''}</span>
+        <span className="sr-only"> {t('non lue', { count: unread })}</span>
       </span>
     )}
   </span>
@@ -239,7 +239,7 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
             title={onlyMine ? t('Afficher toutes les news') : t('N’afficher que les news de tes positions en cours')}
             className={chip(onlyMine)}
           >
-            <FilterIcon on={onlyMine} /> Mes valeurs
+            <FilterIcon on={onlyMine} /> {t('Mes valeurs')}
           </button>
         )}
         {feed && feed.state !== 'off' && (

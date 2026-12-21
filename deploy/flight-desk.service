@@ -13,8 +13,10 @@ WorkingDirectory=%h/Documents/flight-desk
 ExecStart=%h/Documents/flight-desk/scripts/start-engine.sh
 # Hermes keeps one MCP connection for all its profiles; the engine starting again breaks it for the routed profiles (the
 # analyst answered without a single desk tool, 1 Dec. 2026) until Hermes starts again. Once the engine answers, Hermes
-# is restarted, whatever started the engine: boot, a crash, ./desk, systemctl. Never fails the start.
-ExecStartPost=-/bin/sh -c 'for _ in $(seq 1 20); do curl -sf -o /dev/null http://127.0.0.1:8650/ && break; sleep 3; done; docker ps -q --filter name=flight-desk-hermes | grep -q . && docker restart flight-desk-hermes >/dev/null; true'
+# is restarted, whatever started the engine: boot, a crash, ./desk, systemctl. Never fails the start. The engine answers
+# within 95 s, the time it gives its accounts to open.
+TimeoutStartSec=150
+ExecStartPost=-/bin/sh -c 'for _ in $(seq 1 35); do curl -sf -o /dev/null http://127.0.0.1:8650/ && break; sleep 3; done; docker ps -q --filter name=flight-desk-hermes | grep -q . && docker restart flight-desk-hermes >/dev/null; true'
 Restart=on-failure
 RestartSec=10s
 # Stopped by systemd (SIGTERM): a normal end, not a failure to restart.

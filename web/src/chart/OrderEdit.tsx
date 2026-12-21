@@ -86,14 +86,14 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
       </h2>
       <div className="grid gap-1.5">
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">Prix</span>
+          <span className="text-ink-2">{t('Prix')}</span>
           <input inputMode="decimal" value={priceText} onChange={(event) => setPriceText(event.target.value)} className="field px-2 py-1 text-right tabular-nums" />
         </label>
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">Actions</span>
+          <span className="text-ink-2">{t('Actions')}</span>
           <input inputMode="numeric" value={qtyText} onChange={(event) => setQtyText(event.target.value)} className="field px-2 py-1 text-right tabular-nums" />
         </label>
-        {held > 0 && <p className="text-2xs text-muted">Position : {formatCount(held)} actions.</p>}
+        {held > 0 && <p className="text-2xs text-muted">{t('Position : {count} action.', { count: held })}</p>}
       </div>
       <div className="grid gap-1.5 border-t border-rule pt-3">
         <p className="text-2xs text-ink-2">

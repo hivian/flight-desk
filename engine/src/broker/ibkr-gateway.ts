@@ -283,6 +283,18 @@ async function probeQuotes(ib: IBApiNext, contract: Contract): Promise<Quotes> {
     .catch((): Quotes => 'delayed');
 }
 
+// The increments of a price rule, asked once a connection: the lists' stocks share a handful of rules, and the library
+// spaces its requests (40 a second).
+const marketRules = new WeakMap<IBApiNext, Map<string, ReturnType<IBApiNext['getMarketRule']>>>();
+function marketRule(ib: IBApiNext, id: string) {
+  const known = marketRules.get(ib) ?? new Map<string, ReturnType<IBApiNext['getMarketRule']>>();
+  marketRules.set(ib, known);
+  const rule = known.get(id) ?? ib.getMarketRule(Number(id));
+  known.set(id, rule);
+  rule.catch(() => known.delete(id));
+  return rule;
+}
+
 async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
   const root = query.symbol ? continuousRoot(query.symbol) : null;
   const index = query.symbol ? indexTicker(query.symbol) : null;
@@ -326,7 +338,7 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
   const exchanges = detail.validExchanges?.split(',') ?? [];
   const rules = detail.marketRuleIds?.split(',') ?? [];
   const ruleId = rules[exchanges.indexOf(exchange)] ?? rules[0];
-  const tickBands = ruleId ? await ib.getMarketRule(Number(ruleId)) : [];
+  const tickBands = ruleId ? await marketRule(ib, ruleId) : [];
   // A London stock quoted in pence is priced in GBX throughout the desk: its sizing and its P&L at a hundredth of a pound.
   const currency = isStock(contract) && found.currency === 'GBP' && detail.priceMagnifier === PENCE ? 'GBX' : found.currency;
   const lastClose = await historicalData(ib, contract, undefined, LATEST_DURATION['1D'], BAR_SIZE['1D'], sessionOf(contract))

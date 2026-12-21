@@ -249,7 +249,7 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
             {status.retryAt !== undefined && ` ${t('Nouvel essai dans {seconds} s.', { seconds })}`}
           </p>
         )}
-        {pasteRefused && <p className="text-2xs text-critical-ink">Collage refusé. {t(NOT_TYPABLE)}</p>}
+        {pasteRefused && <p className="text-2xs text-critical-ink">{t('Collage refusé.')} {t(NOT_TYPABLE)}</p>}
         {aside}
       </div>
     </div>

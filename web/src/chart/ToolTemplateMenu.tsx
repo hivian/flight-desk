@@ -53,7 +53,7 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
               </button>
               <button
                 type="button"
-                aria-label={`Supprimer le modèle ${template.name}`}
+                aria-label={t('Supprimer le modèle {name}', { name: template.name })}
                 title={t('Supprimer le modèle')}
                 onClick={() => onRemove(template.name)}
                 className="mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"

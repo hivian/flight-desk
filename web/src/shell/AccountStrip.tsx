@@ -25,7 +25,7 @@ export function AccountStrip({ account }: { account: Account | null }) {
         {Number.isFinite(account.dayPnl) ? (
           // The desk's day, not IBKR's (whose day for a US stock ends near 6 a.m. in Paris): TWS may show another figure.
           <span title={t('Depuis minuit, heure du poste, mesuré sur la valeur du compte.')}>
-            <span className={signClass(account.dayPnl)}>
+            <span className={signClass(Math.round(account.dayPnl))}>
               <Money value={account.dayPnl} currency={currency} signed />
             </span>
             <span className="text-muted"> {orUnknown((account.dayPnl / account.nav) * 100, (v) => formatPct(v, 1, true))}</span>

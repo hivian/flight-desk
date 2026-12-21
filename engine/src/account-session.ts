@@ -27,6 +27,9 @@ type Deps<P extends { mode: AccountChoice }> = {
   // takes minutes (each stock of the lists waits for its answer): the request answers « switching » and the page waits
   // on the session state (Cloudflare cut it after 100 s, a 524); the start tries the next account instead.
   answerWithinMs: number;
+  // How long the start waits for the account chosen, longer than for the next ones: the desk that comes back on another
+  // account has to be switched by hand.
+  chosenWithinMs: number;
   log: (failure: unknown, message: string) => void;
 };
 
@@ -128,11 +131,13 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     }
   }
 
-  // At start: the account asked for, then the others in START_ORDER, each given answerWithinMs; none opening, the page
-  // alone, saying why. What opens too late is closed on arrival, unless the trader has picked it meanwhile.
+  // At start: the account asked for, given chosenWithinMs, then the others in START_ORDER, answerWithinMs each. None
+  // opening, the page alone, saying why. What opens too late is closed on arrival, unless the trader has picked it
+  // meanwhile.
   async function open(asked: AccountChoice): Promise<void> {
     const causes: string[] = [];
     for (const mode of START_ORDER[asked]) {
+      const within = mode === asked ? deps.chosenWithinMs : deps.answerWithinMs;
       const prepared = await new Promise<P | null>((resolve) => {
         let settled = false;
         const settle = (value: P | null, cause?: unknown) => {
@@ -149,7 +154,7 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
         };
         wanted = { mode, take: settle };
         prepareOnce(mode).catch((cause: unknown) => settle(null, cause));
-        void delay(deps.answerWithinMs).then(() => settle(null, new Error(`pas de réponse en ${deps.answerWithinMs / 1000} s`)));
+        void delay(within).then(() => settle(null, new Error(`pas de réponse en ${within / 1000} s`)));
       });
       wanted = null;
       if (prepared) return begin(prepared);

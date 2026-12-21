@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { dateFormat } from '../format.ts';
-import { formatQuote } from '../../../shared/format.ts';
+import { formatPct, formatQuote } from '../../../shared/format.ts';
 import type { Company } from '../../../shared/schemas.ts';
 import { earningsSurprise, surprisePct } from '../../../shared/earnings.ts';
 import { EARNINGS_WARN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
@@ -9,7 +9,6 @@ import { t } from '../../../shared/i18n.ts';
 
 const DAY_LONG = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 const DAY_SHORT = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
-const SURPRISE = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1, signDisplay: 'always' });
 // The last reports shown under the next one: what the company does against what was expected of it.
 const PAST_SHOWN = 4;
 
@@ -34,7 +33,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
       button={
         <span className="flex items-center gap-2 text-2xs whitespace-nowrap">
           {report && <span className={report.days <= EARNINGS_WARN_WITHIN_DAYS ? 'text-warning' : 'text-muted'}>{t('Résultats {when}', { when: report.text })}</span>}
-          {surprise && <span className={tone(surprise.pct)}>{t('BPA {pct} %', { pct: SURPRISE.format(surprise.pct) })}</span>}
+          {surprise && <span className={tone(surprise.pct)}>{t('BPA {pct}', { pct: formatPct(surprise.pct, 1, true) })}</span>}
         </span>
       }
     >
@@ -48,7 +47,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
             <p className="text-muted">{t('Dernier rapport, le {date}', { date: DAY_SHORT.format(Date.parse(surprise.date)) })}</p>
             <p className="text-ink">
               {t('BPA {actual} contre {estimate} attendu', { actual: formatQuote(surprise.actual), estimate: formatQuote(surprise.estimate) })}{' '}
-              <span className={tone(surprise.pct)}>({SURPRISE.format(surprise.pct)} %)</span>
+              <span className={tone(surprise.pct)}>({formatPct(surprise.pct, 1, true)})</span>
             </p>
             <p className="text-ink-2">
               {surprise.pct >= 0
@@ -62,7 +61,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
             <p className="text-muted">{t('Prochains résultats')}</p>
             <p className="text-ink first-letter:uppercase">
               {DAY_LONG.format(Date.parse(report.date))}, {report.text}
-              {expected !== null && <span className="text-ink-2"> · BPA attendu {formatQuote(expected)}</span>}
+              {expected !== null && <span className="text-ink-2"> · {t('BPA attendu {eps}', { eps: formatQuote(expected) })}</span>}
             </p>
           </div>
         )}
@@ -78,7 +77,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
                       <td className="py-0.5 text-ink-2">{DAY_SHORT.format(Date.parse(r.date))}</td>
                       <td className="py-0.5 text-right text-ink">{formatQuote(r.epsActual!)}</td>
                       <td className="py-0.5 text-right text-muted">{r.epsEstimate === null ? '' : t('attendu {eps}', { eps: formatQuote(r.epsEstimate) })}</td>
-                      <td className={`py-0.5 text-right ${pct === null ? 'text-muted' : tone(pct)}`}>{pct === null ? '' : `${SURPRISE.format(pct)} %`}</td>
+                      <td className={`py-0.5 text-right ${pct === null ? 'text-muted' : tone(pct)}`}>{pct === null ? '' : formatPct(pct, 1, true)}</td>
                     </tr>
                   );
                 })}

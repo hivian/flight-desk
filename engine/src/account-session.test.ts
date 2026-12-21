@@ -30,12 +30,14 @@ function sessionOver({ refuse = new Map<AccountChoice, Error>(), failStart = new
     remember: (mode) => void events.push(`remember ${mode}`),
     swapDelayMs: 0,
     answerWithinMs: ANSWER_MS,
+    chosenWithinMs: CHOSEN_MS,
     log: () => undefined,
   });
   return { session, events };
 }
 
 const ANSWER_MS = 20;
+const CHOSEN_MS = 60;
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 const gate = () => {
   let open = () => undefined as void;
@@ -131,6 +133,7 @@ describe('account session', () => {
       remember: () => undefined,
       swapDelayMs: 0,
       answerWithinMs: ANSWER_MS,
+    chosenWithinMs: CHOSEN_MS,
       log: () => undefined,
     });
     await session.open('paper');
@@ -198,6 +201,15 @@ describe('account session', () => {
     expect(events).toEqual(['start sim 1', 'discard 2']);
   });
 
+  it('waits longer for the account chosen than for the next ones', async () => {
+    const live = gate();
+    const { session, events } = sessionOver({ held: new Map([['live', live.closed]]) });
+    setTimeout(live.open, ANSWER_MS * 2);
+    await session.open('live');
+    expect(session.mode()).toBe('live');
+    expect(events).toEqual(['start live 1']);
+  });
+
   it('serves the page with no account when neither paper nor the Simulation opens, then opens the one picked', async () => {
     const refuse = new Map<AccountChoice, Error>([
       ['paper', new Error('IB Gateway injoignable.')],
@@ -252,6 +264,7 @@ describe('account session', () => {
       remember: () => undefined,
       swapDelayMs: 0,
       answerWithinMs: ANSWER_MS,
+    chosenWithinMs: CHOSEN_MS,
       log: () => undefined,
     });
     await session.open('paper');

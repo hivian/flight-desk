@@ -34,6 +34,10 @@ export function translated<T extends object>(table: T): T {
 // French texts that take a plural, by count: the key is the singular, as written in the code.
 const FR_PLURALS: Record<string, Plural> = {
   '{count} action': { one: '{count} action', other: '{count} actions' },
+  'Position : {count} action.': { one: 'Position : {count} action.', other: 'Position : {count} actions.' },
+  '{count} action {symbol} restera sans stop.': { one: '{count} action {symbol} restera sans stop.', other: '{count} actions {symbol} resteront sans stop.' },
+  '{count} ordre, jusqu’à {worst}': { one: '{count} ordre, jusqu’à {worst}', other: '{count} ordres, jusqu’à {worst}' },
+  'non lue': { one: 'non lue', other: 'non lues' },
   '{count} trade': { one: '{count} trade', other: '{count} trades' },
   '{count} tracé': { one: '{count} tracé', other: '{count} tracés' },
   '{count} bougie': { one: '{count} bougie', other: '{count} bougies' },

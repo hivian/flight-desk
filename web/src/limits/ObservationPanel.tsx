@@ -58,8 +58,8 @@ function Report({ report, currency }: { report: ObservationReport; currency: Lis
             <li key={breach.kind} className="flex items-baseline justify-between gap-4">
               <span className="text-ink-2">{LIMIT_COPY[breach.kind]}</span>
               <span className="text-2xs tabular-nums text-ink-2">
-                {formatCount(breach.orders)} ordres, jusqu'à {LIMIT_FORMAT[breach.kind](breach.worst)}
-                <span className="text-muted"> pour {LIMIT_FORMAT[breach.kind](breach.limit)}</span>
+                {t('{count} ordre, jusqu’à {worst}', { count: breach.orders, worst: LIMIT_FORMAT[breach.kind](breach.worst) })}
+                <span className="text-muted"> {t('pour {limit}', { limit: LIMIT_FORMAT[breach.kind](breach.limit) })}</span>
               </span>
             </li>
           ))}

@@ -191,7 +191,7 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
         ) : answer && 'error' in answer ? (
           <p className="text-warning">{answer.error}</p>
         ) : rows.length === 0 ? (
-          <p>Aucune valeur pour « {query.trim()} ». Essaie le ticker exact, ou le nom de la société.</p>
+          <p>{t('Aucune valeur pour « {query} ». Essaie le ticker exact, ou le nom de la société.', { query: query.trim() })}</p>
         ) : (
           <p>
             {mode === 'add'
