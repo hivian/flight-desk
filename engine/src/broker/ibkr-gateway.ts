@@ -362,7 +362,9 @@ async function inTurn<T, R>(items: readonly T[], size: number, run: (item: T) =>
   return results;
 }
 
-const contractOf = (item: WatchItem): Contract => ({ symbol: item.symbol, currency: item.currency, primaryExch: item.primaryExchange });
+// A stock listed on SMART (added from the Simulation on real prices, whose data names no exchange): found by its symbol
+// and currency alone, IBKR knowing no primary exchange of that name.
+const contractOf = (item: WatchItem): Contract => ({ symbol: item.symbol, currency: item.currency, ...(item.primaryExchange === SMART_ROUTING ? {} : { primaryExch: item.primaryExchange }) });
 // A contract as the desk names its stock (VOD.GBP), followed or not.
 const deskSymbol = ({ symbol, currency }: Pick<Contract, 'symbol' | 'currency'>) => (symbol && currency ? listingSymbol(symbol, currency) : symbol);
 // An amount per share IBKR gives in pounds (a position's cost, its value), in pence for a stock quoted in them.

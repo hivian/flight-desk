@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type DeskBroker, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type DeskBroker, type SessionState, accountChoice, type AccountChoice, type SimPrices } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -62,7 +62,7 @@ type ServerOptions = Desk & {
   // The most one order may commit (DESK_MAX_ORDER_VALUE); unset, no cap.
   maxOrderValue?: number | null;
   // Switches the account the desk trades, or closes its IBKR session; absent in the tests.
-  accountSwitch?: { switchTo: (mode: AccountChoice) => Promise<SwitchResult>; logout: () => Promise<LogoutResult>; state: () => SwitchState };
+  accountSwitch?: { switchTo: (mode: AccountChoice, prices?: SimPrices) => Promise<SwitchResult>; logout: () => Promise<LogoutResult>; state: () => SwitchState };
   // Alpaca's headlines for the news tab; absent without Alpaca keys and in the tests.
   news?: NewsFeed | null;
   // Companies' logos for the lists, kept on disk; absent in the tests, the lists then show initials.
@@ -149,7 +149,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     return {
       required: auth !== undefined,
       authenticated,
-      ...(authenticated ? { name: auth?.name() ?? null, broker, mode: accountChoice(desk.gateway.account()), timeZone: deskTimeZone, ...accountSwitch?.state() } : {}),
+      ...(authenticated ? { name: auth?.name() ?? null, broker, mode: accountChoice(desk.gateway.account()), timeZone: deskTimeZone, realPrices: dataSources?.keys.alpaca() != null, ...accountSwitch?.state() } : {}),
     };
   });
   // The optional data sources: their state, and their keys given or taken off; the news feed made again at once, the
@@ -307,7 +307,7 @@ export function buildServer({ logger = true, webRoot, allowedHosts, auth, broker
     const body = AccountSwitch.safeParse(request.body);
     if (!body.success || !accountSwitch) return reply.code(400).send({ error: t(INVALID_REQUEST) });
     if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: t('Le compte réel demande une confirmation explicite.') });
-    const result = await accountSwitch.switchTo(body.data.mode);
+    const result = await accountSwitch.switchTo(body.data.mode, body.data.prices);
     return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
   });
   app.post(API.accountLogout, async (_request, reply) => {

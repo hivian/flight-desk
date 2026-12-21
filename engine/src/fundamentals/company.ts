@@ -7,9 +7,8 @@ import { fetchJson, num, rows } from './eulerpool.ts';
 // (the estimate and the outcome) and announced, its dividends by ex-date, its splits. Four calls.
 const BASE = 'https://api.eulerpool.com/api/1';
 export const COMPANY_REQUESTS = 4;
-// How many past earnings and dividends the desk keeps: two years of either.
-const PAST_EARNINGS = 8;
-const PAST_DIVIDENDS = 8;
+// How many past earnings and dividends the desk keeps: two years of either. The lab keeps them all.
+const PAST_EVENTS = 8;
 
 type Row = Record<string, unknown>;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -23,7 +22,7 @@ const recentAndComing = <T>(list: T[], dateOf: (item: T) => string, today: strin
   return [...gone.slice(-past), ...list.filter((item) => dateOf(item) >= today)];
 };
 
-export async function fetchCompany(key: string, isin: string, get = fetchJson, today = new Date().toISOString().slice(0, 10)): Promise<Company> {
+export async function fetchCompany(key: string, isin: string, get = fetchJson, today = new Date().toISOString().slice(0, 10), past = PAST_EVENTS): Promise<Company> {
   const [profile, earnings, dividends, splits] = await Promise.all([
     get(`${BASE}/equity/profile/${isin}`, key),
     get(`${BASE}/equity-extended/earnings-calendar/${isin}`, key),
@@ -59,8 +58,8 @@ export async function fetchCompany(key: string, isin: string, get = fetchJson, t
     country: text(p.country),
     employees: num(p.employees),
     website: text(p.website),
-    earnings: recentAndComing(reports, (r) => r.date, today, PAST_EARNINGS),
-    dividends: recentAndComing(paid, (d) => d.exDate, today, PAST_DIVIDENDS),
+    earnings: recentAndComing(reports, (r) => r.date, today, past),
+    dividends: recentAndComing(paid, (d) => d.exDate, today, past),
     splits: split,
   };
 }
@@ -86,8 +85,10 @@ export function awaitsOutcome(company: Company, fetchedAt: number, today: string
   return due !== undefined && fetchedAt < Date.parse(due.date) + DAY_MS;
 }
 
-// A company's events kept a week in data/fundamentals/<ISIN>.company.json.
-export function createCompanyStore(dir: string, key: string | null | (() => string | null), { fetch = fetchCompany, now }: { fetch?: typeof fetchCompany; now?: () => number } = {}) {
-  return createIsinCache<Company>(dir, key, { suffix: '.company', fetch: (k, isin) => fetch(k, isin), cost: COMPANY_REQUESTS, now });
+// A company's events kept a week in data/fundamentals/<ISIN>.company.json; `history`: all of them, in
+// <ISIN>.company-history.json, for the lab.
+export function createCompanyStore(dir: string, key: string | null | (() => string | null), { fetch = fetchCompany, now, history = false }: { fetch?: typeof fetchCompany; now?: () => number; history?: boolean } = {}) {
+  const suffix = history ? '.company-history' : '.company';
+  return createIsinCache<Company>(dir, key, { suffix, fetch: (k, isin) => (history ? fetch(k, isin, undefined, undefined, Number.POSITIVE_INFINITY) : fetch(k, isin)), cost: COMPANY_REQUESTS, now });
 }
 export type CompanyStore = ReturnType<typeof createCompanyStore>;

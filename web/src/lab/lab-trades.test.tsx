@@ -11,7 +11,7 @@ const day = (d: number) => Date.UTC(2024, 2, d);
 const RUN = {
   id: 'run-1', name: 'Rejeu', createdAt: 1, capital: 10_000, baseCurrency: 'EUR', fxToBase: { EUR: 1, USD: 0.9, HKD: 0.11 }, startTime: day(1), endTime: null, clock: day(28), status: 'paused', turns: 9, maxTurns: 300,
   limits: { nearRatio: 0.9, limits: { TRADE_RISK_PCT: 1, POSITION_PCT: 20, DAY_LOSS_PCT: 1.5, TRADES_PER_DAY: 4, MARGIN_CUSHION_PCT: 20 } },
-  strategyVersion: 2, cash: 8000, nav: 10_250, turnOpenedAt: null, notice: null, blind: false, source: null, holdout: false, benchmark: 'SPY', benchmarkNav: 10_100,
+  strategyVersion: 2, cash: 8000, nav: 10_250, turnOpenedAt: null, notice: null, blind: false, source: null, holdout: false, benchmark: 'SPY', benchmarkNav: 10_100, barSource: 'ibkr', companyEvents: true,
 } satisfies LabRun;
 const sessions = (from: number, to: number) => Math.round((to - from) / 86_400_000);
 

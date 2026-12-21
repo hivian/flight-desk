@@ -7,8 +7,8 @@ import { useEngineData } from '../use-engine.ts';
 
 // What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
 const NEWS = {
-  adds: msg('L’onglet News : les titres Benzinga qui font bouger les marchés, filtrés sur tes positions et tes listes.'),
-  free: msg('Gratuit : news incluses, 200 requêtes par minute.'),
+  adds: msg('L’onglet News (les titres Benzinga filtrés sur tes positions et tes listes), les vrais cours US pour la Simulation et l’historique du labo sans passerelle.'),
+  free: msg('Gratuit : actions US seulement, cours différés de 15 min, 30 valeurs en direct, 200 requêtes par minute.'),
   where: 'https://alpaca.markets',
 };
 const FUNDAMENTALS = {
@@ -30,7 +30,7 @@ export function useDataSources(): DataSourcesStatus | null {
   return status;
 }
 
-// The keys of the optional data sources, Alpaca's (news) and Eulerpool's (fundamentals): each adds a feature, the desk
+// The keys of the optional data sources, Alpaca's (news, US market data) and Eulerpool's (fundamentals): each adds a feature, the desk
 // runs without them. Entered here, kept by the engine and taken at once; never shown again.
 export function DataSourcesForm() {
   const { data: status, error, set, fail } = useEngineData<DataSourcesStatus>(API.dataSettings);

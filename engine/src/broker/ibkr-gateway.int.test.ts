@@ -117,6 +117,8 @@ class FakeIb {
     if (query.secType === SecType.CONTFUT) return [];
     if (query.secType === SecType.CRYPTO) return query.symbol === 'BTC' ? [BTC_US, BTC_EU] : [];
     if (query.secType === SecType.CMDTY) return query.symbol === 'XAUUSD' ? [GOLD] : [];
+    // No primary exchange of that name at IBKR: SMART is its routing.
+    if (query.primaryExch === 'SMART') return [];
     if (query.symbol === 'VOD' || query.conId === VOD.conId) return [VOD_DETAILS];
     return query.symbol === 'AIR' || query.conId === AIR.conId ? [AIR_DETAILS] : [];
   };
@@ -277,6 +279,8 @@ describe('IBKR gateway', () => {
     const { gateway } = await open(ib);
     const vod = await gateway.follow({ symbol: 'VOD.GBP', currency: 'GBP', primaryExchange: 'LSE' });
     expect(vod).toMatchObject({ symbol: 'VOD.GBP', currency: 'GBX', exchange: 'LSE' });
+    // Listed on SMART by the Simulation on real prices: found by its symbol and currency.
+    expect(await gateway.follow({ symbol: 'AIR', currency: 'EUR', primaryExchange: 'SMART' })).toMatchObject({ symbol: 'AIR', exchange: 'SBF' });
     const account = gateway.account();
     expect(account.fxToBase.GBX).toBeCloseTo(0.0116);
     // 0.5 % of 100 000 € over a 6 p stop (0.0696 €): 7 183 shares, not 71.

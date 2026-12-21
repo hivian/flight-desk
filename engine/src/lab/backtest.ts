@@ -42,6 +42,8 @@ export type BacktestData = {
   capital: number;
   fxToBase: FxRates;
   limits: LimitConfig;
+  // The liquidity floor on these bars' volume (minDollarVolumeOf their source).
+  minDollarVolume: number;
 };
 type BacktestTrade = { symbol: string; side: 'LONG' | 'SHORT'; opened: string; closed: string; entry: number; exit: number; r: number | null; how: 'stop' | 'target' | 'exit' | 'time' | 'end' };
 type BacktestOutcome = { kind: 'refused'; reason: string } | { kind: 'ok'; result: BacktestResult; trades: BacktestTrade[] };
@@ -217,7 +219,7 @@ export function runBacktest(input: BacktestInput, data: BacktestData): BacktestO
       signals++;
       const recent = stock.bars.slice(Math.max(0, i - LAB_DEFAULTS.liquidityBars + 1), i + 1);
       const dollarVolume = recent.reduce((sum, bar) => sum + bar.close * bar.volume, 0) / recent.length;
-      if (dollarVolume < LAB_DEFAULTS.minDollarVolume) continue;
+      if (dollarVolume < data.minDollarVolume) continue;
       const horizon = addDays(day, LAB_DEFAULTS.earningsBlackoutDays);
       if (stock.reports.some((report) => report > day && report <= horizon)) continue;
       candidates.push({ stock, i, rank: rules.rank ? (read.number(rules.rank, i) ?? Number.NEGATIVE_INFINITY) : 0 });

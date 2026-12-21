@@ -211,7 +211,7 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
 }
 
 const BROKER_LEAD = translated<Record<AccountChoice, string>>({
-  sim: msg('Un courtier simulé : des cours qui bougent, des ordres qui s’exécutent, de l’argent fictif. Tout essayer sans compte IBKR.'),
+  sim: msg('Un courtier simulé : des ordres qui s’exécutent, de l’argent fictif, sur des cours simulés, ou sur les vrais cours US d’Alpaca (différés de 15 min) une fois ses clés posées. Tout essayer sans compte IBKR.'),
   paper: msg('Ton compte papier chez IBKR, par IB Gateway : de vrais cours, de l’argent fictif. Le meilleur endroit pour roder ta méthode.'),
   live: msg('L’argent réel. Il s’ouvre depuis le menu du compte, en te connectant à IBKR dans la fenêtre d’IB Gateway.'),
 });

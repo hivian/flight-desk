@@ -149,10 +149,11 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     await begin(await deps.prepare('sim'));
   }
 
-  async function switchTo(mode: AccountChoice): Promise<SwitchResult> {
+  // again: the account in use opened anew all the same (the Simulation on other prices).
+  async function switchTo(mode: AccountChoice, again = false): Promise<SwitchResult> {
     if (swapping) return { error: t(SWITCHING), busy: true };
-    if (wanted?.mode === mode) return { switching: mode };
-    if (running?.mode === mode && !loggedOut) {
+    if (wanted?.mode === mode && !again) return { switching: mode };
+    if (running?.mode === mode && !loggedOut && !again) {
       // Back to the account in use: what opens for another one is closed on arrival.
       if (running.connected()) {
         wanted = null;

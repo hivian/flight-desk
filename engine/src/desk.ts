@@ -36,7 +36,7 @@ import { createLimitStore, DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts
 import { createObservation, observationReport } from './trading/observation.ts';
 import { createWatchlistStore } from './watchlist/watchlists-store.ts';
 import type { FearGreedSource } from './sentiment/fear-greed.ts';
-import { createHarvester } from './lab/harvest.ts';
+import { createHarvester, type AlpacaDaily } from './lab/harvest.ts';
 import { createLabStore } from './lab/lab-store.ts';
 import { createPlayer } from './lab/player.ts';
 import type { Lab } from './lab/lab.ts';
@@ -82,6 +82,8 @@ type DeskOptions = {
   liveJournal?: JournalReader | null;
   // A company's profile and events by ISIN, for the lab's harvest (the stocks are not followed afterwards); none without Eulerpool's key.
   companyByIsin?: (isin: string) => Promise<Company | null>;
+  // Alpaca's daily bars for the lab's harvest, read at each harvest; null without its keys (and in the tests).
+  alpacaDaily?: () => AlpacaDaily | null;
   // The page talking with Hermes (Cmd+E): what he does on the desk reaches its screen; none in the tests.
   voice?: DeskVoice;
   // Whether Eulerpool's key is given, for a fundamental analysis; taken as given in the tests.
@@ -90,7 +92,7 @@ type DeskOptions = {
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, alpacaDaily = () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -137,7 +139,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       },
       log: warn,
     }),
-    harvester: createHarvester({ store: labStore, gateway, now, log: warn, company: companyByIsin }),
+    harvester: createHarvester({ store: labStore, gateway, now, log: warn, company: companyByIsin, alpaca: alpacaDaily }),
   };
   // Every trade is rebuilt from every recorded fill: done again only once the database or the positions changed, not
   // at each of the account's pushes. The database changes by this engine (total_changes) or by another process writing

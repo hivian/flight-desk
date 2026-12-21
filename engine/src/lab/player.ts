@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
-import { LAB_DEFAULTS, type LabCurrency, type LabEvent, type LabOrder, type LabProof, type LabRun, type LabRunInput, type LabState, type LabTrade, type LabVersionRecord, type Wake } from '../../../shared/lab.ts';
+import { LAB_DEFAULTS, type LabBarSource, type LabCurrency, type LabEvent, type LabOrder, type LabProof, type LabRun, type LabRunInput, type LabState, type LabTrade, type LabVersionRecord, type Wake } from '../../../shared/lab.ts';
 import type { FxRates, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
 import { matchTrades, type Trade } from '../trades/match-trades.ts';
 import { maxDrawdownOf } from '../../../shared/performance.ts';
 import { tradeSummaries } from '../trades/trade-summaries.ts';
 import { DEFAULT_LIMIT_CONFIG, DEFAULT_TICK, fxRate, rebased } from '../../../shared/risk.ts';
-import { benchmarkOf, BLIND_SHIFT_MS } from '../../../shared/lab-universe.ts';
+import { benchmarkOf, BLIND_SHIFT_MS, LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import { buildBlind, eraOf } from './blind.ts';
 import { commissionOf, fillsOnBar, navOf, settle } from './ledger.ts';
 import { labTradeDetail, type Planned } from './trade-detail.ts';
@@ -46,13 +46,15 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   // The runs told to make one turn then pause.
   const stepping = new Set<string>();
 
-  const lastClose = (symbol: string, clock: number) => store.bars.lastClose(symbol, clock);
-  const navAt = (run: StoredRun) => navOf(run.cash, store.positions.of(run.id), (symbol) => lastClose(symbol, run.clock), run.fxToBase);
+  // A run reads the bars of the source it was created on, archived if the stocks were harvested again since.
+  const barsOf = (run: StoredRun) => store.barsOf(run.barSource);
+  const lastClose = (run: StoredRun, symbol: string, clock: number) => barsOf(run).lastClose(symbol, clock);
+  const navAt = (run: StoredRun) => navOf(run.cash, store.positions.of(run.id), (symbol) => lastClose(run, symbol, run.clock), run.fxToBase);
   // The capital put in the benchmark at the start, held to the clock; null before its bars are harvested.
   const benchmarkNavAt = (run: StoredRun): number | null => {
     const benchmark = benchmarkOf(run.blind);
-    const start = lastClose(benchmark, run.startTime);
-    const now = lastClose(benchmark, run.clock);
+    const start = lastClose(run, benchmark, run.startTime);
+    const now = lastClose(run, benchmark, run.clock);
     return start && now ? (run.capital * now) / start : null;
   };
   const withNav = (run: StoredRun): LabRun => ({ ...run, nav: navAt(run), holdout: run.startTime >= holdoutTime(run.blind), benchmark: benchmarkOf(run.blind), benchmarkNav: benchmarkNavAt(run) });
@@ -61,11 +63,11 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   // from the risk the guard measured then (percent of the NAV at the clock, for its shares, from its price or the last
   // close at the market). The stop leg itself may have moved since: a stop raised to the entry would put the risk at
   // nothing and the R past any measure.
-  function rebuiltStop(runId: string, entry: LabOrder, fxToBase: FxRates): number | null {
+  function rebuiltStop(run: StoredRun, entry: LabOrder): number | null {
     const measured = entry.decision?.checks.find((check) => check.kind === 'TRADE_RISK_PCT')?.measured;
-    const nav = store.equity.navAt(runId, entry.placedAt);
-    const from = entry.price ?? lastClose(entry.symbol, entry.placedAt);
-    const fx = fxRate(fxToBase, entry.currency);
+    const nav = store.equity.navAt(run.id, entry.placedAt);
+    const from = entry.price ?? lastClose(run, entry.symbol, entry.placedAt);
+    const fx = fxRate(run.fxToBase, entry.currency);
     if (measured === undefined || !(measured > 0) || nav === null || from === null || !(fx > 0) || !(entry.qty > 0)) return null;
     const perShare = ((measured / 100) * nav) / (entry.qty * fx);
     return entry.side === 'LONG' ? from - perShare : from + perShare;
@@ -73,11 +75,11 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
 
   // A bracket's stop and target as planned, and where each is known from: kept in the entry's decision, the stop rebuilt
   // from the risk measured, or else the leg's last price.
-  function plannedLevels(runId: string, legs: readonly LabOrder[], fxToBase: FxRates): { stop: Planned; target: Planned } {
+  function plannedLevels(run: StoredRun, legs: readonly LabOrder[]): { stop: Planned; target: Planned } {
     const entry = legs.find((leg) => leg.role === 'entry');
     const stopLeg = legs.find((leg) => leg.role === 'stop')?.price;
     const targetLeg = legs.find((leg) => leg.role === 'target')?.price;
-    const rebuilt = entry && entry.decision?.stop === undefined ? rebuiltStop(runId, entry, fxToBase) : null;
+    const rebuilt = entry && entry.decision?.stop === undefined ? rebuiltStop(run, entry) : null;
     const stop: Planned = entry?.decision?.stop !== undefined ? { price: entry.decision.stop, source: 'placed' } : rebuilt !== null ? { price: rebuilt, source: 'risk' } : stopLeg != null ? { price: stopLeg, source: 'order' } : null;
     const target: Planned = entry?.decision?.target !== undefined ? { price: entry.decision.target, source: 'placed' } : targetLeg != null ? { price: targetLeg, source: 'order' } : null;
     return { stop, target };
@@ -89,12 +91,12 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   // The run's trades, rebuilt from its fills as the desk's are from the broker's; each carries the decision of its
   // entry (thesis, invalidation, stop and target), its R against the stop it was placed with.
   function summaries(runId: string, trades: readonly Trade[]): TradeSummary[] {
-    const fxToBase = store.runs.get(runId)?.fxToBase;
+    const run = store.runs.get(runId);
     return tradeSummaries(trades, {
       orderOf: (bracket) => {
         const legs = store.orders.bracket(runId, bracket);
         const entry = legs.find((leg) => leg.role === 'entry');
-        const { stop, target } = fxToBase ? plannedLevels(runId, legs, fxToBase) : { stop: null, target: null };
+        const { stop, target } = run ? plannedLevels(run, legs) : { stop: null, target: null };
         if (!entry || !stop || !target) return undefined;
         const decision = entry.decision ? { thesis: entry.decision.thesis, invalidation: entry.decision.invalidation } : {};
         return { decision, stop: stop.price, target: target.price };
@@ -122,13 +124,13 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
           fills,
           changes,
           legs,
-          planned: (bracket) => plannedLevels(runId, legs.filter((leg) => leg.bracket === bracket), run.fxToBase),
+          planned: (bracket) => plannedLevels(run, legs.filter((leg) => leg.bracket === bracket)),
           stop: summary.decision?.stop ?? null,
-          bars: store.bars.between(trade.symbol, trade.openedAt, trade.closedAt ?? run.clock),
+          bars: barsOf(run).between(trade.symbol, trade.openedAt, trade.closedAt ?? run.clock),
           tick: store.symbols.get(trade.symbol)?.minTick ?? DEFAULT_TICK,
           runDone: run.status === 'done',
           navAt: (time) => store.equity.navAt(runId, time),
-          lastClose: (time) => lastClose(trade.symbol, time),
+          lastClose: (time) => lastClose(run, trade.symbol, time),
           turnAt: (clock) => {
             const turn = store.turns.startedAt(runId, clock);
             return turn && { n: turn.n, summary: turn.summary, notes: store.notes.at(runId, clock, 'turn') };
@@ -207,7 +209,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     const ended = turn && turn.endedAt !== null ? turn : (store.turns.of(runId, 2).find((candidate) => candidate.endedAt !== null) ?? null);
     return {
       run: withNav(run),
-      positions: store.positions.of(runId).map((p) => ({ ...p, marketPrice: lastClose(p.symbol, run.clock) ?? Number.NaN })),
+      positions: store.positions.of(runId).map((p) => ({ ...p, marketPrice: lastClose(run, p.symbol, run.clock) ?? Number.NaN })),
       orders: store.orders.working(runId),
       events: ended?.events ?? [],
       strategy: store.strategy.latest(runId),
@@ -224,7 +226,13 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     if (blind) buildBlind(store);
     const shift = blind ? BLIND_SHIFT_MS : 0;
     const startTime = deskTime(input.startDay) + shift;
-    const clock = store.bars.timeAtOrBefore(eraOf(blind), startTime);
+    // The source the run plays on, pinned now: one only. None while a harvest moves the stocks to another; after one
+    // that failed on a few, the source most stocks are on, the others out of the run (no bars of its source).
+    const stocks = new Map<LabBarSource, number>();
+    for (const s of store.symbols.all()) if (s.harvestedAt !== null && LAB_UNIVERSE.some((item) => item.symbol === s.symbol)) stocks.set(s.source, (stocks.get(s.source) ?? 0) + 1);
+    if (stocks.size > 1 && store.harvestLock.held) throw new Error(t('Bougies de deux sources dans le labo ({sources}) : laisse finir la récolte avant de lancer un run.', { sources: [...stocks.keys()].join(', ') }));
+    const barSource = [...stocks].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'ibkr';
+    const clock = store.barsOf(barSource).timeAtOrBefore(eraOf(blind), startTime);
     if (clock === null) throw new Error(t('Aucune bougie avant le {day} : récolte l’historique d’abord.', { day: input.startDay }));
     const taken = input.fromRun ? store.strategy.all(input.fromRun.runId).find((s) => s.version === input.fromRun!.version) : null;
     if (input.fromRun && !taken) throw new Error(t('Stratégie introuvable : run {id}, version {version}.', { id: input.fromRun.runId, version: input.fromRun.version }));
@@ -260,6 +268,8 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
       notice: null,
       blind,
       source,
+      barSource,
+      companyEvents: store.events.any(),
     };
     store.runs.create(run);
     store.equity.record(run.id, { time: clock, nav: input.capital, cash: input.capital });
@@ -282,7 +292,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     const positions = new Map(store.positions.of(run.id).map((p) => [p.symbol, p]));
     let working = store.orders.working(run.id);
     const levels = wake.levels ?? [];
-    const previousClose = new Map<string, number>(levels.map((level) => [level.symbol, lastClose(level.symbol, clock) ?? Number.NaN]));
+    const previousClose = new Map<string, number>(levels.map((level) => [level.symbol, lastClose(run, level.symbol, clock) ?? Number.NaN]));
     let bars = 0;
     let filled = false;
     let levelHit = false;
@@ -293,14 +303,14 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
       return { clock, events, done: true };
     };
     while (true) {
-      const next = store.bars.nextTime(eraOf(run.blind), clock);
+      const next = barsOf(run).nextTime(eraOf(run.blind), clock);
       if (next === null) return finish(t('Fin de l’historique : la simulation est terminée.'));
       if (run.endTime !== null && next > run.endTime) return finish(t('Dernier jour du run atteint : la simulation est terminée.'));
       clock = next;
       bars++;
       const symbols = new Set([...working.map((o) => o.symbol), ...positions.keys(), ...levels.map((level) => level.symbol)]);
       for (const symbol of symbols) {
-        const bar = store.bars.at(symbol, clock);
+        const bar = barsOf(run).at(symbol, clock);
         if (!bar) continue;
         const mine = working.filter((o) => o.symbol === symbol);
         if (mine.length > 0) {
@@ -342,15 +352,16 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
         }
         previousClose.set(symbol, bar.close);
       }
-      // A dividend's ex-date on a stock held: the long is paid, the short pays.
-      for (const dividend of store.events.onDay('dividend', deskDay(clock))) {
+      // A dividend's ex-date on a stock held: the long is paid, the short pays. Not in a run made before the events were
+      // harvested: it played without them.
+      for (const dividend of run.companyEvents ? store.events.onDay('dividend', deskDay(clock), run.createdAt) : []) {
         const position = positions.get(dividend.symbol);
         if (!position || dividend.amount === null) continue;
         const paid = position.qty * dividend.amount * fxRate(run.fxToBase, position.currency);
         cash += paid;
         events.push({ at: clock, kind: 'dividend', symbol: dividend.symbol, text: t('Dividende {symbol} : {amount} par action, {paid} au compte.', { symbol: dividend.symbol, amount: dividend.amount, paid: Math.round(paid * 100) / 100 }) });
       }
-      store.equity.record(run.id, { time: clock, nav: navOf(cash, [...positions.values()], (symbol) => lastClose(symbol, clock), run.fxToBase), cash });
+      store.equity.record(run.id, { time: clock, nav: navOf(cash, [...positions.values()], (symbol) => lastClose(run, symbol, clock), run.fxToBase), cash });
       store.runs.update(run.id, { clock, cash });
       if (stopHere()) return { clock, events, done: false };
       if (bars >= LAB_DEFAULTS.maxBarsPerWake) {
@@ -412,6 +423,13 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     arm(runId, n, openedAt);
   }
 
+  // A run whose source's bars are gone, live and archived, does not resume on others: it says why and stays put.
+  const lost = (run: StoredRun) => {
+    if (barsOf(run).timeAtOrBefore(eraOf(run.blind), run.clock) !== null) return false;
+    store.runs.update(run.id, { notice: t('Les bougies {source} sur lesquelles ce run a joué ne sont plus dans le labo : il ne reprend pas sur d’autres.', { source: run.barSource }) });
+    return true;
+  };
+
   const next = (runId: string) => void beginTurn(runId).catch((failure: unknown) => log(`Labo : tour impossible sur ${runId} : ${failure instanceof Error ? failure.message : String(failure)}`));
 
   return {
@@ -431,6 +449,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     play(runId: string): LabRun | null {
       const run = store.runs.get(runId);
       if (!run || run.status === 'done') return run ? withNav(run) : null;
+      if (lost(run)) return this.run(runId);
       stepping.delete(runId);
       store.runs.update(runId, { status: 'playing', notice: null });
       next(runId);
@@ -440,6 +459,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     step(runId: string): LabRun | null {
       const run = store.runs.get(runId);
       if (!run || run.status === 'done') return run ? withNav(run) : null;
+      if (lost(run)) return this.run(runId);
       stepping.add(runId);
       store.runs.update(runId, { status: 'playing', notice: null });
       next(runId);

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
-import { MODE_COPY } from '../../../shared/copy.ts';
-import { ACCOUNT_CHOICES, type AccountChoice, type SessionState } from '../../../shared/schemas.ts';
+import { MODE_COPY, SIM_PRICES_COPY } from '../../../shared/copy.ts';
+import { ACCOUNT_CHOICES, SIM_PRICES, type AccountChoice, type MarketFeed, type SessionState, type SimPrices } from '../../../shared/schemas.ts';
 import { ApiError, errorText, getJson, postJson } from '../api.ts';
 import { Annunciator } from './Brand.tsx';
 import { GatewayScreen } from './GatewayScreen.tsx';
@@ -29,17 +29,27 @@ export const reconnect = () => window.dispatchEvent(new Event(RECONNECT));
 // servers), another account pickable meanwhile.
 type SwitchState = { kind: 'idle' } | { kind: 'switching' } | { kind: 'waiting'; to: AccountChoice } | { kind: 'failed'; message: string };
 
+// The Simulation on real prices beside its lamp: its source and delay, or why its stream is cut.
+function feedTitle(feed: MarketFeed): string {
+  const held = t('Flux Alpaca (SIP différé de 15 min) : {streamed} valeurs en direct sur {limit}, {polled} relues chaque minute.', { streamed: feed.streamed, limit: feed.limit, polled: feed.polled });
+  return feed.problem ? `${held}\n${feed.problem}` : held;
+}
+
 // The account the desk trades, picked as on TradingView's broker panel: IBKR's paper or live one, or the simulation, in
-// one click; the live one opens its login window when IBKR has not let the trader in yet.
-export function AccountSwitcher({ mode, connected }: { mode: AccountChoice; connected: boolean }) {
+// one click; the live one opens its login window when IBKR has not let the trader in yet. The Simulation runs on its own
+// prices or, with Alpaca's keys, on the real US ones.
+export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice; connected: boolean; feed?: MarketFeed | undefined }) {
   const [state, setState] = useState<SwitchState>({ kind: 'idle' });
+  const [realPrices, setRealPrices] = useState(false);
+  useEffect(() => void getJson<SessionState>(API.session).then((session) => setRealPrices(session.realPrices === true), () => undefined), []);
+  const prices: SimPrices = feed ? 'alpaca' : 'simulated';
   // The live gateway waits for its IBKR login: its window comes up here, as a broker's login on TradingView.
   const [loggingIn, setLoggingIn] = useState(false);
   const fail = (failure: unknown) => setState({ kind: 'failed', message: errorText(failure) });
 
-  const switchTo = (next: AccountChoice) => {
+  const switchTo = (next: AccountChoice, nextPrices?: SimPrices) => {
     setState({ kind: 'switching' });
-    postJson(API.accountSwitch, { mode: next, confirmLive: next === 'live' }).then(
+    postJson(API.accountSwitch, { mode: next, confirmLive: next === 'live', ...(nextPrices ? { prices: nextPrices } : {}) }).then(
       () => {
         setLoggingIn(false);
         setState({ kind: 'waiting', to: next });
@@ -142,15 +152,17 @@ export function AccountSwitcher({ mode, connected }: { mode: AccountChoice; conn
           // The account as an annunciator: green for the paper one, red for the one that trades real money, amber while
           // it changes or has no IBKR session.
           <Annunciator
-            lamp={changing || !connected ? 'amber' : live ? 'red' : 'green'}
-            title={connected ? undefined : t('{account} : aucune session IBKR. Reconnecte-le depuis ce menu.', { account: MODE_COPY[mode].account })}
+            lamp={changing || !connected || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
+            title={!connected ? t('{account} : aucune session IBKR. Reconnecte-le depuis ce menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
             {changing ? t('Changement…') : connected ? MODE_COPY[mode].account : t('Déconnecté')}
+            {/* The source where the account says its mode: real prices, how late, and a cut stream. */}
+            {!changing && feed && <span className="font-normal normal-case opacity-80">{feed.state === 'live' ? t('prix réels · différé 15 min') : t('prix réels · flux coupé')}</span>}
           </Annunciator>
         }
       >
         <div role="menu" aria-label={t('Comptes')} className="grid w-72">
-          {ACCOUNT_CHOICES.map((each) => (
+          {ACCOUNT_CHOICES.filter((each) => each !== 'sim').map((each) => (
             <button
               key={each}
               type="button"
@@ -167,6 +179,26 @@ export function AccountSwitcher({ mode, connected }: { mode: AccountChoice; conn
               <span className="shrink-0 text-2xs text-muted">{MODE_COPY[each].money}</span>
             </button>
           ))}
+          {/* The Simulation twice: on its own prices, and on the real ones once Alpaca's keys are set. */}
+          {SIM_PRICES.filter((each) => each === 'simulated' || realPrices || prices === each).map((each) => {
+            const current = mode === 'sim' && prices === each;
+            return (
+              <button
+                key={each}
+                type="button"
+                role="menuitemradio"
+                aria-checked={current}
+                popoverTarget={MENU_ID}
+                popoverTargetAction="hide"
+                disabled={(current && state.kind !== 'waiting') || state.kind === 'switching'}
+                onClick={() => switchTo('sim', each)}
+                className={`${option} ${current ? 'text-set' : 'text-ink-2'}`}
+              >
+                <span>{SIM_PRICES_COPY[each].label}</span>
+                <span className="shrink-0 text-2xs text-muted">{SIM_PRICES_COPY[each].money}</span>
+              </button>
+            );
+          })}
           {/* The simulation has no IBKR session to close. */}
           {connected && mode !== 'sim' && (
             <button

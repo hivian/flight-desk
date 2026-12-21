@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { HarvestStatus, LabRun, LabState, LabSymbol } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
@@ -47,6 +47,29 @@ describe('the lab routes', () => {
     const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(refused.statusCode).toBe(409);
     expect((await app.inject({ method: 'GET', url: `${API.lab}/harvest` })).json<HarvestStatus>().running).toBe(false);
+  });
+
+  it('harvests from Alpaca on any account once its keys are set, never the Simulation’s bars, and replaces only when no run plays', async () => {
+    await app.close();
+    const sim = new FakeGateway({ now: () => SIMULATED_NOW, tickMs: 0, simulated: true });
+    app = buildServer({ ...createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb }), allowedHosts: new Set(['localhost']), logger: false });
+    const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
+    expect(refused.statusCode).toBe(409);
+    expect(refused.json<{ error: string }>().error).toMatch(/clés Alpaca/);
+    expect((await app.inject({ method: 'POST', url: `${API.lab}/harvest`, payload: { replace: true } })).statusCode).toBe(409);
+
+    await app.close();
+    const keyed = createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb, alpacaDaily: () => async () => AAPL });
+    app = buildServer({ ...keyed, allowedHosts: new Set(['localhost']), logger: false });
+    keyed.lab.store.symbols.upsert({ symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
+    keyed.lab.store.symbols.harvested('AAPL', 1, 'ibkr', 'split');
+    labDb.prepare("INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, clock, status, max_turns, limits_json, cash) VALUES ('p', 'Joue', 1, 1, 'USD', '{}', 0, 0, 'playing', 1, '{}', 1)").run();
+    const playing = await app.inject({ method: 'POST', url: `${API.lab}/harvest`, payload: { replace: true } });
+    expect(playing.statusCode).toBe(409);
+    expect(playing.json<{ error: string }>().error).toMatch(/pause/);
+    const started = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
+    expect(started.json<HarvestStatus>()).toMatchObject({ running: true, source: 'alpaca', sources: ['ibkr'] });
+    await vi.waitFor(async () => expect((await app.inject({ method: 'GET', url: `${API.lab}/harvest` })).json<HarvestStatus>()).toMatchObject({ running: false, sources: ['alpaca', 'ibkr'] }));
   });
 
   it('lists the universe with what is harvested, and the harvest status', async () => {

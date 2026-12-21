@@ -28,7 +28,7 @@ const CAMERA_ICON = (
   </svg>
 );
 // Short enough for the bar; the full wording sits in the tooltip.
-const QUOTES_TAG = translated({ realtime: null, delayed: msg('Différé 15 min'), simulated: msg('Simulé') } as const);
+const QUOTES_TAG = translated({ realtime: null, delayed: msg('Différé 15 min'), simulated: msg('Simulé'), alpaca: msg('Différé 15 min'), unavailable: msg('Indisponible') } as const);
 
 // Between two groups of the bar, with room on each side: a group reads as one.
 const Divider = () => <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-rule" />;
@@ -129,7 +129,7 @@ export function TopBar(props: Props) {
 
   const quotes = QUOTES_TAG[instrument.quotes];
   const quotesTitle = QUOTES_COPY[instrument.quotes] ?? undefined;
-  const quotesWarn = instrument.quotes === 'delayed';
+  const quotesWarn = instrument.quotes === 'delayed' || instrument.quotes === 'unavailable';
 
   return (
     <header className="panel-metal relative col-span-full flex flex-wrap items-center gap-x-1 gap-y-2 border-b border-rule bg-panel px-3 py-1.5 desk:flex-nowrap">
@@ -224,7 +224,7 @@ export function TopBar(props: Props) {
       </div>
       {/* Always on screen, whatever the view or the width: the account's lamp, the eye, the settings. */}
       <div className="ml-3 flex shrink-0 items-center gap-3 max-desk:order-2 max-desk:ml-auto max-desk:gap-2">
-        {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} />}
+        {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} feed={props.account.feed} />}
         <IncognitoToggle />
         <button
           type="button"

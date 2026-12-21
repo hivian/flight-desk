@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/i18n.ts';
-import { LAB_NOTE_KINDS, LabProposalChange, LabRunChange, LabRunInput, type LabSymbol } from '../../../shared/lab.ts';
+import { HarvestRequest, LAB_NOTE_KINDS, LabProposalChange, LabRunChange, LabRunInput, type LabSymbol } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import { parsed } from '../http.ts';
@@ -73,8 +73,10 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
     if (!query) return reply;
     const run = store.runs.get(request.params.id);
     if (!run) return reply.code(404).send(RUN_MISSING());
-    if (query.from === undefined) return store.bars.upTo(query.symbol, run.clock, query.count);
-    return store.bars.between(query.symbol, query.from, Math.min(query.to ?? run.clock, run.clock)).slice(-MAX_BARS);
+    // The bars of the run's own source, archived if the stocks were harvested again since: the ones it traded on.
+    const bars = store.barsOf(run.barSource);
+    if (query.from === undefined) return bars.upTo(query.symbol, run.clock, query.count);
+    return bars.between(query.symbol, query.from, Math.min(query.to ?? run.clock, run.clock)).slice(-MAX_BARS);
   });
 
   app.get<Params>(`${one}/trades`, async (request, reply) => (store.runs.get(request.params.id) ? player.tradesInFull(request.params.id) : reply.code(404).send(RUN_MISSING())));
@@ -113,7 +115,7 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
   app.get(`${API.lab}/symbols`, async (): Promise<LabSymbol[]> => {
     const kept = new Map(store.symbols.all().map((s) => [s.symbol, s]));
     return LAB_UNIVERSE.map(
-      (item) => kept.get(item.symbol) ?? { symbol: item.symbol, name: item.name, currency: item.currency as LabSymbol['currency'], exchange: item.primaryExchange, minTick: DEFAULT_TICK, isin: null, bars: 0, from: null, to: null, harvestedAt: null, failed: null },
+      (item) => kept.get(item.symbol) ?? { symbol: item.symbol, name: item.name, currency: item.currency as LabSymbol['currency'], exchange: item.primaryExchange, minTick: DEFAULT_TICK, isin: null, bars: 0, from: null, to: null, harvestedAt: null, failed: null, source: 'ibkr', adjustment: 'split' },
     );
   });
 
@@ -131,6 +133,17 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
   });
 
   app.get(`${API.lab}/harvest`, async () => harvester.status());
-  // Never on the live session: the harvest follows contracts and asks IBKR for history, the paper gateway does that.
-  app.post(`${API.lab}/harvest`, async (_request, reply) => (gateway.account().mode === 'live' ? reply.code(409).send({ error: t('La récolte se fait depuis le compte démo, jamais depuis le réel.') }) : harvester.start()));
+  // From Alpaca once its keys are set, whatever the account. Without them, from the broker, never on the live session
+  // (the harvest follows contracts and asks IBKR for history, the paper gateway does that) nor on the Simulation, whose
+  // prices are its own. Harvesting again from Alpaca (`replace`) rewrites the bars the runs read: never while one plays.
+  app.post(`${API.lab}/harvest`, async (request, reply) => {
+    const body = parsed(HarvestRequest, request.body ?? {}, reply);
+    if (!body) return reply;
+    const status = harvester.status();
+    if (body.replace && status.source !== 'alpaca') return reply.code(409).send({ error: t('Récolter à nouveau depuis Alpaca demande ses clés (Réglages › Données).') });
+    if (body.replace && store.runs.all().some((run) => run.status === 'playing')) return reply.code(409).send({ error: t('Un run joue : mets-le en pause avant de remplacer les bougies qu’il lit.') });
+    if (status.source !== 'alpaca' && gateway.account().mode === 'live') return reply.code(409).send({ error: t('La récolte se fait depuis le compte démo, jamais depuis le réel.') });
+    if (status.source !== 'alpaca' && gateway.account().simulated) return reply.code(409).send({ error: t('La Simulation n’a pas de vraies bougies : récolte depuis le compte démo, ou pose tes clés Alpaca.') });
+    return harvester.start(body);
+  });
 }

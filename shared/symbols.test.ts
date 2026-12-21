@@ -56,5 +56,8 @@ describe('hasExtendedHours', () => {
     expect(hasExtendedHours({ symbol: '9880', currency: 'HKD', exchange: 'SEHK' })).toBe(false);
     expect(hasExtendedHours({ symbol: 'NQ1!', currency: 'USD', exchange: 'CME' })).toBe(false);
     expect(hasExtendedHours({ symbol: 'BTC.USD', currency: 'USD', exchange: 'ZEROHASH' })).toBe(false);
+    // Found by a typed search in the Simulation on real prices: priced by Alpaca, a US stock, its listing unknown.
+    expect(hasExtendedHours({ symbol: 'PLTR', currency: 'USD', exchange: 'SMART', quotes: 'alpaca' })).toBe(true);
+    expect(hasExtendedHours({ symbol: 'PLTR', currency: 'USD', exchange: 'SMART' })).toBe(false);
   });
 });
