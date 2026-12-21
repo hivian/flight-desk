@@ -1,5 +1,5 @@
 import { t } from '../../../shared/i18n.ts';
-import { LEVEL_COPY, MODE_COPY } from '../../../shared/copy.ts';
+import { atBroker, LEVEL_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import type { TickRule } from '../../../shared/risk.ts';
 import { accountChoice, type Account, type WorkingOrder } from '../../../shared/schemas.ts';
 import { formatCount, formatPrice } from '../format.ts';
@@ -29,27 +29,28 @@ function Ask({ merge, account, tickOf, onConfirm, onClose }: Omit<Props, 'merge'
   const { from, into } = merge;
   const qty = from.qty + into.qty;
   const word = LEVEL_COPY[into.role].label;
-  const price = into.price === null ? 'au marché' : `à ${formatPrice(into.price, tickOf)}`;
-  // Cancelled at IBKR, the dropped one takes its other leg with it: their OCA group goes together.
+  const price = into.price === null ? t('au marché') : t('à {price}', { price: formatPrice(into.price, tickOf) });
+  const where = atBroker(account?.simulated);
+  // Cancelled at the broker, the dropped one takes its other leg with it: their OCA group goes together.
   const alongside = from.bracket === null ? [] : (account?.orders ?? []).filter((o) => o.bracket === from.bracket && o.id !== from.id && o.role !== 'entry');
   const shrinking = (account?.orders ?? []).filter((o) => into.bracket !== null && o.bracket === into.bracket && o.id !== into.id && o.role !== into.role && o.qty < qty);
   return (
     <div className="grid gap-4 p-4">
       <h2 className="font-bold">
-        Fusionner en un {word.toLowerCase()} de {formatCount(qty)} ?
+        {t('Fusionner en un {order} de {qty} ?', { order: word.toLowerCase(), qty: formatCount(qty) })}
       </h2>
       <p className="text-ink-2">
-        {word} {into.symbol} de {formatCount(from.qty)} + {word.toLowerCase()} de {formatCount(into.qty)} : un seul ordre de {formatCount(qty)} actions {price}.
-        {account ? ` ${MODE_COPY[accountChoice(account)].account}.` : ''} Celui de {formatCount(from.qty)} est annulé chez IBKR.
+        {t('{order} {symbol} de {from} + {lower} de {into} : un seul ordre de {qty} actions {price}.', { order: word, symbol: into.symbol, from: formatCount(from.qty), lower: word.toLowerCase(), into: formatCount(into.qty), qty: formatCount(qty), price })}
+        {account ? ` ${MODE_COPY[accountChoice(account)].account}.` : ''} {t('Celui de {qty} est annulé {where}.', { qty: formatCount(from.qty), where })}
       </p>
       {alongside.map((o) => (
         <p key={o.id} className="text-2xs text-warning">
-          {LEVEL_COPY[o.role].subject} lié à celui de {formatCount(from.qty)} est annulé avec lui chez IBKR.
+          {t('{leg} lié à celui de {qty} est annulé avec lui {where}.', { leg: LEVEL_COPY[o.role].subject, qty: formatCount(from.qty), where })}
         </p>
       ))}
       {shrinking.map((o) => (
         <p key={o.id} role="alert" className="text-2xs text-warning">
-          {LEVEL_COPY[o.role].subject} lié de {formatCount(o.qty)}, exécuté, annulera cet ordre chez IBKR : le reste de la position n'aura plus de {word.toLowerCase()}.
+          {t("{leg} lié de {qty}, exécuté, annulera cet ordre {where} : le reste de la position n'aura plus de {order}.", { leg: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), where, order: word.toLowerCase() })}
         </p>
       ))}
       <div className="flex justify-end gap-2">

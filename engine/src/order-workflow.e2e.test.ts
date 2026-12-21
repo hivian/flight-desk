@@ -133,8 +133,8 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     const asked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
     await asked.getByText('Son stop et son objectif partent avec elle.').waitFor();
     await asked.getByRole('button', { name: "Supprimer l'ordre" }).click();
-    // The stock's last order gone, its section goes with it.
-    await pendingOrders().waitFor({ state: 'detached' });
+    // The stock's last order gone, its confirmation stays where the section was.
+    await pendingOrders().getByText('Ordre annulé.').waitFor();
     expect(broker.account().orders.filter((o) => o.ownedByDesk)).toEqual([]);
     expect(db.prepare('SELECT change FROM order_change ORDER BY id').all()).toEqual([{ change: 'price' }, { change: 'cancel' }]);
   });

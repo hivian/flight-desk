@@ -45,6 +45,8 @@ type Props = {
   current: string;
   onPick: (symbol: string) => void;
   onAdd: () => void;
+  // On the Simulation: its scanner is Alpaca's screener, not IBKR's.
+  simulated?: boolean;
 };
 
 type Naming = { kind: 'create' } | { kind: 'rename'; list: Watchlist } | { kind: 'section' } | { kind: 'rename-section'; id: string; title: string };
@@ -56,7 +58,7 @@ const NAMING: Record<Naming['kind'], { title: string; submit: string; placeholde
   'rename-section': { title: msg('Renommer la section'), submit: msg('Renommer'), placeholder: SECTION_EXAMPLES },
 });
 
-export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes, positions, current, onPick, onAdd }: Props) {
+export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes, positions, current, onPick, onAdd, simulated = false }: Props) {
   const [naming, setNaming] = useState<Naming | null>(null);
   const [deleting, setDeleting] = useState<Watchlist | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -201,11 +203,11 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
               popoverTarget={LIST_MENU}
               popoverTargetAction="hide"
               onClick={() => setScanning(true)}
-              title={t('Le scanner d’IBKR : des valeurs hors de tes listes')}
+              title={simulated ? t('Le screener d’Alpaca : des valeurs hors de tes listes') : t('Le scanner d’IBKR : des valeurs hors de tes listes')}
               className={`flex items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised ${scanning ? 'text-set' : 'text-ink-2'}`}
             >
               {t('Scanner')}
-              <span className="text-2xs text-muted">IBKR</span>
+              <span className="text-2xs text-muted">{simulated ? 'Alpaca' : 'IBKR'}</span>
             </button>
             <span className="my-1 h-px bg-rule" aria-hidden="true" />
             {[

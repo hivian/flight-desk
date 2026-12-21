@@ -92,6 +92,18 @@ type SimpleReadiness = {
 
 // The same rules the engine applies to an order alone (place-simple.ts), read before it is sent: what blocks it, in
 // the order the trader fills the ticket.
+// An exit past the shares held, with the exits already working: what IBKR would do with it named on its accounts.
+const OVER_HELD = {
+  SELL: {
+    ibkr: msg('Le stop ou l’objectif vend déjà {working} actions : cette vente de {qty} dépasserait les {held} détenues, IBKR la refuserait comme vente à découvert. Solde la position, ou annule-les d’abord.'),
+    sim: msg('Le stop ou l’objectif vend déjà {working} actions : cette vente de {qty} dépasserait les {held} détenues. Solde la position, ou annule-les d’abord.'),
+  },
+  BUY: {
+    ibkr: msg('Le stop ou l’objectif rachète déjà {working} actions : ce rachat de {qty} dépasserait les {held} à découvert, IBKR le refuserait. Solde la position, ou annule-les d’abord.'),
+    sim: msg('Le stop ou l’objectif rachète déjà {working} actions : ce rachat de {qty} dépasserait les {held} à découvert. Solde la position, ou annule-les d’abord.'),
+  },
+} as const;
+
 export function simpleOrderReadiness({ symbol, account, action, orderType, price, limitPrice = null, qty, legs, lastPrice, cashQty = null, lot = 1, limitConfig }: SimpleInput): SimpleReadiness {
   const side = sideOf(action);
   const held = account.positions.find((p) => p.symbol === symbol)?.qty ?? 0;
@@ -121,9 +133,7 @@ export function simpleOrderReadiness({ symbol, account, action, orderType, price
     (!market && qty !== null && alone.length === 1 && alone[0]!.role !== exitRole(orderType) && exposureWithPair(working, alone[0]!.qty, qty) <= Math.abs(held));
   const overHeld =
     closes && !handled && qty !== null && working > 0 && qty + working > Math.abs(held)
-      ? action === 'SELL'
-        ? t('Le stop ou l’objectif vend déjà {working} actions : cette vente de {qty} dépasserait les {held} détenues, IBKR la refuserait comme vente à découvert. Solde la position, ou annule-les d’abord.', { working, qty, held: Math.abs(held) })
-        : t('Le stop ou l’objectif rachète déjà {working} actions : ce rachat de {qty} dépasserait les {held} à découvert, IBKR le refuserait. Solde la position, ou annule-les d’abord.', { working, qty, held: Math.abs(held) })
+      ? t(OVER_HELD[action][account.simulated ? 'sim' : 'ibkr'], { working, qty, held: Math.abs(held) })
       : null;
   const crypto = isCryptoSymbol(symbol);
   const blocker =

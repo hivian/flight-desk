@@ -1,4 +1,4 @@
-import { LEVEL_COPY, MODE_COPY } from '../../../shared/copy.ts';
+import { atBroker, LEVEL_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import type { TickRule } from '../../../shared/risk.ts';
 import { closesPosition } from '../../../shared/orders.ts';
 import { accountChoice, type Account, type WorkingOrder } from '../../../shared/schemas.ts';
@@ -45,7 +45,7 @@ function Ask({ order, account, tickOf, onConfirm, onClose }: Omit<Props, 'order'
         {order.price === null
           ? t('{level} de {qty} actions au marché.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty) })
           : t('{level} de {qty} actions à {price}.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty), price: formatPrice(order.price, tickOf) })}
-        {where} {t('Annulé chez IBKR, il ne revient pas.')}
+        {where} {t('Annulé {where}, il ne revient pas.', { where: atBroker(account?.simulated) })}
       </p>
       {order.role === 'entry' && order.bracket !== null && <p className="text-2xs text-ink-2">{t('Son stop et son objectif partent avec elle.')}</p>}
       {alongside.map((o) => (

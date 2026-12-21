@@ -33,7 +33,8 @@ export const STATUS: Record<PlaceOrderResult['kind'], number> = {
   rest_failed: 502,
 };
 
-export function orderResponse(result: PlaceOrderResult, side: Side): OrderPlaced | ApiErrorBody {
+// simulated: the order went to the Simulation, not to IBKR; its refusals say so.
+export function orderResponse(result: PlaceOrderResult, side: Side, simulated = false): OrderPlaced | ApiErrorBody {
   switch (result.kind) {
     case 'placed': {
       const { kind: _kind, ...placed } = result;
@@ -57,7 +58,9 @@ export function orderResponse(result: PlaceOrderResult, side: Side): OrderPlaced
       return { error: `${marketRefusalMessage(result.refusal)} ${t("L'ordre n'est pas parti.")}` };
     case 'no_price':
       return {
-        error: t("{what} demande le cours en temps réel de la dernière minute, et IBKR n'en donne pas (marché fermé, cotations différées ou titre sans échange) : l'ordre n'est pas parti. Prends un ordre limite.", { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') }),
+        error: simulated
+          ? t("{what} demande un cours, et la Simulation n'en a pas pour ce titre (Alpaca ne cote que les actions américaines) : l'ordre n'est pas parti.", { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') })
+          : t("{what} demande le cours en temps réel de la dernière minute, et IBKR n'en donne pas (marché fermé, cotations différées ou titre sans échange) : l'ordre n'est pas parti. Prends un ordre limite.", { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') }),
       };
     case 'cap':
       return {
@@ -67,7 +70,7 @@ export function orderResponse(result: PlaceOrderResult, side: Side): OrderPlaced
       return { error: dayLockMessage(result.reached)! };
     case 'refused':
       return {
-        error: `${t("IBKR a refusé l'ordre ({reason}) : il n'est pas parti.", { reason: result.reason })}${result.journalError ? ` ${t("Échec d'écriture au journal : {error}", { error: result.journalError })}` : ''}`,
+        error: `${simulated ? t("La Simulation a refusé l'ordre ({reason}) : il n'est pas parti.", { reason: result.reason }) : t("IBKR a refusé l'ordre ({reason}) : il n'est pas parti.", { reason: result.reason })}${result.journalError ? ` ${t("Échec d'écriture au journal : {error}", { error: result.journalError })}` : ''}`,
         notPlaced: true,
       };
     case 'exit_refused':
@@ -176,7 +179,7 @@ export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDe
     const placing = { ...trading, limitConfig: limits.current(), maxOrderValue, lastPrice: quotes.last, filledBy: executions.filledBy };
     const result = body.kind === 'simple' ? await placeSimpleOrder(placing, body) : await placeOrder(placing, body);
     // The broker's own emit tells the page of the change; a refused order changes nothing.
-    const answer = orderResponse(result, body.kind === 'simple' ? sideOf(body.action) : body.side);
+    const answer = orderResponse(result, body.kind === 'simple' ? sideOf(body.action) : body.side, gateway.account().simulated);
     // Why an order did not go, in the journal: the trader's page may have missed it.
     if (result.kind !== 'placed') request.log.warn({ order: body.symbol, refused: result.kind, reason: 'error' in answer ? answer.error : null }, 'Ordre non passé');
     return reply.code(STATUS[result.kind]).send(answer);

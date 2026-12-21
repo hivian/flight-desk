@@ -5,15 +5,9 @@ import type { Db } from '../db/database.ts';
 
 // The first list's name, the same word in both of the desk's languages.
 export const FIRST_LIST = 'Watchlist';
-// The first list on an empty desk; the lists are managed in the desk from then on.
-export const FIRST_WATCHLIST: readonly WatchItem[] = [
-  { symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' },
-  { symbol: 'NVDA', currency: 'USD', primaryExchange: 'NASDAQ' },
-  { symbol: 'MSFT', currency: 'USD', primaryExchange: 'NASDAQ' },
-  { symbol: 'ASML', currency: 'EUR', primaryExchange: 'AEB' },
-  { symbol: 'AIR', currency: 'EUR', primaryExchange: 'SBF' },
-  { symbol: 'TTE', currency: 'EUR', primaryExchange: 'SBF' },
-];
+// The first list on an empty desk, US stocks: the Simulation prices them, IB Gateway too. The lists are managed in the
+// desk from then on; a desk that has lists keeps them.
+export const FIRST_WATCHLIST: readonly WatchItem[] = ['AAPL', 'NVDA', 'MSFT', 'AMZN', 'META', 'TSLA'].map((symbol) => ({ symbol, currency: 'USD', primaryExchange: 'NASDAQ' }));
 
 type Entry = WatchItem & { watchlistId: string; position: number };
 type Section = { id: string; watchlistId: string; title: string; position: number };

@@ -139,6 +139,9 @@ type Props = {
 
 // Orders of the stock on screen, from every client; the desk changes only its own. A price typed here or dragged on
 // the chart is the order's one draft, applied or put back from here.
+// How long a change's outcome stays once the stock has no order left to show it beside.
+const OUTCOME_MS = 6_000;
+
 export function PendingOrders({ orders, account, drafts, tickOf, onDraft, cancelAsked = null }: Props) {
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState<WorkingOrder | null>(null);
@@ -147,7 +150,13 @@ export function PendingOrders({ orders, account, drafts, tickOf, onDraft, cancel
     const order = cancelAsked && orders.find((o) => o.id === cancelAsked.orderId);
     if (order) setAsking(order);
   }, [cancelAsked?.at]);
-  if (orders.length === 0) return null;
+  // The stock's last order cancelled: its outcome stays a moment where the section was, then the section goes.
+  useEffect(() => {
+    if (orders.length > 0 || !outcome) return;
+    const gone = setTimeout(() => setOutcome(null), OUTCOME_MS);
+    return () => clearTimeout(gone);
+  }, [orders.length, outcome]);
+  if (orders.length === 0 && !outcome) return null;
 
   const change: Change = (call, done, after) => {
     setBusy(true);

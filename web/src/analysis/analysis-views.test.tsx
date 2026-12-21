@@ -60,6 +60,18 @@ describe('analysis views', () => {
     expect(screen.getByText('Pouvoir d’achat').parentElement!.textContent).toMatch(/—/);
   });
 
+  it('says the Simulation’s figures as its own, its margin gauge with nothing sold of itself, and never IBKR', () => {
+    const account = {
+      simulated: true, baseCurrency: 'USD', nav: 50_000, grossPositionValue: 3_600, marginCushion: 1,
+      balances: { cash: 46_400, unrealizedPnl: 0, realizedPnl: 0, availableFunds: 46_400, buyingPower: 46_400, initMargin: 0, maintMargin: 0, excessLiquidity: 50_000 },
+    } as unknown as Account;
+    render(<AccountNow account={account} />);
+    expect(screen.getByText(/^Les chiffres de la Simulation en direct/)).toBeTruthy();
+    expect(screen.getByText('Réserve de marge 100 %, confortable : la Simulation ne vend rien d’elle-même.')).toBeTruthy();
+    expect(screen.getByRole('meter')).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/IBKR/);
+  });
+
   it("shows the day's realized as the desk matches the trades, IBKR's average-cost figure below", () => {
     const account = {
       baseCurrency: 'EUR', nav: 26_000, grossPositionValue: 30_000, marginCushion: 0.3,

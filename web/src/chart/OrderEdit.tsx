@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { API } from '../../../shared/api.ts';
-import { LEVEL_COPY, ORDER_TYPE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
+import { atBroker, LEVEL_COPY, ORDER_TYPE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
 import type { Account, WorkingOrder } from '../../../shared/schemas.ts';
@@ -20,7 +20,7 @@ type Props = {
 };
 
 // A stop or a target of the desk, opened by a double click on its line: its price, and its quantity for part of the
-// position, applied at IBKR on its button, the price first; or the order cancelled.
+// position, applied at the broker on its button, the price first; or the order cancelled.
 export function OrderEdit({ order, account, tickOf, onDone, onCancelOrder, onClose, extendedHours = false }: Props) {
   return (
     <Dialog open={order !== null} label={t("Modifier l'ordre")} onClose={onClose} movable className="mt-[18vh] w-[min(400px,calc(100vw-32px))]">
@@ -53,8 +53,8 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
   const warning =
     qty !== null && held > 0 && qty < held
       ? order.role === 'target'
-        ? `Exécuté en entier, cet objectif annulera son stop chez IBKR : ${formatCount(held - qty)} actions resteront sans stop.`
-        : `Ce stop ne protégera que ${formatCount(qty)} des ${formatCount(held)} actions.`
+        ? t('Exécuté en entier, cet objectif annulera son stop {where} : {count} actions resteront sans stop.', { where: atBroker(account?.simulated), count: formatCount(held - qty) })
+        : t('Ce stop ne protégera que {qty} des {held} actions.', { qty: formatCount(qty), held: formatCount(held) })
       : null;
   const changes = [
     ...(price !== null && price !== order.price ? [{ price }] : []),
@@ -65,7 +65,7 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
     setBusy(true);
     try {
       for (const change of changes) await patchJson(`${API.orders}/${encodeURIComponent(order.id)}`, change);
-      onDone({ ok: true, text: `${word} de ${order.symbol} modifié chez IBKR.` });
+      onDone({ ok: true, text: t('{order} de {symbol} modifié {where}.', { order: word, symbol: order.symbol, where: atBroker(account?.simulated) }) });
       onClose();
     } catch (failure) {
       onDone({ ok: false, text: errorText(failure) });
@@ -121,7 +121,7 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
           {t('Annuler')}
         </button>
         <button type="submit" disabled={busy || changes.length === 0 || price === null || qty === null} className="btn btn-primary">
-          {busy ? 'Envoi…' : 'Appliquer chez IBKR'}
+          {busy ? t('Envoi…') : account?.simulated ? t('Appliquer') : t('Appliquer chez IBKR')}
         </button>
       </div>
     </form>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WatchItem } from '../../../shared/schemas.ts';
 import { openDatabase } from '../db/database.ts';
-import { createWatchlistStore } from './watchlists-store.ts';
+import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlists-store.ts';
 
 const AIR: WatchItem = { symbol: 'AIR', currency: 'EUR', primaryExchange: 'SBF' };
 const AAPL: WatchItem = { symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' };
@@ -25,6 +25,18 @@ describe('watchlist store', () => {
         ],
       },
     ]);
+  });
+
+  it("opens an empty desk on US stocks only, which the Simulation prices, and leaves a desk's own lists as they are", () => {
+    const fresh = createWatchlistStore(openDatabase(':memory:'));
+    fresh.seed(FIRST_LIST, FIRST_WATCHLIST);
+    expect(fresh.followed().every((item) => item.currency === 'USD')).toBe(true);
+    expect(fresh.followed()).toHaveLength(FIRST_WATCHLIST.length);
+    // A desk opened before keeps its Paris stocks.
+    const kept = createWatchlistStore(openDatabase(':memory:'));
+    kept.add(kept.create('Europe'), AIR);
+    kept.seed(FIRST_LIST, FIRST_WATCHLIST);
+    expect(kept.all().map((list) => [list.name, list.symbols])).toEqual([['Europe', ['AIR']]]);
   });
 
   it('keeps each list in the trader order, follows a stock once across lists, and lets a list go with its entries', () => {
