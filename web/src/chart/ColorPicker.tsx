@@ -71,7 +71,7 @@ export function ColorPicker({ label, value, onChange }: { label: string; value: 
           >
             <input
               type="color"
-              aria-label={`${label} : autre couleur`}
+              aria-label={t('{label} : {color}', { label, color: t('autre couleur') })}
               value={custom ?? '#b4b8bc'}
               onChange={(event) => onChange(event.target.value as `#${string}`)}
               className="absolute inset-0 cursor-pointer opacity-0"

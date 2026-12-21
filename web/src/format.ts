@@ -42,14 +42,15 @@ export function parseDecimal(text: string): number | null {
 }
 
 // Dates are kept in UTC and shown on the browser's clock, in the desk's language: the formatter is made when it is
-// used, for the language of that moment, and kept per language (a module's constant would keep the first one).
+// used, for the language of that moment, and kept per language (a module's constant would keep the first one). Hours
+// run 00 to 23 in either language, as the clocks of the top bar and IBKR's give them: no « 02:00 PM ».
 export type DateFormat = { format: (at: number | Date) => string };
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
 export const dateFormat = (options: Intl.DateTimeFormatOptions): DateFormat => ({
   format: (at) => {
     const key = `${locale()}|${JSON.stringify(options)}`;
     let made = dateFormats.get(key);
-    if (!made) dateFormats.set(key, (made = new Intl.DateTimeFormat(locale(), options)));
+    if (!made) dateFormats.set(key, (made = new Intl.DateTimeFormat(locale(), { hourCycle: 'h23', ...options })));
     return made.format(at);
   },
 });

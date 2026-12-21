@@ -1,7 +1,7 @@
 import { messageOf } from '../../../shared/errors.ts';
 import { deskDay } from '../../../shared/time.ts';
 import { againstPosition, livePrice } from '../../../shared/orders.ts';
-import { dayLock, evaluateOrder, fxRate, isOnTick, marketRefusal, planIssue, tickRule, type MarketRefusal, type PlanIssue } from '../../../shared/risk.ts';
+import { dayLock, evaluateOrder, fxRate, isOnTick, marketRefusal, measuredPlan, planIssue, tickRule, type MarketRefusal, type PlanIssue } from '../../../shared/risk.ts';
 import {
   chartOnly,
   lotOf,
@@ -179,7 +179,7 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
   if (refusal) return { kind: 'market', refusal };
   // A market order fills at the market, not at the plan's entry: its risk is measured from the last price. A trailing
   // stop's from its first level, the stop price.
-  const measured = order.orderType === 'MKT' && last !== null ? { ...order, entry: last } : order;
+  const measured = measuredPlan(order, order.orderType, last);
   const evaluated = evaluateOrder(measured, order.qty, account, fxRate(account.fxToBase, instrument.currency), limitConfig, order.symbol);
   const cap = deps.maxOrderValue;
   if (cap != null && !(evaluated.exposure.notional <= cap)) {

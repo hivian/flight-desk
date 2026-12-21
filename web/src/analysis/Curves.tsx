@@ -62,7 +62,7 @@ export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; u
         const { trade } = points[i - 1]!;
         return (
           <>
-            {trade.symbol}, {DATE_TIME.format(trade.closedAt)} :{' '}
+            {trade.symbol}, {t('{label} :', { label: DATE_TIME.format(trade.closedAt) })}{' '}
             <span className={signClass(unit === 'money' ? trade.pnl : (trade.r ?? 0))}>
               {unit === 'money' ? <Money value={trade.pnl} currency={currency} signed /> : trade.r === null ? 'sans R' : formatR(trade.r, true)}
             </span>
@@ -88,7 +88,7 @@ export function AccountCurve({ stats, currency, count }: { stats: AccountStats; 
         const day = stats.days[i]!;
         return (
           <>
-            {DAY.format(Date.parse(day.day))} : <span className="text-ink"><Money value={day.nav} currency={currency} /></span>
+            {t('{label} :', { label: DAY.format(Date.parse(day.day)) })} <span className="text-ink"><Money value={day.nav} currency={currency} /></span>
             {day.flows !== 0 && t(', dont {amount} de dépôt ou retrait', { amount: formatMoney(day.flows, currency, true) })}
           </>
         );

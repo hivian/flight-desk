@@ -22,7 +22,7 @@ const placed = (price: number): Planned => ({ price, source: 'placed' });
 type Case = { legs: LabOrder[]; fills: LabFill[]; changes?: LabOrderChange[]; planned?: Record<string, { stop: Planned; target: Planned }>; closedAt: number | null; entryPrice?: number; qty?: number; side?: 'LONG' | 'SHORT'; bars?: Bar[]; runDone?: boolean; stop?: number | null };
 const detail = (c: Case) => {
   const input: DetailInput = {
-    trade: { side: c.side ?? 'LONG', openedAt: c.fills[0]!.executedAt, closedAt: c.closedAt, entryPrice: c.entryPrice ?? 100, qty: c.qty ?? 20, entryFxToBase: 1, execIds: c.fills.map((f) => f.execId) },
+    trade: { side: c.side ?? 'LONG', openedAt: c.fills[0]!.executedAt, closedAt: c.closedAt, entryPrice: c.entryPrice ?? 100, maxQty: c.qty ?? 20, entryFxToBase: 1, execIds: c.fills.map((f) => f.execId) },
     fills: c.fills,
     changes: c.changes ?? [],
     legs: c.legs,

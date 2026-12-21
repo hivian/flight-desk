@@ -30,9 +30,9 @@ const money = (value: number, currency: ListingCurrency) => formatMoney(value, c
 const price = formatQuote;
 // Discord shows the first line in bold, as Hermes' verdicts do: what happened, then the detail.
 export const titled = (title: string, ...lines: string[]) => [`**${title}**`, ...lines].join('\n');
-// A time of day in the desk's zone, as the messages give it.
+// A time of day in the desk's zone, as the messages give it: 00 to 23 in either language, as the page does.
 export const clock = (at: number) =>
-  new Intl.DateTimeFormat(locale(), { timeZone: deskTimeZone, hour: '2-digit', minute: '2-digit' }).format(at);
+  new Intl.DateTimeFormat(locale(), { timeZone: deskTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
 
 // What deserves the trader's attention now. While the broker is out of reach every figure is stale: nothing is
 // reported, the lost link itself neither (the page shows it; its message removed 9 Dec. 2026).

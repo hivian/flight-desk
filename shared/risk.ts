@@ -228,6 +228,12 @@ export function evaluateOrder(plan: Plan, qty: number, account: Account, fxToBas
   return { exposure: evaluated, checks: checks(evaluated, account, config, symbol === undefined ? undefined : { symbol, side: plan.side, fxToBase }) };
 }
 
+// The plan as its entry fills, its risk measured from there: an order at the market at the last price, a limit or a
+// stop entry at its own price, the worst it fills at. Without a last price, the plan's entry.
+export function measuredPlan<P extends Plan>(plan: P, orderType: OrderType, last: number | null): P {
+  return orderType === 'MKT' && last !== null && last > 0 ? { ...plan, entry: last } : plan;
+}
+
 // Against the market as it stands: a stop already crossed would close the trade as soon as it opens, a stop entry
 // on the wrong side of the price would fill at once, above the planned entry, with more at risk than measured, and an
 // exit alone through the price would fill at once too.

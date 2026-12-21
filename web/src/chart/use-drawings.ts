@@ -84,7 +84,7 @@ export function useDrawings(chart: KChart | null, symbol: string, prefs: Drawing
   const sync = (request: Promise<unknown>, failed: string) =>
     request.then(
       () => setSyncError(null),
-      (failure: unknown) => setSyncError(`${t(failed)} : ${errorText(failure)}`),
+      (failure: unknown) => setSyncError(`${t('{label} :', { label: t(failed) })} ${errorText(failure)}`),
     );
   // The stock's drawings as the engine holds them, for the object tree; the tree's fields by drawing, read as they save.
   const shown = useRef(symbol);

@@ -1,9 +1,11 @@
 import type { Currency, Side, TradeSummary } from '../../../shared/schemas.ts';
 import type { BrokerExecution } from '../broker/gateway.ts';
 
-// A trade as the fills make it: the summary's own figures (qty the largest size held; the entry unknown for a position
-// opened before the first recorded fill; the P&L once closed with its entry known), and what ties it to the fills.
+// A trade as the fills make it: the summary's own figures (qty the largest size held, an open one's the size held now;
+// the entry unknown for a position opened before the first recorded fill; the P&L once closed with its entry known),
+// its largest size apart (the risk it took), and what ties it to the fills.
 export type Trade = Pick<TradeSummary, 'symbol' | 'currency' | 'side' | 'openedAt' | 'closedAt' | 'qty' | 'entryPrice' | 'exitPrice' | 'pnl' | 'commissions'> & {
+  maxQty: number;
   entryFxToBase: number | null;
   orderRefs: string[];
   execIds: string[];
@@ -55,7 +57,7 @@ const averagePrice = (legs: Leg[]) => {
 };
 const baseValue = (legs: Leg[]) => legs.reduce((sum, leg) => sum + leg.qty * leg.price * leg.fx, 0);
 
-function finish(trade: Building, closedAt: number | null): Trade {
+function finish(trade: Building, closedAt: number | null, qty: number): Trade {
   const direction = trade.side === 'LONG' ? 1 : -1;
   const known = closedAt !== null && !trade.openedEarlier;
   return {
@@ -64,7 +66,8 @@ function finish(trade: Building, closedAt: number | null): Trade {
     side: trade.side,
     openedAt: trade.openedAt,
     closedAt,
-    qty: trade.maxQty,
+    qty,
+    maxQty: trade.maxQty,
     entryPrice: trade.openedEarlier ? null : averagePrice(trade.entries),
     exitPrice: averagePrice(trade.exits),
     pnl: known ? direction * (baseValue(trade.exits) - baseValue(trade.entries)) - trade.commissions : null,
@@ -102,12 +105,13 @@ export function matchTrades(executions: readonly BrokerExecution[], held: Readon
         current.maxQty = Math.max(current.maxQty, Math.abs(position));
         if (Math.abs(position) < EPSILON) {
           position = 0;
-          trades.push(finish(current, fill.executedAt));
+          trades.push(finish(current, fill.executedAt, current.maxQty));
           current = null;
         }
       }
     }
-    if (current) trades.push(finish(current, null));
+    // Still open: its size is the position held now, the broker's when known, as every other view shows it.
+    if (current) trades.push(finish(current, null, Math.abs(position)));
   }
   return trades;
 }

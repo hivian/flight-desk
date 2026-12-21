@@ -112,7 +112,7 @@ function Turns({ turns, notes, run, sessions, turnCost, controls, limits }: { tu
                         <ul className="grid gap-0.5 text-ink-2">
                           {turn.events.map((e, j) => (
                             <li key={j}>
-                              {day(e.at)} : {e.text}
+                              {t('{label} :', { label: day(e.at) })} {e.text}
                             </li>
                           ))}
                         </ul>

@@ -3,6 +3,7 @@ import { formatQuote } from '../../shared/format.ts';
 import { OrderRequest } from '../../shared/schemas.ts';
 import { addDays, DAY_MS, HOUR_MS, deskDay, deskMonday, deskTime } from '../../shared/time.ts';
 import { history as demoHistory, UNIVERSE } from '../../engine/src/broker/demo-bars.ts';
+import { POSITIONS } from '../../engine/src/broker/fake-gateway.ts';
 import { createAnalysisStore } from '../../engine/src/analysis/analysis-store.ts';
 import { outcomeOf } from '../../shared/analysis-record.ts';
 import { createLabStore } from '../../engine/src/lab/lab-store.ts';
@@ -140,6 +141,15 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
     // A trade is named by its first fill.
     if (t.verdict) coaching.recordReview(buy.execId, t.verdict, t.reasons!, closed + HOUR);
   }
+  // The fills that opened the simulated broker's positions, at its average cost, after every closed trade on the same
+  // stock: without them the engine reads each position as held before the first fill, its closed trades folded into it.
+  // Placed elsewhere, as their orders are: no decision.
+  POSITIONS.forEach(({ symbol, qty, avgCost }, i) => {
+    const at = monday + 4 * DAY + 16 * HOUR + i * 10 * 60_000;
+    const currency = currencyOf(symbol);
+    const side = qty > 0 ? 'BUY' : 'SELL';
+    executions.record([{ execId: `${symbol}-${side}-${at}`, permId: at % 1e6, orderRef: null, symbol, currency, side, qty: Math.abs(qty), price: avgCost, executedAt: at, fxToBase: currency === 'USD' ? USD_TO_EUR : 1, commission: COMMISSION }]);
+  });
   // Hermes' weekly note, written on the Sunday evening of that week.
   coaching.recordNote('weekly', WEEKLY_NOTE, monday + 6 * DAY + 20 * HOUR);
   for (const note of NOTES) coaching.recordNote(note.kind, note.body, monday + note.hours * HOUR, note.symbol);

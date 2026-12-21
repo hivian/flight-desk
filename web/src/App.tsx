@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
-import { DEFAULT_RISK_PCT, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
+import { DEFAULT_RISK_PCT, measuredPlan, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
 import { DEFAULT_CURRENCY, accountChoice, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { FootNotice } from './shell/fill-notice.ts';
@@ -91,6 +91,8 @@ export function App() {
   // Read from the chart when a plan is posed.
   const visiblePrices = useRef<() => Span | null>(() => null);
   const snapshot = useRef<Snapshot | null>(null);
+  // Whether the trade tool on the chart came from the ticket's box: closing the ticket takes it off.
+  const ticketDrewPlan = useRef(false);
   const analysisBridge = useRef<AnalysisBridge | null>(null);
   const [quote, setQuote] = useState<{ symbol: string; price: number } | null>(null);
   const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
@@ -270,7 +272,19 @@ export function App() {
     if (planShown && !plan.plan) planFor(simple.side);
     setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown } }));
   };
+  // The trade tool the ticket's box put on the chart goes when the trader closes the ticket unsent; one posed from the
+  // chart stays, as does the plan of an order sent.
+  const tickPlan = (planShown: boolean) => {
+    ticketDrewPlan.current = planShown;
+    setPlanShown(planShown);
+  };
+  const closeTicket = () => {
+    if (ticketDrewPlan.current) setPlanShown(false);
+    ticketDrewPlan.current = false;
+    setTicketOpen(false);
+  };
   const toggleTool = (side: Side | null) => {
+    ticketDrewPlan.current = false;
     if (side === null) return setPlanShown(false);
     simple.setSide(side);
     planFor(side);
@@ -281,14 +295,14 @@ export function App() {
     plan.edit((current) => (current?.shares === undefined ? current : { ...current, shares: undefined }));
   };
   const sizeByShares = (qty: number) => plan.edit((current) => current && { ...current, shares: qty });
-  // The entry or the stop moved keeps the position's size: the risk it makes changes, shown in the ticket. A risk preset
-  // sizes it again. A plan changed keeps the shares that sized it.
+  // The entry or the stop moved keeps the position's size, as the ticket showed it: the risk it makes changes, shown in
+  // the ticket. A risk preset sizes it again. A plan changed keeps the shares that sized it.
   const editPlan = (next: PlanState | null) => {
     const before = plan.plan;
     if (!next) return plan.edit(null);
     let shares = next.shares ?? before?.shares;
     if (before && shares === undefined && sizing && (next.entry !== before.entry || next.stop !== before.stop)) {
-      const sized = sizePlan(before, sizing);
+      const sized = sizePlan(measuredPlan(before, planOrderType, lastPrice), sizing);
       if (sized && sized.qty > 0) shares = sized.qty;
     }
     plan.edit(shares === undefined ? next : { ...next, shares });
@@ -661,6 +675,7 @@ export function App() {
         keepMounted
         movable
         label={t('Ordre')}
+        // Closed by leaving the chart too: its plan stays for the way back.
         onClose={() => setTicketOpen(false)}
         // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
         // Stacked under 1100 px, under the bar and the row of views. Its bar is a handle: it is moved where wanted.
@@ -681,7 +696,7 @@ export function App() {
               type="button"
               aria-label={t("Fermer l'ordre")}
               disabled={unknown !== null}
-              onClick={() => setTicketOpen(false)}
+              onClick={closeTicket}
               className="grid size-7 place-items-center rounded-control text-muted hover:text-ink disabled:invisible"
             >
               ✕
@@ -706,11 +721,12 @@ export function App() {
               planOrderType={planOrderType}
               onPlanOrderTypeChange={setPlanOrderType}
               planShown={prefs.drawing.planShown}
-              onPlanShown={setPlanShown}
+              onPlanShown={tickPlan}
               side={simple.side}
               onTicketSide={simple.setSide}
               onConfirmed={() => {
                 firstSteps.mark('order');
+                ticketDrewPlan.current = false;
                 setTicketOpen(false);
                 setPlanDecision(null);
               }}
