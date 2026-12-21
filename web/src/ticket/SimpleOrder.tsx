@@ -21,7 +21,6 @@ const typeOptionsOf = () => (['MKT', 'STP', 'STPLMT', 'LMT'] as const satisfies 
 const STOP_LIMIT_GAP_PCT = 0.5;
 // Where a stop and a target ticked start, from the price the order fills at; dragged on the chart from there.
 const LEG_START_PCT: Record<keyof AttachedLegs, number> = { stop: -2, target: 4 };
-const LEG_LABEL: Record<keyof AttachedLegs, string> = { stop: LEVEL_COPY.stop.label, target: LEVEL_COPY.target.label };
 
 export type AttachedLegs = { stop: number | null; target: number | null };
 
@@ -179,7 +178,7 @@ export function SimpleOrder(props: Props) {
                 <div key={leg} className="grid gap-1.5">
                   <label className="flex items-center gap-2 text-ink-2">
                     <input type="checkbox" checked={legs[leg] !== null} disabled={fillsAt === null} onChange={(event) => tickLeg(leg, event.target.checked)} className="accent-[var(--color-set)]" />
-                    {LEG_LABEL[leg]}
+                    {LEVEL_COPY[leg].label}
                   </label>
                   {legs[leg] !== null && (
                     <NumberField label={t('Prix {level}', { level: LEVEL_COPY[leg].label.toLowerCase() })} value={priceText(legs[leg])} onCommit={(text) => {
@@ -207,8 +206,7 @@ export function SimpleOrder(props: Props) {
           <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>
         </Section>
       </fieldset>
-      {/* In the flow, as the ticket's: pinned to the window's foot, it covered the rows scrolling under it. */}
-      <div className="mt-auto border-t border-rule px-4 pt-3 pb-4">
+      <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
         <SendBar
           blocker={blocker}
           ready={`${effect} ${MODE_COPY[choice].account}.`}

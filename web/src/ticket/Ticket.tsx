@@ -231,10 +231,8 @@ export function Ticket(props: Props) {
             <RulesReminder />
           </fieldset>
 
-          {/* In the flow, after the limits it sends past: pinned to the window's foot, it covered the rows scrolling under it (the
-              setup's chips under a day lock's warning). */}
           {plan && (
-            <div className="mt-auto border-t border-rule px-4 pt-3 pb-4">
+            <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
               <SendBar
                 blocker={blocker}
                 ready={
