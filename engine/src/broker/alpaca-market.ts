@@ -26,6 +26,25 @@ const HISTORY_START = '2016-01-01';
 const ZONE = 'America/New_York';
 const OPEN_MINUTE = 9 * 60 + 30;
 const CLOSE_MINUTE = 16 * 60;
+// NYSE's calendar (nyse.com/markets/hours-calendars, read 21 Dec. 2026): the days closed, and those closing at 13:00.
+// ponytail: 2026 to 2028, as NYSE publishes them; add the next years when it does. Days before 2026 are not needed: a
+// trade's session is read on the stream, live.
+const NYSE_CLOSED = new Set([
+  '2026-01-01', '2026-01-19', '2026-02-16', '2026-04-03', '2026-05-25', '2026-06-19', '2026-07-03', '2026-09-07', '2026-11-26', '2026-12-25',
+  '2027-01-01', '2027-01-18', '2027-02-15', '2027-03-26', '2027-05-31', '2027-06-18', '2027-07-05', '2027-09-06', '2027-11-25', '2027-12-24',
+  '2028-01-17', '2028-02-21', '2028-04-14', '2028-05-29', '2028-06-19', '2028-07-04', '2028-09-04', '2028-11-23', '2028-12-25',
+]);
+const NYSE_EARLY_CLOSE = new Set(['2026-11-27', '2026-12-24', '2027-11-26', '2028-07-03', '2028-11-24']);
+const EARLY_CLOSE_MINUTE = 13 * 60;
+// The sale conditions of a trade the consolidated tape leaves out of the last sale, as Alpaca leaves them out of its
+// bars' close (alpaca.markets/learn/stock-minute-bars, after the CTS and UTP specifications; codes as Alpaca's
+// /v2/stocks/meta/conditions/trade lists them for each tape): average-price, derivatively priced, contingent, corrected
+// close, cash, bunched sold, price variation, odd lot, official open and close, next day, prior reference, seller, and
+// the trades sold out of sequence. B is an average price on tapes A and B (NYSE, regional), a bunched trade on C (Nasdaq).
+const NOT_LAST_SALE = ['4', '7', '9', 'C', 'G', 'H', 'I', 'M', 'N', 'P', 'Q', 'R', 'U', 'V', 'Z'];
+const NOT_LAST_SALE_BY_TAPE: Record<string, readonly string[]> = { A: [...NOT_LAST_SALE, 'B'], B: [...NOT_LAST_SALE, 'B'], C: [...NOT_LAST_SALE, 'W'] };
+// Form T: a trade made outside the regular session.
+const EXTENDED_HOURS = 'T';
 // Splits only, as IBKR's TRADES bars: the lab pays the dividends itself (lab_company_event), from Eulerpool.
 export const ALPACA_ADJUSTMENT = 'split';
 
@@ -70,8 +89,10 @@ const AuctionsPage = z.object({
   auctions: z.record(z.string(), z.array(z.object({ d: z.string(), c: z.array(Auction).nullable().catch(null) }))).nullable().catch({}),
   next_page_token: z.string().nullable().optional(),
 });
+const Conditions = z.array(z.string()).catch([]).default([]);
 const Snapshot = z.object({
-  latestTrade: z.object({ p: z.number(), t: z.string() }).nullable().optional(),
+  latestTrade: z.object({ p: z.number(), t: z.string(), c: Conditions, z: z.string().optional() }).nullable().optional(),
+  minuteBar: RawBar.nullable().optional(),
   dailyBar: RawBar.nullable().optional(),
   prevDailyBar: RawBar.nullable().optional(),
 });
@@ -80,7 +101,7 @@ const Mover = z.object({ symbol: z.string() });
 const Movers = z.object({ gainers: z.array(Mover).catch([]), losers: z.array(Mover).catch([]) });
 const Actives = z.object({ most_actives: z.array(Mover).catch([]) });
 const Control = z.object({ T: z.string(), msg: z.string().optional(), code: z.number().optional() });
-const Trade = z.object({ T: z.literal('t'), S: z.string(), p: z.number(), t: z.string() });
+const Trade = z.object({ T: z.literal('t'), S: z.string(), p: z.number(), t: z.string(), c: Conditions, z: z.string().optional() });
 const MinuteBar = RawBar.extend({ T: z.literal('b'), S: z.string() });
 const Subscription = z.object({ T: z.literal('subscription'), trades: z.array(z.string()).catch([]) });
 
@@ -102,20 +123,31 @@ const nyDayStamp = (at: number) => {
   const { year, month, day } = zonedParts(at, ZONE);
   return Date.UTC(year, month - 1, day);
 };
-const nyMinute = (at: number) => {
-  const { hour, minute } = zonedParts(at, ZONE);
-  return hour * 60 + minute;
+// A moment's New York minute, with its day's close: 13:00 on an early close, null on a day closed.
+const nyClock = (at: number) => {
+  const { year, month, day, hour, minute } = zonedParts(at, ZONE);
+  const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return { minute: hour * 60 + minute, close: NYSE_CLOSED.has(date) ? null : NYSE_EARLY_CLOSE.has(date) ? EARLY_CLOSE_MINUTE : CLOSE_MINUTE };
 };
-// The regular session, 09:30 to 16:00 New York. An hour bar is Alpaca's, on the clock: the one of 09:00 holds the last
-// half hour of the pre-market. ponytail: holidays and early closes come from Alpaca's bars themselves.
+// The regular session, 09:30 to 16:00 New York (13:00 on an early close, none on a holiday). An hour bar is Alpaca's,
+// on the clock: the one of 09:00 holds the last half hour of the pre-market.
 const inRegular = (at: number, period: Period) => {
-  const minute = nyMinute(at);
+  const { minute, close } = nyClock(at);
   const step = STEP_MINUTES[period] ?? 1;
-  return minute + step > OPEN_MINUTE && minute < CLOSE_MINUTE;
+  return close !== null && minute + step > OPEN_MINUTE && minute < close;
 };
+// A holiday is after-hours all day: no regular session to wait for there.
 export function sessionOf(at: number): QuoteSession {
-  const minute = nyMinute(at);
-  return minute < OPEN_MINUTE ? 'pre' : minute >= CLOSE_MINUTE ? 'post' : 'regular';
+  const { minute, close } = nyClock(at);
+  return close === null || minute >= close ? 'post' : minute < OPEN_MINUTE ? 'pre' : 'regular';
+}
+// The session a trade sets the last price of, null for one the tape leaves out of the last sale; a Form T trade is the
+// extended hours', out of them when stamped in the regular session (reported late).
+export function printSession(at: number, conditions: readonly string[], tape = 'C'): QuoteSession | null {
+  const excluded = NOT_LAST_SALE_BY_TAPE[tape] ?? NOT_LAST_SALE_BY_TAPE.C!;
+  if (conditions.some((condition) => excluded.includes(condition))) return null;
+  const session = sessionOf(at);
+  return conditions.includes(EXTENDED_HOURS) && session === 'regular' ? null : session;
 }
 
 const intraday = (period: Period) => STEP_MINUTES[period] !== undefined;
@@ -215,7 +247,7 @@ const usTicker = (symbol: string, currency: string) => currency === 'USD' && US_
 type StreamOptions = AlpacaKeys & {
   log: (line: string) => void;
   connect?: (url: string) => WebSocket;
-  onTrade: (symbol: string, price: number, at: number) => void;
+  onTrade: (symbol: string, price: number, at: number, session: QuoteSession) => void;
   onMinute: (symbol: string, bar: Bar) => void;
   // The stream authenticated again after a cut, or changed state.
   onState: (reconnected: boolean) => void;
@@ -249,7 +281,12 @@ export function createAlpacaStream({ key, secret, log, connect = (url) => new We
 
   const receive = (message: unknown) => {
     const trade = Trade.safeParse(message);
-    if (trade.success) return onTrade(trade.data.S, trade.data.p, Date.parse(trade.data.t));
+    if (trade.success) {
+      const at = Date.parse(trade.data.t);
+      const session = printSession(at, trade.data.c, trade.data.z);
+      // A print the tape keeps out of the last sale moves neither the price, the fills, nor the live bar.
+      return session === null ? undefined : onTrade(trade.data.S, trade.data.p, at, session);
+    }
     const bar = MinuteBar.safeParse(message);
     if (bar.success) return onMinute(bar.data.S, toBar(bar.data, '1m'));
     const subscription = Subscription.safeParse(message);
@@ -373,9 +410,9 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     entry.dirty = true;
   }
 
-  const onTrade = (symbol: string, price: number, at: number) => {
+  const onTrade = (symbol: string, price: number, at: number, session: QuoteSession) => {
     if (!priced(symbol)) return;
-    pending.set(symbol, { symbol, last: price, previousClose: previousClose.get(symbol) ?? null, session: sessionOf(at) });
+    pending.set(symbol, { symbol, last: price, previousClose: previousClose.get(symbol) ?? null, session });
     for (const entry of series.values()) {
       const bar = entry.bar;
       if (entry.symbol !== symbol || at < entry.from || (entry.session === 'regular' && !inRegular(at, '1m'))) continue;
@@ -429,8 +466,13 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     const found = await snapshots(keys, symbols, fetcher);
     for (const [symbol, snap] of found) {
       previousClose.set(symbol, snap.prevDailyBar?.c ?? null);
+      // The last trade when it is a last sale; else the latest minute's close, which Alpaca takes from the last sales.
       const trade = snap.latestTrade!;
-      const quote: Quote = { symbol, last: trade.p, previousClose: snap.prevDailyBar?.c ?? null, session: sessionOf(Date.parse(trade.t)), ...(polled ? { polled: true } : {}) };
+      const session = printSession(Date.parse(trade.t), trade.c, trade.z);
+      const minute = snap.minuteBar;
+      const last = session !== null ? { price: trade.p, session } : minute ? { price: minute.c, session: sessionOf(Date.parse(minute.t)) } : null;
+      if (!last) continue;
+      const quote: Quote = { symbol, last: last.price, previousClose: snap.prevDailyBar?.c ?? null, session: last.session, ...(polled ? { polled: true } : {}) };
       quotes.set(symbol, quote);
       quoteListeners.forEach((listener) => listener(quote));
     }
@@ -439,8 +481,20 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     const streamed = new Set(stream.streamed());
     return [...instruments.keys()].filter((symbol) => priced(symbol) && !streamed.has(symbol));
   };
+  // Which stocks Alpaca prices, in one call, their last prices with them; the stream told.
+  async function resolve(items: readonly WatchItem[]): Promise<void> {
+    const asked = items.filter((item) => usTicker(item.symbol, item.currency)).map((item) => item.symbol);
+    const found = asked.length > 0 ? await snapshots(keys, asked, fetcher) : new Map<string, Snap>();
+    for (const item of items) instruments.set(item.symbol, instrumentOf(item, found.has(item.symbol)));
+    await poll([...found.keys()], false);
+    resubscribe();
+  }
+  // The stocks followed while Alpaca failed, asked again with the minute's poll.
+  const unresolved = new Map<string, WatchItem>();
   const polling = setInterval(() => {
-    poll(polledSymbols(), true).then(
+    const retried = [...unresolved.values()];
+    const resolved = retried.length > 0 ? resolve(retried).then(() => retried.forEach((item) => unresolved.delete(item.symbol))) : Promise.resolve();
+    resolved.then(() => poll(polledSymbols(), true)).then(
       () => {
         if (pollProblem === null) return;
         pollProblem = null;
@@ -475,14 +529,21 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
 
   return {
     instruments: () => [...instruments.values()],
-    // Followed in one call to Alpaca for all of them: the lists' stocks as the account opens.
+    // Followed in one call to Alpaca for all of them: the lists' stocks as the account opens. Alpaca unreachable or
+    // refusing the keys, they are listed unavailable and asked again each minute: the account opens all the same.
     async followAll(items: readonly WatchItem[]): Promise<void> {
       const fresh = items.filter((item) => !instruments.has(item.symbol));
-      const asked = fresh.filter((item) => usTicker(item.symbol, item.currency)).map((item) => item.symbol);
-      const found = asked.length > 0 ? await snapshots(keys, asked, fetcher) : new Map<string, Snap>();
-      for (const item of fresh) instruments.set(item.symbol, instrumentOf(item, found.has(item.symbol)));
-      await poll([...found.keys()], false);
-      resubscribe();
+      try {
+        await resolve(fresh);
+      } catch (failure) {
+        for (const item of fresh) {
+          instruments.set(item.symbol, instrumentOf(item, false));
+          if (usTicker(item.symbol, item.currency)) unresolved.set(item.symbol, item);
+        }
+        pollProblem = messageOf(failure);
+        log(`cotations non lues : ${pollProblem}`);
+        tellState();
+      }
     },
     async follow(item: WatchItem): Promise<Instrument> {
       await this.followAll([item]);
@@ -490,6 +551,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     },
     unfollow(symbol: string): void {
       instruments.delete(symbol);
+      unresolved.delete(symbol);
       resubscribe();
     },
     // A ticker typed, whole: Alpaca's market data has no search by name. Listed on « SMART », IBKR's routing, for the

@@ -9,7 +9,9 @@ import { STREAM_EVENT } from '../../shared/api.ts';
 import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, SIM_PRICES, type AccountChoice, type DeskAlert, type SimPrices } from '../../shared/schemas.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
-import { FakeGateway } from './broker/fake-gateway.ts';
+import { z } from 'zod';
+import { FakeGateway, type SimBook } from './broker/fake-gateway.ts';
+import { deskSetting } from './db/desk-setting.ts';
 import { alpacaDailyBars, createAlpacaMarket } from './broker/alpaca-market.ts';
 import { UNIVERSE } from './broker/demo-bars.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
@@ -168,6 +170,7 @@ const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le 
 
 // prices: the Simulation's, null for the IBKR accounts.
 type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway; prices: SimPrices | null };
+const SIM_BOOK_KEY = 'sim-alpaca-book';
 
 // Opens the account's database and its broker connection, and checks that IBKR names the account as asked: a desk
 // believing it trades paper while connected to the live account is the one mistake this guards against. The simulation
@@ -192,13 +195,17 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
       // without any. Its own fills, kept in its journal, rebuild its positions and cash.
       watchlists.seed(FIRST_LIST, FIRST_WATCHLIST);
       const market = createAlpacaMarket({ ...alpaca, now: Date.now, log: (line) => console.warn(`Alpaca : ${line}`), nameOf });
+      // Its working orders kept in its journal's settings, beside the fills.
+      const book = deskSetting(db, SIM_BOOK_KEY, z.custom<SimBook>((value) => typeof value === 'object' && value !== null && Array.isArray((value as SimBook).orders)));
+      const gateway = new FakeGateway({ fills: true, simulated: true, market, journal: createExecutionStore(db).all(), book });
+      // Alpaca failing leaves them unavailable for now, asked again each minute: never a reason not to open.
       try {
         await market.followAll([...watchlists.followed(), ...followed]);
       } catch (failure) {
-        market.close();
+        gateway.close();
         throw failure;
       }
-      return { mode, db, gateway: new FakeGateway({ fills: true, simulated: true, market, journal: createExecutionStore(db).all() }), prices: 'alpaca' };
+      return { mode, db, gateway, prices: 'alpaca' };
     }
     if (config.broker !== 'ibkr' || mode === 'sim') {
       // The simulated broker starts from its own stocks; the ones the lists add to it are followed again here.

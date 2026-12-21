@@ -315,7 +315,8 @@ export type LabState = {
 // A company's dated event the lab knows: a report (its day; the EPS reported as amount when known) or a dividend by
 // its ex-date (its amount a share).
 const LAB_EVENT_KINDS = ['report', 'dividend'] as const;
-export type LabCompanyEvent = { symbol: string; kind: (typeof LAB_EVENT_KINDS)[number]; day: string; amount: number | null };
+// knownAt: when the lab harvested it; a run reads only the events known at its creation.
+export type LabCompanyEvent = { symbol: string; kind: (typeof LAB_EVENT_KINDS)[number]; day: string; amount: number | null; knownAt: number };
 
 // A trade Hermes proposes for the paper account from a strategy the lab has proved: the trader opens it in the ticket,
 // or dismisses it. Never an order by itself.

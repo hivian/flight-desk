@@ -241,7 +241,7 @@ describe('a turn', () => {
 
 describe('the second pass', () => {
   it('pays a dividend on its ex-date to a long held, stops at the run\'s last day, and takes a strategy over for a counter-test', async () => {
-    store.events.replace('AIR', [{ kind: 'dividend', day: '2020-01-04', amount: 2 }, { kind: 'report', day: '2020-01-20', amount: null }]);
+    store.events.replace('AIR', [{ kind: 'dividend', day: '2020-01-04', amount: 2 }, { kind: 'report', day: '2020-01-20', amount: null }], 0);
     const run = newRun();
     player.step(run.id);
     await settle();
@@ -300,6 +300,26 @@ describe('the second pass', () => {
     expect(player.reviewDue(run.id)).toBeNull();
   });
 
+  it('plays the events known at its creation only: a dividend harvested since is not paid, one read again keeps its time', async () => {
+    store.events.replace('AIR', [{ kind: 'report', day: '2020-01-20', amount: null }], 0);
+    const held = newRun();
+    expect(held.companyEvents).toBe(true);
+    // Harvested after the run began: AIR's dividend of day 3, its report read again with it.
+    store.events.replace('AIR', [{ kind: 'dividend', day: '2020-01-04', amount: 2 }, { kind: 'report', day: '2020-01-20', amount: null }], clock + 1);
+    expect(store.events.of('AIR').map((event) => [event.kind, event.knownAt])).toEqual([['dividend', clock + 1], ['report', 0]]);
+    player.step(held.id);
+    await settle();
+    bracket(held.id, { target: 500 });
+    player.endTurn(held.id, { onFill: true }, null);
+    player.step(held.id);
+    await settle();
+    const ended = player.endTurn(held.id, { bars: 2 }, null);
+    expect(ended).toMatchObject({ kind: 'ok', clock: day(3) });
+    if (ended.kind !== 'ok') return;
+    expect(ended.events).toEqual([]);
+    expect(player.run(held.id)!.cash).toBeCloseTo(10_000 - 1000 - 1);
+  });
+
   it('finds the run that plays a version\'s holdout, the copy taking its rules, and none once a new version is written', () => {
     const h0 = deskTime('2023-01-03');
     store.bars.insert('AIR', [0, 1, 2].map((i) => ({ time: h0 + i * DAY_MS, open: 100, high: 101, low: 99, close: 100, volume: 1 })));
@@ -333,10 +353,7 @@ describe('a run pinned to the bars it was made on', () => {
   // never on them.
   const higher = (bars: Bar[]) => bars.map((bar) => ({ ...bar, open: bar.open + 10, high: bar.high + 10, low: bar.low + 10, close: bar.close + 10 }));
   const harvestAgain = () => {
-    for (const [symbol, bars] of [['AIR', AIR], ['AAPL', AAPL]] as const) {
-      store.bars.replace(symbol, higher(bars), 2);
-      store.symbols.harvested(symbol, 2, 'alpaca', 'split');
-    }
+    for (const [symbol, bars] of [['AIR', AIR], ['AAPL', AAPL]] as const) store.bars.harvest(symbol, higher(bars), { at: 2, source: 'alpaca', adjustment: 'split', replace: true });
   };
 
   it('plays on, values and charts its trades on them, archived, once the stocks are harvested again; a run made since takes the new ones', async () => {
@@ -354,12 +371,15 @@ describe('a run pinned to the bars it was made on', () => {
     expect(newRun()).toMatchObject({ barSource: 'alpaca', clock: day(0) });
   });
 
-  it('is not made on a harvest half done, and does not resume on other bars once its own are gone', () => {
-    store.symbols.upsert({ symbol: 'MSFT', name: 'Microsoft', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
+  it('is not made while a harvest moves the stocks, takes the source most are on after one failed on a few, and does not resume on other bars once its own are gone', () => {
+    for (const symbol of ['MSFT', 'NVDA']) store.symbols.upsert({ symbol, name: symbol, currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
     store.symbols.harvested('AAPL', 1, 'alpaca', 'split');
-    store.symbols.harvested('MSFT', 1, 'ibkr', 'split');
-    expect(() => newRun()).toThrow(/deux sources/);
     store.symbols.harvested('MSFT', 1, 'alpaca', 'split');
+    store.symbols.harvested('NVDA', 1, 'ibkr', 'split');
+    store.harvestLock.held = true;
+    expect(() => newRun()).toThrow(/deux sources/);
+    store.harvestLock.held = false;
+    expect(newRun()).toMatchObject({ barSource: 'alpaca' });
     const run = newRun();
     db.prepare("UPDATE lab_run SET bar_source = 'simulated' WHERE id = ?").run(run.id);
     expect(player.play(run.id)).toMatchObject({ status: 'ready', notice: expect.stringContaining('simulated') });

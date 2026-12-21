@@ -145,6 +145,48 @@ describe('the harvest', () => {
     expect(daily.mock.calls.find(([symbol]) => symbol === 'MRK')![1]).toBe(deskTime('2021-06-03'));
   });
 
+  it('writes a stock’s new bars with their source at once, one harvest at a time over the desks; a failed replace keeps the old bars whole, told and asked again', async () => {
+    const gateway = scriptedGateway();
+    const ibkr = createHarvester({ store, gateway, now: () => 1, log: () => undefined, wait: async () => undefined });
+    ibkr.start();
+    await vi.waitFor(() => expect(ibkr.status().running).toBe(false));
+    const ibkrClose = ALL.at(-1)!.close;
+    // Alpaca's bars 1000 higher, Apple's refused; Microsoft's events held back, the harvest waiting on them.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const daily = vi.fn(async (symbol: string) => {
+      if (symbol === 'AAPL') throw new Error('Alpaca a répondu 500');
+      return ALL.slice(100).map((bar) => ({ ...bar, close: bar.close + 1000 }));
+    });
+    const company = async (isin: string) => {
+      if (isin === 'US5949181045') await held;
+      return null;
+    };
+    const first = createHarvester({ store, gateway, now: () => 2, log: () => undefined, company, alpaca: () => daily });
+    first.start({ replace: true });
+    // Mid-harvest: Microsoft's row says Alpaca with Alpaca's bars, and a run on IBKR's still reads IBKR's.
+    await vi.waitFor(() => expect(store.symbols.get('MSFT')).toMatchObject({ source: 'alpaca', bars: 500 }));
+    expect(store.barsOf('ibkr').lastClose('MSFT', Number.MAX_SAFE_INTEGER)).toBe(ibkrClose);
+    expect(store.barsOf('alpaca').lastClose('MSFT', Number.MAX_SAFE_INTEGER)).toBe(ibkrClose + 1000);
+    // Another desk's harvester (the account switched meanwhile) waits for this one.
+    const second = createHarvester({ store, gateway, now: () => 3, log: () => undefined, alpaca: () => daily });
+    expect(second.start({ replace: true }).running).toBe(true);
+    release();
+    await vi.waitFor(() => expect(first.status().running).toBe(false));
+    expect(daily.mock.calls.filter(([symbol]) => symbol === 'MSFT')).toHaveLength(1);
+    // Archived once, under the source the bars had.
+    expect(db.prepare("SELECT source, count(*) AS n FROM lab_bar_replaced WHERE symbol = 'MSFT' GROUP BY source").all()).toEqual([{ source: 'ibkr', n: 500 }]);
+    // Apple refused: IBKR's bars whole and read, its alias built on them, the failure told, Apple asked again next time.
+    expect(store.symbols.get('AAPL')).toMatchObject({ source: 'ibkr', bars: 500, harvestedAt: 1, failed: expect.stringContaining('500') });
+    expect(store.barsOf('ibkr').lastClose('AAPL', Number.MAX_SAFE_INTEGER)).toBe(ibkrClose);
+    expect(store.symbols.get(BLIND_UNIVERSE.find((item) => item.source === 'AAPL')!.symbol)).toMatchObject({ source: 'ibkr', bars: 500 });
+    expect(first.status().failed).toContainEqual({ symbol: 'AAPL', error: expect.stringContaining('500') });
+    const again = createHarvester({ store, gateway, now: () => 4, log: () => undefined, alpaca: () => async () => ALL.slice(100) });
+    again.start({ replace: true });
+    await vi.waitFor(() => expect(again.status().running).toBe(false));
+    expect(store.symbols.get('AAPL')).toMatchObject({ source: 'alpaca', failed: null, harvestedAt: 4 });
+  });
+
   it('reads the companies’ events by the universe’s ISINs, and fills them for the stocks harvested without them, their bars untouched', async () => {
     const gateway = scriptedGateway();
     const ibkr = createHarvester({ store, gateway, now: () => 1, log: () => undefined, wait: async () => undefined });
@@ -164,15 +206,15 @@ describe('the harvest', () => {
     // The two stocks harvested asked by their ISIN; Apple's gave nothing and is asked again the next time.
     expect(asked.sort()).toEqual(['US0378331005', 'US5949181045']);
     expect(store.events.of('MSFT')).toEqual([
-      { symbol: 'MSFT', kind: 'report', day: '2019-01-30', amount: 1.1 },
-      { symbol: 'MSFT', kind: 'dividend', day: '2019-02-20', amount: 0.46 },
+      { symbol: 'MSFT', kind: 'report', day: '2019-01-30', amount: 1.1, knownAt: 2 },
+      { symbol: 'MSFT', kind: 'dividend', day: '2019-02-20', amount: 0.46, knownAt: 2 },
       // Listed twice a day apart, the first one unadjusted: the later kept.
-      { symbol: 'MSFT', kind: 'dividend', day: '2019-05-16', amount: 0.46 },
+      { symbol: 'MSFT', kind: 'dividend', day: '2019-05-16', amount: 0.46, knownAt: 2 },
     ]);
     expect(store.symbols.get('MSFT')).toMatchObject({ isin: 'US5949181045', bars: 500, harvestedAt: 1 });
     expect(store.symbols.get('AAPL')).toMatchObject({ isin: null });
     const alias = BLIND_UNIVERSE.find((item) => item.source === 'MSFT')!.symbol;
-    expect(store.events.of(alias).map((event) => event.kind)).toEqual(['report', 'dividend', 'dividend']);
+    expect(store.events.of(alias).map((event) => [event.kind, event.knownAt])).toEqual([['report', 2], ['dividend', 2], ['dividend', 2]]);
     asked.length = 0;
     later.fillEvents();
     await vi.waitFor(() => expect(later.status().running).toBe(false));

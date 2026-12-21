@@ -3,8 +3,8 @@ import Fastify from 'fastify';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bar, Quote, WatchItem } from '../../../shared/schemas.ts';
-import { alpacaDailyBars, createAlpacaMarket, createAlpacaStream, POLL_MS } from './alpaca-market.ts';
-import { FakeGateway, REAL_SIM_CASH_USD } from './fake-gateway.ts';
+import { alpacaDailyBars, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf } from './alpaca-market.ts';
+import { FakeGateway, REAL_SIM_CASH_USD, type SimBook } from './fake-gateway.ts';
 import type { BrokerExecution } from './gateway.ts';
 
 // Friday 18 Dec. 2026, 11:02 in New York: the stream's minutes are those of 10:47, the plan's 15 minutes late.
@@ -311,6 +311,144 @@ describe('Simulation on real prices', () => {
     expect(gateway.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 2 }]);
     await trade(268, '2026-12-23T14:30:01Z');
     expect(gateway.account().positions).toEqual([]);
+    market.close();
+  });
+
+  it('prices and fills on the last sales alone: odd lots, prints out of sequence or at an average price move nothing; a Form T trade is the extended hours’', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher } = fakeAlpaca({ AAPL: 270 });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL]);
+    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const trade = async (p: number, t: string, c: string[], z = 'C') => {
+      socket.hear({ T: 't', S: 'AAPL', p, t, c, z });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    const fills = async () => (await gateway.executions()).map((e) => `${e.side} ${e.qty} @${e.price}`);
+    await gateway.placeSingle({ ref: 'stp', symbol: 'AAPL', action: 'BUY', qty: 10, orderType: 'STP', price: 275 });
+    // In the session, Friday: an odd lot, a trade sold out of sequence, one derivatively priced at an average price, an
+    // average price on NYSE's tape, and a Form T trade reported late.
+    await trade(280, '2026-12-18T15:45:01Z', ['@', 'I']);
+    await trade(281, '2026-12-18T15:45:02Z', ['@', 'Z']);
+    await trade(282, '2026-12-18T15:45:03Z', ['@', '4', 'W']);
+    await trade(283, '2026-12-18T15:45:04Z', [' ', 'B'], 'A');
+    await trade(284, '2026-12-18T15:45:05Z', ['@', 'T']);
+    expect(await fills()).toEqual([]);
+    expect(gateway.quote('AAPL')).toMatchObject({ last: 270, session: 'regular' });
+    // After the close, a Form T trade: the after-hours' price, which a limit allowing them fills on, not the stop.
+    await trade(276, '2026-12-18T21:30:00Z', ['@', 'T']);
+    expect(gateway.quote('AAPL')).toMatchObject({ last: 276, session: 'post' });
+    await gateway.placeSingle({ ref: 'ext', symbol: 'AAPL', action: 'BUY', qty: 1, orderType: 'LMT', price: 277, outsideRth: true });
+    expect(await fills()).toEqual(['BUY 1 @276']);
+    // A bunched trade on Nasdaq's tape is a last sale: Monday's open fills the stop on it.
+    await trade(275.5, '2026-12-21T14:30:05Z', ['@', 'B']);
+    expect(await fills()).toEqual(['BUY 1 @276', 'BUY 10 @275.5']);
+    market.close();
+  });
+
+  it('closes at 13:00 on an early close and not at all on a holiday: an order sent then waits for the next session', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher } = fakeAlpaca({ AAPL: 270 });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL]);
+    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const trade = async (p: number, t: string, c: string[] = ['@']) => {
+      socket.hear({ T: 't', S: 'AAPL', p, t, c, z: 'C' });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    expect(sessionOf(Date.parse('2026-12-23T18:30:00Z'))).toBe('regular');
+    // Christmas Eve, 13:30 in New York: after the early close.
+    expect(sessionOf(Date.parse('2026-12-24T18:30:00Z'))).toBe('post');
+    await trade(271, '2026-12-24T18:30:00Z', ['@', 'T']);
+    expect(gateway.quote('AAPL')).toMatchObject({ last: 271, session: 'post' });
+    await gateway.placeSingle({ ref: 'mkt', symbol: 'AAPL', action: 'BUY', qty: 3, orderType: 'MKT', price: null });
+    await trade(272, '2026-12-24T18:45:00Z');
+    // Christmas: no session all day, morning included.
+    expect(sessionOf(Date.parse('2026-12-25T13:00:00Z'))).toBe('post');
+    expect(sessionOf(Date.parse('2026-12-25T15:00:00Z'))).toBe('post');
+    await trade(273, '2026-12-25T15:00:00Z');
+    expect(await gateway.executions()).toEqual([]);
+    await trade(274, '2026-12-28T14:30:02Z');
+    expect((await gateway.executions()).map((e) => `${e.qty} @${e.price}`)).toEqual(['3 @274']);
+    market.close();
+  });
+
+  it('keeps its working orders across a restart, and follows the stocks it holds or has an order on, listed or not', async () => {
+    vi.useFakeTimers();
+    const { fetcher } = fakeAlpaca({ AAPL: 270, NVDA: 140 });
+    let kept: SimBook | null = null;
+    const book = { read: () => kept && structuredClone(kept), write: (next: SimBook) => void (kept = structuredClone(next)) };
+    const socket = new FakeSocket();
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL, NVDA]);
+    const bought = { execId: 'e1', permId: 1, orderRef: 'entry', symbol: 'AAPL', currency: 'USD', side: 'BUY', qty: 10, price: 268, executedAt: NOW, fxToBase: 1, commission: 1 } as BrokerExecution;
+    const gateway = new FakeGateway({ fills: true, simulated: true, market, now, journal: [bought], book });
+    await gateway.placeSingle({ ref: 'stop', symbol: 'AAPL', action: 'SELL', qty: 10, orderType: 'STP', price: 265 });
+    await gateway.placeSingle({ ref: 'nvda', symbol: 'NVDA', action: 'BUY', qty: 1, orderType: 'LMT', price: 100 });
+    market.close();
+
+    // The engine restarted, both taken off the lists since: the position from the journal, the orders from the book.
+    const after = new FakeSocket();
+    const again = marketOn(after, fetcher);
+    const reopened = new FakeGateway({ fills: true, simulated: true, market: again, now, journal: [bought], book });
+    expect(reopened.account().orders.map((o) => [o.symbol, o.orderType, o.price])).toEqual([['AAPL', 'STP', 265], ['NVDA', 'LMT', 100]]);
+    await vi.waitFor(() => expect(reopened.account().positions).toMatchObject([{ symbol: 'AAPL', qty: 10, marketPrice: 270 }]));
+    expect(reopened.instruments().map((i) => [i.symbol, i.quotes])).toEqual([['AAPL', 'alpaca'], ['NVDA', 'alpaca']]);
+    expect(reopened.account().nav).toBeCloseTo(REAL_SIM_CASH_USD - 2681 + 2700, 6);
+    after.hear({ T: 't', S: 'AAPL', p: 264, t: '2026-12-18T15:50:00Z', c: ['@'], z: 'C' });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(await reopened.executions()).toMatchObject([{ side: 'BUY' }, { side: 'SELL', qty: 10, price: 264, orderRef: 'stop' }]);
+    expect(kept!.orders.map((o) => o.symbol)).toEqual(['NVDA']);
+    again.close();
+  });
+
+  it('opens with Alpaca down or refusing its keys: the stocks unavailable, the problem told, then priced once it answers', async () => {
+    vi.useFakeTimers();
+    for (const failure of ['network', 401] as const) {
+      const { fetcher: answering } = fakeAlpaca({ AAPL: 270 });
+      let down = true;
+      const fetcher = (async (input: URL) => {
+        if (!down) return answering(input);
+        if (failure === 'network') throw new TypeError('fetch failed');
+        return new Response('{"message":"forbidden"}', { status: 401 });
+      }) as unknown as typeof fetch;
+      const socket = new FakeSocket();
+      const market = marketOn(socket, fetcher);
+      await market.followAll([AAPL, MC]);
+      const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+      expect(gateway.instruments().map((i) => [i.symbol, i.quotes])).toEqual([['AAPL', 'unavailable'], ['MC', 'unavailable']]);
+      expect(gateway.account().feed!.problem).toMatch(failure === 'network' ? /fetch failed/ : /401/);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(gateway.instruments()[0]!.quotes).toBe('unavailable');
+      down = false;
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(gateway.instruments().map((i) => [i.symbol, i.quotes])).toEqual([['AAPL', 'alpaca'], ['MC', 'unavailable']]);
+      expect(gateway.quote('AAPL')).toMatchObject({ last: 270 });
+      expect(gateway.account().feed!.problem).toBeNull();
+      market.close();
+    }
+  });
+
+  it('turns a stop limit gone through on a gap into its limit, which waits instead of filling past it', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher } = fakeAlpaca({ AAPL: 270 });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL]);
+    const gateway = new FakeGateway({ fills: true, simulated: true, market, now });
+    const trade = async (p: number, t: string) => {
+      socket.hear({ T: 't', S: 'AAPL', p, t, c: ['@'], z: 'C' });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    await gateway.placeSingle({ ref: 'sl', symbol: 'AAPL', action: 'BUY', qty: 4, orderType: 'STPLMT', price: 275, limitPrice: 276 });
+    await trade(280, '2026-12-18T15:46:00Z');
+    expect(await gateway.executions()).toEqual([]);
+    expect(gateway.account().orders).toMatchObject([{ orderType: 'LMT', price: 276 }]);
+    // Back under the stop: the limit it became fills.
+    await trade(273, '2026-12-18T15:47:00Z');
+    expect((await gateway.executions()).map((e) => `${e.qty} @${e.price}`)).toEqual(['4 @273']);
     market.close();
   });
 });

@@ -103,8 +103,15 @@ export type Era = { from: number; to: number };
 
 type RunPatch = Partial<Pick<StoredRun, 'name' | 'clock' | 'status' | 'turns' | 'maxTurns' | 'limits' | 'strategyVersion' | 'cash' | 'turnOpenedAt' | 'notice' | 'endTime'>>;
 
+// One harvest at a time on a lab database, whichever desk asks: the lab is common to the accounts, each desk has its
+// harvester, and one may still run when the trader switches account. ponytail: in this process; a second engine on
+// the same file is not guarded.
+const harvestLocks = new WeakMap<Db, { held: boolean }>();
+
 // The lab's tables: the bars harvested once, and every run with its ledger, its turns, its strategy and its notes.
 export function createLabStore(db: Db) {
+  const harvestLock = harvestLocks.get(db) ?? { held: false };
+  harvestLocks.set(db, harvestLock);
   const upsertSymbol = db.prepare('INSERT INTO lab_symbol (symbol, name, currency, exchange, min_tick, isin) VALUES (@symbol, @name, @currency, @exchange, @minTick, @isin) ON CONFLICT (symbol) DO UPDATE SET name = excluded.name, currency = excluded.currency, exchange = excluded.exchange, min_tick = excluded.min_tick, isin = coalesce(excluded.isin, lab_symbol.isin)');
   const markHarvested = db.prepare('UPDATE lab_symbol SET harvested_at = ?, source = ?, adjustment = ?, failed = NULL WHERE symbol = ?');
   const markFailed = db.prepare('UPDATE lab_symbol SET failed = ? WHERE symbol = ?');
@@ -124,15 +131,19 @@ export function createLabStore(db: Db) {
   const symbolOf = (row: SymbolRow): LabSymbol => ({ symbol: row.symbol, name: row.name, currency: row.currency, exchange: row.exchange, minTick: row.min_tick, isin: row.isin, bars: row.bars, from: row.from_time, to: row.to_time, harvestedAt: row.harvested_at, failed: row.failed, source: row.source, adjustment: row.adjustment });
 
   const deleteEvents = db.prepare('DELETE FROM lab_company_event WHERE symbol = ?');
-  const insertEvent = db.prepare('INSERT OR REPLACE INTO lab_company_event (symbol, kind, day, amount) VALUES (@symbol, @kind, @day, @amount)');
-  const replaceEvents = db.transaction((symbol: string, events: readonly Omit<LabCompanyEvent, 'symbol'>[]) => {
+  const insertEvent = db.prepare('INSERT OR REPLACE INTO lab_company_event (symbol, kind, day, amount, known_at) VALUES (@symbol, @kind, @day, @amount, @knownAt)');
+  const EVENT = 'SELECT symbol, kind, day, amount, known_at AS knownAt FROM lab_company_event';
+  const selectEvents = db.prepare<[string, number], LabCompanyEvent>(`${EVENT} WHERE symbol = ? AND known_at <= ? ORDER BY day`);
+  // A company's events read again: each one already there keeps the time it entered the lab, the new ones take `at`
+  // (or the time they carry, an alias's copied from its stock's).
+  const replaceEvents = db.transaction((symbol: string, events: readonly (Omit<LabCompanyEvent, 'symbol' | 'knownAt'> & { knownAt?: number })[], at: number) => {
+    const known = new Map(selectEvents.all(symbol, Number.MAX_SAFE_INTEGER).map((event) => [`${event.kind}|${event.day}`, event.knownAt]));
     deleteEvents.run(symbol);
-    for (const event of events) insertEvent.run({ symbol, ...event });
+    for (const event of events) insertEvent.run({ symbol, ...event, knownAt: known.get(`${event.kind}|${event.day}`) ?? event.knownAt ?? at });
   });
-  const selectEvents = db.prepare<[string], LabCompanyEvent>('SELECT symbol, kind, day, amount FROM lab_company_event WHERE symbol = ? ORDER BY day');
-  const selectEventsOnDay = db.prepare<[string, string], LabCompanyEvent>('SELECT symbol, kind, day, amount FROM lab_company_event WHERE kind = ? AND day = ?');
+  const selectEventsOnDay = db.prepare<[string, string, number], LabCompanyEvent>(`${EVENT} WHERE kind = ? AND day = ? AND known_at <= ?`);
   const selectAnyEvent = db.prepare<[], { found: number }>('SELECT EXISTS (SELECT 1 FROM lab_company_event) AS found');
-  const selectNextEvent = db.prepare<[string, string, string], LabCompanyEvent>('SELECT symbol, kind, day, amount FROM lab_company_event WHERE symbol = ? AND kind = ? AND day > ? ORDER BY day LIMIT 1');
+  const selectNextEvent = db.prepare<[string, string, string, number], LabCompanyEvent>(`${EVENT} WHERE symbol = ? AND kind = ? AND day > ? AND known_at <= ? ORDER BY day LIMIT 1`);
 
   const insertBar = db.prepare('INSERT OR REPLACE INTO lab_bar (symbol, time, open, high, low, close, volume) VALUES (@symbol, @time, @open, @high, @low, @close, @volume)');
   const insertBars = db.transaction((symbol: string, bars: readonly Bar[]) => {
@@ -143,10 +154,16 @@ export function createLabStore(db: Db) {
     'INSERT INTO lab_bar_replaced (symbol, source, adjustment, replaced_at, time, open, high, low, close, volume) SELECT b.symbol, s.source, s.adjustment, ?, b.time, b.open, b.high, b.low, b.close, b.volume FROM lab_bar b JOIN lab_symbol s ON s.symbol = b.symbol WHERE b.symbol = ?',
   );
   const deleteBars = db.prepare('DELETE FROM lab_bar WHERE symbol = ?');
-  const replaceBars = db.transaction((symbol: string, bars: readonly Bar[], at: number) => {
-    archiveBars.run(at, symbol);
-    deleteBars.run(symbol);
+  // The bars and the source they come from, written together: no moment where a stock's bars are of one source and its
+  // row says another (a run pinned to the old one would read the new bars, and a second replace would archive them
+  // under the old name). Bars of the source already there are not archived: they are the same source's.
+  const harvestBars = db.transaction((symbol: string, bars: readonly Bar[], { at, source, adjustment, replace }: { at: number; source: LabBarSource; adjustment: string; replace: boolean }) => {
+    if (replace) {
+      if (selectSourceOf.get(symbol)?.source !== source) archiveBars.run(at, symbol);
+      deleteBars.run(symbol);
+    }
     insertBars(symbol, bars);
+    markHarvested.run(at, source, adjustment, symbol);
   });
   const selectBarsUpTo = db.prepare<[string, number, number], Bar>('SELECT time, open, high, low, close, volume FROM (SELECT * FROM lab_bar WHERE symbol = ? AND time <= ? ORDER BY time DESC LIMIT ?) ORDER BY time');
   const selectBarAt = db.prepare<[string, number], Bar>('SELECT time, open, high, low, close, volume FROM lab_bar WHERE symbol = ? AND time = ?');
@@ -295,17 +312,21 @@ export function createLabStore(db: Db) {
         return row && symbolOf(row);
       },
     },
-    // The companies' dated events, kept with the harvest: reports and dividends by day (YYYY-MM-DD).
+    // The companies' dated events, kept with the harvest: reports and dividends by day (YYYY-MM-DD). `knownBy`: those the
+    // lab had then, a run's creation (all by default).
     events: {
-      replace: (symbol: string, events: readonly Omit<LabCompanyEvent, 'symbol'>[]) => replaceEvents(symbol, events),
-      of: (symbol: string): LabCompanyEvent[] => selectEvents.all(symbol),
-      onDay: (kind: LabCompanyEvent['kind'], day: string): LabCompanyEvent[] => selectEventsOnDay.all(kind, day),
-      nextAfter: (symbol: string, kind: LabCompanyEvent['kind'], day: string): LabCompanyEvent | undefined => selectNextEvent.get(symbol, kind, day),
+      replace: (symbol: string, events: readonly (Omit<LabCompanyEvent, 'symbol' | 'knownAt'> & { knownAt?: number })[], at: number) => replaceEvents(symbol, events, at),
+      of: (symbol: string, knownBy = Number.MAX_SAFE_INTEGER): LabCompanyEvent[] => selectEvents.all(symbol, knownBy),
+      onDay: (kind: LabCompanyEvent['kind'], day: string, knownBy: number): LabCompanyEvent[] => selectEventsOnDay.all(kind, day, knownBy),
+      nextAfter: (symbol: string, kind: LabCompanyEvent['kind'], day: string, knownBy: number): LabCompanyEvent | undefined => selectNextEvent.get(symbol, kind, day, knownBy),
       any: (): boolean => selectAnyEvent.get()?.found === 1,
     },
+    // Held while a harvest writes, by whichever desk started it.
+    harvestLock,
     bars: {
       insert: (symbol: string, bars: readonly Bar[]) => insertBars(symbol, bars),
-      replace: (symbol: string, bars: readonly Bar[], at: number) => replaceBars(symbol, bars, at),
+      // A stock's bars harvested, with their source, at once; `replace`: its previous ones archived first.
+      harvest: (symbol: string, bars: readonly Bar[], harvest: { at: number; source: LabBarSource; adjustment: string; replace: boolean }) => harvestBars(symbol, bars, harvest),
       // The stock's bars as harvested last, whatever their source.
       between: (symbol: string, from: number, to: number): Bar[] => selectBarsBetween.all(symbol, from, to),
     },

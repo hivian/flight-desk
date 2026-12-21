@@ -126,9 +126,9 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
             )}
             <span className="truncate text-2xs text-muted">{instrument?.name}</span>
           </span>
-          {/* A stock without a price in the Simulation on real prices says so; one read each minute, past the stream's
-              limit, is underlined. */}
-          {instrument?.quotes === 'unavailable' ? (
+          {/* A stock without a price in the Simulation on real prices says so (priced once Alpaca answers again, when
+              it was down as the account opened); one read each minute, past the stream's limit, is underlined. */}
+          {instrument?.quotes === 'unavailable' && !quote ? (
             <span title={QUOTES_COPY.unavailable ?? undefined} className="text-right text-2xs text-muted">
               {t('Indisponible')}
             </span>

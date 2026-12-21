@@ -18,7 +18,8 @@ export function buildBlind(store: LabStore): number {
   let built = 0;
   for (const item of BLIND_UNIVERSE) {
     const real = store.symbols.get(item.source);
-    if (!real || real.harvestedAt === null || real.failed !== null) continue;
+    // A stock harvested whose replace failed since keeps its bars: its alias too.
+    if (!real || real.harvestedAt === null) continue;
     const bars = store.bars.between(item.source, 0, Number.MAX_SAFE_INTEGER);
     const first = bars[0];
     if (!first || !(first.close > 0)) continue;
@@ -27,13 +28,12 @@ export function buildBlind(store: LabStore): number {
     const alias = store.symbols.get(item.symbol);
     store.symbols.upsert({ symbol: item.symbol, name: item.name, currency: real.currency, exchange: item.primaryExchange, minTick: real.minTick * scale, isin: null });
     const blindBars = bars.map((bar) => ({ time: bar.time + BLIND_SHIFT_MS, open: bar.open * scale, high: bar.high * scale, low: bar.low * scale, close: bar.close * scale, volume: bar.volume / scale }));
-    if (alias?.harvestedAt != null && alias.source !== real.source) store.bars.replace(item.symbol, blindBars, real.harvestedAt);
-    else store.bars.insert(item.symbol, blindBars);
+    store.bars.harvest(item.symbol, blindBars, { at: real.harvestedAt, source: real.source, adjustment: real.adjustment, replace: alias?.harvestedAt != null && alias.source !== real.source });
     store.events.replace(
       item.symbol,
-      store.events.of(item.source).map((event) => ({ kind: event.kind, day: addDays(event.day, BLIND_SHIFT_DAYS), amount: event.kind === 'dividend' && event.amount !== null ? event.amount * scale : null })),
+      store.events.of(item.source).map((event) => ({ kind: event.kind, day: addDays(event.day, BLIND_SHIFT_DAYS), amount: event.kind === 'dividend' && event.amount !== null ? event.amount * scale : null, knownAt: event.knownAt })),
+      real.harvestedAt,
     );
-    store.symbols.harvested(item.symbol, real.harvestedAt, real.source, real.adjustment);
     built++;
   }
   return built;

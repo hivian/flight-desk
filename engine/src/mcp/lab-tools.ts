@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { t } from '../../../shared/i18n.ts';
 import { COMPUTED_INDICATORS, indicatorValues } from '../../../shared/indicator-values.ts';
-import { LAB_CURRENCIES, LAB_DEFAULTS, LAB_NOTE_KINDS, LabNoteInput, LabRunInput, LabStrategyInput, minDollarVolumeOf, Wake, type LabDecision, type LabOrder } from '../../../shared/lab.ts';
+import { LAB_CURRENCIES, LAB_DEFAULTS, LAB_NOTE_KINDS, LabNoteInput, LabRunInput, LabStrategyInput, minDollarVolumeOf, Wake, type LabDecision, type LabOrder, type LabSymbol } from '../../../shared/lab.ts';
 import { benchmarkOf, sectorOf, universeOf } from '../../../shared/lab-universe.ts';
 import { legIssue } from '../../../shared/orders.ts';
 import { closedTrades, statsOf, type Closed, maxDrawdownOf, versusBenchmark } from '../../../shared/performance.ts';
@@ -101,7 +101,10 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   };
   const liquid = (run: StoredRun, symbol: string) => (dollarVolume(run, symbol) ?? 0) >= minDollarVolumeOf(run.barSource);
   // A stock's next event of a kind after the clock's day; none in a run made before the events were harvested.
-  const nextEvent = (run: StoredRun, symbol: string, kind: 'report' | 'dividend') => (run.companyEvents ? store.events.nextAfter(symbol, kind, deskDay(run.clock)) : undefined);
+  // The events known when the run was created, none for one made before they were harvested.
+  const nextEvent = (run: StoredRun, symbol: string, kind: 'report' | 'dividend') => (run.companyEvents ? store.events.nextAfter(symbol, kind, deskDay(run.clock), run.createdAt) : undefined);
+  // Refused at its first harvest: its bars, if any, are a part. A stock whose replace failed keeps the bars it had.
+  const refused = (known: LabSymbol) => known.failed !== null && known.harvestedAt === null;
   // The next report after the clock's day, when within the blackout: no entry the day before a publication.
   const reportAhead = (run: StoredRun, symbol: string) => {
     const day = deskDay(run.clock);
@@ -111,7 +114,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
 
   server.registerTool(
     'lab_list_runs',
-    { description: 'The lab runs: id, name, status (ready, playing, paused, done, stuck), clock, turns done over the cap, NAV, where the bars it plays on come from (barSource: ibkr, alpaca, simulated, pinned at its creation) and whether it plays the dividends and the earnings blackout (companyEvents: false for a run made before they were harvested). Your turn message names the run_id; this finds it again.', annotations: READ_ONLY },
+    { description: 'The lab runs: id, name, status (ready, playing, paused, done, stuck), clock, turns done over the cap, NAV, where the bars it plays on come from (barSource: ibkr, alpaca, simulated, pinned at its creation) and whether it plays the dividends and the earnings blackout (companyEvents: those known at its creation; false for a run made before any was harvested). Your turn message names the run_id; this finds it again.', annotations: READ_ONLY },
     async () => readable(player.runs().map(({ id, name, status, clock, turns, maxTurns, nav, cash, capital, barSource, companyEvents }) => ({ id, name, status, clock, turns, maxTurns, nav, cash, capital, barSource, companyEvents }))),
   );
 
@@ -150,7 +153,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_get_run',
     {
-      description: `A run now: its clock (the last bar you see), status, turns done over the cap, capital, cash, NAV, the benchmark (SPY, MARCHE in a blind run) bought with the capital at the start and held (benchmarkNav: what you must beat, risk counted), whether the run is blind (names, prices and dates masked) or a holdout (the validation period, strategy frozen), the base currency and the fixed exchange rates, the last day when the run has one, where its bars come from (barSource, pinned at its creation: ibkr for IBKR's TRADES bars, alpaca for Alpaca's consolidated tape, both adjusted for splits only, dividends paid apart; simulated for the demo's), whether it plays the dividends and the earnings blackout (companyEvents), the risk open now in percent of the NAV against its cap (all positions to their stops and entries waiting, ${LAB_DEFAULTS.maxOpenRiskPct} % at most) and the cap of ${LAB_DEFAULTS.maxPerSector} stocks a sector, the risk limits in force (percent of NAV unless named; a breached one refuses the order, with no waiver: change the size or the stop, never ask for the limit to move), the version of your strategy, whether a review is due (then no new entry until you wrote a review note or a new version), the positions at their last close, the working orders (each leg with its bracket), what happened since your last turn (fills, legs cancelled, dividends, levels crossed), the turn in flight, and the trades count. ${MONEY_NOTE}`,
+      description: `A run now: its clock (the last bar you see), status, turns done over the cap, capital, cash, NAV, the benchmark (SPY, MARCHE in a blind run) bought with the capital at the start and held (benchmarkNav: what you must beat, risk counted), whether the run is blind (names, prices and dates masked) or a holdout (the validation period, strategy frozen), the base currency and the fixed exchange rates, the last day when the run has one, where its bars come from (barSource, pinned at its creation: ibkr for IBKR's TRADES bars, alpaca for Alpaca's consolidated tape, both adjusted for splits only, dividends paid apart; simulated for the demo's), whether it plays the dividends and the earnings blackout (companyEvents: those known at its creation only), the risk open now in percent of the NAV against its cap (all positions to their stops and entries waiting, ${LAB_DEFAULTS.maxOpenRiskPct} % at most) and the cap of ${LAB_DEFAULTS.maxPerSector} stocks a sector, the risk limits in force (percent of NAV unless named; a breached one refuses the order, with no waiver: change the size or the stop, never ask for the limit to move), the version of your strategy, whether a review is due (then no new entry until you wrote a review note or a new version), the positions at their last close, the working orders (each leg with its bracket), what happened since your last turn (fills, legs cancelled, dividends, levels crossed), the turn in flight, and the trades count. ${MONEY_NOTE}`,
       inputSchema: { run_id: z.string() },
       annotations: READ_ONLY,
     },
@@ -186,11 +189,12 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     async ({ run_id }) => {
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
-      const symbols = store.symbols.all().flatMap(({ symbol, name, currency, minTick, failed, bars: barCount }) => {
+      const symbols = store.symbols.all().flatMap((known) => {
+        const { symbol, name, currency, minTick, bars: barCount } = known;
         if (!inUniverse(run, symbol)) return [];
         const bars = sourced(run).upTo(symbol, run.clock, SCREEN_BARS.long + 1);
         const last = bars.at(-1);
-        if (!last || failed) return [];
+        if (!last || refused(known)) return [];
         const change = (back: number) => {
           const from = bars.at(-1 - back);
           return from ? Math.round(((last.close / from.close - 1) * 100) * 10) / 10 : null;
@@ -359,8 +363,8 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const all = (symbol: string) => sourced(run).between(symbol, 0, run.clock);
       const stocks = universe.flatMap((item) => {
         const known = store.symbols.get(item.symbol);
-        if (!known || known.failed) return [];
-        return [{ symbol: item.symbol, currency: known.currency, minTick: known.minTick, sector: item.sector, bars: all(item.symbol), reports: run.companyEvents ? store.events.of(item.symbol).filter((event) => event.kind === 'report').map((event) => event.day) : [] }];
+        if (!known || refused(known)) return [];
+        return [{ symbol: item.symbol, currency: known.currency, minTick: known.minTick, sector: item.sector, bars: all(item.symbol), reports: run.companyEvents ? store.events.of(item.symbol, run.createdAt).filter((event) => event.kind === 'report').map((event) => event.day) : [] }];
       });
       const benchBars = all(benchmark);
       const outcome = runBacktest(input, { stocks, benchmark: benchBars, from: input.from ? deskTime(input.from) : (benchBars[0]?.time ?? 0), to: Math.min(run.clock, holdoutTime(run.blind) - 1), capital: run.capital, fxToBase: run.fxToBase, limits: run.limits, minDollarVolume: minDollarVolumeOf(run.barSource) });
@@ -441,7 +445,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       if (over) return over;
       const known = store.symbols.get(symbol);
       const last = sourced(run).lastClose(symbol, run.clock);
-      if (!inUniverse(run, symbol) || !known || known.failed || last === null) return noBars(symbol);
+      if (!inUniverse(run, symbol) || !known || refused(known) || last === null) return noBars(symbol);
       if ((order_type === 'MKT') !== (entry === undefined)) return refusal(t(MARKET_PRICE_RULE));
       const due = player.reviewDue(run_id);
       if (due !== null) return refusal(t('Revue exigée avant tout nouvel ordre : lis lab_get_stats et écris une note review, ou une nouvelle version de ta stratégie.'));

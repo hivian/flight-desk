@@ -196,11 +196,20 @@ simulated broker's book on Alpaca's prices: it fills your orders on them, with I
 from $50,000 in dollars. It has its own journal (`desk-sim-alpaca.db` beside `DESK_SIM_DB_PATH`), and works on the same
 watchlists as Paper and Live. The top bar says « Différé 15 min » and the account menu « prix réels ». A stock Alpaca
 does not price (a Paris or Hong Kong one in your lists) stays listed, marked « Indisponible », and takes no order: a
-simulated price beside real ones would be fiction. An order trades only on a price of its session, as a broker would:
-a market order or a stop sent outside the regular hours waits for the next session and fills on its first trade (a
-market order sent on a Sunday fills at Monday's open, 15 minutes late like the rest); a limit allowing the extended
-hours trades before and after them too. If Alpaca stops answering, the prices stop and the account menu says the
-stream is cut; nothing simulated fills the gap. Search finds any US ticker typed whole, in any case, a share class too
+simulated price beside real ones would be fiction. Prices and fills come from the last sales only, as the consolidated
+tape counts them: a trade whose sale conditions keep it out of the last sale (odd lot, average price, derivatively
+priced, contingent, prior reference, sold out of sequence…) moves neither the price, the fills nor the live bar, the
+list Alpaca applies to its own bars ([Stock Minute Bars](https://alpaca.markets/learn/stock-minute-bars), after the CTS
+and UTP specifications). An order trades only on a price of its session, as a broker would: a market order or a stop
+sent outside the regular hours waits for the next session and fills on its first trade (a market order sent on a
+Sunday fills at Monday's open, 15 minutes late like the rest); a limit allowing the extended hours trades before and
+after them too, on the Form T trades. The session follows [NYSE's calendar](https://www.nyse.com/markets/hours-calendars)
+through 2028: closed on its holidays, closing at 13:00 on its early closes (24 Dec. 2026). A stop limit gone through
+on a gap becomes its limit and waits there. The working orders are kept in the journal (`desk_setting`
+`sim-alpaca-book`) and come back after a restart or an account switch, with the positions; a stock held or with an
+order is followed for its price even off the lists. If Alpaca stops answering, the prices stop and the account menu
+says the stream is cut; nothing simulated fills the gap. Down or refusing the keys as the account opens, the account
+opens all the same, its stocks « Indisponible » and asked again each minute until Alpaca answers. Search finds any US ticker typed whole, in any case, a share class too
 (BRK.B), and the stocks of your lists by name; Alpaca's market data has no search by name for the others. The scanner
 offers the day's movers and most active US stocks (no 52-week scans). The plain Simulation, prices and fills
 simulated, stays as it was: `npm run showcase`, the tests and the e2e run on it.
@@ -210,12 +219,15 @@ any account; without them, from IBKR through the paper gateway, as before. Alpac
 as IBKR's TRADES bars: the lab pays the dividends itself, so nothing is counted twice. Each stock records its source
 and adjustment. Stocks already harvested are never rewritten: *Récolter à nouveau depuis Alpaca*, offered once the keys
 are set, replaces IBKR's bars after a confirmation, and is refused while a run plays. The old bars are kept in
-`lab_bar_replaced`.
+`lab_bar_replaced`. A stock's new bars and its source are written in one transaction, never one without the other, and
+one harvest runs at a time whichever account started it. A stock Alpaca refuses keeps its IBKR bars whole, usable by the
+runs on them, listed among the refused, and is asked again at the next *Récolter à nouveau*.
 
 **One source per run.** A run pins its bar source when it is created (`lab_run.bar_source`) and reads only that
 source's bars for its whole life: its turns, its fills, its trade charts, its NAV and Hermes' `lab_*` tools read the
-archived bars once the stocks were harvested again. A run is never created on a harvest half done (two sources at
-once), and a run whose bars are gone does not resume on others: it says why. The Lab view and `lab_get_run` give the
+archived bars once the stocks were harvested again. A run is never created while a harvest moves the stocks (two
+sources at once); after one that some stocks failed, it takes the source most stocks are on, the others out of it. A
+run whose bars are gone does not resume on others: it says why. The Lab view and `lab_get_run` give the
 run's `barSource`. Runs made after a re-harvest play on Alpaca's bars.
 
 **Alpaca against IBKR**, the 40 stocks, 2019 to 2026, measured on 21 Dec. 2026:
@@ -247,8 +259,10 @@ carries each stock's ISIN (`shared/lab-universe.ts`, checked against OpenFIGI; X
 Eulerpool keeps its history), and the engine fills the events of the stocks harvested without them at its start,
 their bars untouched; Eulerpool knows no fund, so SPY and QQQ have none. The lab reads every event since the start, not
 the desk's last two years, and drops a dividend Eulerpool lists twice within 20 days (5 of 923 since 2019). A run
-pins this too (`lab_run.company_events`): the runs made before play on without them, and the Lab view says « Sans
-dividendes ni blocage avant les résultats » on them.
+pins this too: each event records when it entered the lab (`lab_company_event.known_at`, kept when it is read again),
+and a run reads only those known at its creation, never one harvested while it plays. The runs made before any
+(`lab_run.company_events` false) play on without them, and the Lab view says « Sans dividendes ni blocage avant les
+résultats » on them.
 
 ## Commands
 

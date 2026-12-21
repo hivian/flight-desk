@@ -58,7 +58,6 @@ const dividendsOf = (company: Company) =>
 // Alpaca (`replace`): the old ones are then archived (lab_bar_replaced) for the runs that played on them.
 export function createHarvester({ store, gateway, now, log, company = async () => null, alpaca = () => null, paceMs = DEFAULT_PACE_MS, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) }: Deps) {
   const from = deskTime(LAB_DEFAULTS.historyFrom);
-  let running = false;
   let current: string | null = null;
 
   function status(): HarvestStatus {
@@ -66,7 +65,7 @@ export function createHarvester({ store, gateway, now, log, company = async () =
     const kept = store.symbols.all().filter((s) => LAB_UNIVERSE.some((item) => item.symbol === s.symbol));
     const harvested = kept.filter((s) => s.harvestedAt !== null);
     return {
-      running,
+      running: store.harvestLock.held,
       done: harvested.length,
       total: LAB_UNIVERSE.length,
       current,
@@ -100,16 +99,15 @@ export function createHarvester({ store, gateway, now, log, company = async () =
   }
 
   // Alpaca's bars up to yesterday: today's is still forming, and its last 15 minutes are not served to the free plan.
-  async function fromAlpaca(item: LabUniverseItem, daily: AlpacaDaily, replace: boolean): Promise<Harvested> {
+  // Written with their source at once (store.bars.harvest).
+  async function fromAlpaca(item: LabUniverseItem, daily: AlpacaDaily, replace: boolean): Promise<void> {
     const at = now();
     const spinOff = ALPACA_UNADJUSTED_SPINOFFS[item.symbol];
     const bars = await daily(item.symbol, spinOff ? Math.max(from, deskTime(spinOff)) : from, bucketOf(at, '1D'));
     if (bars.length === 0) throw new Error(`Alpaca : aucune bougie pour ${item.symbol}`);
     const kept = store.symbols.get(item.symbol);
     store.symbols.upsert({ symbol: item.symbol, name: item.name, currency: 'USD', exchange: item.primaryExchange, minTick: kept?.minTick ?? DEFAULT_TICK });
-    if (replace && kept?.harvestedAt != null) store.bars.replace(item.symbol, bars, at);
-    else store.bars.insert(item.symbol, bars);
-    return { source: 'alpaca', adjustment: ALPACA_ADJUSTMENT };
+    store.bars.harvest(item.symbol, bars, { at, source: 'alpaca', adjustment: ALPACA_ADJUSTMENT, replace: replace && kept?.harvestedAt != null });
   }
 
   // The company's reports and dividends, by its ISIN; the ISIN kept once they are, so that they are read once. False when
@@ -117,18 +115,23 @@ export function createHarvester({ store, gateway, now, log, company = async () =
   async function events(item: LabUniverseItem): Promise<boolean> {
     const profile = item.isin ? await company(item.isin).catch(() => null) : null;
     if (!item.isin || !profile) return false;
-    store.events.replace(item.symbol, [
-      ...profile.earnings.map((e) => ({ kind: 'report' as const, day: e.date, amount: e.epsActual })),
-      ...dividendsOf(profile).map((d) => ({ kind: 'dividend' as const, day: d.exDate, amount: d.amount })),
-    ]);
+    store.events.replace(
+      item.symbol,
+      [...profile.earnings.map((e) => ({ kind: 'report' as const, day: e.date, amount: e.epsActual })), ...dividendsOf(profile).map((d) => ({ kind: 'dividend' as const, day: d.exDate, amount: d.amount }))],
+      now(),
+    );
     store.symbols.isin(item.symbol, item.isin);
     return true;
   }
 
   async function harvestOne(item: LabUniverseItem, daily: AlpacaDaily | null, replace: boolean): Promise<void> {
-    const { source, adjustment } = daily ? await fromAlpaca(item, daily, replace) : await fromBroker(item);
+    if (daily) await fromAlpaca(item, daily, replace);
+    else {
+      const { source, adjustment } = await fromBroker(item);
+      store.symbols.harvested(item.symbol, now(), source, adjustment);
+    }
+    // Harvested already: a failure here leaves the events to the next start (missingEvents).
     await events(item);
-    store.symbols.harvested(item.symbol, now(), source, adjustment);
   }
 
   // The events of the stocks harvested without them (every harvest before 21 Dec. 2026: no ISIN came from IBKR), their
@@ -152,6 +155,8 @@ export function createHarvester({ store, gateway, now, log, company = async () =
       try {
         await harvestOne(item, daily, replace);
       } catch (failure) {
+        // A stock harvested before keeps its bars and its source whole, the failure told beside them, asked again at the
+        // next replace.
         const error = failure instanceof Error ? failure.message : String(failure);
         if (!kept) store.symbols.upsert({ symbol: item.symbol, name: item.name, currency: item.currency as 'EUR' | 'USD', exchange: item.primaryExchange, minTick: DEFAULT_TICK });
         store.symbols.failed(item.symbol, error);
@@ -162,12 +167,12 @@ export function createHarvester({ store, gateway, now, log, company = async () =
     if ((await missingEvents()) || replace) buildBlind(store);
   }
 
-  // One job at a time, the status at once and the work behind.
+  // One job at a time on the lab, from this desk or another (store.harvestLock), the status at once and the work behind.
   function job(work: () => Promise<void>): HarvestStatus {
-    if (!running) {
-      running = true;
+    if (!store.harvestLock.held) {
+      store.harvestLock.held = true;
       void work().finally(() => {
-        running = false;
+        store.harvestLock.held = false;
         current = null;
       });
     }

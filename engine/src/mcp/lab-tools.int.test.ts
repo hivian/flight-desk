@@ -181,7 +181,7 @@ describe('weeklyBars', () => {
 describe('the lab\'s own rules', () => {
   it('refuses an entry under the liquidity floor, the day before a report, or while a review is due; proposes only from a proved version', async () => {
     // A report in two days, harvested before the run is made: it plays the events.
-    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }]);
+    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }], 0);
     const run = desk.lab.player.createRun({ name: 'Règles', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
@@ -190,7 +190,7 @@ describe('the lab\'s own rules', () => {
     expect(await text(await call('lab_place_order', order))).toContain('Résultats AAPL le 2020-01-04');
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { symbols: { symbol: string; liquid: boolean; nextReport: string | null; dollarVolumeM: number }[] };
     expect(screen.symbols[0]).toMatchObject({ symbol: 'AAPL', liquid: true, nextReport: '2020-01-04' });
-    desk.lab.store.events.replace('AAPL', []);
+    desk.lab.store.events.replace('AAPL', [], 0);
     // Thin: the bars' volume cut down.
     desk.lab.store.bars.insert('AAPL', AAPL.map((bar) => ({ ...bar, volume: 10 })));
     expect(await text(await call('lab_place_order', order))).toContain('plancher de liquidité');
@@ -250,7 +250,7 @@ describe('the lab tools, at their edges', () => {
 
   it('plays a run made before the companies’ events were harvested without them: no blackout, no dates, and says so', async () => {
     const run = playing('Avant les événements');
-    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }]);
+    desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }], 0);
     expect((json(await call('lab_get_run', { run_id: run.id })) as { run: Record<string, unknown> }).run).toMatchObject({ barSource: 'ibkr', companyEvents: false });
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { symbols: Record<string, unknown>[] };
     expect(screen.symbols[0]).toMatchObject({ symbol: 'AAPL', nextReport: null });
@@ -310,7 +310,7 @@ describe('the lab tools, at their edges', () => {
   });
 
   it('screens the stocks at the clock: none out of the universe, failed or without bars; the changes null while the bars are too few', async () => {
-    desk.lab.store.events.replace('AAPL', [{ kind: 'dividend', day: '2020-02-07', amount: 0.77 }]);
+    desk.lab.store.events.replace('AAPL', [{ kind: 'dividend', day: '2020-02-07', amount: 0.77 }], 0);
     const run = playing();
     desk.lab.store.runs.update(run.id, { clock: day(6) });
     desk.lab.store.symbols.upsert({ symbol: 'ZZZZ', name: 'Gone', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
@@ -319,6 +319,9 @@ describe('the lab tools, at their edges', () => {
     desk.lab.store.bars.insert('MSFT', AAPL);
     desk.lab.store.symbols.failed('MSFT', 'IBKR 162');
     desk.lab.store.symbols.upsert({ symbol: 'NVDA', name: 'Nvidia', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
+    // Harvested, then refused when harvested again from Alpaca: its bars are whole, it stays.
+    desk.lab.store.symbols.harvested('AAPL', 1, 'ibkr', 'split');
+    desk.lab.store.symbols.failed('AAPL', 'Alpaca a répondu 500');
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { clock: string; benchmark: string; symbols: Record<string, unknown>[] };
     expect(screen.benchmark).toBe('SPY');
     expect(screen.symbols.map((s) => s.symbol)).toEqual(['AAPL']);

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
-import { LAB_DEFAULTS, type LabCurrency, type LabEvent, type LabOrder, type LabProof, type LabRun, type LabRunInput, type LabState, type LabTrade, type LabVersionRecord, type Wake } from '../../../shared/lab.ts';
+import { LAB_DEFAULTS, type LabBarSource, type LabCurrency, type LabEvent, type LabOrder, type LabProof, type LabRun, type LabRunInput, type LabState, type LabTrade, type LabVersionRecord, type Wake } from '../../../shared/lab.ts';
 import type { FxRates, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
 import { matchTrades, type Trade } from '../trades/match-trades.ts';
@@ -226,10 +226,12 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     if (blind) buildBlind(store);
     const shift = blind ? BLIND_SHIFT_MS : 0;
     const startTime = deskTime(input.startDay) + shift;
-    // The source the run plays on, pinned now: one only. Half harvested again, the stocks would mix two.
-    const sources = [...new Set(store.symbols.all().filter((s) => s.harvestedAt !== null && LAB_UNIVERSE.some((item) => item.symbol === s.symbol)).map((s) => s.source))];
-    if (sources.length > 1) throw new Error(t('Bougies de deux sources dans le labo ({sources}) : laisse finir la récolte avant de lancer un run.', { sources: sources.join(', ') }));
-    const barSource = sources[0] ?? 'ibkr';
+    // The source the run plays on, pinned now: one only. None while a harvest moves the stocks to another; after one
+    // that failed on a few, the source most stocks are on, the others out of the run (no bars of its source).
+    const stocks = new Map<LabBarSource, number>();
+    for (const s of store.symbols.all()) if (s.harvestedAt !== null && LAB_UNIVERSE.some((item) => item.symbol === s.symbol)) stocks.set(s.source, (stocks.get(s.source) ?? 0) + 1);
+    if (stocks.size > 1 && store.harvestLock.held) throw new Error(t('Bougies de deux sources dans le labo ({sources}) : laisse finir la récolte avant de lancer un run.', { sources: [...stocks.keys()].join(', ') }));
+    const barSource = [...stocks].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'ibkr';
     const clock = store.barsOf(barSource).timeAtOrBefore(eraOf(blind), startTime);
     if (clock === null) throw new Error(t('Aucune bougie avant le {day} : récolte l’historique d’abord.', { day: input.startDay }));
     const taken = input.fromRun ? store.strategy.all(input.fromRun.runId).find((s) => s.version === input.fromRun!.version) : null;
@@ -352,7 +354,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
       }
       // A dividend's ex-date on a stock held: the long is paid, the short pays. Not in a run made before the events were
       // harvested: it played without them.
-      for (const dividend of run.companyEvents ? store.events.onDay('dividend', deskDay(clock)) : []) {
+      for (const dividend of run.companyEvents ? store.events.onDay('dividend', deskDay(clock), run.createdAt) : []) {
         const position = positions.get(dividend.symbol);
         if (!position || dividend.amount === null) continue;
         const paid = position.qty * dividend.amount * fxRate(run.fxToBase, position.currency);
