@@ -369,8 +369,6 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     const { page, context } = await open(browser, url, [MA, VOLUME_BARS], { scale: STILL_SCALE, mantra: true });
     const mantra = page.getByRole('dialog', { name: t('Mantra du matin') });
     await mantra.waitFor();
-    // Its questions, each with its yes or no.
-    await mantra.getByRole('radiogroup').first().waitFor();
     await shot(page, '16-mantra');
     await context.close();
   }

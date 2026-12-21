@@ -107,14 +107,11 @@ export function Dialog({
   movable = false,
   modal = true,
   keepMounted = false,
-  held = false,
   children,
 }: {
   open: boolean;
   label: string;
   onClose: () => void;
-  // Kept open: Escape and a click beside it do nothing (a reading to finish first).
-  held?: boolean;
   className?: string;
   // Caught by its title (or the bar marked as its handle) and moved anywhere on the screen, for the chart under it to
   // be seen; it stays where it was left until the page closes.
@@ -147,9 +144,6 @@ export function Dialog({
       onClose={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
-      onCancel={(event) => {
-        if (held) event.preventDefault();
-      }}
       onClick={(event) => {
         if (moved.current) {
           moved.current = false;
@@ -161,7 +155,7 @@ export function Dialog({
         if (event.target !== event.currentTarget) return;
         const box = event.currentTarget.getBoundingClientRect();
         const outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-        if (modal && outside && !held) onClose();
+        if (modal && outside) onClose();
       }}
       onPointerDown={(event) => {
         const target = event.target as Element;

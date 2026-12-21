@@ -1565,7 +1565,6 @@ export const EN: Record<string, string | Plural> = {
   'Fenêtre IB Gateway fermée : la passerelle a peut-être redémarré.': 'IB Gateway window closed: the gateway may have restarted.',
   'Mantra du matin': 'Morning mantra',
   "J'honore": 'I honour',
-  'Oui': 'Yes',
   'Relire maintenant': 'Read again now',
   'Cours {sessions} séances après, par rapport à la clôture du jour de l’analyse': 'Price {sessions} sessions later, against the close of the analysis day',
   '{sessions} séances': '{sessions} sessions',
@@ -1967,7 +1966,7 @@ export const EN: Record<string, string | Plural> = {
   '« Règle n° 1 : ne jamais perdre d’argent. Règle n° 2 : ne jamais oublier la règle n° 1. » Warren Buffett': '“Rule No. 1: never lose money. Rule No. 2: never forget rule No. 1.” Warren Buffett',
   '« Le risque vient de ne pas savoir ce que l’on fait. » Warren Buffett': '“Risk comes from not knowing what you’re doing.” Warren Buffett',
   'Partir de l’exemple': 'Start from the example',
-  "Facultatif, coupé tant qu'il est vide. Tes propres phrases, une par ligne, lues à la première ouverture du poste de la journée, avant le graphique : une ligne finie par « ? » se répond par oui ou non avant d'entrer.": 'Optional, off while empty. Your own lines, one per line, read at the desk’s first opening of the day, before the chart: a line ending in “?” is answered yes or no before you go in.',
+  "Facultatif, coupé tant qu'il est vide. Tes propres phrases, une par ligne, lues à la première ouverture du poste de la journée, avant le graphique.": 'Optional, off while empty. Your own lines, one per line, read at the desk’s first opening of the day, before the chart.',
   '{days} jours': '{days} days',
   // The desk driven by voice.
   'Le stop à {stop}.': 'The stop at {stop}.',

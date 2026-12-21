@@ -2,8 +2,7 @@ import { msg, t } from '../../../shared/i18n.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 
 // The words read before the desk, once a day (MantraGate): the trader's own, written in Settings and kept by the engine
-// like the other preferences, the same from every browser. A line ending in a question mark is answered by yes or no.
-// Off until written: empty, nothing is read. The example below is offered in Settings to start from.
+// like the other preferences, the same from every browser. Off until written: empty, nothing is read. The example below is offered in Settings to start from.
 const EXAMPLE_LINES = [
   msg('« Règle n° 1 : ne jamais perdre d’argent. Règle n° 2 : ne jamais oublier la règle n° 1. » Warren Buffett'),
   msg('« Le risque vient de ne pas savoir ce que l’on fait. » Warren Buffett'),

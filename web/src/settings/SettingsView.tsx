@@ -240,7 +240,7 @@ function MantraSection() {
       <div>
         <h3 className="font-bold text-ink">{t('Mantra du matin')}</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t("Facultatif, coupé tant qu'il est vide. Tes propres phrases, une par ligne, lues à la première ouverture du poste de la journée, avant le graphique : une ligne finie par « ? » se répond par oui ou non avant d'entrer.")}
+          {t("Facultatif, coupé tant qu'il est vide. Tes propres phrases, une par ligne, lues à la première ouverture du poste de la journée, avant le graphique.")}
         </p>
       </div>
       <textarea aria-label={t('Mantra du matin')} value={mantra} onChange={(event) => setMantra(event.target.value)} placeholder={exampleMantra()} rows={6} maxLength={1000} className="field max-w-xl resize-y px-2 py-1.5" />
