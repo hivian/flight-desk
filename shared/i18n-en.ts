@@ -1039,6 +1039,7 @@ export const EN: Record<string, string | Plural> = {
 
   // Trades view
   'Net des frais': 'Net of fees',
+  'Latent, au dernier cours, sur la taille encore détenue': 'Unrealized, at the last price, on the size still held',
   'Chargement des trades…': 'Loading the trades…',
   'en attente': 'waiting',
   'Annuler l’entrée {symbol}': 'Cancel the {symbol} entry',
