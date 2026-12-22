@@ -90,10 +90,20 @@ de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure 
 Atkinson Hyperlegible pour les mots, comme sur le site, et B612 (la police des cockpits Airbus) pour tous les chiffres
 (`tabular-nums` : chiffres d'une même largeur, virgule et deux-points serrés). Échelle : 12 (`2xs`, libellés, données), 14 (texte), 15 (`base`), 20 (`figure`, chiffres clés), 28 (`display`). Gras pour les titres et les actions primaires seulement.
 
+Sur téléphone (sous 1100 px), les mêmes noms prennent une taille de plus : 14, 15, 17, 22 et 32 ; 13, 14, 16, 20 et 32
+sous 380 px de large. Rien sous 12 px.
+
 ## Formes et élévation
 
 Rayon 3 px pour les contrôles (`rounded-control`), 6 px pour les fenêtres. Les panneaux sont plats ; seuls les menus
 (`shadow-pop`) et les fenêtres (`shadow-dialog`) portent une ombre.
+
+## Sur téléphone
+
+- Fenêtres et menus sont des feuilles au pied de l'écran : la poignée se tire vers le bas pour fermer, la hauteur suit
+  le clavier (`--keyboard`). Seul le mantra reste au milieu (`in-the-middle`).
+- Une cible fait 44 px au moins (`touch`), une icône 20 px au moins ; la croix est dessinée (`<Cross />`).
+- Aucune rangée ne glisse de côté : ce qui ne tient pas va dans un menu, nommé en entier.
 
 ## Composants
 

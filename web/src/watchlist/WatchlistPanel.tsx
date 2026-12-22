@@ -4,7 +4,8 @@ import { positionPnl, tickDecimals, tickRule } from '../../../shared/risk.ts';
 import { rowKey, SCAN_CODES, SCAN_MARKETS, type Instrument, type OpenPosition, type Quote, type ScanCode, type ScanMarket, type ScanRow, type Watchlist } from '../../../shared/schemas.ts';
 import { errorText, getJson } from '../api.ts';
 import { formatFixed, formatPct, formatPrice, formatQty, NO_VALUE, signClass } from '../format.ts';
-import { Dialog, Menu, NameDialog } from '../ui.tsx';
+import { usePhone } from '../shell/use-phone.ts';
+import { Cross, Dialog, Menu, NameDialog } from '../ui.tsx';
 import type { Watchlists } from './use-watchlists.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { QUOTES_COPY } from '../../../shared/copy.ts';
@@ -59,6 +60,7 @@ const NAMING: Record<Naming['kind'], { title: string; submit: string; placeholde
 });
 
 export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes, positions, current, onPick, onAdd, simulated = false }: Props) {
+  const phone = usePhone();
   const [naming, setNaming] = useState<Naming | null>(null);
   const [deleting, setDeleting] = useState<Watchlist | null>(null);
   const [dragged, setDragged] = useState<number | null>(null);
@@ -117,16 +119,19 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
         <button
           type="button"
           onClick={() => onPick(symbol)}
-          className={`${columns} touch w-full content-center px-3 py-1.5 text-left hover:bg-raised`}
+          className={`${columns} touch w-full content-center px-3 py-1.5 text-left hover:bg-raised max-desk:items-center`}
         >
-          <span className="flex min-w-0 items-center gap-1.5">
+          {/* On one line on the desk; on a phone the ticker, and what goes with it under it. */}
+          <span className="flex min-w-0 items-center gap-1.5 max-desk:grid max-desk:grid-cols-[auto_minmax(0,1fr)] max-desk:gap-x-2.5 max-desk:gap-y-0">
             <StockLogo symbol={symbol} exchange={instrument?.exchange ?? ''} />
             <span className="font-bold text-ink">{symbol}</span>
-            {position && <span className="text-2xs tabular-nums text-ink-2">{formatQty(position.qty, true)}</span>}
-            {latent !== null && (
-              <span className={`text-2xs whitespace-nowrap tabular-nums ${signClass(latent)}`}>{formatPct(latent, 1, true)}</span>
-            )}
-            <span className="truncate text-2xs text-muted">{instrument?.name}</span>
+            <span className="contents max-desk:flex max-desk:min-w-0 max-desk:gap-1.5">
+              {position && <span className="text-2xs tabular-nums text-ink-2">{formatQty(position.qty, true)}</span>}
+              {latent !== null && (
+                <span className={`text-2xs whitespace-nowrap tabular-nums ${signClass(latent)}`}>{formatPct(latent, 1, true)}</span>
+              )}
+              <span className={`truncate text-2xs text-muted ${position ? 'max-desk:hidden' : ''}`}>{instrument?.name}</span>
+            </span>
           </span>
           {/* A stock without a price in the Simulation on real prices says so (priced once Alpaca answers again, when
               it was down as the account opened); one read each minute, past the stream's limit, is underlined. */}
@@ -155,7 +160,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
             onClick={() => void lists.removeItem(list.id, symbol).catch(() => undefined)}
             className={removeButton}
           >
-            ✕
+            <Cross />
           </button>
         )}
       </li>
@@ -215,6 +220,8 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
                               { label: t('Nouvelle watchlist'), run: () => setNaming({ kind: 'create' }) },
                               { label: t('Renommer la watchlist'), run: () => setNaming({ kind: 'rename', list }) },
                               ...(all.length > 1 ? [{ label: t('Supprimer la watchlist'), run: () => setDeleting(list) }] : []),
+              // The stock on screen, for a finger: no cross shows at the end of a row that nothing points at.
+              ...(phone && list.symbols.includes(current) ? [{ label: t('Retirer {symbol} de la watchlist', { symbol: current }), run: () => void lists.removeItem(list.id, current).catch(() => undefined) }] : []),
             ].map((action) => (
               <button
                 key={action.label}
@@ -298,7 +305,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
                           onClick={() => void lists.removeSection(list.id, row.id).catch(() => undefined)}
                           className={removeButton}
                         >
-                          ✕
+                          <Cross />
                         </button>
                       </li>
                     );
@@ -478,7 +485,7 @@ function StockLogo({ symbol, exchange }: { symbol: string; exchange: string }) {
   const [missing, setMissing] = useState(false);
   if (missing) {
     return (
-      <span aria-hidden="true" className="grid size-[18px] shrink-0 place-items-center rounded-full bg-raised text-[9px] font-bold text-ink-2">
+      <span aria-hidden="true" className="grid size-[18px] shrink-0 place-items-center rounded-full bg-raised text-[9px] font-bold text-ink-2 max-desk:row-span-2 max-desk:size-7 max-desk:self-center max-desk:text-[11px]">
         {symbol.slice(0, 2)}
       </span>
     );
@@ -491,7 +498,7 @@ function StockLogo({ symbol, exchange }: { symbol: string; exchange: string }) {
       height={18}
       loading="lazy"
       onError={() => setMissing(true)}
-      className="size-[18px] shrink-0 rounded-full bg-white object-contain"
+      className="size-[18px] shrink-0 rounded-full bg-white object-contain max-desk:row-span-2 max-desk:size-7 max-desk:self-center"
     />
   );
 }

@@ -60,7 +60,7 @@ const NO_SETUP = '!none';
 function SetupCell({ trade, setups, onChange }: { trade: TradeSummary; setups: JournalTag[]; onChange: (setup: string | null) => void }) {
   if (trade.decision?.setup) return <span title={t('Choisi dans le ticket')}>{tagName(setups, trade.decision.setup)}</span>;
   return (
-    <select aria-label={t('Setup du trade {symbol}', { symbol: trade.symbol })} value={trade.setup ?? ''} onChange={(event) => onChange(event.target.value || null)} className="field max-w-40 border-transparent bg-transparent px-1 py-0.5 text-2xs hover:border-rule">
+    <select aria-label={t('Setup du trade {symbol}', { symbol: trade.symbol })} value={trade.setup ?? ''} onChange={(event) => onChange(event.target.value || null)} className="field max-w-40 max-desk:max-w-56 border-transparent bg-transparent px-1 py-0.5 text-2xs hover:border-rule">
       <option value="">—</option>
       {setups
         .filter((tag) => !tag.retired || tag.id === trade.setup)

@@ -37,7 +37,7 @@ import { OPEN_SETTINGS } from './shell/open-settings.ts';
 import type { View } from './shell/views.ts';
 import { TradesView } from './trades/TradesView.tsx';
 import { BOOK, inBook, ViewNav, type Front } from './shell/ViewNav.tsx';
-import { Dialog, Segmented, toolClass } from './ui.tsx';
+import { Cross, Dialog, Segmented, toolClass } from './ui.tsx';
 import { linkProblem, useAccount, useEngineData, useEngineSetup } from './use-engine.ts';
 import { useQuotes, useWatchlists } from './watchlist/use-watchlists.ts';
 import { WatchlistPanel } from './watchlist/WatchlistPanel.tsx';
@@ -524,6 +524,7 @@ export function App() {
         onRemove: layouts.remove,
       }}
       onSnapshot={() => void takeSnapshot()}
+      onReset={() => analysisBridge.current?.resetView()}
       unitsOnly={full}
     />
   );
@@ -818,7 +819,7 @@ export function App() {
         <div className={`flex flex-col ${phone ? 'h-full pt-[env(safe-area-inset-top,0px)]' : 'max-h-[calc(100dvh-112px-var(--foot))]'}`}>
           {/* Its title bar, where it is caught to be moved, out of the scroll. */}
           <div data-handle className="flex shrink-0 items-center justify-between border-b border-rule py-1 pr-1.5 pl-4">
-            <h2 className="flex items-center gap-2 text-2xs text-muted">
+            <h2 className="flex items-center gap-2 text-2xs text-muted max-desk:text-base max-desk:font-bold max-desk:text-ink">
               {/* The grip: the bar is where the window is caught and moved. */}
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="currentColor" className="max-desk:hidden">
                 <circle cx="2" cy="2" r="1" /><circle cx="2" cy="5" r="1" /><circle cx="2" cy="8" r="1" />
@@ -838,7 +839,7 @@ export function App() {
               onClick={closeTicket}
               className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink disabled:invisible"
             >
-              ✕
+              <Cross />
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">

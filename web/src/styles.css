@@ -616,6 +616,119 @@
   }
 }
 
+/* A phone is held further than a screen is watched, and moves: every size a step up, set once for the whole desk. */
+@media (max-width: 1099.98px) {
+  :root {
+    --text-2xs: 14px;
+    --text-2xs--line-height: 19px;
+    --text-sm: 15px;
+    --text-sm--line-height: 21px;
+    --text-base: 17px;
+    --text-base--line-height: 24px;
+    --text-figure: 22px;
+    --text-figure--line-height: 28px;
+    --text-display: 32px;
+    --text-display--line-height: 38px;
+  }
+  body {
+    font-size: 16px;
+  }
+  /* The narrow phones, 360 px, a step back: the same rows have to fit. */
+  @media (max-width: 379.98px) {
+    :root {
+      --text-2xs: 13px;
+      --text-2xs--line-height: 18px;
+      --text-sm: 14px;
+      --text-base: 16px;
+      --text-figure: 20px;
+    }
+    body {
+      font-size: 15px;
+    }
+  }
+  /* Capitals, bold and spaced out: read well before the words around them. */
+  .annunciator {
+    font-size: 12px;
+  }
+  .btn-sm {
+    padding-inline: 12px;
+  }
+  /* No icon under 20 px where a finger acts. */
+  :is(button, a, summary, label) svg {
+    min-width: 20px;
+    min-height: 20px;
+  }
+
+  /* A window or a menu is a sheet at the foot of the screen, the width of it, its content above the home bar and the
+     keyboard (keyboard.ts). The mantra stays in the middle: nothing to choose in it. */
+  .desk-dialog:modal:not(.in-the-middle),
+  .desk-menu {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    --sheet-foot: max(12px, env(safe-area-inset-bottom, 0px), var(--keyboard, 0px));
+    /* The height a sheet's content may take, under its grip: for a list that fills it. */
+    --sheet: calc(100dvh - env(safe-area-inset-top, 0px) - 24px - 24px - var(--sheet-foot));
+    max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);
+    margin: 0;
+    padding-bottom: var(--sheet-foot);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-width: 1px 0 0;
+    border-radius: 16px 16px 0 0;
+  }
+  .desk-dialog:modal:not(.in-the-middle)[open],
+  .desk-menu:popover-open {
+    animation: sheet-in 260ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .desk-menu {
+    padding-inline: 8px;
+  }
+  .desk-menu > * {
+    width: 100%;
+  }
+  .desk-menu :is([role^='menuitem'], label) {
+    min-height: 48px;
+    align-items: center;
+  }
+  .desk-menu::backdrop {
+    background: color-mix(in oklab, var(--color-night) 70%, transparent);
+  }
+  .sheet-grip {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    height: 24px;
+    background: inherit;
+    touch-action: none;
+  }
+  .sheet-grip::before {
+    content: '';
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--color-rule-strong);
+  }
+  .in-the-middle > .sheet-grip {
+    display: none;
+  }
+
+  @keyframes sheet-in {
+    from {
+      transform: translateY(100%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .desk-dialog:modal[open],
+    .desk-menu:popover-open {
+      animation: none !important;
+    }
+  }
+}
+
 /* Under a finger: controls at least 44 px high, no wait for a double tap, no text selected by a long press on a button.
    Out of the layers, over the sizes the components give themselves for a mouse. */
 @media (pointer: coarse) {

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { WarningIcon } from '../ui.tsx';
+import { Cross, WarningIcon } from '../ui.tsx';
 import type { BrokerNotice } from '../../../shared/schemas.ts';
 import type { LinkProblem } from '../use-engine.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -29,7 +29,7 @@ export function Caution({ link, notice }: { link: LinkProblem | null; notice: Br
         </button>
       )}
       <button type="button" aria-label={t('Masquer')} title={t("Masquer jusqu'au prochain changement")} onClick={() => setDismissed(key)} className={`touch px-1 text-muted hover:text-white max-desk:ml-auto ${link ? 'max-desk:hidden' : ''}`}>
-        ✕
+        <Cross />
       </button>
     </div>
   );

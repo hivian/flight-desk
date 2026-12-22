@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { ChartSession, Period } from '../../../shared/schemas.ts';
 import type { IndicatorTemplate } from '../chart/chart-prefs.ts';
 import type { IndicatorName, IndicatorSetting } from '../chart/indicator-catalog.ts';
+import { RESET_ICON } from '../chart/ToolRail.tsx';
 import { usePhone } from '../shell/use-phone.ts';
 import { Menu, Segmented, toolClass, toolRow } from '../ui.tsx';
 import { IndicatorCatalog } from './IndicatorCatalog.tsx';
@@ -52,6 +53,8 @@ type Props = {
   layouts: { list: readonly Layout[]; onSave: (name: string) => void; onApply: (layout: Layout) => void; onRemove: (name: string) => void };
   // The chart as an image, shown before it is saved or copied.
   onSnapshot: () => void;
+  // The chart's scales put back, for a phone; the desk has it at the foot of the chart's rail.
+  onReset: () => void;
   // The chart on the whole screen of a phone: its units, and nothing else under it.
   unitsOnly: boolean;
 };
@@ -154,6 +157,17 @@ export function ChartTools(props: Props) {
             {templates}
             {layouts}
             {snapshot}
+            <button
+              type="button"
+              onClick={() => {
+                done();
+                props.onReset();
+              }}
+              className={toolRow}
+            >
+              {RESET_ICON}
+              {t('Réinitialiser la vue')}
+            </button>
           </div>
         </Menu>
       ) : (

@@ -265,7 +265,7 @@ export function LimitsSection({ readiness, cautions = [] }: { readiness: Readine
       ))}
       <ul className="grid gap-1.5">
         {checks.map((check) => (
-          <li key={check.kind} className="grid grid-cols-[1fr_auto_76px] items-baseline gap-3">
+          <li key={check.kind} className="grid grid-cols-[1fr_auto_76px] items-baseline gap-3 max-desk:grid-cols-[1fr_auto_6rem] max-desk:gap-2">
             <span className="text-ink-2">{LIMIT_COPY[check.kind]}</span>
             <span className="text-right tabular-nums">
               {orUnknown(check.measured, LIMIT_FORMAT[check.kind])}

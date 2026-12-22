@@ -154,7 +154,7 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
 
   const searching = wanted !== '' && answer === null;
   return (
-    <div className="flex max-h-[min(620px,80vh)] flex-col">
+    <div className="flex max-h-[min(620px,80vh)] flex-col max-desk:h-(--sheet) max-desk:max-h-none">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
         <SearchIcon size={18} />
         <input
@@ -235,12 +235,13 @@ function ResultRow({ id, row, active, current, account, busy, adding, onHover, o
     >
       <span className="font-bold text-ink">{item.symbol}</span>
       <span className="truncate text-ink-2">{item.name}</span>
-      <span className="text-right text-2xs whitespace-nowrap text-muted">
+      {/* A position held leaves its name no room for its exchange too, on a phone. */}
+      <span className={`text-right text-2xs whitespace-nowrap text-muted ${position ? 'max-desk:invisible max-desk:w-0' : ''}`}>
         {item.exchange} {item.currency}
       </span>
       <span className="flex min-w-20 max-desk:min-w-0 items-baseline justify-end gap-2 text-2xs whitespace-nowrap tabular-nums">
         {busy && <span className="text-ink-2">{t('Ajout…')}</span>}
-        {adding && !busy && <span className="text-set opacity-0 group-aria-selected:opacity-100">{t('Ajouter')}</span>}
+        {adding && !busy && <span className="text-set opacity-0 group-aria-selected:opacity-100 pointer-coarse:hidden">{t('Ajouter')}</span>}
         {position && (
           <>
             <span className="text-ink-2">{formatQty(position.qty, true)}</span>

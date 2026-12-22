@@ -1,7 +1,7 @@
 import { t } from '../../../shared/i18n.ts';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Menu, NameDialog } from '../ui.tsx';
+import { Cross, Menu, NameDialog } from '../ui.tsx';
 
 type Props<S> = {
   templates: readonly { name: string; style: S }[];
@@ -58,7 +58,7 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
                 onClick={() => onRemove(template.name)}
                 className="mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
               >
-                ✕
+                <Cross />
               </button>
             </div>
           ))}

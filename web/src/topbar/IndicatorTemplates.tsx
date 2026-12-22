@@ -2,7 +2,7 @@ import { locale } from '../format.ts';
 import { useState } from 'react';
 import type { IndicatorTemplate } from '../chart/chart-prefs.ts';
 import { entryOf } from '../chart/indicator-catalog.ts';
-import { Menu, NameDialog, StarIcon, toolClass, toolRow } from '../ui.tsx';
+import { Cross, Menu, NameDialog, StarIcon, toolClass, toolRow } from '../ui.tsx';
 import { t } from '../../../shared/i18n.ts';
 
 const TEMPLATES_MENU = 'indicator-templates';
@@ -43,7 +43,7 @@ export function IndicatorTemplates({ templates, hasIndicators, onSave, onApply, 
         }
       >
         <div className="grid w-64 gap-0.5">
-          <p className="px-2 pt-1 pb-1.5 text-2xs text-muted">{t("Modèles d'indicateurs")}</p>
+          <p className="px-2 pt-1 pb-1.5 text-2xs text-muted max-desk:hidden">{t("Modèles d'indicateurs")}</p>
           {sorted.length === 0 && <p className="px-2 pb-2 text-2xs text-ink-2">{t("Aucun modèle. Enregistre tes indicateurs pour les réappliquer d'un clic.")}</p>}
           {sorted.map((template) => (
             <div key={template.id} className="group flex items-center gap-1 rounded-control hover:bg-raised">
@@ -76,7 +76,7 @@ export function IndicatorTemplates({ templates, hasIndicators, onSave, onApply, 
                 onClick={() => onRemove(template.id)}
                 className="touch mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-ink focus-visible:opacity-100"
               >
-                ✕
+                <Cross />
               </button>
             </div>
           ))}

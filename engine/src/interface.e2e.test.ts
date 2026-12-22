@@ -950,6 +950,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
         const zoomed = seen.filter((each) => each.matches('input:not([type=checkbox], [type=radio]), select, textarea') && parseFloat(getComputedStyle(each).fontSize) < 16);
         return [...low, ...zoomed].map((each) => each.getAttribute('aria-label') ?? each.textContent);
       }, FINGER_PX);
+    // The words on screen under 12 px: none reads at arm's length.
+    const tooFine = () =>
+      phone.evaluate(() => {
+        const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const fine: string[] = [];
+        while (texts.nextNode()) {
+          const holder = texts.currentNode.parentElement!;
+          // A logo's two letters stand for a picture.
+          if (texts.currentNode.textContent!.trim() && !holder.closest('script, style, option, [aria-hidden]') && holder.checkVisibility({ visibilityProperty: true }) && parseFloat(getComputedStyle(holder).fontSize) < 12) fine.push(texts.currentNode.textContent!);
+        }
+        return fine;
+      });
     // The page itself never scrolls, down or sideways; nor does a view sideways.
     const past = () =>
       phone.evaluate(() => {
@@ -975,12 +987,35 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const pinned = (await units.getByRole('radio').last().boundingBox())!;
     expect(pinned.x + pinned.width).toBeLessThanOrEqual((await phone.getByRole('button', { name: 'Toutes les unités de temps' }).boundingBox())!.x + 0.5);
     await phone.getByRole('button', { name: 'Outils du graphique' }).tap();
-    for (const name of [/^Indicateurs/, "Modèles d'indicateurs", 'Mises en page', 'Capture du graphique']) await phone.getByRole('button', { name, exact: true }).waitFor();
+    for (const name of [/^Indicateurs/, "Modèles d'indicateurs", 'Mises en page', 'Capture du graphique', 'Réinitialiser la vue']) await phone.getByRole('button', { name, exact: true }).waitFor();
     await phone.getByRole('radiogroup', { name: 'Séance' }).waitFor();
     expect(await tooSmall()).toEqual([]);
+    // Menus and windows are sheets at the foot of the screen, the width of it; one pulled down by its grip closes.
+    const screen = devices['iPhone 14'].viewport;
+    const atFoot = async (sheet: Locator) => {
+      await phone.waitForTimeout(SETTLE_MS);
+      const box = (await sheet.boundingBox())!;
+      return { x: box.x, width: box.width, foot: Math.round(box.y + box.height) };
+    };
+    const tools = phone.locator('#chart-tools');
+    expect(await atFoot(tools)).toEqual({ x: 0, width: screen.width, foot: screen.height });
+    const pull = async (sheet: Locator, by: number) => {
+      const grip = (await sheet.locator('> .sheet-grip').boundingBox())!;
+      const fingers = await context.newCDPSession(phone);
+      const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+      await fingers.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 5; step++) await fingers.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (by * step) / 5 }] });
+      await fingers.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    };
+    await pull(tools, 30);
+    expect(await atFoot(tools)).toEqual({ x: 0, width: screen.width, foot: screen.height });
+    await pull(tools, 160);
+    await tools.waitFor({ state: 'hidden' });
+    await phone.getByRole('button', { name: 'Outils du graphique' }).tap();
     // One picked closes the menu; the catalogue holds in the screen.
     await phone.getByRole('button', { name: /^Indicateurs/ }).tap();
     const catalogue = phone.getByRole('dialog', { name: 'Indicateurs' });
+    expect(await atFoot(catalogue)).toEqual({ x: 0, width: screen.width, foot: screen.height });
     expect(await catalogue.getByRole('searchbox').evaluate((field) => field === document.activeElement)).toBe(false);
     await catalogue.getByRole('combobox', { name: "Familles d'indicateurs" }).selectOption('Momentum');
     await catalogue.getByRole('button', { name: 'Ajouter' }).first().waitFor();
@@ -993,6 +1028,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.getByRole('button', { name: 'Achat', exact: true }).tap();
     await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor();
     expect(await tooSmall()).toEqual([]);
+    expect(await tooFine()).toEqual([]);
 
     await phone.getByRole('button', { name: "Fermer l'ordre" }).tap();
     await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor({ state: 'hidden' });
@@ -1000,6 +1036,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // The lists take the chart's place; a stock picked brings its chart back.
     await tab('Valeurs').tap();
     expect(await tooSmall()).toEqual([]);
+    expect(await tooFine()).toEqual([]);
     // The positions scroll with the list under them, which they would push off a short screen.
     const positions = phone.getByRole('list', { name: 'Positions en cours' });
     const top = async () => (await positions.boundingBox())!.y;
@@ -1077,7 +1114,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.waitForTimeout(SETTLE_MS);
     // Nothing floats over the candles: the buttons stand under the canvas.
     const chart = (await phone.locator('main canvas').first().boundingBox())!;
-    for (const name of ['Achat', 'Vente', 'Parler à Hermes', 'Réinitialiser la vue']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
+    for (const name of ['Achat', 'Vente', 'Parler à Hermes', 'Plein écran']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
 
     // The whole screen for the candles: the desk and the indicators out of the way, the units kept, and all of it back.
     const full = phone.getByRole('button', { name: 'Plein écran' });

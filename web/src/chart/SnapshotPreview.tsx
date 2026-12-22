@@ -14,8 +14,8 @@ export function SnapshotPreview({ shot, onDownload, onCopy, onClose }: { shot: S
         <div className="grid gap-3 p-4">
           <h2 className="font-bold">{t('Capture du graphique')}</h2>
           <img src={url} alt={t('Graphique, {name}', { name: shot.name })} className="mx-auto max-h-[68vh] max-w-full rounded-control border border-rule" />
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <span className="mr-auto truncate text-2xs text-muted">{shot.name}</span>
+          <div className="flex flex-wrap items-center justify-end gap-2 max-desk:*:flex-1">
+            <span className="mr-auto truncate max-desk:hidden text-2xs text-muted">{shot.name}</span>
             <button type="button" onClick={onClose} className="btn btn-secondary">
               {t('Fermer')}
             </button>

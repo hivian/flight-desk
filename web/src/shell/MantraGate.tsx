@@ -36,7 +36,7 @@ export function MantraGate() {
     setRead(true);
   };
   return (
-    <Dialog open label={t('Mantra du matin')} onClose={done} className="mt-[16vh] w-[min(640px,calc(100vw-32px))] backdrop:backdrop-blur-[3px]">
+    <Dialog open label={t('Mantra du matin')} onClose={done} className="in-the-middle mt-[16vh] w-[min(640px,calc(100vw-32px))] backdrop:backdrop-blur-[3px]">
       <div className="grid gap-7 px-10 py-9 max-desk:px-6 max-desk:py-7">
         <div className="grid gap-3">
           <p className="text-2xs text-muted first-letter:uppercase">{DAY_LONG.format(Date.now())}</p>

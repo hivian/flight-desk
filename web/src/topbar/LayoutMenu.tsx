@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Layout } from '../shell/layouts.ts';
-import { Menu, NameDialog, toolClass, toolRow } from '../ui.tsx';
+import { Cross, Menu, NameDialog, toolClass, toolRow } from '../ui.tsx';
 import { t } from '../../../shared/i18n.ts';
 
 const LAYOUTS_MENU = 'layouts-menu';
@@ -39,7 +39,7 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }
         }
       >
         <div className="grid w-64 gap-0.5">
-          <p className="px-2 pt-1 pb-1.5 text-2xs text-muted">{t('Mises en page')}</p>
+          <p className="px-2 pt-1 pb-1.5 text-2xs text-muted max-desk:hidden">{t('Mises en page')}</p>
           {layouts.length === 0 && <p className="px-2 pb-2 text-2xs text-ink-2">{t("Aucune. Enregistre l'écran tel quel : valeur, unité de temps, indicateurs, colonne.")}</p>}
           {layouts.map((layout) => (
             <div key={layout.name} className="group flex items-center gap-1 rounded-control hover:bg-raised">
@@ -62,7 +62,7 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }
                 onClick={() => onRemove(layout.name)}
                 className="touch mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-ink focus-visible:opacity-100"
               >
-                ✕
+                <Cross />
               </button>
             </div>
           ))}
