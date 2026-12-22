@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { actionOf } from '../../../shared/orders.ts';
@@ -7,9 +7,12 @@ import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, pars
 import { Money } from '../Money.tsx';
 import { Dialog, Section, Segmented } from '../ui.tsx';
 import { Line, PositionSize } from './ExposureLines.tsx';
-import { Confirmation, RecapHeader } from './OrderRecap.tsx';
+import { Confirmation, RECAP_WINDOW, RecapHeader } from './OrderRecap.tsx';
+import { stepPrice } from './price-step.ts';
+import { StepButton } from './StepButton.tsx';
+import { usePhone } from '../shell/use-phone.ts';
 import { simpleOrderReadiness } from './readiness.ts';
-import { SendBar, OutsideRthBox, TifChoice, TrailBox, trailFrom } from './TicketSections.tsx';
+import { SEND_FOOT, SendBar, OutsideRthBox, TifChoice, TrailBox, trailFrom } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -44,6 +47,8 @@ type Props = {
   onLegChange: (leg: keyof AttachedLegs, price: number | null) => void;
   submission: OrderSubmission;
   onConfirmed: () => void;
+  // What holds every order for now, whatever this one is: the page cut from its engine.
+  frozen?: string | null;
   // The shares named by voice, at their moment: typed in for the trader to check.
   presetQty?: { qty: number; at: number } | null;
 };
@@ -71,6 +76,7 @@ export function SimpleOrder(props: Props) {
   // An entry until cancelled by default, as before; a stop against the position trailing or not.
   const [tif, setTif] = useState<Tif>('GTC');
   const [trailUnit, setTrailUnit] = useState<TrailUnit | null>(null);
+  const phone = usePhone();
   const { mode } = account;
   const choice = accountChoice(account);
   const action = actionOf(side);
@@ -91,7 +97,8 @@ export function SimpleOrder(props: Props) {
   // A stop limit's limit: typed, else half a percent past the stop on the side the order fills.
   const stopLimit = orderType === 'STPLMT';
   const limitPrice = stopLimit ? (typedLimit ?? (price === null ? null : snapToTick(price * (1 + ((action === 'SELL' ? -1 : 1) * STOP_LIMIT_GAP_PCT) / 100), tickOf))) : null;
-  const { closes, stop, target, blocker } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice, limitConfig });
+  const { closes, stop, target, ...readiness } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice, limitConfig });
+  const blocker = props.frozen ?? readiness.blocker;
   // The time in force is an entry's to choose: an exit stays until cancelled, one at the market goes for the day.
   const offersTif = !closes && !market && !crypto;
   // A stop on the position held may trail, at its distance from the last price now.
@@ -156,13 +163,13 @@ export function SimpleOrder(props: Props) {
           </div>
           <div ref={figures} className="mt-3 grid gap-1.5">
             {!market && (
-              <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onCommit={(text) => {
+              <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onStep={price === null ? undefined : (direction) => onPriceChange(stepPrice(price, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
                 if (parsed !== null) onPriceChange(snapToTick(parsed, tickOf));
               }} />
             )}
             {stopLimit && (
-              <NumberField label={t('Limite')} value={limitPrice === null ? '' : priceText(limitPrice)} onCommit={(text) => {
+              <NumberField label={t('Limite')} value={limitPrice === null ? '' : priceText(limitPrice)} onStep={limitPrice === null ? undefined : (direction) => setTypedLimit(stepPrice(limitPrice, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
                 setTypedLimit(parsed === null ? null : snapToTick(parsed, tickOf));
               }} />
@@ -179,20 +186,23 @@ export function SimpleOrder(props: Props) {
           </div>
           {!closes && !crypto && (
             <div className="mt-3 grid gap-1.5">
-              {(['stop', 'target'] as const).map((leg) => (
-                <div key={leg} className="grid gap-1.5">
-                  <label className="flex items-center gap-2 text-ink-2">
-                    <input type="checkbox" checked={legs[leg] !== null} disabled={fillsAt === null} onChange={(event) => tickLeg(leg, event.target.checked)} className="accent-[var(--color-set)]" />
-                    {LEVEL_COPY[leg].label}
-                  </label>
-                  {legs[leg] !== null && (
-                    <NumberField label={t('Prix {level}', { level: LEVEL_COPY[leg].label.toLowerCase() })} value={priceText(legs[leg])} onCommit={(text) => {
-                      const parsed = parseDecimal(text);
-                      if (parsed !== null) onLegChange(leg, snapToTick(parsed, tickOf));
-                    }} />
-                  )}
-                </div>
-              ))}
+              {(['stop', 'target'] as const).map((leg) => {
+                const level = legs[leg];
+                return (
+                  <div key={leg} className="grid gap-1.5">
+                    <label className="flex items-center gap-2 text-ink-2">
+                      <input type="checkbox" checked={legs[leg] !== null} disabled={fillsAt === null} onChange={(event) => tickLeg(leg, event.target.checked)} className="accent-[var(--color-set)]" />
+                      {LEVEL_COPY[leg].label}
+                    </label>
+                    {level !== null && (
+                      <NumberField label={t('Prix {level}', { level: LEVEL_COPY[leg].label.toLowerCase() })} value={priceText(level)} onStep={(direction) => onLegChange(leg, stepPrice(level, direction, tickOf))} onCommit={(text) => {
+                        const parsed = parseDecimal(text);
+                        if (parsed !== null) onLegChange(leg, snapToTick(parsed, tickOf));
+                      }} />
+                    )}
+                  </div>
+                );
+              })}
               {(lossAtStop !== null || gainAtTarget !== null) && (
                 <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
                   {lossAtStop !== null && <Line label={t('Risque au stop')} value={money(lossAtStop)} hint={t('({pct} du capital)', { pct: formatPct((lossAtStop / account.nav) * 100, 2) })} />}
@@ -211,7 +221,7 @@ export function SimpleOrder(props: Props) {
           <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>
         </Section>
       </fieldset>
-      <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
+      <div className={SEND_FOOT}>
         <SendBar
           blocker={blocker}
           ready={`${effect} ${MODE_COPY[choice].account}.`}
@@ -220,8 +230,9 @@ export function SimpleOrder(props: Props) {
           submission={submission}
           // An exit, a stop or a target against the position held leaves at the click: the summary is for what opens one.
           onReview={() => (closes ? void send() : setReviewing(true))}
+          slide={phone && closes}
         />
-        <Dialog open={reviewing && blocker === null && !submission.busy} label={t("Confirmation de l'ordre")} onClose={() => setReviewing(false)} className="mt-[8vh] w-[min(520px,calc(100vw-32px))]">
+        <Dialog open={reviewing && blocker === null && !submission.busy} label={t("Confirmation de l'ordre")} onClose={() => setReviewing(false)} className={RECAP_WINDOW}>
           <Confirmation mode={choice} onConfirm={() => void send()} onBack={() => setReviewing(false)}>
             <RecapHeader mode={choice} headline={label}>
               {extended && <p>{t('Exécutable aussi hors séance (nuit, pré-marché et après-clôture).')}</p>}
@@ -245,14 +256,18 @@ export function SimpleOrder(props: Props) {
 
 // A figure taken as it is typed: the send button reads it at once, a first click on it is never lost to a field not
 // left yet. Leaving the field shows it as the ticket took it; Escape puts back the one before.
-function NumberField({ label, value, onCommit }: { label: string; value: string; onCommit: (text: string) => void }) {
+function NumberField({ label, value, onCommit, onStep }: { label: string; value: string; onCommit: (text: string) => void; onStep?: (direction: 1 | -1) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const before = useRef(value);
+  const id = useId();
   return (
-    <label className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2">
-      <span className="text-ink-2">{label}</span>
+    <div className={`grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 ${onStep ? 'max-desk:grid-cols-[64px_44px_minmax(0,1fr)_44px]' : ''}`}>
+      <label htmlFor={id} className="text-ink-2">
+        {label}
+      </label>
+      {onStep && <StepButton label={label} direction={-1} onStep={onStep} />}
       <input
-        aria-label={label}
+        id={id}
         inputMode="decimal"
         value={draft ?? value}
         onFocus={() => (before.current = value)}
@@ -273,6 +288,7 @@ function NumberField({ label, value, onCommit }: { label: string; value: string;
         }}
         className="w-full field px-2 py-1 text-right tabular-nums"
       />
-    </label>
+      {onStep && <StepButton label={label} direction={1} onStep={onStep} />}
+    </div>
   );
 }

@@ -64,7 +64,11 @@ The engine listens on the machine only, at http://127.0.0.1:8650, and serves the
 
 ### From your phone
 
-On a phone the desk is laid out as an app. It opens on **Now**: the day's P&L, what is left before your daily loss limit, what asks for a look (a position without a stop, a level about to be reached), the positions and the orders waiting. The lists, the chart and the journal are one tap away at the foot of the screen, the other pages behind **More**. To reach it away from the machine without opening it to the internet, [Tailscale](https://tailscale.com) is the shortest way (free for personal use; WireGuard, nothing exposed):
+On a phone the desk is laid out as an app. It opens on **Now**: the day's P&L, what is left before your daily loss limit, what asks for a look (a position without a stop, a level about to be reached), the positions and the orders waiting. The lists, the chart and the journal are one tap away at the foot of the screen, the other pages behind **More**.
+
+The chart is worked with the fingers: one drags it, two zoom, and one laid on it reads the candle (open, high, low, close) and offers an alert at that price. **Buy** and **Sell** open the ticket over the whole screen, an entry with its stop and its target sized by your risk, an order against your position alone. **Show on the chart** puts the plan on the candles and keeps the ticket as it is. An order leaves by a slide all the way across, never by a tap, and nothing leaves while the engine is out of reach.
+
+To reach it away from the machine without opening it to the internet, [Tailscale](https://tailscale.com) is the shortest way (free for personal use; WireGuard, nothing exposed):
 
 1. Create the desk account first (above): the first to open a desk without one creates it.
 2. Install Tailscale on the machine and on the phone, logged in to the same tailnet.

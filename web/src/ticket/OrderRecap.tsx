@@ -4,7 +4,9 @@ import { distancePct, type Exposure, type Plan, type TickRule } from '../../../s
 import type { AccountChoice, ListingCurrency, LimitKind, OrderType, Tif, Trail } from '../../../shared/schemas.ts';
 import { formatPct, trailText } from '../format.ts';
 import { Dialog } from '../ui.tsx';
+import { usePhone } from '../shell/use-phone.ts';
 import { ExposureLines, Line, type LocalCurrency } from './ExposureLines.tsx';
+import { SlideToSend } from './SlideToSend.tsx';
 import { orderHeadline } from './TicketSections.tsx';
 import { t } from '../../../shared/i18n.ts';
 
@@ -12,6 +14,8 @@ import { t } from '../../../shared/i18n.ts';
 // money it waits longer, long enough to read the loss line.
 const CONFIRM_DELAY_MS: Record<AccountChoice, number> = { paper: 600, live: 2000, sim: 600 };
 const TICK_MS = 100;
+// The summary's window: near the top on the desk, a sheet at the foot of a phone's screen, what sends under the thumb.
+export const RECAP_WINDOW = 'mt-[8vh] w-[min(520px,calc(100vw-32px))] max-desk:mt-auto max-desk:mb-0 max-desk:rounded-b-none! max-desk:w-full max-desk:max-w-none max-desk:pb-[env(safe-area-inset-bottom,0px)]';
 
 type Props = {
   open: boolean;
@@ -36,7 +40,7 @@ type Props = {
 // The last look before the order leaves: everything it commits, in one place, and nothing sent without a click here.
 export function OrderRecap(props: Props) {
   return (
-    <Dialog open={props.open} label={t("Confirmation de l'ordre")} onClose={props.onBack} className="mt-[8vh] w-[min(520px,calc(100vw-32px))]">
+    <Dialog open={props.open} label={t("Confirmation de l'ordre")} onClose={props.onBack} className={RECAP_WINDOW}>
       <Recap {...props} />
     </Dialog>
   );
@@ -100,6 +104,8 @@ export function Confirmation({ mode, onConfirm, onBack, children }: { mode: Acco
     return () => clearInterval(timer);
   }, [mode, openedAt]);
   const live = mode === 'live';
+  const phone = usePhone();
+  const confirm = waitMs > 0 ? t("Confirmer l'envoi ({seconds} s)", { seconds: Math.ceil(waitMs / 1000) }) : t("Confirmer l'envoi");
   return (
     <div className={`grid gap-4 p-5 ${live ? 'border-t-4 border-critical' : ''}`}>
       {live && (
@@ -109,9 +115,13 @@ export function Confirmation({ mode, onConfirm, onBack, children }: { mode: Acco
       )}
       {children}
       <div className="grid gap-2">
-        <button type="button" disabled={waitMs > 0} onClick={onConfirm} className={`btn w-full py-2 ${live ? 'btn-danger' : 'btn-primary'}`}>
-          {waitMs > 0 ? t("Confirmer l'envoi ({seconds} s)", { seconds: Math.ceil(waitMs / 1000) }) : t("Confirmer l'envoi")}
-        </button>
+        {phone ? (
+          <SlideToSend waiting={waitMs > 0 ? confirm : null} disabled={waitMs > 0} danger={live} onSend={onConfirm} />
+        ) : (
+          <button type="button" disabled={waitMs > 0} onClick={onConfirm} className={`btn w-full py-2 ${live ? 'btn-danger' : 'btn-primary'}`}>
+            {confirm}
+          </button>
+        )}
         <button type="button" onClick={onBack} className="btn btn-secondary w-full py-2">
           {t('Revenir au ticket')}
         </button>

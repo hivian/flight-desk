@@ -25,7 +25,8 @@ const BARS = 28;
 // send, cut him off), a button that closes it, as Escape does, and under them the sound heard or said as bars of gold.
 // Above it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order
 // prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
-// On a phone it sits at the same place, under the thumb, still in view once the page has scrolled to the column.
+// On a phone it sits at the same place, under the thumb: over the chart's own rows or the ticket's send button
+// (--dock).
 export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
@@ -63,8 +64,8 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
   // over that button and the bubble.
   const place =
     state === 'off'
-      ? 'right-4 bottom-20 w-[calc(var(--aside)-32px)] max-desk:bottom-[calc(var(--foot)+72px)] max-desk:w-[calc(100vw-32px)]'
-      : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:bottom-[calc(var(--foot)+16px)] max-desk:w-[calc(100vw-96px)]';
+      ? 'right-4 bottom-20 w-[calc(var(--aside)-32px)] max-desk:bottom-[calc(var(--foot)+var(--dock)+72px)] max-desk:w-[calc(100vw-32px)]'
+      : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:right-4 max-desk:z-50 max-desk:bottom-[calc(var(--foot)+var(--dock)+16px)] max-desk:w-[calc(100vw-32px)]';
   return (
     <div className={`pointer-events-none visible fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
       <div className="flex w-fit max-w-full flex-col-reverse gap-1.5">
@@ -114,18 +115,19 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
 // What opens the voice without a keyboard, for the mouse and the thumb: a lamp beside Hermes' bubble at the foot of the
 // screen, doing what Cmd+E does. Gone while the voice is open, the bar's buttons taking over; a microphone the browser
 // would not give is told in the bar, and in its tooltip.
-// `inline`: in the flow of a phone's screen, over its width, instead.
-export function VoiceButton({ voice, inline = false }: { voice: Pick<ReturnType<typeof useVoice>, 'state' | 'error' | 'talk'>; inline?: boolean }) {
+// In the flow of a phone's screen instead: `wide`, over its width; `bar`, beside the orders' buttons, in a word.
+export function VoiceButton({ voice, place }: { voice: Pick<ReturnType<typeof useVoice>, 'state' | 'error' | 'talk'>; place?: 'wide' | 'bar' }) {
   if (voice.state !== 'off') return null;
   return (
     <button
       type="button"
       onClick={voice.talk}
       title={voice.error ?? t('{key} : parler à Hermes de vive voix', { key: VOICE_KEY })}
-      className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold ${inline ? 'w-full justify-center' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
+      aria-label={place === 'bar' ? t('Parler à Hermes') : undefined}
+      className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold ${place === 'wide' ? 'w-full justify-center' : place === 'bar' ? 'shrink-0' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
     >
       <Caduceus size={16} />
-      {t('Parler à Hermes')}
+      {place === 'bar' ? t('Parler') : t('Parler à Hermes')}
       <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
     </button>
   );

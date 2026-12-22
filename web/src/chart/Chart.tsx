@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { snapToTick, tickDecimals, tickRule, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
@@ -16,7 +16,7 @@ import { isEditable, useDeleteKey } from './use-delete-key.ts';
 import { useClipboardKeys } from './use-clipboard-keys.ts';
 import { useDrawings } from './use-drawings.ts';
 import { useUndo } from './use-undo.ts';
-import { Dialog } from '../ui.tsx';
+import { Dialog, toolClass } from '../ui.tsx';
 import type { CandleStyle, DrawingPrefs, PriceScale } from './chart-prefs.ts';
 import type { IndicatorName, IndicatorSetting } from './indicator-catalog.ts';
 import { indicatorPanes, useIndicators, type LegendAction } from './use-indicators.ts';
@@ -24,7 +24,8 @@ import { useKlineChart } from './use-kline-chart.ts';
 import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
 import { priceAt, resetView, setPriceScale, visiblePrices, type Span } from './price-axis.ts';
 import { chartSnapshot, snapshotName, type Snapshot } from './snapshot.ts';
-import { CANDLE_PANE, chartOptions, priceAxisWidth } from './theme.ts';
+import { CANDLE_PANE, chartOptions, LEGEND_TOP, priceAxisWidth } from './theme.ts';
+import { CandleReading } from './CandleReading.tsx';
 import { HLC_BAND } from './custom-indicators.ts';
 import { sideOptions } from '../ticket/TicketSections.tsx';
 import { ElliottSettings } from './ElliottSettings.tsx';
@@ -68,6 +69,10 @@ type Props = {
   priceScale: PriceScale;
   // The scale switched from the chart's corner or Alt+L, as on TradingView; the style menu keeps it too.
   onPriceScale: (scale: PriceScale) => void;
+  // On a phone, what stands under the chart instead of over it: its tools, then Hermes between the buy and the sell.
+  phone: { tools: ReactNode; hermes: ReactNode } | null;
+  // The trade tool on the chart: shows the ticket's plan.
+  planShown: boolean;
   drawingPrefs: DrawingPrefs;
   onDrawingPrefs: (prefs: DrawingPrefs) => void;
   account: Account | null;
@@ -203,7 +208,7 @@ export function Chart(props: Props) {
   // The plan as its settings opened on it: kept, the dialog closed on another, to undo the change.
   const planAtOpen = useRef<Plan | null>(null);
   // The trade tool shows the ticket's plan, at the trader's choice.
-  const shown = props.drawingPrefs.planShown;
+  const shown = props.planShown;
   const shownPlan = shown ? plan : null;
   // The tool posed or a line dragged, changed here: each change kept with what puts it back.
   const posePlan = (side: Side | null) => {
@@ -407,10 +412,34 @@ export function Chart(props: Props) {
     () => drawings.paste(),
   );
 
-  const hint = selected === PLAN_ID ? t('Plan sélectionné : Retour arrière pour le retirer, un clic à côté pour le laisser.') : null;
+  const { phone } = props;
+  // No button over a phone's candles: the legend goes up to the top.
+  useEffect(() => {
+    chart?.setStyles({ candle: { tooltip: { offsetTop: phone ? 0 : LEGEND_TOP } } });
+  }, [chart, phone === null]);
+  // Buy and sell: each opens the order of its side, its prices from the last one; the trade tool shows only if the
+  // trader asks for it.
+  const orderButton = (side: Side) => (
+    <button
+      key={side}
+      type="button"
+      disabled={props.lastPrice === null || locked}
+      // The order's window on that side; with the tool on, the plan turned or posed, undoable as from the rail.
+      onClick={() => {
+        props.onOrder(side);
+        if (shown && !phone) posePlan(side);
+      }}
+      className={`btn h-9 text-base disabled:opacity-50 ${phone ? 'min-w-0 flex-1' : 'min-w-28'} ${SIDE_LOOK[side]}`}
+    >
+      {SIDE_COPY[side].newPlan}
+    </button>
+  );
+
+  // A phone has no key to take it off with: the ticket's own closing does.
+  const hint = !phone && selected === PLAN_ID ? t('Plan sélectionné : Retour arrière pour le retirer, un clic à côté pour le laisser.') : null;
 
   return (
-    <div className="flex h-full min-h-0">
+    <div className="flex h-full min-h-0 max-desk:flex-col">
       {/* No drawing on a phone: the rail gives the whole width to the chart. */}
       <div className="border-r border-rule bg-panel max-desk:hidden">
         <ToolRail
@@ -428,9 +457,11 @@ export function Chart(props: Props) {
         />
       </div>
       <div
-        className="relative min-w-0 flex-1"
+        className="relative min-w-0 flex-1 max-desk:min-h-0"
         onContextMenu={(event) => {
           event.preventDefault();
+          // A finger laid on the chart reads a candle (CandleReading): Android would open the menu over it.
+          if ((event.nativeEvent as PointerEvent).pointerType === 'touch') return;
           const box = event.currentTarget.getBoundingClientRect();
           const y = event.clientY - box.top;
           // An alert needs the last price too: it tells the side the price must reach it from.
@@ -451,26 +482,11 @@ export function Chart(props: Props) {
             onClose={() => setContextMenu(null)}
           />
         )}
-        {/* Buy and sell, atop the legend as on TradingView: each opens the order of its side, its prices from the last one;
-            the trade tool shows only if the trader asks for it. */}
-        <div className="absolute top-2 left-2 z-10 flex gap-2">
-          {sideOptions().map(({ value }) => (
-            <button
-              key={value}
-              type="button"
-              disabled={props.lastPrice === null || locked}
-              // The order's window on that side; with the tool on, the plan turned or posed, undoable as from the rail.
-              onClick={() => {
-                props.onOrder(value);
-                if (shown) posePlan(value);
-              }}
-              // Smaller on a phone: the plan's tags at the top of a narrow chart stay clear of them.
-              className={`btn h-9 min-w-28 text-base disabled:opacity-50 max-desk:h-9 max-desk:min-w-20 max-desk:text-sm ${SIDE_LOOK[value]}`}
-            >
-              {SIDE_COPY[value].newPlan}
-            </button>
-          ))}
-        </div>
+        {/* Atop the legend, as on TradingView. */}
+        {!phone && <div className="absolute top-2 left-2 z-10 flex gap-2">{sideOptions().map(({ value }) => orderButton(value))}</div>}
+        {phone && (
+          <CandleReading chart={chart} container={container} of={`${instrument.symbol}|${period}`} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
+        )}
         {/* IBKR may take seconds for a long history (weeks, months, quarters of a stock at Xetra): the chart says so. */}
         {!loadError && dataset !== `${instrument.symbol}|${props.period}` && (
           <p role="status" className="absolute inset-x-0 top-12 z-10 mx-auto w-fit rounded-control border border-rule bg-panel px-3 py-2 text-2xs text-ink-2">
@@ -511,6 +527,24 @@ export function Chart(props: Props) {
           </p>
         )}
       </div>
+      {phone && (
+        <div className="shrink-0 border-t border-rule bg-panel">
+          <div className="flex h-12 items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none]">{phone.tools}</div>
+            {/* The way back after a drag and a pinch, in reach whatever the row beside it shows. */}
+            <button type="button" onClick={reset} aria-label={t('Réinitialiser la vue')} className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />
+              </svg>
+            </button>
+          </div>
+          <div className="flex h-15 items-center gap-2 border-t border-rule px-3">
+            {orderButton('LONG')}
+            {phone.hermes}
+            {orderButton('SHORT')}
+          </div>
+        </div>
+      )}
       <Dialog open={note !== null} label={t('Texte du tracé')} onClose={() => setNote(null)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
         {note && (
           <form
