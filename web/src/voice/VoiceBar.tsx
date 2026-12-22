@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
+import { Cross } from '../ui.tsx';
 import type { VoiceState } from './speech.ts';
 import { VOICE_KEY, type useVoice } from './use-voice.ts';
 
@@ -78,7 +79,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           aria-live="polite"
           data-session={voice.session() ?? undefined}
           data-live={state === 'listening' || undefined}
-          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-1.5 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5"
+          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-1.5 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5 max-desk:text-sm"
         >
           {/* Drawn at twice its CSS size. */}
           {sounding ? (
@@ -101,7 +102,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
             </button>
           )}
           <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -ml-0.5 grid size-7 shrink-0 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">
-            ×
+            <Cross letter="×" />
           </button>
         </div>
         {heard && (
@@ -142,7 +143,7 @@ export function VoiceButton({ voice, place }: { voice: Pick<ReturnType<typeof us
       onClick={voice.talk}
       title={voice.error ?? t('{key} : parler à Hermes de vive voix', { key: VOICE_KEY })}
       aria-label={place === 'bar' ? t('Parler à Hermes') : undefined}
-      className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold ${place === 'wide' ? 'w-full justify-center' : place === 'bar' ? 'shrink-0' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
+      className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:text-base ${place === 'wide' ? 'w-full justify-center' : place === 'bar' ? 'shrink-0' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
     >
       <Caduceus size={16} />
       {place === 'bar' ? t('Parler') : t('Parler à Hermes')}

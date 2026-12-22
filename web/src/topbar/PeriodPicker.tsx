@@ -38,7 +38,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
               aria-label={PERIOD_TITLE[p]}
               title={PERIOD_TITLE[p]}
               onClick={() => onChange(p)}
-              className={`touch h-7 rounded-control px-1.5 tabular-nums ${fits ? 'min-w-0! flex-1' : ''} ${
+              className={`touch h-7 rounded-control px-1.5 tabular-nums ${fits ? 'min-w-0! flex-1 text-sm' : ''} ${
                 selected ? 'font-bold text-set' : favorites.includes(p) ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-muted italic'
               }`}
             >

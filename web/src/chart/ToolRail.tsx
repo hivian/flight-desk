@@ -134,6 +134,12 @@ const Icon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 
+export const RESET_ICON = (
+  <Icon>
+    <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />
+  </Icon>
+);
+
 // The chart alone on the whole screen, its indicators off, and back: at the foot of the rail, or of a phone's chart.
 export function FullScreenButton({ full, onFull, className }: { full: boolean; onFull: (full: boolean) => void; className: string }) {
   return (
@@ -426,9 +432,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         <path d="M1.5 7l3 2-3 2Z M16.5 7l-3 2 3 2Z" />
       </Toggle>
       <button type="button" onClick={onReset} aria-label={t('Réinitialiser la vue')} title={t('Réinitialiser la vue (Alt+R)')} className={`${buttonClass} ${idleClass}`}>
-        <Icon>
-          <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />
-        </Icon>
+        {RESET_ICON}
       </button>
       <FullScreenButton full={full} onFull={onFull} className={`${buttonClass} ${full ? activeClass : idleClass}`} />
     </nav>

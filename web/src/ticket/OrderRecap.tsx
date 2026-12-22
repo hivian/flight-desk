@@ -14,8 +14,8 @@ import { t } from '../../../shared/i18n.ts';
 // money it waits longer, long enough to read the loss line.
 const CONFIRM_DELAY_MS: Record<AccountChoice, number> = { paper: 600, live: 2000, sim: 600 };
 const TICK_MS = 100;
-// The summary's window: near the top on the desk, a sheet at the foot of a phone's screen, what sends under the thumb.
-export const RECAP_WINDOW = 'mt-[8vh] w-[min(520px,calc(100vw-32px))] max-desk:mt-auto max-desk:mb-0 max-desk:rounded-b-none! max-desk:w-full max-desk:max-w-none max-desk:pb-[env(safe-area-inset-bottom,0px)]';
+// The summary's window: near the top on the desk.
+export const RECAP_WINDOW = 'mt-[8vh] w-[min(520px,calc(100vw-32px))]';
 
 type Props = {
   open: boolean;

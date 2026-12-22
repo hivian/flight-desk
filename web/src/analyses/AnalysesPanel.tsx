@@ -3,7 +3,7 @@ import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis,
 import { BIAS_CLASS, Markdown } from '../Markdown.tsx';
 import { verdictOf } from '../../../shared/notices.ts';
 import { usePhone } from '../shell/use-phone.ts';
-import { Dialog, Menu, WarningIcon } from '../ui.tsx';
+import { Cross, Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
 import { formatPct, formatQuote } from '../../../shared/format.ts';
 import { PERIOD_TITLE } from '../topbar/periods.ts';
@@ -120,7 +120,7 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
         </span>
       </button>
       <button type="button" onClick={onClose} aria-label={t('Fermer le bandeau')} className="grid size-7 shrink-0 place-items-center rounded-control text-muted hover:text-ink">
-        ✕
+        <Cross />
       </button>
     </div>
   );
@@ -176,7 +176,7 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
               </svg>
             </button>
             <button type="button" aria-label={t('Fermer la fenêtre de Hermes')} onClick={onClose} className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink">
-              ✕
+              <Cross />
             </button>
           </div>
         </div>
@@ -423,7 +423,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                 onClick={() => onRemove(analysis)}
                 className="touch ml-auto grid size-6 place-items-center rounded-control hover:bg-raised hover:text-ink"
               >
-                ✕
+                <Cross />
               </button>
             </div>
             <p className="justify-self-end rounded-control bg-raised px-2.5 py-1.5 text-ink">{analysis.question || t('Analyse complète du graphique')}</p>

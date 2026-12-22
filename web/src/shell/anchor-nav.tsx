@@ -1,5 +1,7 @@
-import { useRef, type RefObject } from 'react';
+import { useId, useRef, type RefObject } from 'react';
 import { t } from '../../../shared/i18n.ts';
+import { Menu, toolClass, toolRow } from '../ui.tsx';
+import { usePhone } from './use-phone.ts';
 
 // The glide to a block: long enough to see where the page goes, eased at both ends.
 const GLIDE_MS = 700;
@@ -19,22 +21,51 @@ function glideTo(scroller: HTMLElement, target: HTMLElement, under: number) {
 }
 
 // A page's sticky row of anchors, each gliding to its block's section, the block stopping under the row. The scroller
-// must carry no padding of its own above: Chrome would keep it above a sticky child.
+// must carry no padding of its own above: Chrome would keep it above a sticky child. A phone has no room for the row: the
+// blocks are named in full in a sheet.
 export function AnchorNav({ anchors, scroller }: { anchors: readonly { id: string; label: string }[]; scroller: RefObject<HTMLElement | null> }) {
   const row = useRef<HTMLElement>(null);
+  const phone = usePhone();
+  const menu = useId();
+  const goTo = (id: string) => {
+    const target = document.getElementById(id)?.closest('section');
+    if (!scroller.current || !target) return false;
+    glideTo(scroller.current, target, row.current?.offsetHeight ?? 0);
+    return true;
+  };
+  if (phone) {
+    return (
+      <nav ref={row} aria-label={t('Parties de la page')} className="sticky top-0 z-10 border-b border-rule bg-night py-1">
+        <Menu
+          id={menu}
+          label={t('Parties de la page')}
+          className={`${toolClass} -ml-2`}
+          button={
+            <>
+              {t('Parties de la page')}
+              <svg viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
+                <path d="M2 3.5l3 3 3-3" />
+              </svg>
+            </>
+          }
+        >
+          {anchors.map((a) => (
+            <button key={a.id} type="button" popoverTarget={menu} popoverTargetAction="hide" onClick={() => goTo(a.id)} className={toolRow}>
+              {a.label}
+            </button>
+          ))}
+        </Menu>
+      </nav>
+    );
+  }
   return (
     <nav ref={row} aria-label={t('Parties de la page')} className="sticky top-0 z-10 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule bg-night py-2">
       {anchors.map((a) => (
         <a
           key={a.id}
           href={`#${a.id}`}
-          onClick={(event) => {
-            const target = document.getElementById(a.id)?.closest('section');
-            if (!scroller.current || !target) return;
-            event.preventDefault();
-            glideTo(scroller.current, target, row.current?.offsetHeight ?? 0);
-          }}
-          className="touch content-center rounded-control px-2 py-1 text-2xs text-ink-2 hover:bg-raised hover:text-ink"
+          onClick={(event) => goTo(a.id) && event.preventDefault()}
+          className="content-center rounded-control px-2 py-1 text-2xs text-ink-2 hover:bg-raised hover:text-ink"
         >
           {a.label}
         </a>

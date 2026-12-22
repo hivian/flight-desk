@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, type ReactNode, type ToggleEvent } from 'react';
+import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode, type ToggleEvent } from 'react';
 import { NAME_LENGTH } from '../../shared/schemas.ts';
 import { errorText } from './api.ts';
+import { usePhone } from './shell/use-phone.ts';
 import { t } from '../../shared/i18n.ts';
 
 type Option<T extends string | number> = { value: T; label: ReactNode; title?: string };
@@ -90,7 +91,55 @@ export function Section({ title, aside, children }: { title: string; aside?: Rea
   );
 }
 
-// A native modal: focus kept inside, Escape and a click beside it close it.
+// What closes, takes off or empties: a letter on the desk, drawn large enough for a finger on a phone.
+export const Cross = ({ letter = '✕' }: { letter?: string }) => (
+  <>
+    <span className="max-desk:hidden">{letter}</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" className="size-6 shrink-0 desk:hidden">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  </>
+);
+
+// How far down a sheet is pulled, in pixels, for it to close rather than go back up.
+const PULLED = 80;
+// The grip at the top of a phone's sheet: pulled down far enough the sheet closes, let go before it goes back up.
+export function SheetGrip({ onClose }: { onClose: () => void }) {
+  const from = useRef<number | null>(null);
+  const pull = (event: PointerEvent<HTMLDivElement>) => (from.current === null ? 0 : Math.max(0, event.clientY - from.current));
+  const move = (event: PointerEvent<HTMLDivElement>, by: number) => {
+    event.currentTarget.parentElement!.style.translate = by ? `0 ${by}px` : '';
+  };
+  const letGo = (event: PointerEvent<HTMLDivElement>) => {
+    const pulled = pull(event);
+    from.current = null;
+    move(event, 0);
+    if (event.type === 'pointerup' && pulled > PULLED) onClose();
+  };
+  return (
+    <div
+      ref={(grip) => {
+        // A quick pull is no throw of the page: Chrome would spend the next tap on stopping it. React's own listener is
+        // passive, it cannot say so.
+        const hold = (event: TouchEvent) => event.preventDefault();
+        grip?.addEventListener('touchmove', hold, { passive: false });
+        return () => grip?.removeEventListener('touchmove', hold);
+      }}
+      aria-hidden="true"
+      className="sheet-grip desk:hidden"
+      onPointerDown={(event) => {
+        from.current = event.clientY;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => from.current !== null && move(event, pull(event))}
+      onPointerUp={letGo}
+      onPointerCancel={letGo}
+    />
+  );
+}
+
+// A native modal: focus kept inside, Escape and a click beside it close it. On a phone it is a sheet at the foot of the
+// screen, under the thumb, closed by pulling its grip down too (styles.css).
 // Where a movable dialog is caught: its title, or a bar marked as its handle; the cursor says so there alone.
 const HANDLE = 'h2, [data-handle]';
 // What stays itself in the handle (its close button): a press on it is a click, not the start of a move, whose pointer
@@ -125,6 +174,8 @@ export function Dialog({
   keepMounted?: boolean;
   children: ReactNode;
 }) {
+  const phone = usePhone();
+  const moves = movable && !phone;
   const ref = useRef<HTMLDialogElement>(null);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const drag = useRef<{ x: number; y: number; from: { x: number; y: number }; box: DOMRect } | null>(null);
@@ -161,7 +212,7 @@ export function Dialog({
       }}
       onPointerDown={(event) => {
         const target = event.target as Element;
-        if (!movable || event.button !== 0 || !target.closest(HANDLE) || target.closest(CONTROL)) return;
+        if (!moves || event.button !== 0 || !target.closest(HANDLE) || target.closest(CONTROL)) return;
         const box = event.currentTarget.getBoundingClientRect();
         event.preventDefault();
         drag.current = { x: event.clientX, y: event.clientY, from: offset, box };
@@ -182,28 +233,33 @@ export function Dialog({
       onPointerUp={() => {
         drag.current = null;
       }}
-      style={movable ? { translate: `${offset.x}px ${offset.y}px` } : undefined}
-      data-movable={movable || undefined}
+      style={moves ? { translate: `${offset.x}px ${offset.y}px` } : undefined}
+      data-movable={moves || undefined}
       className={`desk-dialog fixed inset-x-0 mx-auto border border-rule-strong bg-panel p-0 text-ink shadow-dialog backdrop:bg-night/70 ${className}`}
     >
+      {modal && open && <SheetGrip onClose={onClose} />}
       {(open || keepMounted) && children}
     </dialog>
   );
 }
 
-// A button and the list it opens below itself; a click elsewhere or Escape closes it.
+// A button and the list it opens below itself, a sheet at the foot of a phone's screen under its name; a click elsewhere
+// or Escape closes it.
 const MENU_MARGIN = 8;
 // A tool named in full, a line of a phone's menu.
 export const toolRow = 'touch flex w-full items-center gap-3 rounded-control px-3 text-left text-ink-2 hover:bg-raised hover:text-ink';
 
 export function Menu({ id, label, button, className = toolClass, children }: { id: string; label: string; button: ReactNode; className?: string; children: ReactNode }) {
+  const phone = usePhone();
   const anchor = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   // Under its button, kept inside the window: a menu opened by a button at the right edge would run off the screen,
   // one opened by a button at the foot of the screen goes above it.
   const place = (event: ToggleEvent<HTMLDivElement>) => {
     const box = anchor.current?.getBoundingClientRect();
     if (event.newState !== 'open' || !box) return;
     const menu = event.currentTarget;
+    if (phone) return menu.removeAttribute('style');
     menu.style.top = `${box.bottom + 4}px`;
     menu.style.left = `${box.left}px`;
     requestAnimationFrame(() => {
@@ -219,11 +275,14 @@ export function Menu({ id, label, button, className = toolClass, children }: { i
         {button}
       </button>
       <div
+        ref={sheet}
         id={id}
         popover="auto"
         onBeforeToggle={place}
-        className="m-0 max-h-[calc(100dvh-16px)] min-w-44 overflow-y-auto rounded-window border border-rule bg-panel p-1 text-ink shadow-pop"
+        className="desk-menu m-0 max-h-[calc(100dvh-16px)] min-w-44 overflow-y-auto rounded-window border border-rule bg-panel p-1 text-ink shadow-pop"
       >
+        <SheetGrip onClose={() => sheet.current?.hidePopover()} />
+        <p className="px-3 pb-2 text-base font-bold desk:hidden">{label}</p>
         {children}
       </div>
     </>

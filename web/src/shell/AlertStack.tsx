@@ -1,3 +1,4 @@
+import { Cross } from '../ui.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { STREAM_EVENT } from '../../../shared/api.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -75,7 +76,7 @@ export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void })
               <span className="line-clamp-2 text-2xs text-ink-2">{card.body}</span>
             </button>
             <button type="button" aria-label={t('Fermer')} className="px-1 pt-1 text-muted hover:text-ink" onClick={() => close(card.id)}>
-              ×
+              <Cross letter="×" />
             </button>
           </section>
         ) : (
@@ -83,7 +84,7 @@ export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void })
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm font-bold text-ink">{card.title}</h3>
               <button type="button" aria-label={t('Fermer l’alerte')} className="-mr-1 px-1 text-muted hover:text-ink" onClick={() => close(card.id)}>
-                ×
+                <Cross letter="×" />
               </button>
             </div>
             {card.body && <p className="mt-1 whitespace-pre-line text-2xs text-ink-2">{card.body}</p>}

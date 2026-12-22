@@ -7,7 +7,7 @@ import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from './open-settings.ts';
 import { Annunciator } from './Brand.tsx';
 import { GatewayScreen } from './GatewayScreen.tsx';
-import { Dialog, Menu } from '../ui.tsx';
+import { Cross, Dialog, Menu } from '../ui.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
 
 const MENU_ID = 'account-menu';
@@ -204,7 +204,7 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
         <div role="alert" className="absolute top-full right-0 z-30 mt-1 flex w-72 items-start gap-2 rounded-control border border-critical bg-panel p-2 text-2xs text-critical-ink shadow-pop">
           <span className="flex-1">{state.message}</span>
           <button type="button" aria-label={t('Fermer le message')} onClick={() => setState({ kind: 'idle' })} className="text-muted hover:text-ink">
-            ✕
+            <Cross />
           </button>
         </div>
       )}

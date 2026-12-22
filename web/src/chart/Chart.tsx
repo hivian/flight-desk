@@ -4,7 +4,7 @@ import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
 import { CloseUnit, cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
 import { K_PERIOD } from './bar-feed.ts';
-import { FullScreenButton, ToolRail } from './ToolRail.tsx';
+import { FullScreenButton, RESET_ICON, ToolRail } from './ToolRail.tsx';
 import { useOrderActions } from './use-order-actions.ts';
 import { useAccountLines } from './use-account-lines.ts';
 import { AXIS_TAGS_OVERLAY, type AxisTagsData } from './axis-tags.ts';
@@ -183,6 +183,7 @@ export type AnalysisBridge = {
   renameDrawing: (id: string, name: string) => void;
   removeDrawing: (id: string) => void;
   focusDrawing: (id: string) => void;
+  resetView: () => void;
 };
 
 // What closing the position does, sold or bought back: its stop and target are cancelled once it is flat.
@@ -345,6 +346,7 @@ export function Chart(props: Props) {
       renameDrawing: drawings.rename,
       removeDrawing: drawings.remove,
       focusDrawing: drawings.focus,
+      resetView: reset,
     };
   });
   // The stock's drawings, for the object tree beside the chart.
@@ -543,12 +545,12 @@ export function Chart(props: Props) {
             {/* The bar that names the stock is out of the way then. */}
             {props.full && <span className="shrink-0 pl-3 font-bold">{instrument.symbol}</span>}
             <div className="flex min-w-0 flex-1 items-center px-1">{phone.tools}</div>
-            {/* The way back after a drag and a pinch, one tap away. */}
-            <button type="button" onClick={reset} aria-label={t('Réinitialiser la vue')} className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
-              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />
-              </svg>
-            </button>
+            {/* The way back after a drag and a pinch: here on the whole screen, among the chart's tools otherwise. */}
+            {props.full && (
+              <button type="button" onClick={reset} aria-label={t('Réinitialiser la vue')} className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
+                {RESET_ICON}
+              </button>
+            )}
             <FullScreenButton full={props.full} onFull={props.onFull} className={`${toolClass} shrink-0 rounded-none border-l border-rule`} />
           </div>
           {!props.full && (

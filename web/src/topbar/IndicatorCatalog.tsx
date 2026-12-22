@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CATEGORIES, entryOf, INDICATOR_NAMES, paramsText, type Category, type IndicatorName, type IndicatorSetting } from '../chart/indicator-catalog.ts';
 import { usePhone } from '../shell/use-phone.ts';
-import { Dialog } from '../ui.tsx';
+import { Cross, Dialog } from '../ui.tsx';
 import { t } from '../../../shared/i18n.ts';
 
 type Filter = Category | 'active';
@@ -48,7 +48,7 @@ function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props)
   };
 
   return (
-    <div className="flex h-[min(560px,80vh)] flex-col">
+    <div className="flex h-[min(560px,80vh)] flex-col max-desk:h-(--sheet)">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
         {/* A window opened gives the focus to what comes first in it: on a phone its title, or the search's keyboard would
             cover the list before it is read. */}
@@ -65,7 +65,7 @@ function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props)
           className="touch min-w-0 flex-1 rounded-control border border-rule bg-raised px-2.5 py-1 placeholder:text-muted focus:border-set focus:outline-none"
         />
         <button type="button" onClick={onClose} aria-label={t('Fermer')} className="touch rounded-control px-1.5 text-ink-2 hover:bg-raised hover:text-ink">
-          ✕
+          <Cross />
         </button>
       </div>
       {phone && (

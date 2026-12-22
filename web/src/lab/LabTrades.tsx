@@ -10,7 +10,7 @@ import { Block, dash } from '../analysis/performance-pieces.tsx';
 import { formatPct, formatQty, formatQuote, formatR, SIDE_TAG, signClass } from '../format.ts';
 import { Markdown } from '../Markdown.tsx';
 import { Money } from '../Money.tsx';
-import { Dialog, Segmented } from '../ui.tsx';
+import { Cross, Dialog, Segmented } from '../ui.tsx';
 import { LabChart } from './LabChart.tsx';
 import { DAY } from './LabJournal.tsx';
 import { HELD_HOW, sessionsText, type SessionCounter } from './sessions.ts';
@@ -172,7 +172,7 @@ const ChartIcon = () => (
 // A trade in full: its plan, its management, its exit and its result, then the trade on its chart.
 function TradeDialog({ run, trade, tab, onTab, onClose, sessions }: { run: LabRun; trade: LabTrade | null; tab: Tab; onTab: (tab: Tab) => void; onClose: () => void; sessions: SessionCounter }) {
   return (
-    <Dialog open={trade !== null} label={trade ? t('Trade {symbol}', { symbol: shownSymbol(trade.symbol) }) : t('Trade')} onClose={onClose} className="mt-[4vh] max-h-[92vh] max-desk:max-h-[calc(92dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] w-[min(1100px,calc(100vw-16px))] overflow-y-auto">
+    <Dialog open={trade !== null} label={trade ? t('Trade {symbol}', { symbol: shownSymbol(trade.symbol) }) : t('Trade')} onClose={onClose} className="mt-[4vh] max-h-[92vh] w-[min(1100px,calc(100vw-16px))] overflow-y-auto">
       {trade && (
         <div className="grid gap-5 p-4 sm:p-6">
           <header className="grid gap-3">
@@ -187,7 +187,7 @@ function TradeDialog({ run, trade, tab, onTab, onClose, sessions }: { run: LabRu
               )}
               {trade.r !== null && <span className={`text-figure tabular-nums ${signClass(trade.r)}`}>{formatR(trade.r, true)}</span>}
               <button type="button" onClick={onClose} aria-label={t('Fermer')} className="btn btn-ghost ml-auto px-2">
-                ✕
+                <Cross />
               </button>
             </div>
             <p className="text-2xs text-ink-2 tabular-nums">

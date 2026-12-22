@@ -14,7 +14,7 @@ import {
 } from '../chart/indicator-catalog.ts';
 import { ColorPicker, swatchStyle } from '../chart/ColorPicker.tsx';
 import { formatFixed } from '../format.ts';
-import { Dialog, Menu, Segmented } from '../ui.tsx';
+import { Cross, Dialog, Menu, Segmented } from '../ui.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
 import { DashButton } from '../chart/DashButton.tsx';
 import type { DrawingDash } from '../../../shared/schemas.ts';
@@ -194,7 +194,7 @@ function SettingsPanel({ setting, benchmarks, onChange, onSaveDefault, onCancel,
                     onClick={() => removeLine(i)}
                     className={`rounded-control px-1 text-muted hover:text-ink disabled:opacity-40 ${texts.length === 1 ? 'invisible' : ''}`}
                   >
-                    ✕
+                    <Cross />
                   </button>
                 </div>
               ) : (

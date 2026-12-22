@@ -36,7 +36,7 @@ const SETTINGS_ICON = icon(<path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" /
 const MORE: readonly View[] = ['limits', 'lab', 'settings'];
 const MORE_MENU = 'more-views';
 
-const item = 'touch grid min-w-12 justify-items-center content-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 max-desk:px-0.5 max-desk:text-2xs';
+const item = 'touch grid min-w-12 justify-items-center content-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 max-desk:px-0.5 max-desk:text-[12px]';
 const look = (selected: boolean) => (selected ? 'bg-raised text-set max-desk:bg-transparent' : 'text-ink-2 hover:bg-raised hover:text-ink');
 
 // A view's icon and what waits to be read there, in Hermes' gold as his bubble counts it.
