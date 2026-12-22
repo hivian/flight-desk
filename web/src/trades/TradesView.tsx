@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { Account, ListingCurrency, Instrument, Quote, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { atBroker, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
@@ -10,6 +10,7 @@ import { DATE_TIME, formatPrice, formatQty, formatQuote, formatR, SIDE_TAG, sign
 import { Money } from '../Money.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
 import { useCancelOrder } from '../ticket/use-cancel-order.ts';
+import { usePhone } from '../shell/use-phone.ts';
 import { LoadState, Menu, toolClass, ViewHeader } from '../ui.tsx';
 import { TradeCardDialog } from './TradeCardDialog.tsx';
 import { cardFigures } from './trade-card.ts';
@@ -120,13 +121,13 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
       <td className="py-2 pr-3">
         <span className="rounded-control bg-warning/20 px-1.5 py-0.5 text-2xs font-bold text-warning">{t('en attente')}</span>
       </td>
-      <td className="px-3 py-2 max-desk:hidden">
+      <td className="px-3 py-2">
         <span className={quiet}>—</span>
       </td>
       <td className="px-3 py-2 font-bold">{order.symbol}</td>
       <td className="px-3 py-2">{SIDE_TAG[SIDE_OF[order.action]]}</td>
       <td className={cell}>{formatQty(order.qty)}</td>
-      <td className={`${cell} max-desk:hidden`}>
+      <td className={cell}>
         {order.price === null ? (
           <span title={t("Au marché : il partira à l'ouverture, au cours d'alors")}>{t('au marché')}</span>
         ) : (
@@ -137,14 +138,14 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
         )}
       </td>
       {[0, 1, 2, 3].map((i) => (
-        // Exit, P&L, fees, R: the P&L and the R stay on a phone, as in the trades' rows.
-        <td key={i} className={`${cell} ${i === 1 || i === 3 ? '' : 'max-desk:hidden'}`}>
+        // Exit, P&L, fees, R.
+        <td key={i} className={cell}>
           <span className={quiet}>—</span>
         </td>
       ))}
       {/* Setup and mistakes, left-aligned under their headings. */}
       {[0, 1].map((i) => (
-        <td key={`tag-${i}`} className="px-3 py-2 max-desk:hidden">
+        <td key={`tag-${i}`} className="px-3 py-2">
           <span className={quiet}>—</span>
         </td>
       ))}
@@ -170,6 +171,39 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
   );
 }
 
+// A trade on a phone, one line to read at a glance: the stock, its side and size, when; its result and its R at the
+// right. Touched, it opens on the rest of the desk's columns, one trade at a time.
+function PhoneRow({ tone, symbol, side, qty, when, result, children }: { tone: string; symbol: string; side: TradeSummary['side']; qty: number; when: ReactNode; result: ReactNode; children: ReactNode }) {
+  return (
+    <li className={`border-b border-rule ${tone}`}>
+      <details name="trade" className="group">
+        <summary className="touch flex list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="flex items-baseline gap-2">
+              <b>{symbol}</b>
+              <span className="text-2xs text-ink-2">
+                {SIDE_TAG[side]} <span className="tabular-nums">{formatQty(qty)}</span>
+              </span>
+            </span>
+            <span className="text-2xs text-muted tabular-nums">{when}</span>
+          </span>
+          <span className="grid justify-items-end gap-0.5 tabular-nums">{result}</span>
+          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-muted group-open:rotate-180">
+            <path d="M2 4l4 4 4-4" />
+          </svg>
+        </summary>
+        <div className="grid gap-3 px-4 pt-1 pb-4">{children}</div>
+      </details>
+    </li>
+  );
+}
+const Figure = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex items-center justify-between gap-3">
+    <dt className="text-ink-2">{label}</dt>
+    <dd className="min-w-0 text-right">{children}</dd>
+  </div>
+);
+
 type Props = {
   baseCurrency: ListingCurrency;
   // Its entries still waiting come first; none while the account is not read.
@@ -182,6 +216,7 @@ type Props = {
 // Every trade on its row, the open ones tinted in the plan's colour, the ones still waiting for their entry above them
 // in the warning's: nothing opens under a row, the figures are all.
 export function TradesView({ baseCurrency, account, instruments, quotes }: Props) {
+  const phone = usePhone();
   const { trades, error, update } = useTrades();
   const [{ setups, mistakes }] = useJournalTags();
   // The trade whose picture is being made.
@@ -210,12 +245,76 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
       </div>
     );
   }
+  // The open trades on top, whatever the order; then the latest event first, its close or else its open.
+  const listed = trades
+    .filter((trade) => (stock === '' || trade.symbol === stock) && (setupShown === '' || (setupShown === NO_SETUP ? trade.setup === null : trade.setup === setupShown)))
+    .map((trade) => ({ trade, shown: trade.closedAt === null ? { ...trade, pnl: openPnl(trade, account, quotes[trade.symbol]) } : trade }))
+    .toSorted(({ shown: a }, { shown: b }) => openFirst(a, b) || ORDERS[order](a, b));
+  const priceOf = (order: WorkingOrder) => (order.price === null ? t('au marché') : `${order.orderType ? `${ORDER_TYPE_COPY[order.orderType].word} ` : ''}${formatPrice(order.price, tickOf(order.symbol))}`);
+  // The picture of a trade: a closed one, its entry known.
+  const pictured = (trade: TradeSummary) => cardFigures(trade, baseCurrency, { amount: false, r: false }) !== null;
+  const rows = () => (
+    <ul className="-mx-4 border-t border-rule">
+      {pending.map((order) => (
+        <PhoneRow key={order.id} tone="bg-warning/10" symbol={order.symbol} side={SIDE_OF[order.action]} qty={order.qty} when={<span className="font-bold text-warning">{t('en attente')}</span>} result={<span>{priceOf(order)}</span>}>
+          {order.ownedByDesk ? (
+            <button type="button" disabled={busy} onClick={() => setAsking(order)} aria-label={t('Annuler l’entrée {symbol}', { symbol: order.symbol })} className="btn btn-secondary">
+              {order.bracket ? t('Annuler, avec son stop et son objectif') : t('Annuler')}
+            </button>
+          ) : (
+            <p className="text-2xs text-muted">{t('passé hors du poste (TWS)')}</p>
+          )}
+        </PhoneRow>
+      ))}
+      {listed.map(({ trade, shown }) => {
+        const open = trade.closedAt === null;
+        return (
+          <PhoneRow
+            key={trade.id}
+            tone={open ? 'bg-set/10' : ''}
+            symbol={trade.symbol}
+            side={trade.side}
+            qty={trade.qty}
+            when={open ? <span className="font-bold text-set">{t('en cours')}</span> : DATE_TIME.format(trade.closedAt!)}
+            result={
+              <>
+                <Pnl trade={shown} currency={baseCurrency} />
+                {trade.r !== null && <span className="text-2xs text-ink-2">{formatR(trade.r, true)}</span>}
+              </>
+            }
+          >
+            <dl className="grid gap-1.5 tabular-nums">
+              <Figure label={t('Ouverture')}>{DATE_TIME.format(trade.openedAt)}</Figure>
+              <Figure label={t('Entrée')}>{trade.entryPrice === null ? <span className={quiet}>{t('avant relevé')}</span> : formatQuote(trade.entryPrice)}</Figure>
+              {!open && <Figure label={t('Sortie')}>{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</Figure>}
+              <Figure label={t('Frais')}>
+                <Money value={trade.commissions} currency={baseCurrency} />
+              </Figure>
+              <Figure label={t('Setup')}>
+                <SetupCell trade={trade} setups={setups} onChange={(setup) => tag(trade, { setup })} />
+              </Figure>
+              {!open && (
+                <Figure label={t('Erreurs')}>
+                  <MistakesCell trade={trade} mistakes={mistakes} onChange={(ids) => tag(trade, { mistakes: ids })} />
+                </Figure>
+              )}
+            </dl>
+            {pictured(trade) && (
+              <button type="button" onClick={() => setSharing(trade)} className="btn btn-secondary">
+                {t('Partager le trade en image')}
+              </button>
+            )}
+          </PhoneRow>
+        );
+      })}
+    </ul>
+  );
   return (
-    <div className="relative min-h-0 overflow-auto px-4 py-6 desk:px-8">
+    <div className="relative min-h-0 overflow-auto px-4 py-6 max-desk:py-3 desk:px-8">
       {/* The table takes the width it needs: fourteen columns, read side by side. */}
       <div className="mx-auto max-w-7xl">
         {header}
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs">
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs max-desk:grid max-desk:grid-cols-2 max-desk:[&>*]:px-1 max-desk:[&>:last-child]:col-span-2">
           <select aria-label={t('Valeur')} value={stock} onChange={(event) => setStock(event.target.value)} className="field py-1 text-2xs">
             <option value="">{t('Toutes les valeurs')}</option>
             {[...new Set(trades.map((trade) => trade.symbol))].sort().map((symbol) => (
@@ -242,25 +341,27 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
             <option value="r">R</option>
           </select>
         </div>
+        {phone ? (
+          rows()
+        ) : (
         <div className="overflow-x-auto">
-        <table className="w-full border-collapse whitespace-nowrap max-desk:text-2xs max-desk:[&_td]:px-2 max-desk:[&_th]:px-2">
+        <table className="w-full border-collapse whitespace-nowrap">
           <thead className="sticky top-0 bg-night text-2xs text-muted">
             <tr className="border-b border-rule">
               <th className={`${narrow} pl-0 text-left`}>{t('Ouverture')}</th>
-              {/* On a phone the close, the entry, the exit and the fees give way: the trade's open, stock, side, size, P&L and R stay. */}
-              <th className={`${narrow} text-left max-desk:hidden`}>{t('Fermeture')}</th>
+              <th className={`${narrow} text-left`}>{t('Fermeture')}</th>
               <th className={`${narrow} text-left`}>{t('Valeur')}</th>
               <th className={`${narrow} text-left`}>{t('Sens')}</th>
               <th className={`${narrow} text-right`}>{t('Quantité')}</th>
-              <th className={`${narrow} text-right max-desk:hidden`}>{t('Entrée')}</th>
-              <th className={`${narrow} text-right max-desk:hidden`}>{t('Sortie')}</th>
+              <th className={`${narrow} text-right`}>{t('Entrée')}</th>
+              <th className={`${narrow} text-right`}>{t('Sortie')}</th>
               <th className={`${narrow} text-right`}>P&L</th>
-              <th className={`${narrow} text-right max-desk:hidden`} title={t('Commissions IBKR de toutes ses exécutions, déjà déduites du P&L')}>
+              <th className={`${narrow} text-right`} title={t('Commissions IBKR de toutes ses exécutions, déjà déduites du P&L')}>
                 {t('Frais')}
               </th>
               <th className={`${narrow} text-right`}>R</th>
-              <th className={`${narrow} text-left max-desk:hidden`}>{t('Setup')}</th>
-              <th className={`${narrow} text-left max-desk:hidden`}>{t('Erreurs')}</th>
+              <th className={`${narrow} text-left`}>{t('Setup')}</th>
+              <th className={`${narrow} text-left`}>{t('Erreurs')}</th>
               <th className="py-2" />
             </tr>
           </thead>
@@ -268,23 +369,18 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
             {pending.map((order) => (
               <PendingRow key={order.id} order={order} tickOf={tickOf(order.symbol)} busy={busy} onCancel={setAsking} />
             ))}
-            {/* The open trades on top, whatever the order; then the latest event first, its close or else its open. */}
-            {trades
-              .filter((trade) => (stock === '' || trade.symbol === stock) && (setupShown === '' || (setupShown === NO_SETUP ? trade.setup === null : trade.setup === setupShown)))
-              .map((trade) => ({ trade, shown: trade.closedAt === null ? { ...trade, pnl: openPnl(trade, account, quotes[trade.symbol]) } : trade }))
-              .toSorted(({ shown: a }, { shown: b }) => openFirst(a, b) || ORDERS[order](a, b))
-              .map(({ trade, shown }) => {
+            {listed.map(({ trade, shown }) => {
               const open = trade.closedAt === null;
               return (
                 <tr key={trade.id} className={`border-b border-rule ${open ? 'bg-set/10' : ''}`}>
                   <td className="py-2 pr-3 tabular-nums text-ink-2">{DATE_TIME.format(trade.openedAt)}</td>
-                  <td className="px-3 py-2 tabular-nums text-ink-2 max-desk:hidden">
+                  <td className="px-3 py-2 tabular-nums text-ink-2">
                     {open ? <span className="rounded-control bg-set/20 px-1.5 py-0.5 text-2xs font-bold text-set">{t('en cours')}</span> : DATE_TIME.format(trade.closedAt!)}
                   </td>
                   <td className="px-3 py-2 font-bold">{trade.symbol}</td>
                   <td className="px-3 py-2">{SIDE_TAG[trade.side]}</td>
                   <td className={cell}>{formatQty(trade.qty)}</td>
-                  <td className={`${cell} max-desk:hidden`}>
+                  <td className={cell}>
                     {trade.entryPrice === null ? (
                       <span className={quiet} title={t('Position ouverte avant le relevé des exécutions')}>
                         {t('avant relevé')}
@@ -293,23 +389,23 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
                       formatQuote(trade.entryPrice)
                     )}
                   </td>
-                  <td className={`${cell} max-desk:hidden`}>{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</td>
+                  <td className={cell}>{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</td>
                   <td className={cell}>
                     <Pnl trade={shown} currency={baseCurrency} />
                   </td>
-                  <td className={`${cell} text-ink-2 max-desk:hidden`}>
+                  <td className={`${cell} text-ink-2`}>
                     <Money value={trade.commissions} currency={baseCurrency} />
                   </td>
                   <td className={cell}>{trade.r === null ? <span className={quiet}>—</span> : formatR(trade.r, true)}</td>
-                  <td className="px-3 py-1 text-2xs max-desk:hidden">
+                  <td className="px-3 py-1 text-2xs">
                     <SetupCell trade={trade} setups={setups} onChange={(setup) => tag(trade, { setup })} />
                   </td>
-                  <td className="px-3 py-1 max-desk:hidden">
+                  <td className="px-3 py-1">
                     {open ? <span className={quiet}>—</span> : <MistakesCell trade={trade} mistakes={mistakes} onChange={(ids) => tag(trade, { mistakes: ids })} />}
                   </td>
                   <td className="w-full py-1 pl-3">
                     {/* A closed trade with its entry known: its picture, seen before it is saved or copied. */}
-                    {cardFigures(trade, baseCurrency, { amount: false, r: false }) && (
+                    {pictured(trade) && (
                       <button type="button" onClick={() => setSharing(trade)} aria-label={t('Image du trade {symbol}', { symbol: trade.symbol })} title={t('Partager le trade en image')} className={toolClass}>
                         {/* Share: a box and the arrow leaving it, as the systems draw it. */}
                         <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -324,6 +420,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
           </tbody>
         </table>
         </div>
+        )}
         {outcome && (
           <p role="status" className={`mt-3 text-2xs ${outcome.ok ? 'text-good-ink' : 'text-critical-ink'}`}>
             {outcome.message}

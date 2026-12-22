@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { View } from './views.ts';
-import { Menu } from '../ui.tsx';
+import { Caduceus } from '../analyses/AnalysesPanel.tsx';
+import { Menu, toolRow } from '../ui.tsx';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
 type NavView = Exclude<View, 'settings'>;
@@ -21,24 +22,41 @@ const VIEWS: { value: NavView; label: string; icon: ReactNode }[] = translated([
   { value: 'limits', label: msg('Règles'), icon: icon(<path d="M10 2l6 2.5v5c0 4-2.7 6.7-6 8.5-3.3-1.8-6-4.5-6-8.5v-5z M7.5 10l2 2 3.5-4" />) },
 ]);
 
-// The phone's own: « Maintenant », the lists, which stand beside the chart on the desk, and what is read there less often.
-type Front = 'now' | 'lists';
-const FRONTS: { value: Front; label: string; icon: ReactNode }[] = translated([
+// The phone's own: « Maintenant », the lists, which stand beside the chart on the desk, Hermes, whose window opens over it
+// there, and the views that look back, together under « Carnet ». What is set or studied less often is behind « Plus ».
+export type Front = 'now' | 'lists' | 'hermes';
+const FRONTS: { value: Exclude<Front, 'hermes'>; label: string; icon: ReactNode }[] = translated([
   { value: 'now', label: msg('Maintenant'), icon: icon(<path d="M3.5 14.5a7 7 0 1 1 13 0M10 12.5l3.5-4.5M10 12.5h.01" />) },
   { value: 'lists', label: msg('Valeurs'), icon: icon(<path d="M3 5h9M3 10h9M3 15h9M15.5 4v5M13.5 7l2 2 2-2" />) },
 ]);
+export const BOOK = ['trades', 'analysis', 'journal'] as const;
+export const inBook = (view: View): view is (typeof BOOK)[number] => (BOOK as readonly View[]).includes(view);
 const MORE_ICON = icon(<path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.5" />);
 const SETTINGS_ICON = icon(<path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" />);
-const MORE: readonly View[] = ['trades', 'analysis', 'limits', 'lab', 'settings'];
+const MORE: readonly View[] = ['limits', 'lab', 'settings'];
 const MORE_MENU = 'more-views';
 
 const item = 'touch grid min-w-12 justify-items-center content-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 max-desk:px-0.5 max-desk:text-2xs';
 const look = (selected: boolean) => (selected ? 'bg-raised text-set max-desk:bg-transparent' : 'text-ink-2 hover:bg-raised hover:text-ink');
 
+// A view's icon and what waits to be read there, in Hermes' gold as his bubble counts it.
+const counted = (drawn: ReactNode, count: number) => (
+  <span className="relative">
+    {drawn}
+    {count > 0 && (
+      <span aria-hidden="true" className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-hermes px-1 text-center text-[10px] leading-4 font-bold tabular-nums text-night">
+        {count > MAX_COUNTED ? `${MAX_COUNTED}+` : count}
+      </span>
+    )}
+  </span>
+);
+
 type Props = {
   view: View;
   onView: (view: View) => void;
   unread?: number;
+  // On a phone, Hermes at work on the chart, and his answers come in while his page was closed.
+  hermes: { pending: boolean; unread: number };
   // On a phone, what stands in the chart's place.
   front: Front | null;
   onFront: (front: Front) => void;
@@ -46,9 +64,13 @@ type Props = {
 
 // The desk's views, a column of icons down the left of every one of them, as an app's activity bar: the bar at the top
 // keeps its room for the chart's tools; the column takes the width of its longest label, the same for every button.
-// On a phone, a row at the foot of the screen, under the thumb: « Maintenant », the lists, the chart and the journal, the
-// others behind « Plus » (the trades too: the open ones are on « Maintenant »). The journal counts the notes of Hermes not read yet, in his gold as his bubble does.
-export function ViewNav({ view, onView, unread = 0, front, onFront }: Props) {
+// On a phone, a row at the foot of the screen, under the thumb: « Maintenant », the lists, the chart, Hermes and the
+// « Carnet » (the trades, or his notes when some are to be read); the others are behind « Plus », at the top. The journal
+// counts the notes of Hermes not read yet.
+export function ViewNav({ view, onView, unread = 0, hermes, front, onFront }: Props) {
+  const book = inBook(view);
+  const notes = unread > 0 ? `, ${t('{count} note de Hermes à lire', { count: unread })}` : '';
+  const asked = hermes.pending ? `, ${t('Hermes analyse le graphique…')}` : hermes.unread > 0 ? `, ${t('{count} réponse de Hermes à lire', { count: hermes.unread })}` : '';
   return (
     <nav aria-label={t('Vues')} className="flex flex-col items-stretch gap-1 border-r border-rule bg-panel px-1 py-2 max-desk:row-start-3 max-desk:h-(--foot) max-desk:flex-row max-desk:gap-0 max-desk:border-t max-desk:border-r-0 max-desk:py-0 max-desk:pb-[env(safe-area-inset-bottom,0px)]">
       <div role="radiogroup" aria-label={t('Vue')} className="contents">
@@ -71,41 +93,51 @@ export function ViewNav({ view, onView, unread = 0, front, onFront }: Props) {
               aria-label={label}
               title={label}
               onClick={() => onView(each.value)}
-              className={`${item} ${look(selected)} ${MORE.includes(each.value) ? 'max-desk:hidden' : ''}`}
+              className={`${item} ${look(selected)} ${each.value === 'chart' ? '' : 'max-desk:hidden'}`}
             >
-              <span className="relative">
-                {each.icon}
-                {count > 0 && (
-                  <span aria-hidden="true" className="absolute -top-1.5 -right-2.5 min-w-4 rounded-full bg-hermes px-1 text-center text-[10px] leading-4 font-bold tabular-nums text-night">
-                    {count > MAX_COUNTED ? `${MAX_COUNTED}+` : count}
-                  </span>
-                )}
-              </span>
+              {counted(each.icon, count)}
               <span aria-hidden="true">{each.label}</span>
             </button>
           );
         })}
-      </div>
-      <div className="flex flex-1 desk:hidden">
-        <Menu
-          id={MORE_MENU}
-          label={t('Plus')}
-          className={`${item} ${look(MORE.includes(view))}`}
-          button={
-            <>
-              {MORE_ICON}
-              <span>{t('Plus')}</span>
-            </>
-          }
-        >
-          {MORE.map((each) => (
-            <button key={each} type="button" popoverTarget={MORE_MENU} popoverTargetAction="hide" onClick={() => onView(each)} className={`touch flex w-full items-center gap-3 rounded-control px-3 text-left ${look(each === view)}`}>
-              {VIEWS.find(({ value }) => value === each)?.icon ?? SETTINGS_ICON}
-              {VIEWS.find(({ value }) => value === each)?.label ?? t('Réglages')}
-            </button>
-          ))}
-        </Menu>
+        <button type="button" role="radio" aria-checked={front === 'hermes'} aria-label={`Hermes${asked}`} onClick={() => onFront('hermes')} className={`${item} ${look(front === 'hermes')} desk:hidden`}>
+          {counted(
+            <span className={hermes.pending ? 'text-hermes motion-safe:animate-pulse' : ''}>
+              <Caduceus size={20} />
+            </span>,
+            hermes.unread,
+          )}
+          <span aria-hidden="true">Hermes</span>
+        </button>
+        <button type="button" role="radio" aria-checked={book} aria-label={`${t('Carnet')}${notes}`} onClick={() => onView(unread > 0 ? 'journal' : 'trades')} className={`${item} ${look(book)} desk:hidden`}>
+          {counted(VIEWS.find(({ value }) => value === 'journal')!.icon, unread)}
+          <span aria-hidden="true">{t('Carnet')}</span>
+        </button>
       </div>
     </nav>
+  );
+}
+
+// On a phone, the views its foot has no room for, each by its name.
+export function MoreViews({ view, onView }: Pick<Props, 'view' | 'onView'>) {
+  return (
+    <Menu
+      id={MORE_MENU}
+      label={t('Plus')}
+      className={`touch flex items-center gap-1.5 rounded-control px-2 ${look(MORE.includes(view))}`}
+      button={
+        <>
+          {MORE_ICON}
+          <span>{t('Plus')}</span>
+        </>
+      }
+    >
+      {MORE.map((each) => (
+        <button key={each} type="button" popoverTarget={MORE_MENU} popoverTargetAction="hide" onClick={() => onView(each)} className={`${toolRow} ${each === view ? 'text-set' : ''}`}>
+          {VIEWS.find(({ value }) => value === each)?.icon ?? SETTINGS_ICON}
+          {VIEWS.find(({ value }) => value === each)?.label ?? t('Réglages')}
+        </button>
+      ))}
+    </Menu>
   );
 }

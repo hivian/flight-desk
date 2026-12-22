@@ -246,20 +246,20 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                       <thead className="text-muted">
                         <tr className="border-b border-rule">
                           <th className="py-1.5 pr-3 text-left font-normal">{t('Setup')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Trades')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Taux de réussite')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Expectancy')}</th>
-                          <th className="w-px py-1.5 pl-3 text-right font-normal desk:whitespace-nowrap">{t('Résultat net')}</th>
+                          <th className="w-px py-1.5 pl-3 max-desk:pl-1.5 text-right font-normal desk:whitespace-nowrap">{t('Trades')}</th>
+                          <th className="w-px py-1.5 pl-3 max-desk:pl-1.5 text-right font-normal desk:whitespace-nowrap">{t('Taux de réussite')}</th>
+                          <th className="w-px py-1.5 pl-3 max-desk:pl-1.5 text-right font-normal desk:whitespace-nowrap">{t('Expectancy')}</th>
+                          <th className="w-px py-1.5 pl-3 max-desk:pl-1.5 text-right font-normal desk:whitespace-nowrap">{t('Résultat net')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {setups.map(({ key, stats: each }) => (
                           <tr key={key} className="border-b border-rule">
                             <td className="py-1.5 pr-3 text-ink">{tagName(tags.setups, key)}</td>
-                            <td className="py-1.5 pl-3 text-right text-ink-2">{each.trades}</td>
-                            <td className="py-1.5 pl-3 text-right text-ink-2">{each.winRate === null ? dash : formatPct(each.winRate * 100, 0)}</td>
-                            <td className={`py-1.5 pl-3 text-right ${signClass(each.expectancyR ?? 0)}`}>{each.expectancyR === null ? dash : formatR(each.expectancyR, true)}</td>
-                            <td className={`py-1.5 pl-3 text-right ${signClass(each.pnl)}`}>{money(each.pnl)}</td>
+                            <td className="py-1.5 pl-3 max-desk:pl-1.5 text-right text-ink-2">{each.trades}</td>
+                            <td className="py-1.5 pl-3 max-desk:pl-1.5 text-right text-ink-2">{each.winRate === null ? dash : formatPct(each.winRate * 100, 0)}</td>
+                            <td className={`py-1.5 pl-3 max-desk:pl-1.5 text-right ${signClass(each.expectancyR ?? 0)}`}>{each.expectancyR === null ? dash : formatR(each.expectancyR, true)}</td>
+                            <td className={`py-1.5 pl-3 max-desk:pl-1.5 text-right ${signClass(each.pnl)}`}>{money(each.pnl)}</td>
                           </tr>
                         ))}
                       </tbody>

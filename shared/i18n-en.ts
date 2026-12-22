@@ -1902,6 +1902,11 @@ export const EN: Record<string, string | Plural> = {
   'Fermer la conversation': 'Close the conversation',
   'Échap ferme la conversation': 'Escape closes the conversation',
   'Parler à Hermes': 'Talk to Hermes',
+  // Hermes and the logbook on a phone
+  Carnet: 'Logbook',
+  Notes: 'Notes',
+  'Ce compte': 'This account',
+  'Annuler, avec son stop et son objectif': 'Cancel, with its stop and its target',
   // The chart and the ticket on a phone
   'Bougie lue': 'Candle read',
   Outils: 'Tools',
@@ -2497,7 +2502,7 @@ export const EN: Record<string, string | Plural> = {
   '{symbol} a franchi son objectif': '{symbol} is past its target',
   'Cours {price}, niveau {level} ({pct} d’écart).': 'Price {price}, level {level} ({pct} away).',
   '{count} note de Hermes à lire': { one: '{count} note from Hermes to read', other: '{count} notes from Hermes to read' },
-  'Dans le journal.': 'In the journal.',
+  'Dans le carnet.': 'In the logbook.',
   'À regarder': 'To look at',
   'sans stop': 'no stop',
   'stop {price}': 'stop {price}',

@@ -55,7 +55,7 @@ export function NoteEntry({ note, onSymbol, fresh = false }: { note: CoachingNot
         {fresh && <span className="rounded-full bg-rule px-2 font-bold text-ink">{t('Nouveau')}</span>}
         {note.symbol &&
           (onSymbol ? (
-            <button type="button" onClick={() => onSymbol(note.symbol!)} title={t('Ouvrir le graphique de {symbol}', { symbol: note.symbol })} className="rounded-control border border-rule px-1.5 font-bold text-ink-2 hover:text-ink">
+            <button type="button" onClick={() => onSymbol(note.symbol!)} title={t('Ouvrir le graphique de {symbol}', { symbol: note.symbol })} className="touch rounded-control border border-rule px-1.5 font-bold text-ink-2 hover:text-ink">
               {note.symbol}
             </button>
           ) : (

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Account, ListingCurrency, StatementBroker } from '../../../shared/schemas.ts';
+import { usePhone } from '../shell/use-phone.ts';
 import { Segmented } from '../ui.tsx';
 import { StatementsView } from './StatementsView.tsx';
 import { PerformanceView } from './PerformanceView.tsx';
@@ -21,11 +22,13 @@ const BROKERS: { value: StatementBroker; label: string }[] = [
 export function AnalysisView({ baseCurrency, account }: { baseCurrency: ListingCurrency; account: Account | null }) {
   const [section, setSection] = useState<Section>('performance');
   const [broker, setBroker] = useState<StatementBroker>('fortuneo');
+  // On a phone the « Carnet » has said Performance already, right above.
+  const sections = usePhone() ? SECTIONS.map((each) => (each.value === 'performance' ? { ...each, label: t('Ce compte') } : each)) : SECTIONS;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="px-4 pt-6 desk:px-8">
+      <div className="px-4 pt-6 max-desk:pt-3 desk:px-8">
         <div className="mx-auto flex max-w-4xl flex-wrap gap-3">
-          <Segmented label={t('Analyse')} options={SECTIONS} value={section} onChange={setSection} size="sm" className="w-[20rem] max-desk:w-full" />
+          <Segmented label={t('Analyse')} options={sections} value={section} onChange={setSection} size="sm" className="w-[20rem] max-desk:w-full" />
           {section === 'statements' && <Segmented label={t('Courtier')} options={BROKERS} value={broker} onChange={setBroker} size="sm" className="w-[14rem] max-desk:w-full" />}
         </div>
       </div>
