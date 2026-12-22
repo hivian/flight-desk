@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 
 // Behind the login, a display at rest, after the synthetic vision of modern cockpits: a few stars twinkling in the night
-// sky, and three smoothed price lines in layers for the terrain, the far ones dim and slow, the near one bright with its
-// last price pulsing.
+// sky, a plane crossing it far away from time to time with its trail behind, and three smoothed price lines in layers for
+// the terrain, the far ones dim and slow, the near one bright with its last price pulsing.
 // Still for those who ask the system for less motion.
 const BACKDROP = {
   // Stars per 10 000 square pixels of the upper half of the screen.
@@ -27,10 +27,18 @@ const BACKDROP = {
   maxFrameMs: 100,
   // Drawn about 30 times a second: the lines move a few pixels a second, more frames show nothing more.
   frameMs: 33,
+  // The plane: the first a moment after the screen comes up, the next ones after a rest of `everyMs` or up to twice that;
+  // it takes `crossMs` from edge to edge, climbing by up to `climb` of the screen's height, and its trail thins out over
+  // `trailMs` as it widens.
+  plane: { firstMs: 2_500, everyMs: 14_000, crossMs: 34_000, from: 0.12, to: 0.34, climb: 0.1, trailMs: 15_000, alpha: 0.5 },
   // The near line's glow: the same path, wider and faint, under it.
   glow: { width: 6, alpha: 0.18 },
 };
 type Layer = { points: number[]; offset: number };
+// A crossing: when it starts, its heights as shares of the screen's at each edge, and which way it flies.
+type Flight = { start: number; from: number; to: number; right: boolean };
+// Half the plane's outline seen from above, nose to the right, in pixels.
+const PLANE: readonly [number, number][] = [[6, 0], [4.5, 0.7], [1.2, 0.8], [-1.8, 5], [-3, 5], [-1.4, 0.8], [-4.2, 0.7], [-5.6, 2.2], [-6.3, 2.2], [-5.6, 0]];
 const rgba = ([r, g, b]: number[], alpha: number) => `rgb(${r} ${g} ${b} / ${alpha})`;
 
 export function Backdrop() {
@@ -57,6 +65,59 @@ export function Backdrop() {
       glow: 0.6 + Math.random() * 0.35,
       phase: Math.random() * Math.PI * 2,
     });
+    let flight: Flight = { start: performance.now() + BACKDROP.plane.firstMs, from: 0.3, to: 0.2, right: true };
+    const nextFlight = (now: number): Flight => {
+      const { everyMs, from, to, climb } = BACKDROP.plane;
+      const height = from + Math.random() * (to - from);
+      return { start: now + everyMs * (1 + Math.random()), from: height, to: height - Math.random() * climb, right: Math.random() < 0.5 };
+    };
+    // Its trail first, in short lengths in two threads, wider and fainter with their age; then the plane,
+    // a speck of light with its red beacon.
+    const fly = (time: number) => {
+      const { crossMs, trailMs, alpha } = BACKDROP.plane;
+      const at = (ms: number) => {
+        const u = ms / crossMs;
+        const x = (flight.right ? u : 1 - u) * (width + 40) - 20;
+        // A slow curve rather than a ruler's line.
+        return { x, y: height * (flight.from + (flight.to - flight.from) * u ** 1.4) };
+      };
+      const age = time - flight.start;
+      if (age < 0) return;
+      const step = 250;
+      for (let back = Math.max(0, age - crossMs); back < Math.min(trailMs, age); back += step) {
+        const a = at(age - back);
+        const b = at(age - Math.min(back + step, age));
+        const old = back / trailMs;
+        ctx.strokeStyle = `rgb(214 226 238 / ${alpha * (1 - old) ** 1.8 * Math.min(1, back / 400)})`;
+        ctx.lineWidth = 0.7 + old * 2.6;
+        const apart = 1.1 + old;
+        for (const side of [-apart, apart]) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y + side);
+          ctx.lineTo(b.x, b.y + side);
+          ctx.stroke();
+        }
+      }
+      if (age > crossMs) return;
+      const { x, y } = at(age);
+      const ahead = at(age + 100);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(Math.atan2(ahead.y - y, ahead.x - x));
+      ctx.fillStyle = 'rgb(232 238 244 / 0.95)';
+      ctx.beginPath();
+      // From above, nose first: the body, the swept wings, the tail.
+      for (const [px, py] of PLANE) ctx.lineTo(px, py);
+      for (const [px, py] of [...PLANE].reverse()) ctx.lineTo(px, -py);
+      ctx.fill();
+      ctx.restore();
+      if (time % 1_400 < 110) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgb(255 120 105 / 0.85)';
+        ctx.fill();
+      }
+    };
     // The sky and the terrain stay as they are through a resize: the stars follow the edges, the lines gain or lose
     // points at their end.
     const resize = () => {
@@ -93,6 +154,7 @@ export function Backdrop() {
         ctx.fillStyle = `rgb(225 235 245 / ${star.glow * (0.8 + 0.2 * Math.sin(time / BACKDROP.twinkleMs + star.phase))})`;
         ctx.fill();
       }
+      if (!still) fly(time);
       layers.forEach((layer, l) => {
         const { alpha, width: lineWidth } = BACKDROP.layers[l]!;
         const near = l === layers.length - 1;
@@ -174,6 +236,7 @@ export function Backdrop() {
           layer.offset -= BACKDROP.step;
         }
       });
+      if (now > flight.start + BACKDROP.plane.crossMs + BACKDROP.plane.trailMs) flight = nextFlight(now);
       draw(now);
     };
     resize();
