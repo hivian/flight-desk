@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flight Desk: free, open-source TradingView alternative for Interactive Brokers (IBKR)</title>
-<meta name="description" content="An open-source trading desk for Interactive Brokers stock traders: the plan drawn on the chart becomes the order, sized from your risk and checked against your limits, every decision in an insert-only journal, performance stats, and an AI analyst (Claude) you can talk to. Free and self-hosted.">
+<meta name="description" content="An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.">
 <link rel="canonical" href="https://hivian.github.io/flight-desk/">
 <link rel="icon" href="media/logo.svg" type="image/svg+xml">
 <meta name="theme-color" content="#2b3137">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Flight Desk">
 <meta property="og:title" content="Flight Desk: open-source trading desk for Interactive Brokers (IBKR)">
-<meta property="og:description" content="An open-source trading desk for Interactive Brokers stock traders: the plan drawn on the chart becomes the order, sized from your risk and checked against your limits, every decision in an insert-only journal, performance stats, and an AI analyst (Claude) you can talk to. Free and self-hosted.">
+<meta property="og:description" content="An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.">
 <meta property="og:url" content="https://hivian.github.io/flight-desk/">
 <meta property="og:image" content="https://hivian.github.io/flight-desk/media/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -19,9 +19,9 @@
 <meta property="og:image:alt" content="Flight Desk, the open-source trading desk for Interactive Brokers">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Flight Desk: open-source trading desk for Interactive Brokers (IBKR)">
-<meta name="twitter:description" content="An open-source trading desk for Interactive Brokers stock traders: the plan drawn on the chart becomes the order, sized from your risk and checked against your limits, every decision in an insert-only journal, performance stats, and an AI analyst (Claude) you can talk to. Free and self-hosted.">
+<meta name="twitter:description" content="An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.">
 <meta name="twitter:image" content="https://hivian.github.io/flight-desk/media/social-preview.png">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Flight Desk", "url": "https://hivian.github.io/flight-desk/", "description": "An open-source trading desk for Interactive Brokers stock traders: the plan drawn on the chart becomes the order, sized from your risk and checked against your limits, every decision in an insert-only journal, performance stats, and an AI analyst (Claude) you can talk to. Free and self-hosted.", "applicationCategory": "FinanceApplication", "operatingSystem": "macOS, Windows, Linux, Docker", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "codeRepository": "https://github.com/hivian/flight-desk", "image": "https://hivian.github.io/flight-desk/media/social-preview.png", "screenshot": "https://hivian.github.io/flight-desk/media/plan-and-ticket.webp", "inLanguage": ["en", "fr"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Flight Desk free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is open source under the GNU AGPL-3.0 licence. You run it on your own machine; the only costs are your IBKR market data and, if you use Hermes, your own AI model usage."}}, {"@type": "Question", "name": "Is it an alternative to TradingView?", "acceptedAnswer": {"@type": "Answer", "text": "For Interactive Brokers traders, yes, and free: charts from 1 minute to 1 year, about twenty indicators, real drawing tools, price alerts and orders placed from the chart. Prices come from your IBKR market data rather than a feed of its own, so it shows about 100 live quotes at once, and it has no social network. Flight Desk is not affiliated with TradingView."}}, {"@type": "Question", "name": "Do I need an Interactive Brokers account?", "acceptedAnswer": {"@type": "Answer", "text": "Not to try it: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. To trade, you need an IBKR account; Flight Desk connects to it through IB Gateway, on your paper account first."}}, {"@type": "Question", "name": "Does it trade automatically?", "acceptedAnswer": {"@type": "Answer", "text": "No. An order reaches IBKR only after you confirm its summary. Hermes, the AI assistant, can prepare an order in the ticket when you ask him by voice, but has no tool to send, change or cancel one on your account; in the lab it trades on a ledger of its own."}}, {"@type": "Question", "name": "Where is my data?", "acceptedAnswer": {"@type": "Answer", "text": "On your machine, in SQLite databases you can back up with one command. Nothing is sent to a Flight Desk server: there is none. Hermes sends what it reads to the AI model you configure, and a discreet mode keeps amounts and quantities out of it."}}, {"@type": "Question", "name": "Which AI model does Hermes use?", "acceptedAnswer": {"@type": "Answer", "text": "Hermes runs Claude models from Anthropic with your own API key: Opus for chart analyses, Sonnet for the voice at the desk, Haiku for quick answers. Hermes is optional; the desk works without it."}}, {"@type": "Question", "name": "What does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Anywhere Docker runs: macOS, Windows or Linux. One compose file runs the desk, the two IB Gateways and Hermes, and you open it from any browser. On a Linux machine that stays on (a mini-PC is plenty), setup.sh can also install the engine as a service."}}, {"@type": "Question", "name": "Is it affiliated with Interactive Brokers?", "acceptedAnswer": {"@type": "Answer", "text": "No. Flight Desk is an independent project, not affiliated with, endorsed by or sponsored by Interactive Brokers."}}]}]</script>
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Flight Desk", "url": "https://hivian.github.io/flight-desk/", "description": "An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.", "applicationCategory": "FinanceApplication", "operatingSystem": "macOS, Windows, Linux, Docker", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "codeRepository": "https://github.com/hivian/flight-desk", "image": "https://hivian.github.io/flight-desk/media/social-preview.png", "screenshot": "https://hivian.github.io/flight-desk/media/plan-and-ticket.webp", "inLanguage": ["en", "fr"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Flight Desk free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is open source under the GNU AGPL-3.0 licence. You run it on your own machine; the only costs are your IBKR market data and, if you use Hermes, your own AI model usage."}}, {"@type": "Question", "name": "Is it an alternative to TradingView?", "acceptedAnswer": {"@type": "Answer", "text": "For Interactive Brokers traders, yes, and free: charts from 1 minute to 1 year, about twenty indicators, real drawing tools, price alerts and orders placed from the chart. Prices come from your IBKR market data rather than a feed of its own, so it shows about 100 live quotes at once, and it has no social network. Flight Desk is not affiliated with TradingView."}}, {"@type": "Question", "name": "Do I need an Interactive Brokers account?", "acceptedAnswer": {"@type": "Answer", "text": "Not to try it: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. To trade, you need an IBKR account; Flight Desk connects to it through IB Gateway, on your paper account first."}}, {"@type": "Question", "name": "Does it trade automatically?", "acceptedAnswer": {"@type": "Answer", "text": "No. An order reaches IBKR only after you confirm its summary. Hermes, the AI assistant, can prepare an order in the ticket when you ask him by voice, but has no tool to send, change or cancel one on your account; in the lab it trades on a ledger of its own."}}, {"@type": "Question", "name": "Where is my data?", "acceptedAnswer": {"@type": "Answer", "text": "On your machine, in SQLite databases you can back up with one command. Nothing is sent to a Flight Desk server: there is none. Hermes sends what it reads to the AI model you configure, and a discreet mode keeps amounts and quantities out of it."}}, {"@type": "Question", "name": "Which AI model does Hermes use?", "acceptedAnswer": {"@type": "Answer", "text": "Hermes runs Claude models from Anthropic with your own API key: Opus for chart analyses, Sonnet for the voice at the desk, Haiku for quick answers. Hermes is optional; the desk works without it."}}, {"@type": "Question", "name": "What does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Anywhere Docker runs: macOS, Windows or Linux. One compose file runs the desk, the two IB Gateways and Hermes, and you open it from any browser. On a Linux machine that stays on (a mini-PC is plenty), setup.sh can also install the engine as a service."}}, {"@type": "Question", "name": "Is it affiliated with Interactive Brokers?", "acceptedAnswer": {"@type": "Answer", "text": "No. Flight Desk is an independent project, not affiliated with, endorsed by or sponsored by Interactive Brokers."}}]}]</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=B612+Mono:wght@400;700&family=Saira+Stencil+One&display=swap">
@@ -121,12 +121,36 @@ h1 {
 .bezel video, .bezel img { display: block; width: 100%; height: auto; border-radius: 4px; background: #0b0d0f; }
 /* The demo section's second film, under the trailer. */
 
-/* Architecture, on a recessed plate. */
-.diagram { overflow-x: auto; background: var(--panel-deep); border-radius: 10px; border: 1px solid var(--seam); box-shadow: inset 0 2px 12px rgb(0 0 0 / 0.45); }
-.diagram img { display: block; min-width: 980px; width: 100%; height: auto; }
-.legend { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 12px 16px; border-top: 1px solid var(--seam); font-size: 14px; color: var(--engrave-2); }
-.legend span { display: inline-flex; align-items: center; gap: 8px; }
-.legend i { display: inline-block; width: 22px; height: 2px; }
+/* How it works: you, your machine, your broker, on one line; Hermes under the desk he reads. Real text, so that a phone reads it. */
+.flow {
+  display: grid; align-items: center; padding: 28px; background: var(--panel-deep); border-radius: 10px; border: 1px solid var(--seam); box-shadow: inset 0 2px 12px rgb(0 0 0 / 0.45);
+  grid-template-columns: minmax(0, 1fr) 168px minmax(0, 1.25fr) 168px minmax(0, 1fr); row-gap: 14px;
+  grid-template-areas: "you confirm desk orders broker" ". . reads . ." ". . hermes asks model";
+}
+.flow-machine { grid-area: 1 / 3 / 4 / 4; align-self: stretch; margin: -46px -18px -18px; padding: 10px 16px; border: 1px dashed var(--seam-light); border-radius: 10px; font-size: 15px; color: var(--muted); text-align: center; }
+.flow { padding-top: 64px; }
+.flow-box { position: relative; align-self: stretch; display: grid; align-content: center; gap: 4px; min-width: 0; padding: 18px; text-align: center; background: var(--plate); border: 1px solid #4d565e; border-radius: 8px; }
+.flow-box strong { font-size: 19px; color: var(--engrave); }
+.flow-box span { font-size: 15px; line-height: 1.4; color: var(--engrave-2); }
+.flow-box.core { border: 2px solid var(--cyan); }
+.flow-box.hermes { border-color: var(--marker); }
+.flow-link { position: relative; display: grid; justify-items: center; gap: 6px; padding-inline: 26px; font-size: 14px; line-height: 1.3; text-align: center; color: var(--engrave-2); }
+.flow-link svg { color: var(--muted); }
+.flow-link.order svg { color: var(--cyan); }
+.flow-link.up { display: flex; justify-content: center; align-items: center; height: 56px; }
+.flow-link.up svg { width: 44px; transform: rotate(90deg); color: var(--marker); }
+@media (max-width: 820px) {
+  .flow {
+    grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; row-gap: 10px; padding: 16px;
+    grid-template-areas: "you you" "confirm confirm" "desk hermes" "orders asks" "broker model";
+  }
+  .flow-machine { grid-area: 3 / 1 / 4 / 3; margin: -8px; padding: 0; }
+  .flow-machine span { position: relative; top: -13px; padding-inline: 8px; background: var(--panel-deep); }
+  .flow-link[style*="confirm"] { height: 72px; padding-bottom: 14px; }
+  .flow-link, .flow-link.up { display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 0; height: 60px; padding: 0; }
+  .flow-link svg { flex: none; width: 40px; margin-inline: -4px; transform: rotate(90deg); }
+  .flow-link.up { display: none; }
+}
 
 /* The screens. */
 .shots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 36px 28px; }
@@ -134,6 +158,10 @@ h1 {
 .shots .zoom { display: block; width: 100%; padding: 10px; cursor: zoom-in; font: inherit; }
 .shots .zoom img { aspect-ratio: 16 / 10; object-fit: cover; object-position: top left; }
 .shots .zoom:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; }
+/* The phone's screens, whole, five abreast where they fit. */
+.phones { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 32px 20px; }
+.phones .zoom { padding: 8px; border-radius: 26px; background-image: none; }
+.phones .zoom img { aspect-ratio: 390 / 844; border-radius: 18px; }
 .shots figcaption { display: grid; gap: 3px; padding-inline: 4px; }
 .shots strong { font-size: 16px; color: var(--engrave); }
 .shots span { font-size: 14.5px; color: var(--engrave-2); }
@@ -143,6 +171,7 @@ h1 {
 .placard {
   background: var(--placard); color: var(--placard-ink); border-radius: 3px; padding: 18px 20px 20px; display: grid; gap: 8px; min-width: 0;
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.25) inset, 0 6px 16px rgb(0 0 0 / 0.3); border: 2px solid #c9c4b5;
+  align-content: start;
 }
 .placard h3 { margin: 0; font-size: 18px; }
 .placard p { font-size: 15px; color: #33393f; }
@@ -152,6 +181,7 @@ h1 {
 /* The enlarged screen. */
 .viewer { width: min(96vw, 1600px); max-width: none; max-height: 94vh; padding: 0; border: 1px solid #0c0f11; border-radius: 14px; background: var(--bezel); color: var(--engrave); overflow: auto; }
 .viewer::backdrop { background: rgb(5 7 8 / 0.8); }
+.viewer:has(img[src*="phone-"]) { width: min(96vw, 480px); }
 .viewer img { display: block; width: 100%; height: auto; cursor: zoom-out; }
 .viewer-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 14px; position: sticky; top: 0; background: var(--bezel); border-bottom: 1px solid #262c31; }
 .viewer-bar button { font: inherit; font-size: 15px; color: var(--engrave); background: var(--plate); border: 1px solid #4d565e; border-radius: 4px; padding: 4px 14px; cursor: pointer; }
@@ -243,15 +273,15 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 </span>
         <h1>FLIGHT DESK</h1>
       </div>
-      <p class="lede"><strong>The open-source trading desk for Interactive Brokers.</strong> Plan on the chart, size from your risk, keep every decision: the discipline TWS and TradingView leave to you, wired to your own account. Chart, plan, order and journal on one screen, with the risk measured before every order, and Hermes, an AI analyst and coach you can talk to, who reads the same chart you do. Self-hosted, free, yours.</p>
+      <p class="lede"><strong>The trading desk that talks back.</strong> You know your rules; holding them with money on the line is the hard part. Say what you are about to do: Hermes, an AI coach who sees the same chart, tells you when it sounds like fear, or like the urge to win a loss back. Then the desk sizes the trade from your risk, checks it against your limits and keeps a record of what you decided. Open source, self-hosted, for Interactive Brokers.</p>
       <p class="cta"><a href="#try" class="button primary">Try it in two minutes</a> <a href="https://github.com/hivian/flight-desk" class="button">Source on GitHub</a></p>
     </div>
     <ul class="annunciators" aria-label="What the desk does">
         <li data-lamp="green">LIVE VOICE<span class="state">, on</span></li>
         <li data-lamp="green">IBKR ORDERS<span class="state">, on</span></li>
         <li data-lamp="green">RISK CHECK<span class="state">, on</span></li>
-        <li data-lamp="cyan">AI ANALYST<span class="state">, on</span></li>
         <li data-lamp="cyan">AI COACH<span class="state">, on</span></li>
+        <li data-lamp="cyan">AI ANALYST<span class="state">, on</span></li>
         <li data-lamp="cyan">AI LAB<span class="state">, on</span></li>
         <li data-lamp="green">JOURNAL<span class="state">, on</span></li>
         <li data-lamp="amber">OBSERVATION MONTH<span class="state">, on</span></li>
@@ -269,12 +299,12 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 
   <section id="why" aria-labelledby="why-title">
     <h2 id="why-title">Trade the way you planned to</h2>
-    <p class="intro">Most platforms make it easy to click Buy. Flight Desk puts the plan, the risk and the record of your decisions in front of the button.</p>
+    <p class="intro">Most platforms make it easy to click Buy. Flight Desk puts someone who can disagree with you in front of the button, then the plan, the risk and the record of your decisions.</p>
     <div class="placards">
+      <div class="placard"><h3>Hear the other side</h3><p>Tell Hermes why you want in. He sees your chart, your drawings and your position, and answers aloud with what the chart has not shown yet.</p></div>
       <div class="placard"><h3>Plan on the chart</h3><p>Drag the entry, the stop and the target. The quantity follows the risk you chose as a share of your account.</p></div>
       <div class="placard"><h3>See the stake first</h3><p>Before any order that opens a position: the loss at the stop, the gain at the target, the money committed, the limits it breaks.</p></div>
       <div class="placard"><h3>Review decisions, not only results</h3><p>Every order is frozen in an insert-only journal with the limits measured at that moment. Fills become trades with net P&amp;L and R.</p></div>
-      <div class="placard"><h3>An AI that sees your desk</h3><p>Hermes reads your chart, indicators, drawings, news and account, gives a verdict and a plan, or talks it through with you aloud.</p></div>
     </div>
   </section>
 
@@ -296,13 +326,26 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
         </figure>
         <div>
           <span class="eyebrow">Live voice · Cmd+E</span>
-          <h3>Talk to your desk</h3>
+          <h3>Say it aloud before you trade it</h3>
           <p>Press Cmd+E (Ctrl+E on Linux and Windows) and say what you see, or how you feel about the market. Hermes reads the same chart you do (the bars on screen, your indicators, your position) and you: he names the bias you may not see (the fear of missing out, the urge to win a loss back), pushes back when you are about to rush, and answers aloud within seconds, sentence by sentence, like a trader sitting beside you.</p>
           <ul>
             <li>Take your time: talk as long as you need, pauses included, and press Cmd+E again to hand him the word. Press it while he talks and he stops at once to hear you out; Escape ends the conversation.</li>
             <li>Ask him to bring up a stock or a watchlist, add an indicator, draw a level, set an alert, run a full analysis or prepare an order: it happens on screen, and the order waits for your click.</li>
             <li>English or French; speech recognition and voice run on your own machine (any Wyoming server).</li>
             <li>Nothing is recorded unless you ask him to note the conversation in your journal.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="feature" id="coaching">
+        <button type="button" class="zoom bezel feature-shot" data-src="media/observation-month.webp" aria-label="Enlarge: The observation month: limits measured without blocking orders"><img src="media/observation-month.webp" alt="The observation month: limits measured without blocking orders" loading="lazy" width="1600" height="1000"></button>
+        <div>
+          <span class="eyebrow">Coaching</span>
+          <h3>A month to watch yourself trade</h3>
+          <p>Turn on the observation month: no limit blocks an order, every breach is noted with the decision you made. At the end Hermes writes a psychological and technical report, and proposes the limits and rules that fit how you really trade.</p>
+          <ul>
+            <li>A verdict from Hermes on each closed trade, with the mistakes from your list he sees in it, and a weekly review.</li>
+            <li>His journal, one page of everything he writes for you, in sections: the daily signal, a note per stock (shown in his window on its chart), the weekly and observation month reviews, the notes of your conversations at the desk. Its button counts the notes you have not read, on the computer and the phone alike, and a note shows on screen as it arrives.</li>
+            <li>Risk limits and the day lock keep a change log, beside your process rules, setups and mistakes. The month blocks nothing, the day lock included.</li>
           </ul>
         </div>
       </article>
@@ -316,6 +359,19 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
             <li>Bracket, market, stop, limit, stop-limit and trailing-stop orders, day or good-till-cancelled, extended hours, partial exits.</li>
             <li>Five checks before each order: trade risk, position size, day loss, trades per day, margin cushion. A breach is a warning recorded with the order, never a silent block.</li>
             <li>No order reaches IBKR without your confirmation, and none is sent twice.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="feature" id="journal">
+        <button type="button" class="zoom bezel feature-shot" data-src="media/performance.webp" aria-label="Enlarge: The performance view: net result, win rate, profit factor and drawdown"><img src="media/performance.webp" alt="The performance view: net result, win rate, profit factor and drawdown" loading="lazy" width="1600" height="1000"></button>
+        <div>
+          <span class="eyebrow">Journal</span>
+          <h3>Your record, as IBKR keeps it</h3>
+          <p>Every fill, from the desk, TWS or your phone, grouped into trades with net P&amp;L and R. Every order frozen in an insert-only journal with the limits measured at that moment, so you review why you traded, not only what came out of it.</p>
+          <ul>
+            <li>TWR and IRR by fiscal year, win rate, profit factor, expectancy, drawdown, a P&amp;L calendar.</li>
+            <li>A setup from your own list on each trade, picked in the ticket or set afterwards for a trade placed elsewhere, and the mistakes you tag once it closes.</li>
+            <li>A shareable picture for each closed trade.</li>
           </ul>
         </div>
       </article>
@@ -344,33 +400,6 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
           </ul>
         </div>
       </article>
-      <article class="feature" id="coaching">
-        <button type="button" class="zoom bezel feature-shot" data-src="media/observation-month.webp" aria-label="Enlarge: The observation month: limits measured without blocking orders"><img src="media/observation-month.webp" alt="The observation month: limits measured without blocking orders" loading="lazy" width="1600" height="1000"></button>
-        <div>
-          <span class="eyebrow">Coaching</span>
-          <h3>A month to watch yourself trade</h3>
-          <p>Turn on the observation month: no limit blocks an order, every breach is noted with the decision you made. At the end Hermes writes a psychological and technical report, and proposes the limits and rules that fit how you really trade.</p>
-          <ul>
-            <li>A verdict from Hermes on each closed trade, with the mistakes from your list he sees in it, and a weekly review.</li>
-            <li>His journal, one page of everything he writes for you, in sections: the daily signal, a note per stock (shown in his window on its chart), the weekly and observation month reviews, the notes of your conversations at the desk. Its button counts the notes you have not read, on the computer and the phone alike, and a note shows on screen as it arrives.</li>
-            <li>Risk limits and the day lock keep a change log, beside your process rules, setups and mistakes. The month blocks nothing, the day lock included.</li>
-          </ul>
-        </div>
-      </article>
-      <article class="feature" id="journal">
-        <button type="button" class="zoom bezel feature-shot" data-src="media/performance.webp" aria-label="Enlarge: The performance view: net result, win rate, profit factor and drawdown"><img src="media/performance.webp" alt="The performance view: net result, win rate, profit factor and drawdown" loading="lazy" width="1600" height="1000"></button>
-        <div>
-          <span class="eyebrow">Journal</span>
-          <h3>Your record, as IBKR keeps it</h3>
-          <p>Every fill, from the desk, TWS or your phone, grouped into trades with net P&amp;L and R. Every order frozen in an insert-only journal with the limits measured at that moment, so you review why you traded, not only what came out of it.</p>
-          <ul>
-            <li>TWR and IRR by fiscal year, win rate, profit factor, expectancy, drawdown, a P&amp;L calendar.</li>
-            <li>A setup from your own list on each trade, picked in the ticket or set afterwards for a trade placed elsewhere, and the mistakes you tag once it closes.</li>
-            <li>A Fortuneo PEA or a DeGiro account read from their CSV exports, kept apart from the IBKR account (Performance › Imported statements): trades, cash, costs, positions at cost.</li>
-            <li>A shareable picture for each closed trade.</li>
-          </ul>
-        </div>
-      </article>
     </div>
     <ul class="extras">
       <li><strong>Discreet mode</strong>One click hides every amount: share your screen or stream without showing your account.</li>
@@ -380,6 +409,18 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
       <li><strong>Morning mantra</strong>Your own lines, read once a day before the chart. Off until you write them.</li>
       <li><strong>Twenty indicators, real drawing tools</strong>Anchored VWAP, volume profile, relative strength, Elliott waves, Fibonacci, pitchforks, an object tree.</li>
       <li><strong>English or French</strong>The whole desk, its alerts and Hermes' analyses, in either language.</li>
+    </ul>
+  </section>
+
+  <section id="phone" aria-labelledby="phone-title">
+    <h2 id="phone-title">In your pocket</h2>
+    <p class="intro">On a phone the desk is laid out for one thumb: five pages at the foot of the screen, sheets that pull down to close. Add it to the home screen and it opens like an app, with its notifications: orders filled, price alerts, Hermes’ notes. It reaches the desk on your own machine through your private network. <a href="https://github.com/hivian/flight-desk/blob/main/docs/OPERATIONS.md#from-your-phone">How to set it up</a>.</p>
+    <ul class="shots phones">
+      <li><figure><button type="button" class="zoom bezel" data-src="media/phone-now.webp" aria-label="Enlarge: Now, on a phone"><img src="media/phone-now.webp" alt="Now, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>Now</strong><span>The day’s result, what is left before your daily loss limit, and what asks for a look: a position without a stop, a level about to be reached.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/phone-chart.webp" aria-label="Enlarge: The chart, on a phone"><img src="media/phone-chart.webp" alt="The chart, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>The chart</strong><span>One finger drags it, two zoom, one laid on it reads the candle. Full screen leaves the candles alone.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/phone-ticket.webp" aria-label="Enlarge: The ticket, on a phone"><img src="media/phone-ticket.webp" alt="The ticket, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>The ticket</strong><span>The same plan and the same size from your risk. The order leaves by a slide all the way across, never by a tap.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/phone-hermes.webp" aria-label="Enlarge: Hermes, on a phone"><img src="media/phone-hermes.webp" alt="Hermes, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>Hermes</strong><span>His reading of the stock on the chart, a line to write to him, a button to talk to him.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/phone-logbook.webp" aria-label="Enlarge: The logbook, on a phone"><img src="media/phone-logbook.webp" alt="The logbook, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>The logbook</strong><span>One line per trade with its result and its R, the performance, and the notes Hermes writes.</span></figcaption></figure></li>
     </ul>
   </section>
 
@@ -407,7 +448,7 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
       <li><figure><button type="button" class="zoom bezel" data-src="media/trades.webp" aria-label="Enlarge: The trades"><img src="media/trades.webp" alt="The trades" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The trades</strong><span>Every trade IBKR records, placed here or elsewhere: net P&amp;L, fees, R; open trades first, with their running P&amp;L.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/calendar.webp" aria-label="Enlarge: The calendar"><img src="media/calendar.webp" alt="The calendar" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The calendar</strong><span>Net result by closing day, with weekly and monthly totals.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/object-tree.webp" aria-label="Enlarge: The object tree"><img src="media/object-tree.webp" alt="The object tree" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The object tree</strong><span>Each drawing named, hidden, locked or removed one by one; drawing sets saved under a name, one applied at a time. Hermes’ two scenarios arrive there by themselves.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/ai-analysis.webp" aria-label="Enlarge: The Elliott analyst"><img src="media/ai-analysis.webp" alt="The Elliott analyst" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The Elliott analyst</strong><span>Hermes, on Claude, reads the chart on two units and two price scales: the verdict, three points, the levels, two scenarios as drawing sets. A plan loads into the ticket in one click; below, his record against the S&amp;P 500.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/ai-analysis.webp" aria-label="Enlarge: The Elliott analyst"><img src="media/ai-analysis.webp" alt="The Elliott analyst" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The Elliott analyst</strong><span>Hermes, on Claude, reads the chart on two units and two price scales: the verdict, three points, the levels, two scenarios as drawing sets. A plan loads into the ticket in one click; below, his record: how often his calls were right.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/lab.webp" aria-label="Enlarge: The lab"><img src="media/lab.webp" alt="The lab" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The lab</strong><span>Hermes starts from $10,000 and trades the real history of forty US stocks alone, under the desk’s limits, on a ledger that reaches no broker, and revises its strategy from its own numbers.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/price-alert.webp" aria-label="Enlarge: Price alerts"><img src="media/price-alert.webp" alt="Price alerts" loading="lazy" width="1600" height="1000"></button><figcaption><strong>Price alerts</strong><span>Set with a right click, moved with the mouse; on a touch or on the close of a bar, from 5 minutes to a day, once or on every cross. When it fires it reaches the page and Hermes.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/observation-month.webp" aria-label="Enlarge: The observation month"><img src="media/observation-month.webp" alt="The observation month" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The observation month</strong><span>Limits measured without blocking orders; a report and proposed limits from Hermes at the end.</span></figcaption></figure></li>
@@ -418,12 +459,25 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 
   <section id="architecture" aria-labelledby="arch-heading">
     <h2 id="arch-heading">How it works</h2>
-    <p class="intro">Everything runs on your machine and listens on it only: in Docker on macOS, Windows or Linux, or the engine as a service on a Linux machine. Out on the Internet: IBKR and its Flex service, the model behind Hermes and, if you want them, news and fundamentals, a mail server and Discord.</p>
-    <div class="diagram">
-      <img src="media/architecture.svg" alt="Architecture of Flight Desk, left to right: your machine (the engine, two IB Gateways, your browser, the speech servers, Hermes), the Internet (IBKR's servers, the Flex service, news and fundamentals, the AI model, a mail server, Discord), then you (IBKR Mobile, your phone). The engine drives IBKR through the gateways and sends alerts by mail; Hermes reads and writes the desk through MCP, never an order, and sends its messages through Discord." width="1120" height="760">
+    <p class="intro">The desk runs on your machine, on macOS, Windows or Linux. It talks to your broker for you, and only when you say so.</p>
+    <div class="flow">
+      <div class="flow-machine"><span>Your machine</span></div>
+      <div class="flow-box" style="grid-area: you"><strong>You</strong><span>In a browser, on your phone or aloud</span></div>
+      <div class="flow-link" style="grid-area: confirm"><svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><path d="M9 7h46M9 7l7-5M9 7l7 5M55 7l-7-5M55 7l-7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>you confirm every order</span></div>
+      <div class="flow-box core" style="grid-area: desk"><strong>Flight Desk</strong><span>The chart, the risk check, the journal</span></div>
+      <div class="flow-link order" style="grid-area: orders"><svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><path d="M9 7h46M9 7l7-5M9 7l7 5M55 7l-7-5M55 7l-7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>orders, prices, fills</span></div>
+      <div class="flow-box" style="grid-area: broker"><strong>Interactive Brokers</strong><span>Your account</span></div>
+      <div class="flow-link up" style="grid-area: reads"><svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><path d="M9 7h46M9 7l7-5M9 7l7 5M55 7l-7-5M55 7l-7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>reads the desk, advises</span></div>
+      <div class="flow-box hermes" style="grid-area: hermes"><strong>Hermes</strong><span>AI analyst and coach. Never sends an order</span></div>
+      <div class="flow-link" style="grid-area: asks"><svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><path d="M9 7h46M9 7l7-5M9 7l7 5M55 7l-7-5M55 7l-7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>your own key</span></div>
+      <div class="flow-box" style="grid-area: model"><strong>Claude</strong><span>The model behind Hermes</span></div>
     </div>
-
-    </div>
+    <ul class="extras">
+      <li><strong>The way to IBKR</strong>Two IB Gateways in Docker, one for paper, one for live. You approve the live login on IBKR Mobile.</li>
+      <li><strong>No IBKR account</strong>The Simulation takes its prices from a free Alpaca account and trades play money.</li>
+      <li><strong>The voice</strong>Two speech servers on your machine hear you and answer. Optional.</li>
+      <li><strong>Messages</strong>Notifications on your phone, mail or Discord. Each one optional.</li>
+    </ul>
   </section>
 
   <section aria-labelledby="rules-title">

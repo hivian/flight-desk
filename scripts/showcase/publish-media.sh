@@ -38,6 +38,11 @@ done <<'LIST'
 23-verrou-du-jour day-lock
 LIST
 
+# The phone's screens, twice the size they are shown at.
+for name in now chart ticket hermes logbook; do
+  "$ffmpeg" -nostdin -loglevel error -y -i "$from/phone-$name.png" -vf "scale=780:-2:flags=lanczos" -c:v libwebp -quality 82 "$site/phone-$name.webp"
+done
+
 cp "$root/web/public/logo.svg" "$site/"
 
 # The README's loop: the voice film's two turns and the analysis landing, 800 px wide, 8 frames a second, its own palette.

@@ -31,7 +31,7 @@ import that folder: the lint refuses it anywhere else, and the Docker image leav
 ## Layout
 
 Everything runs on the trader's machine and listens on it only: in Docker on macOS, Windows or Linux, or the engine as
-a service on a Linux machine. The [architecture picture](./site/media/architecture.svg) shows what talks to what.
+a service on a Linux machine. [How it works](https://hivian.github.io/flight-desk/#architecture) shows what talks to what.
 
 ```
 shared/   contract between engine and page (zod), risk maths, texts (French source, English in i18n-en.ts)
