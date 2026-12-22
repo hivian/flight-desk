@@ -347,10 +347,12 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     },
   });
   const { executions, account, limits, alertLog, hermes, mcp, accountHistory, observation } = desk;
-  // The lab's runs left playing or mid-turn at the last stop go on.
-  desk.lab.player.resume();
-  // The companies' events of the stocks harvested without them, once Eulerpool's key is there.
-  if (companyHistory.configured) desk.lab.harvester.fillEvents();
+  if (desk.labOn) {
+    // The lab's runs left playing or mid-turn at the last stop go on.
+    desk.lab.player.resume();
+    // The companies' events of the stocks harvested without them, once Eulerpool's key is there.
+    if (companyHistory.configured) desk.lab.harvester.fillEvents();
+  }
   // Each fill read is told to the pages at once, with what it did: the entry, the stop or the target of an order; each
   // price alert reached too.
   const pushes = createPushFeed();

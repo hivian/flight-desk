@@ -357,7 +357,7 @@ export function buildServer({ maxOrderValue = null, fundamentals = null, company
   const journalReadFeed = registerCoachingRoutes(app, desk);
   registerHermesRoutes(app, desk);
   registerAccountHistoryRoutes(app, desk.accountHistory);
-  registerLabRoutes(app, desk);
+  if (desk.labOn) registerLabRoutes(app, desk);
   registerVoiceRoutes(app, { voice, screen: desk.screen, now: desk.now, deskVoice });
 
   // One stream a page for the account, the quotes, the news and the bars of the chart on screen: each a stream of its own,

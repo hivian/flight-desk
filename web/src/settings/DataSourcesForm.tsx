@@ -7,7 +7,7 @@ import { useEngineData } from '../use-engine.ts';
 
 // What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
 const ALPACA = {
-  adds: msg('La Simulation : un compte d’entraînement sur les vrais cours des actions US, différés de 15 min. Aussi l’historique du labo sans passerelle, et l’onglet News (les titres Benzinga de tes positions et de tes listes).'),
+  adds: msg('La Simulation : un compte d’entraînement sur les vrais cours des actions US, différés de 15 min. Aussi l’onglet News (les titres Benzinga de tes positions et de tes listes).'),
   free: msg('Un compte Alpaca gratuit suffit : actions US seulement, 30 valeurs en direct, 200 requêtes par minute. Les clés restent sur le moteur du poste, jamais dans le navigateur.'),
   where: 'https://alpaca.markets',
 };
@@ -30,7 +30,7 @@ export function useDataSources(): DataSourcesStatus | null {
   return status;
 }
 
-// The keys of the optional data sources, Alpaca's (the Simulation, the lab's history, the news) and Eulerpool's
+// The keys of the optional data sources, Alpaca's (the Simulation, the news) and Eulerpool's
 // (fundamentals): each adds a feature, the desk runs without them. Entered here, kept by the engine and taken at once
 // (Alpaca's once tried on its market data); never shown again. only: one of the two, where a page asks for it alone.
 export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {

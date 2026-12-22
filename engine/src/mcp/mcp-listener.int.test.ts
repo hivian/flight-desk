@@ -91,9 +91,8 @@ describe('MCP listener for Hermes', () => {
     const tools = (await client.listTools()).tools.map((t) => t.name);
     expect(tools).toContain('record_review');
     expect(tools).not.toContain('get_exit_lab');
-    // The lab's tools are the one exception: they act on the lab's own ledger, never on the account.
-    expect(tools.filter((name) => !name.startsWith('lab_') && /order|cancel|place|halt|limit/.test(name))).toEqual([]);
-    expect(tools).toContain('lab_place_order');
+    // The lab is off (LAB_ENABLED): none of its tools, the only ones that place an order, on its own ledger.
+    expect(tools.filter((name) => /^lab_|order|cancel|place|halt|limit/.test(name))).toEqual([]);
 
     const listed = json(await client.callTool({ name: 'list_trades', arguments: { unreviewed_only: true } })) as { baseCurrency: string; trades: { id: string; openedAt: string }[] };
     // SIMULATED_NOW is 15:00 UTC on 2 Nov: the trade opened an hour earlier, 15:00 in Paris.

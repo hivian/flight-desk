@@ -34,7 +34,6 @@ own machine, macOS, Windows or Linux, against your own account: no cloud, no tel
 - **[An analyst on your chart](https://hivian.github.io/flight-desk/#analyst)**: standard, Elliott wave or fundamental readings, levels and scenarios drawn, every call scored afterwards, right or wrong.
 - **[A coach and an observation month](https://hivian.github.io/flight-desk/#coaching)**: a verdict on each trade, a month of limits measured without blocking, then a report.
 - **[Your record, as IBKR keeps it](https://hivian.github.io/flight-desk/#journal)**: an insert-only journal, trades with net P&L and R, performance by fiscal year and by setup.
-- **[An AI lab](https://hivian.github.io/flight-desk/#lab)**: Hermes trades alone on market history, on a ledger that never reaches the broker.
 
 Every feature, the screens and how it all fits together are on the [website](https://hivian.github.io/flight-desk/).
 

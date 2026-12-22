@@ -203,7 +203,7 @@ API. Measured on 20 Dec. 2026 with a free (Basic) key:
   each time (1 s up to 30 s), and subscribes the same symbols again.
 - **History.** Daily bars from 2016-01-04 (UBER from its listing, 2019-05-10), adjusted here for splits only.
 
-**The lab's bars.** With the keys, *Récolter l'historique* reads the daily bars from Alpaca, without the gateway and on
+**The lab's bars** (the lab is off for now, `LAB_ENABLED` in `shared/lab.ts`). With the keys, *Récolter l'historique* reads the daily bars from Alpaca, without the gateway and on
 any account; without them, from IBKR through the paper gateway, as before. Alpaca's bars are adjusted for splits only,
 as IBKR's TRADES bars: the lab pays the dividends itself, so nothing is counted twice. Each stock records its source
 and adjustment. Stocks already harvested are never rewritten: *Récolter à nouveau depuis Alpaca*, offered once the keys

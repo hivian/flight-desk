@@ -191,6 +191,11 @@ echo "Routes (the engine posts to http://127.0.0.1:${port}/webhooks/<name>, or /
 routes=$(hermes webhook list 2>/dev/null || true)
 for file in prompts/routes/*.md; do
   name=$(basename "$file" .md)
+  # `off: yes`: a feature the desk does not offer now; a route already made stays, nothing posts to it.
+  if [ "$(header "$file" off)" = yes ]; then
+    echo "  $name: off."
+    continue
+  fi
   deliver=$(header "$file" deliver)
   # A route delivered as written has nowhere else to go than Discord (Hermes refuses --deliver-only to its log): left
   # out without Discord, made on the run after it is set. The desk keeps its alert route off meanwhile.
@@ -247,12 +252,13 @@ to_scripts() { in_hermes -c 'd=/opt/data/scripts; mkdir -p "$d" && cat >"$d/$1" 
 # differs from the last run's (Hermes' monitor mode); an empty `monitor` takes it off.
 for file in prompts/jobs/*.md; do
   name=$(header "$file" name)
-  # A job turned off in .env (HERMES_JOBS_OFF: its file's name without .md, the jobs separated by spaces; the job names
-  # have spaces of their own): paused if Hermes has it, never created.
-  if [[ " ${HERMES_JOBS_OFF:-} " == *" $(basename "$file" .md | sed 's/\.local$//') "* ]]; then
+  # A job turned off, by its file (`off: yes`: a feature the desk does not offer now) or in .env (HERMES_JOBS_OFF: its
+  # file's name without .md, the jobs separated by spaces; the job names have spaces of their own): paused if Hermes has
+  # it, never created.
+  if [[ " ${HERMES_JOBS_OFF:-} " == *" $(basename "$file" .md | sed 's/\.local$//') "* || "$(header "$file" off)" = yes ]]; then
     id=$(job_id "$name")
     [ -n "$id" ] && hermes cron pause "$id" >/dev/null 2>&1
-    echo "  $name: off (HERMES_JOBS_OFF)."
+    echo "  $name: off."
     continue
   fi
   schedule=$(header "$file" schedule)

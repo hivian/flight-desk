@@ -6,6 +6,10 @@ import { LIMIT_KINDS, type Check, type Currency, type FxRates, type LimitConfig,
 // broker. The engine keeps the clock: Hermes sees the bars up to it, places orders that fill from the next bar on,
 // and says when it wants to be woken again.
 
+// Off for now (22 Dec. 2026): what it answered was not clear enough. Its view, its routes, its MCP tools and Hermes' daily
+// job for it are out of reach; its code, its tests and its database stay. `true` brings it all back.
+export const LAB_ENABLED: boolean = false;
+
 const LAB_RUN_STATUSES = ['ready', 'playing', 'paused', 'done', 'stuck'] as const;
 export type LabRunStatus = (typeof LAB_RUN_STATUSES)[number];
 const LAB_ORDER_STATUSES = ['working', 'filled', 'cancelled'] as const;

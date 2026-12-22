@@ -14,7 +14,8 @@ import { t, language } from '../../../shared/i18n.ts';
 const BEARER = /^Bearer (.+)$/;
 const SERVER_INFO = { name: 'flight-desk', version: '1.0.0' };
 const INSTRUCTIONS =
-  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a voice conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself. The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.";
+  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a voice conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself.";
+const LAB_INSTRUCTIONS = ' The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.';
 
 // The desk's language, the one Hermes writes and speaks to the trader in (notes, verdicts, messages): read at each
 // session, so a change in the page lands at Hermes' next call.
@@ -27,7 +28,7 @@ type ListenerDeps = {
   desk: DeskReader;
   // The chart analyses' tools; absent in the tests of the other tools.
   analysis?: AnalysisDesk;
-  // The lab's tools, where Hermes trades alone on the replayed history; absent in the tests of the other tools.
+  // The lab's tools, where Hermes trades alone on the replayed history; absent while the lab is off.
   lab?: LabDesk;
   // The chart's tools: drawings and price alerts outside an analysis; absent in the tests of the other tools.
   chart?: ChartDesk;
@@ -58,7 +59,7 @@ export function createMcpListener({ desk, analysis, lab, chart, voice, tokenMatc
     const token = BEARER.exec(req.headers.authorization ?? '')?.[1];
     if (!token || !tokenMatches(token)) return send(res, 401, t('Jeton MCP refusé.'));
     status = { ...status, lastCallAt: now() };
-    const mcp = new McpServer(SERVER_INFO, { instructions: `${INSTRUCTIONS} ${LANGUAGE_NOTE[language()]}` });
+    const mcp = new McpServer(SERVER_INFO, { instructions: `${INSTRUCTIONS}${lab ? LAB_INSTRUCTIONS : ''} ${LANGUAGE_NOTE[language()]}` });
     registerDeskTools(mcp, desk);
     if (analysis) registerAnalysisTools(mcp, analysis);
     if (lab) registerLabTools(mcp, lab);
