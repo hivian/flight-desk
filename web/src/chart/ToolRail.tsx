@@ -134,6 +134,17 @@ const Icon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 
+// The chart alone on the whole screen, its indicators off, and back: at the foot of the rail, or of a phone's chart.
+export function FullScreenButton({ full, onFull, className }: { full: boolean; onFull: (full: boolean) => void; className: string }) {
+  return (
+    <button type="button" aria-pressed={full} onClick={() => onFull(!full)} aria-label={t('Plein écran')} title={full ? t('Quitter le plein écran (Échap)') : t('Plein écran, sans les indicateurs')} className={className}>
+      <Icon>
+        <path d={full ? 'M7 2.5V7H2.5M11 2.5V7h4.5M7 15.5V11H2.5M11 15.5V11h4.5' : 'M2.5 7V2.5H7M11 2.5h4.5V7M2.5 11v4.5H7M15.5 11v4.5H11'} />
+      </Icon>
+    </button>
+  );
+}
+
 // Opens a popover to the right of the rail button it belongs to.
 const placeBeside = (anchor: HTMLElement | null | undefined, event: ToggleEvent<HTMLDivElement>) => {
   const box = anchor?.getBoundingClientRect();
@@ -217,13 +228,15 @@ type Props = {
   // How the chart draws: its candles and its price scale, at the foot of the rail with the view put back.
   style: StyleControls;
   onReset: () => void;
+  full: boolean;
+  onFull: (full: boolean) => void;
 };
 type StyleControls = { candleStyle: CandleStyle; onCandleStyle: (style: CandleStyle) => void; priceScale: PriceScale; onPriceScale: (scale: PriceScale) => void };
 
 // A tool's name as the bar shows it, for the object tree; the tool itself for one the bar does not list.
 export const toolLabel = (name: string): string => TOOL_GROUPS.flatMap((group) => group.tools).find((tool) => tool.name === name)?.label ?? name;
 
-export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool, onPrefs, onPlan, onClear, style, onReset }: Props) {
+export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool, onPrefs, onPlan, onClear, style, onReset, full, onFull }: Props) {
   // The popovers' ids, unique to this chart.
   const ids = useId();
   const PLAN_MENU = `${ids}-plan`;
@@ -417,6 +430,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
           <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />
         </Icon>
       </button>
+      <FullScreenButton full={full} onFull={onFull} className={`${buttonClass} ${full ? activeClass : idleClass}`} />
     </nav>
   );
 }

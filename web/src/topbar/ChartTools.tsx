@@ -52,6 +52,8 @@ type Props = {
   layouts: { list: readonly Layout[]; onSave: (name: string) => void; onApply: (layout: Layout) => void; onRemove: (name: string) => void };
   // The chart as an image, shown before it is saved or copied.
   onSnapshot: () => void;
+  // The chart on the whole screen of a phone: its units, and nothing else under it.
+  unitsOnly: boolean;
 };
 
 const PHONE_MENU = 'chart-tools';
@@ -137,6 +139,7 @@ export function ChartTools(props: Props) {
       {phone && t('Capture du graphique')}
     </button>
   );
+  if (phone && props.unitsOnly) return periods;
   return (
     <>
       {periods}

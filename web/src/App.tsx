@@ -60,13 +60,16 @@ import { msg, t, translated } from '../../shared/i18n.ts';
 import { useIncognito } from './incognito.ts';
 import { useHermesPrefs } from './settings/hermes-prefs.ts';
 import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
+import { useFullScreenKey } from './shell/use-full-screen-key.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
 import { isIndicatorName, shownIndicators } from './chart/indicator-catalog.ts';
 import { VoiceBar, VoiceButton } from './voice/VoiceBar.tsx';
 
 const NO_POSITIONS: never[] = [];
+const NO_INDICATORS: never[] = [];
 // The heights a phone's chart and ticket keep at their foot, in pixels: Chart.tsx's two rows, SendBar with its notice.
 const CHART_DOCK = 109;
+const FULL_DOCK = 49;
 const SEND_DOCK = 64;
 // How long the ticket stays lit when an order is prepared in it by voice.
 const VOICE_GLOW_MS = 2_400;
@@ -116,6 +119,8 @@ export function App() {
   // asked for (Hermes' page is his window, open); gone once anything else is brought up. On the desk the chart and the
   // column are always there.
   const [front, setFront] = useState<'now' | 'lists' | null>(unknown === null ? 'now' : null);
+  // The chart alone on the whole screen, its indicators off until it is back in its place.
+  const [fullAsked, setFull] = useState(false);
   const listsOpen = front === 'lists';
   const nowOpen = phone && view === 'chart' && front === 'now';
   const setView = (next: View) => {
@@ -173,6 +178,11 @@ export function App() {
   const hermesShown = view === 'chart' && hermesOpen;
   const shownFront: Front | null = nowOpen ? 'now' : listsOpen ? 'lists' : phone && hermesShown ? 'hermes' : null;
   const notesUnread = journalRead.read?.unread ?? 0;
+  const orderOpen = view === 'chart' && (ticketOpen || unknown !== null);
+  // The whole screen is given up to what the trader opens, and to a broken link: the desk says it, a bare chart would not.
+  const problem = linkProblem(account, engineReachable);
+  const full = fullAsked && view === 'chart' && shownFront === null && !orderOpen && !problem;
+  const onChart = full ? NO_INDICATORS : indicatorPrefs.indicators;
   const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
   // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
   const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
@@ -219,13 +229,14 @@ export function App() {
       period: prefs.period,
       session: prefs.session,
       visible: analysisBridge.current?.visible() ?? null,
-      indicators: shownIndicators(indicatorPrefs.indicators),
+      indicators: shownIndicators(onChart),
       shownAnalysis: shownAnalysisId,
     }),
     (command) => deskCommand.current(command),
     voiceEnd,
   );
   useVoiceKeys(voice, voiceAllowed);
+  useFullScreenKey(full && voice.state === 'off', () => setFull(false));
   // A notification touched, on this device: what it is about brought up, carried out below.
   const openNotice = useRef<(target: NoticeTarget) => void>(() => undefined);
   useNoticeTarget((target) => openNotice.current(target), instrument !== undefined);
@@ -441,6 +452,7 @@ export function App() {
         return;
       }
       case 'indicators':
+        setFull(false);
         for (const name of command.add) if (isIndicatorName(name)) indicatorPrefs.controls.onAdd(name);
         for (const name of command.remove) if (isIndicatorName(name)) indicatorPrefs.controls.onRemove(name);
         return;
@@ -512,6 +524,7 @@ export function App() {
         onRemove: layouts.remove,
       }}
       onSnapshot={() => void takeSnapshot()}
+      unitsOnly={full}
     />
   );
   // The views beside the chart, each over the whole width.
@@ -554,15 +567,14 @@ export function App() {
     limits: { label: t('Règles'), content: () => <LimitsView config={limitConfig} onChanged={replaceLimits} currency={baseCurrency} /> },
   };
   const other = view === 'chart' ? null : views[view];
-  const orderOpen = view === 'chart' && (ticketOpen || unknown !== null);
   // What stands over a phone's tabs, for what floats at the foot of the screen to sit above it: the ticket's send button,
-  // or the chart's two rows.
-  const dock = !phone || view !== 'chart' ? 0 : orderOpen ? SEND_DOCK : shownFront === null ? CHART_DOCK : 0;
+  // or the chart's two rows, one on the whole screen.
+  const dock = !phone || view !== 'chart' ? 0 : orderOpen ? SEND_DOCK : shownFront !== null ? 0 : full ? FULL_DOCK : CHART_DOCK;
 
   return (
     <div
       data-incognito={incognito || undefined}
-      style={{ '--aside': `${layout.asideWidth}px`, '--dock': `${dock}px` } as CSSProperties}
+      style={{ '--aside': `${layout.asideWidth}px`, '--dock': `${dock}px`, ...(full && { '--foot': 'env(safe-area-inset-bottom, 0px)' }) } as CSSProperties}
       className="grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-dvh max-desk:grid-cols-1 max-desk:grid-rows-[auto_minmax(0,1fr)_auto]"
     >
       <OnboardingSteps limitConfig={limitConfig} onLimitsChanged={replaceLimits} />
@@ -570,7 +582,7 @@ export function App() {
       {account?.mode === 'live' && <span aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-[env(safe-area-inset-top,0px)] z-50 h-[3px] bg-critical" />}
       <MantraGate />
       <TopBar
-        caution={<Caution link={linkProblem(account, engineReachable)} notice={account?.notices?.[0] ?? null} />}
+        caution={<Caution link={problem} notice={account?.notices?.[0] ?? null} />}
         view={view}
         front={shownFront}
         onView={setView}
@@ -639,7 +651,8 @@ export function App() {
 
       {/* Hidden rather than unmounted: the chart keeps its drawings, zoom and plan. */}
       {/* On a phone the chart has the screen between the bar and the views, kept at its size under the lists. */}
-      <main className={view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${shownFront ? 'max-desk:invisible' : ''}` : 'hidden'}>
+      {/* On the whole screen it stands over the rest of the desk, clear of a phone's notch and of its home bar. */}
+      <main className={full ? 'fixed inset-0 z-40 bg-night pt-[env(safe-area-inset-top,0px)] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]' : view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${shownFront ? 'max-desk:invisible' : ''}` : 'hidden'}>
         {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
         <Chart
           instrument={instrument}
@@ -648,7 +661,9 @@ export function App() {
           plan={plan.plan}
           sizing={sizing}
           planOrderType={planOrderType}
-          indicators={indicatorPrefs.indicators}
+          indicators={onChart}
+          full={full}
+          onFull={setFull}
           candleStyle={prefs.candleStyle}
           onCandleStyle={(candleStyle) => setPrefs((current) => ({ ...current, candleStyle }))}
           priceScale={prefs.priceScale}
@@ -734,8 +749,9 @@ export function App() {
 
       {/* Hermes, a bubble at the foot of the screen on the right; his window opens over it, on the conversation about
           the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed.
-          Beside it, what opens his voice without the key. On a phone he has his own page, among the tabs. */}
-      {view === 'chart' && !phone && (
+          Beside it, what opens his voice without the key. On a phone he has his own page, among the tabs; the chart on
+          the whole screen keeps the key alone. */}
+      {view === 'chart' && !phone && !full && (
         <>
           {voiceAllowed && <VoiceButton voice={voice} />}
           <HermesBubble ref={bubble} open={hermesOpen} pending={hermesPending} unread={unread} onToggle={() => (hermesOpen ? openHermes(false) : askHermes())} />
