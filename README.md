@@ -104,3 +104,5 @@ sponsored by Interactive Brokers or TradingView. Try it on the Simulation and a 
 [GNU AGPL-3.0](./LICENSE): you may use, modify and share it; if you run a modified version for others over a network,
 you must share your changes under the same licence. Hermes' voice is Kyutai's [Pocket TTS](https://github.com/kyutai-labs/pocket-tts)
 with the voice `charles`, speaker p254 of the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0).
+The trailer's music is [100 Seconds](https://www.free-stock-music.com/punch-deck-100-seconds.html) by Punch Deck, edited
+([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).
