@@ -4,7 +4,7 @@ import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
 import { CloseUnit, cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
 import { K_PERIOD } from './bar-feed.ts';
-import { ToolRail } from './ToolRail.tsx';
+import { FullScreenButton, ToolRail } from './ToolRail.tsx';
 import { useOrderActions } from './use-order-actions.ts';
 import { useAccountLines } from './use-account-lines.ts';
 import { AXIS_TAGS_OVERLAY, type AxisTagsData } from './axis-tags.ts';
@@ -64,6 +64,9 @@ type Props = {
   // The plan's order type: at the market, the box measures from the last price, as the ticket and the engine do.
   planOrderType: OrderType;
   indicators: readonly IndicatorSetting[];
+  // The chart alone on the whole screen, and back.
+  full: boolean;
+  onFull: (full: boolean) => void;
   candleStyle: CandleStyle;
   onCandleStyle: (style: CandleStyle) => void;
   priceScale: PriceScale;
@@ -454,6 +457,8 @@ export function Chart(props: Props) {
           onClear={drawings.clear}
           style={{ candleStyle: props.candleStyle, onCandleStyle: props.onCandleStyle, priceScale: props.priceScale, onPriceScale: props.onPriceScale }}
           onReset={reset}
+          full={props.full}
+          onFull={props.onFull}
         />
       </div>
       <div
@@ -483,7 +488,12 @@ export function Chart(props: Props) {
           />
         )}
         {/* Atop the legend, as on TradingView. */}
-        {!phone && <div className="absolute top-2 left-2 z-10 flex gap-2">{sideOptions().map(({ value }) => orderButton(value))}</div>}
+        {!phone && (
+          <div className="absolute top-2 left-2 z-10 flex items-center gap-2">
+            {props.full && <span className="px-1.5 text-base font-bold">{instrument.symbol}</span>}
+            {sideOptions().map(({ value }) => orderButton(value))}
+          </div>
+        )}
         {phone && (
           <CandleReading chart={chart} container={container} of={`${instrument.symbol}|${period}`} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
         )}
@@ -528,8 +538,10 @@ export function Chart(props: Props) {
         )}
       </div>
       {phone && (
-        <div className="shrink-0 border-t border-rule bg-panel">
+        <div className={`shrink-0 border-t border-rule bg-panel ${props.full ? 'pb-(--foot)' : ''}`}>
           <div className="flex h-12 items-center">
+            {/* The bar that names the stock is out of the way then. */}
+            {props.full && <span className="shrink-0 pl-3 font-bold">{instrument.symbol}</span>}
             <div className="flex min-w-0 flex-1 items-center px-1">{phone.tools}</div>
             {/* The way back after a drag and a pinch, one tap away. */}
             <button type="button" onClick={reset} aria-label={t('Réinitialiser la vue')} className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
@@ -537,12 +549,15 @@ export function Chart(props: Props) {
                 <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />
               </svg>
             </button>
+            <FullScreenButton full={props.full} onFull={props.onFull} className={`${toolClass} shrink-0 rounded-none border-l border-rule`} />
           </div>
-          <div className="flex h-15 items-center gap-2 border-t border-rule px-3">
-            {orderButton('LONG')}
-            {phone.hermes}
-            {orderButton('SHORT')}
-          </div>
+          {!props.full && (
+            <div className="flex h-15 items-center gap-2 border-t border-rule px-3">
+              {orderButton('LONG')}
+              {phone.hermes}
+              {orderButton('SHORT')}
+            </div>
+          )}
         </div>
       )}
       <Dialog open={note !== null} label={t('Texte du tracé')} onClose={() => setNote(null)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">

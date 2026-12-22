@@ -7,10 +7,11 @@ import { ToolRail } from './ToolRail.tsx';
 describe('ToolRail', () => {
   afterEach(() => cleanup());
 
-  it('holds the chart’s look at its foot: the candle style, the log scale, the view put back', () => {
+  it('holds the chart’s look at its foot: the candle style, the log scale, the view put back, the whole screen', () => {
     const onCandleStyle = vi.fn();
     const onPriceScale = vi.fn();
     const onReset = vi.fn();
+    const onFull = vi.fn();
     render(
       <ToolRail
         activeTool={null}
@@ -24,6 +25,8 @@ describe('ToolRail', () => {
         onClear={() => undefined}
         style={{ candleStyle: 'candle_solid', onCandleStyle, priceScale: 'normal', onPriceScale }}
         onReset={onReset}
+        full={false}
+        onFull={onFull}
       />,
     );
     expect(screen.getByRole('button', { name: 'Style du graphique : Bougies pleines' })).toBeTruthy();
@@ -36,5 +39,7 @@ describe('ToolRail', () => {
     expect(onPriceScale).toHaveBeenCalledWith('logarithm');
     fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser la vue' }));
     expect(onReset).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Plein écran' }));
+    expect(onFull).toHaveBeenCalledWith(true);
   });
 });

@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, devices, type Browser, type Page } from 'playwright';
+import { chromium, devices, type Browser, type Locator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
 import { openDatabase, type Db } from './db/database.ts';
@@ -544,6 +544,29 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(narrowPrices!.height).toBeGreaterThan(narrowFirst!.height + narrowSecond!.height);
   });
 
+  it('gives the chart the whole screen without its indicators, and brings them back with what was drawn on them', async () => {
+    await open([RSI]);
+    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const line = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 60 }], text: null, pane: 'pane_rsi' };
+    await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
+    await page.reload();
+    await page.waitForTimeout(SETTLE_MS);
+    const [, rsi] = await panes();
+    const drawn = () => rowOf(rsi!, 'series-4', rsi!.left + 60);
+    expect(await drawn()).not.toBeNull();
+
+    await page.getByRole('button', { name: 'Plein écran' }).click();
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await page.locator('main').boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
+    expect(await panes()).toHaveLength(1);
+    expect((await stored<Setting[]>('indicators')).map((each) => each.name)).toEqual(['RSI']);
+
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await panes()).toHaveLength(2);
+    expect(await drawn()).not.toBeNull();
+  });
+
   it("opens an indicator's settings on a double click, and hides then shows one of its lines live", async () => {
     await open([MA, RSI]);
     const [prices, rsi] = await panes();
@@ -1055,6 +1078,20 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Nothing floats over the candles: the buttons stand under the canvas.
     const chart = (await phone.locator('main canvas').first().boundingBox())!;
     for (const name of ['Achat', 'Vente', 'Parler à Hermes', 'Réinitialiser la vue']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
+
+    // The whole screen for the candles: the desk and the indicators out of the way, the units kept, and all of it back.
+    const full = phone.getByRole('button', { name: 'Plein écran' });
+    const tabs = phone.getByRole('radiogroup', { name: 'Vue', exact: true });
+    const covered = (locator: Locator) => locator.evaluate((each) => { const box = each.getBoundingClientRect(); return !each.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)); });
+    await full.tap();
+    await expect.poll(() => covered(phone.getByRole('banner'))).toBe(true);
+    expect((await phone.locator('main').boundingBox())!).toEqual({ x: 0, y: 0, ...devices['iPhone 14'].viewport });
+    expect((await phone.locator('main canvas').first().boundingBox())!.height).toBeGreaterThan(chart.height + 150);
+    expect(await phone.getByRole('radiogroup', { name: 'Unité de temps' }).getByRole('radio').count()).toBe(5);
+    await full.tap();
+    await tabs.waitFor();
+    await phone.waitForTimeout(SETTLE_MS);
+    expect((await phone.locator('main canvas').first().boundingBox())!).toEqual(chart);
 
     // A finger laid on the chart reads the candle under it; another touch lets it go.
     const reading = phone.getByRole('status', { name: 'Bougie lue' });
