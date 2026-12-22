@@ -77,6 +77,17 @@ describe('the notifications on this device', () => {
     expect(localStorage.getItem('flight-desk:device')).toBeNull();
   });
 
+  it('names the setting to turn on when Brave keeps its notification service off', async () => {
+    const { pushManager } = setUp();
+    pushManager.subscribe.mockRejectedValue(new DOMException('Registration failed - push service error'));
+    vi.stubGlobal('navigator', Object.create(navigator, { brave: { value: {} } }));
+    render(<DeviceForm />);
+    const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: NAME });
+    await vi.waitFor(() => expect(box.disabled).toBe(false));
+    fireEvent.click(box);
+    expect((await screen.findByRole('alert')).textContent).toContain('« Utiliser les services de Google de messagerie push »');
+  });
+
   it('takes a lost phone off from another device, and tells an iPhone to install the desk first', async () => {
     setUp({ devices: [PHONE] });
     render(<DeviceForm />);
