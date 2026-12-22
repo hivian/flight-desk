@@ -13,6 +13,7 @@ import { SearchIcon, toolClass, WarningIcon } from '../ui.tsx';
 import { Divider } from './ChartTools.tsx';
 import { PeriodPrompt } from './PeriodPicker.tsx';
 import { Logo, Wordmark } from '../shell/Brand.tsx';
+import { MoreViews, type Front } from '../shell/ViewNav.tsx';
 import { setIncognito, useIncognito } from '../incognito.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
@@ -48,8 +49,8 @@ type Props = {
   caution: ReactNode;
   view: View;
   // On a phone, what stands in the chart's place: the bar without the chart's tools; on « Maintenant », without the
-  // account's figures either, which the screen itself says.
-  front: 'now' | 'lists' | null;
+  // account's figures either, which the screen itself says; with Hermes as over the chart, the stock he is asked about.
+  front: Front | null;
   onView: (view: View) => void;
   instrument: Instrument;
   company: Company | null;
@@ -93,7 +94,7 @@ export function TopBar(props: Props) {
   const quotesTitle = QUOTES_COPY[instrument.quotes] ?? undefined;
   const quotesWarn = instrument.quotes === 'delayed' || instrument.quotes === 'unavailable';
   const { quote } = props;
-  const phoneChart = chartView && front === null;
+  const phoneChart = chartView && (front === null || front === 'hermes');
 
   return (
     <header className="panel-metal relative col-span-full flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-rule bg-panel px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
@@ -116,7 +117,7 @@ export function TopBar(props: Props) {
           <span className={phoneChart ? 'max-desk:hidden' : 'contents'}>
             <SearchIcon size={14} />
           </span>
-          <span className="text-[15px] font-bold tracking-wide text-ink max-desk:truncate">{instrument.symbol}</span>
+          <span className={`text-[15px] font-bold tracking-wide text-ink max-desk:truncate ${phoneChart ? '' : 'max-desk:hidden'}`}>{instrument.symbol}</span>
           {/* Under 1680 px the name gives way, so the bar keeps to one row, and above it is the first cut short; the ticker and
               the title still name the stock. */}
           <span className="hidden max-w-32 truncate text-2xs text-ink-2 min-[1680px]:inline">{instrument.name}</span>
@@ -167,7 +168,7 @@ export function TopBar(props: Props) {
         <AccountStrip account={props.account} />
       </div>
       {/* Always on screen, whatever the view or the width: the account's lamp and the eye; the settings too, among the
-          views' « Plus » on a phone. */}
+          views of « Plus » on a phone, where the stock's price leaves it the room. */}
       <div className="ml-3 flex shrink-0 items-center gap-3 max-desk:order-2 max-desk:ml-auto max-desk:gap-2">
         {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} feed={props.account.feed} />}
         <IncognitoToggle />
@@ -185,6 +186,11 @@ export function TopBar(props: Props) {
             <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
           </svg>
         </button>
+        {!phoneChart && (
+          <div className="desk:hidden">
+            <MoreViews view={view} onView={props.onView} />
+          </div>
+        )}
       </div>
 
       {props.caution}

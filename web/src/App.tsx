@@ -36,7 +36,7 @@ import { OnboardingSteps } from './shell/Onboarding.tsx';
 import { OPEN_SETTINGS } from './shell/open-settings.ts';
 import type { View } from './shell/views.ts';
 import { TradesView } from './trades/TradesView.tsx';
-import { ViewNav } from './shell/ViewNav.tsx';
+import { BOOK, inBook, ViewNav, type Front } from './shell/ViewNav.tsx';
 import { Dialog, Segmented, toolClass } from './ui.tsx';
 import { linkProblem, useAccount, useEngineData, useEngineSetup } from './use-engine.ts';
 import { useQuotes, useWatchlists } from './watchlist/use-watchlists.ts';
@@ -112,13 +112,14 @@ export function App() {
   const [planOrderType, setPlanOrderType] = useState<OrderType>('LMT');
   const [view, setShownView] = useState<View>('chart');
   // On a phone, one thing at a time: what stands in the chart's place, « Maintenant » first, or the lists' column when
-  // asked for; gone once anything else is brought up. On the desk the chart and the column are always there.
+  // asked for (Hermes' page is his window, open); gone once anything else is brought up. On the desk the chart and the
+  // column are always there.
   const [front, setFront] = useState<'now' | 'lists' | null>(unknown === null ? 'now' : null);
   const listsOpen = front === 'lists';
   const nowOpen = phone && view === 'chart' && front === 'now';
-  const shownFront = nowOpen ? 'now' : listsOpen ? 'lists' : null;
   const setView = (next: View) => {
     setFront(null);
+    if (phone && hermesOpen) openHermes(false);
     setShownView(next);
   };
   // How far Hermes' journal is read, and the section it shows: every note when opened from the views, a note's own
@@ -168,6 +169,8 @@ export function App() {
   }, [submission.status]);
   const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unread, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings());
   const hermesShown = view === 'chart' && hermesOpen;
+  const shownFront: Front | null = nowOpen ? 'now' : listsOpen ? 'lists' : phone && hermesShown ? 'hermes' : null;
+  const notesUnread = journalRead.read?.unread ?? 0;
   const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
   // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
   const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
@@ -351,11 +354,21 @@ export function App() {
     openTicket();
   };
   // The order's window goes with the chart it is worked on, unless an order's outcome is still to be settled there.
-  const bringFront = (next: 'now' | 'lists') => {
+  const bringFront = (next: Front) => {
+    if (unknown === null) closeTicket();
+    if (next === 'hermes') {
+      setView('chart');
+      return askHermes();
+    }
     setShownView('chart');
     setFront(next);
     if (hermesOpen) openHermes(false);
-    if (unknown === null) closeTicket();
+  };
+  // Hermes opened: on the stock on screen, or on the one whose answer has just come in.
+  const askHermes = () => {
+    if (!answerElsewhere) return openHermes(true);
+    setBanner(null);
+    openAnalysis(answerElsewhere);
   };
   const pickSymbol = (next: string) => {
     setFront(null);
@@ -385,6 +398,7 @@ export function App() {
     switch (command.kind) {
       case 'show': {
         const { symbol: stock, period, watchlist, view: page } = command;
+        if (phone && hermesOpen) openHermes(false);
         if (stock && instruments.some((i) => i.symbol === stock)) pickSymbol(stock);
         if (period) setPrefs((current) => ({ ...current, period }));
         if (watchlist) setLayout((current) => ({ ...current, watchlist, aside: 'watchlist' }));
@@ -467,25 +481,6 @@ export function App() {
       onSnapshot={() => void takeSnapshot()}
     />
   );
-  // What opens Hermes' voice without the key, and his window: over the chart's corner on the desk, between the buy and the
-  // sell on a phone.
-  const hermes = (
-    <>
-      {voiceAllowed && <VoiceButton voice={voice} place={phone ? 'bar' : undefined} />}
-      <HermesBubble
-        ref={bubble}
-        open={hermesOpen}
-        pending={hermesPending}
-        unread={unread}
-        inline={phone}
-        onToggle={() => {
-          if (hermesOpen || !answerElsewhere) return openHermes(!hermesOpen);
-          setBanner(null);
-          openAnalysis(answerElsewhere);
-        }}
-      />
-    </>
-  );
   // The views beside the chart, each over the whole width.
   const views: Record<Exclude<View, 'chart'>, { label: string; content: () => ReactNode }> = {
     trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} quotes={quotes} /> },
@@ -529,7 +524,7 @@ export function App() {
   const orderOpen = view === 'chart' && (ticketOpen || unknown !== null);
   // What stands over a phone's tabs, for what floats at the foot of the screen to sit above it: the ticket's send button,
   // or the chart's two rows.
-  const dock = !phone || view !== 'chart' ? 0 : orderOpen ? SEND_DOCK : front === null ? CHART_DOCK : 0;
+  const dock = !phone || view !== 'chart' ? 0 : orderOpen ? SEND_DOCK : shownFront === null ? CHART_DOCK : 0;
 
   return (
     <div
@@ -578,11 +573,17 @@ export function App() {
         onCopy={() => shot && void copyShot(shot)}
         onClose={() => setShot(null)}
       />
-      <ViewNav view={view} onView={openView} front={shownFront} onFront={bringFront} unread={journalRead.read?.unread ?? 0} />
+      <ViewNav view={view} onView={openView} front={shownFront} onFront={bringFront} unread={notesUnread} hermes={{ pending: hermesPending, unread }} />
 
       {other && (
-        <section aria-label={other.label} className="relative col-span-2 flex min-h-0 min-w-0 flex-col max-desk:col-span-1 max-desk:col-start-1 max-desk:row-start-2">
+        <section aria-label={other.label} className={`relative col-span-2 flex min-h-0 min-w-0 flex-col max-desk:col-span-1 max-desk:col-start-1 max-desk:row-start-2 ${inBook(view) ? 'max-desk:[&_header:has(h1)]:sr-only' : ''}`}>
           <VoiceBar voice={voice} onOpen={setView} />
+          {/* The « Carnet » of a phone: what the desk has as three views, their names in the place of their titles. */}
+          {phone && inBook(view) && (
+            <div className="px-4 pt-3">
+              <Segmented label={t('Carnet')} options={BOOK.map((each) => ({ value: each, label: each !== 'journal' ? views[each].label : notesUnread > 0 ? `${t('Notes')} (${notesUnread})` : t('Notes') }))} value={view} onChange={openView} />
+            </div>
+          )}
           {other.content()}
         </section>
       )}
@@ -594,7 +595,7 @@ export function App() {
             quotes={quotes}
             instruments={instruments}
             limitConfig={limitConfig}
-            unread={journalRead.read?.unread ?? 0}
+            unread={notesUnread}
             onChart={pickSymbol}
             onStop={prepareStop}
             onView={openView}
@@ -605,7 +606,7 @@ export function App() {
 
       {/* Hidden rather than unmounted: the chart keeps its drawings, zoom and plan. */}
       {/* On a phone the chart has the screen between the bar and the views, kept at its size under the lists. */}
-      <main className={view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${listsOpen || nowOpen ? 'max-desk:invisible' : ''}` : 'hidden'}>
+      <main className={view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${shownFront ? 'max-desk:invisible' : ''}` : 'hidden'}>
         {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
         <Chart
           instrument={instrument}
@@ -619,7 +620,7 @@ export function App() {
           onCandleStyle={(candleStyle) => setPrefs((current) => ({ ...current, candleStyle }))}
           priceScale={prefs.priceScale}
           onPriceScale={(priceScale) => setPrefs((current) => ({ ...current, priceScale }))}
-          phone={phone ? { tools, hermes } : null}
+          phone={phone ? { tools, hermes: voiceAllowed && <VoiceButton voice={voice} place="bar" /> } : null}
           planShown={planShown}
           drawingPrefs={prefs.drawing}
           onDrawingPrefs={(drawing) => setPrefs((current) => ({ ...current, drawing }))}
@@ -700,11 +701,17 @@ export function App() {
 
       {/* Hermes, a bubble at the foot of the screen on the right; his window opens over it, on the conversation about
           the stock on screen. Not modal, the chart stays live beside it; closed, it keeps the question being typed.
-          Beside it, what opens his voice without the key. */}
-      {view === 'chart' && !phone && hermes}
+          Beside it, what opens his voice without the key. On a phone he has his own page, among the tabs. */}
+      {view === 'chart' && !phone && (
+        <>
+          {voiceAllowed && <VoiceButton voice={voice} />}
+          <HermesBubble ref={bubble} open={hermesOpen} pending={hermesPending} unread={unread} onToggle={() => (hermesOpen ? openHermes(false) : askHermes())} />
+        </>
+      )}
       <HermesWindow open={hermesShown} onClose={() => openHermes(false)}>
         <AnalysesPanel
           hidden={!hermesShown}
+          voice={phone && voiceAllowed && <VoiceButton voice={voice} place="wide" />}
           symbol={instrument.symbol}
           period={prefs.period}
           shownIndicators={indicatorPrefs.indicators.length}

@@ -198,10 +198,39 @@ describe('AnalysesPanel', () => {
     const content = screen.getByText('la conversation').parentElement!;
     expect(content.className).toContain('h-[min(640px');
     fireEvent.click(screen.getByRole('button', { name: 'Agrandir la fenêtre de Hermes', hidden: true }));
-    expect(content.className).toContain('h-[calc(100dvh-120px-var(--foot))]');
+    expect(content.className).toContain('h-[calc(100dvh-120px)]');
     expect(content.closest('dialog')!.className).toContain('w-[min(960px');
     fireEvent.click(screen.getByRole('button', { name: 'Réduire la fenêtre de Hermes', hidden: true }));
     expect(content.closest('dialog')!.className).toContain('w-[min(400px');
+  });
+});
+
+describe('Hermes’ page on a phone', () => {
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it('is a page, not a window, what is typed kept while another one is shown, its keyboard waiting to be asked for', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const page = (open: boolean) => (
+      <HermesWindow open={open} onClose={() => undefined}>
+        <AnalysesPanel hidden={!open} symbol="SPCX" period="1D" shownIndicators={0} list={[done]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} voice={<button type="button">Parler</button>} />
+      </HermesWindow>
+    );
+    const { rerender } = render(page(true));
+    expect(document.querySelector('dialog')).toBeNull();
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Question à Hermes' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(document.activeElement).not.toBe(field);
+    screen.getByRole('button', { name: 'Parler' });
+    // What goes with the question scrolls with the conversation, out of the thumb's way.
+    expect(screen.getByText(/et la plage affichée/).closest('form')).toBeNull();
+    fireEvent.change(field, { target: { value: 'Et maintenant ?' } });
+    rerender(page(false));
+    expect(screen.getByRole('region', { name: 'Hermes', hidden: true }).className).toContain('hidden');
+    rerender(page(true));
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Question à Hermes' }).value).toBe('Et maintenant ?');
   });
 });
 

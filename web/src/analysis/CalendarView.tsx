@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { ListingCurrency } from '../../../shared/schemas.ts';
 import { formatR, dateFormat, SIDE_TAG, signClass, DATE_TIME } from '../format.ts';
 import { Money } from '../Money.tsx';
@@ -11,21 +11,24 @@ import { msg, t } from '../../../shared/i18n.ts';
 const MONTH_TITLE = dateFormat({ timeZone: 'UTC', month: 'long', year: 'numeric' });
 const DAY_TITLE = dateFormat({ timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
 const WEEKDAYS = [msg('Lun'), msg('Mar'), msg('Mer'), msg('Jeu'), msg('Ven')].slice(0, TRADING_DAYS);
-// A column per trading day, then the week's total.
-const columns = { className: 'grid gap-1.5', style: { gridTemplateColumns: `repeat(${TRADING_DAYS}, minmax(0, 1fr)) minmax(0, 0.9fr)` } };
+// A column per trading day, then the week's total, which a phone puts under its days.
+const columns = {
+  className: 'grid gap-1.5 [grid-template-columns:var(--days)_minmax(0,0.9fr)] max-desk:gap-1 max-desk:[grid-template-columns:var(--days)]',
+  style: { '--days': `repeat(${TRADING_DAYS}, minmax(0, 1fr))` } as CSSProperties,
+};
 const nav = 'touch grid size-7 place-items-center rounded-control border border-rule text-ink-2 hover:border-set hover:text-ink';
 
 const wash = (pnl: number) => (pnl > 0 ? 'bg-good/10' : pnl < 0 ? 'bg-critical/10' : 'bg-raised');
 
-function Figures({ total, currency, strong }: { total: Total; currency: ListingCurrency; strong?: boolean }) {
+function Figures({ total, currency, strong, wraps }: { total: Total; currency: ListingCurrency; strong?: boolean; wraps?: boolean }) {
   return (
     <>
       <span className={`tabular-nums ${strong ? 'font-bold' : ''} ${signClass(total.pnl)}`}>
-        <Money value={total.pnl} currency={currency} signed />
+        <Money value={total.pnl} currency={currency} signed wraps={wraps} />
       </span>
       <span className="text-2xs text-ink-2 tabular-nums">
         {total.r === null ? '' : `${formatR(total.r, true)}, `}
-        {t('{count} trade', { count: total.trades.length })}
+        <span className="whitespace-nowrap">{t('{count} trade', { count: total.trades.length })}</span>
       </span>
     </>
   );
@@ -46,10 +49,10 @@ function DayCell({ day, today, future, selected, currency, onSelect }: DayProps)
           </span>
         )}
       </span>
-      {total && <Figures total={total} currency={currency} strong />}
+      {total && <Figures total={total} currency={currency} strong wraps />}
     </>
   );
-  const box = `grid min-h-14 content-start gap-0.5 rounded-control border px-2 py-1.5 text-left ${frame}`;
+  const box = `grid min-h-14 content-start gap-0.5 rounded-control border px-2 py-1.5 text-left max-desk:px-1 max-desk:text-2xs ${frame}`;
   if (!day.inMonth) return <div className={`${box} border-transparent opacity-40`}>{body}</div>;
   if (!total) return <div className={`${box} ${future ? 'opacity-50' : ''}`}>{body}</div>;
   return (
@@ -105,7 +108,7 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
                 {t(label)}
               </span>
             ))}
-            <span className="px-2">{t('Semaine')}</span>
+            <span className="px-2 max-desk:hidden">{t('Semaine')}</span>
           </div>
           {calendar.weeks.map((week) => (
             <div key={week.days[0]!.date} {...columns}>
@@ -120,7 +123,8 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
                   onSelect={() => setSelected(day.date === selected ? null : day.date)}
                 />
               ))}
-              <div className="grid min-h-14 content-center gap-0.5 rounded-control bg-panel px-2 py-1.5">
+              <div className="grid min-h-14 content-center gap-0.5 rounded-control bg-panel px-2 py-1.5 max-desk:col-span-full max-desk:flex max-desk:min-h-0 max-desk:items-baseline max-desk:gap-3">
+                <span className="text-2xs text-muted desk:hidden">{t('Semaine')}</span>
                 {week.total ? <Figures total={week.total} currency={baseCurrency} /> : <span className="text-2xs text-muted">—</span>}
               </div>
             </div>

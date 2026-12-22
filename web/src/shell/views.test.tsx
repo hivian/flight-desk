@@ -210,6 +210,31 @@ describe('views', () => {
     expect(screen.getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('HELD')]);
   });
 
+  it('gives a phone each trade on a line, its result and its R in sight, the rest under a touch', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const trade = (id: string, patch: Partial<TradeSummary>): TradeSummary => ({
+      id, symbol: id, currency: 'EUR', side: 'LONG', openedAt: 1_700_000_000_000, closedAt: 1_700_000_100_000, qty: 10,
+      entryPrice: 58, exitPrice: 60, pnl: 18, commissions: 2, r: 1.5, decision: null, review: null, setup: null, mistakes: [], ...patch,
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => json([trade('TWS', {}), trade('HELD', { closedAt: null, exitPrice: null, pnl: null, r: null, entryPrice: null })])));
+    const order = { id: '1', symbol: 'SPCX', action: 'BUY', role: 'entry', price: null, qty: 100, ownedByDesk: true, bracket: null } as WorkingOrder;
+    render(<TradesView baseCurrency="EUR" account={{ mode: 'paper', connected: true, positions: [], orders: [order], fxToBase: {} } as unknown as Account} instruments={[]} quotes={{}} />);
+    await screen.findByText('TWS', { selector: 'b' });
+    expect(screen.queryByRole('table')).toBeNull();
+    const lines = [...document.querySelectorAll('summary')].map((line) => line.textContent!.replace(/\s/g, ' '));
+    expect(lines).toEqual([expect.stringMatching(/^SPCX.*100en attenteau marché$/), expect.stringMatching(/^HELD.*10en cours—$/), expect.stringMatching(/^TWS.*\+18 €\+1,5 R$/)]);
+    // One open at a time, and in it what the desk has in its other columns.
+    expect(new Set([...document.querySelectorAll('details')].map((each) => each.getAttribute('name')))).toEqual(new Set(['trade']));
+    const inside = (symbol: string) => within(screen.getByText(symbol, { selector: 'b' }).closest('details')!);
+    expect([...inside('TWS').getByText('Ouverture').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Ouverture', 'Entrée', 'Sortie', 'Frais', 'Setup', 'Erreurs']);
+    expect([...inside('HELD').getByText('Ouverture').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Ouverture', 'Entrée', 'Frais', 'Setup']);
+    inside('HELD').getByText('avant relevé');
+    fireEvent.click(inside('TWS').getByRole('button', { name: 'Partager le trade en image', hidden: true }));
+    await screen.findByRole('dialog', { name: 'Image du trade' });
+    fireEvent.click(inside('SPCX').getByRole('button', { name: 'Annuler l’entrée SPCX', hidden: true }));
+    await screen.findByRole('dialog', { name: "Supprimer l'ordre" });
+  });
+
   it('puts the entries still waiting at IBKR first, cancels the desk’s own after asking, and leaves the others alone', async () => {
     const order = (id: string, patch: Partial<WorkingOrder>): WorkingOrder => ({ id, symbol: 'SPCX', action: 'BUY', role: 'entry', price: null, qty: 100, ownedByDesk: true, bracket: null, ...patch });
     const orders = [order('1', {}), order('2', { symbol: 'TSLA', price: 398.1, orderType: 'LMT', ownedByDesk: false }), order('3', { role: 'stop', price: 131.38, action: 'SELL' })];

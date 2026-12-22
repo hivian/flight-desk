@@ -183,7 +183,7 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
     });
   }
   if (unread > 0) {
-    items.push({ key: 'notes', tone: 'hermes', title: t('{count} note de Hermes à lire', { count: unread }), detail: t('Dans le journal.'), action: null, onPress: () => onView('journal') });
+    items.push({ key: 'notes', tone: 'hermes', title: t('{count} note de Hermes à lire', { count: unread }), detail: t('Dans le carnet.'), action: null, onPress: () => onView('journal') });
   }
   if (items.length === 0) return null;
   return (

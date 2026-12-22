@@ -37,8 +37,9 @@ export function Segmented<T extends string | number>({
           (event.currentTarget.children[(index + step + options.length) % options.length] as HTMLElement | undefined)?.focus();
         }
       }}
-      // More options than a phone is wide: the track scrolls sideways, none of them crushed.
-      className={`flex overflow-hidden rounded-control border border-rule bg-track max-desk:overflow-x-auto max-desk:[scrollbar-width:none] ${className}`}
+      // More options than a phone is wide: they go to a second row, all of them in sight, the lines between them the
+      // track's own colour.
+      className={`flex overflow-hidden rounded-control border border-rule bg-track max-desk:flex-wrap max-desk:gap-px max-desk:bg-rule ${className}`}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -52,11 +53,11 @@ export function Segmented<T extends string | number>({
             title={option.title}
             onClick={() => onChange(option.value)}
             className={[
-              'touch flex-1 border-l border-rule max-desk:flex-[1_0_auto] whitespace-nowrap tabular-nums first:border-l-0',
+              'touch flex-1 border-l border-rule max-desk:flex-[1_0_auto] max-desk:border-l-0 whitespace-nowrap tabular-nums first:border-l-0',
               size === 'sm' ? 'px-2 py-0.5 text-2xs' : 'px-2.5 py-1',
               selected
                 ? 'bg-selected text-on-selected shadow-selected'
-                : 'text-muted hover:text-ink-2',
+                : 'text-muted hover:text-ink-2 max-desk:bg-track',
             ].join(' ')}
           >
             {option.label}

@@ -4,7 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FiscalYears } from './analysis/FiscalYears.tsx';
 import { PeriodPicker, PeriodPrompt } from './topbar/PeriodPicker.tsx';
 import { Clocks } from './topbar/Clocks.tsx';
-import { ViewNav } from './shell/ViewNav.tsx';
+import { MoreViews, ViewNav } from './shell/ViewNav.tsx';
+
+const quietHermes = { pending: false, unread: 0 };
 
 describe('small views', () => {
   afterEach(() => {
@@ -14,35 +16,57 @@ describe('small views', () => {
 
   it('switches between the views from the left column, the one on screen pressed', () => {
     const onView = vi.fn();
-    render(<ViewNav view="trades" onView={onView} front={null} onFront={() => {}} />);
+    render(<ViewNav hermes={quietHermes} view="trades" onView={onView} front={null} onFront={() => {}} />);
     expect(screen.getByRole('radio', { name: 'Trades' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('false');
     fireEvent.click(screen.getByRole('radio', { name: 'Règles' }));
     expect(onView).toHaveBeenCalledWith('limits');
   });
 
-  it('gives a phone « Maintenant » or the lists in the chart’s place, and the pages read less often behind « Plus »', () => {
+  it('gives a phone « Maintenant », the lists or Hermes in the chart’s place, and the pages read less often behind « Plus »', () => {
     const onView = vi.fn();
     const onFront = vi.fn();
-    const { rerender } = render(<ViewNav view="chart" onView={onView} front="now" onFront={onFront} />);
-    expect(screen.getAllByRole('radio', { checked: true }).map((tab) => tab.textContent)).toEqual(['Maintenant']);
+    const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={onView} front="now" onFront={onFront} />);
+    const lit = () => screen.getAllByRole('radio', { checked: true }).map((tab) => tab.textContent);
+    expect(lit()).toEqual(['Maintenant']);
     fireEvent.click(screen.getByRole('radio', { name: 'Valeurs' }));
-    expect(onFront).toHaveBeenCalledExactlyOnceWith('lists');
-    rerender(<ViewNav view="chart" onView={onView} front="lists" onFront={onFront} />);
-    expect(screen.getAllByRole('radio', { checked: true }).map((tab) => tab.textContent)).toEqual(['Valeurs']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Hermes' }));
+    expect(onFront.mock.calls).toEqual([['lists'], ['hermes']]);
+    rerender(<ViewNav hermes={{ pending: false, unread: 2 }} view="chart" onView={onView} front="lists" onFront={onFront} />);
+    expect(lit()).toEqual(['Valeurs']);
+    screen.getByRole('radio', { name: 'Hermes, 2 réponses de Hermes à lire' });
+    rerender(<ViewNav hermes={{ pending: true, unread: 0 }} view="chart" onView={onView} front="hermes" onFront={onFront} />);
+    expect(lit()).toEqual(['Hermes']);
+    screen.getByRole('radio', { name: 'Hermes, Hermes analyse le graphique…' });
+    cleanup();
+    render(<MoreViews view="chart" onView={onView} />);
+    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['Plus', 'Règles', 'Labo', 'Réglages']);
     fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
-    expect(onView).toHaveBeenCalledWith('settings');
+    expect(onView).toHaveBeenCalledExactlyOnceWith('settings');
+  });
+
+  it('opens a phone’s « Carnet » on the notes to read, else on the trades, and lights it on its three views', () => {
+    const onView = vi.fn();
+    const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={onView} front={null} onFront={() => {}} unread={2} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Carnet, 2 notes de Hermes à lire' }));
+    rerender(<ViewNav hermes={quietHermes} view="chart" onView={onView} front={null} onFront={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Carnet' }));
+    expect(onView.mock.calls).toEqual([['journal'], ['trades']]);
+    for (const [view, lit] of [['trades', 'true'], ['analysis', 'true'], ['journal', 'true'], ['lab', 'false']] as const) {
+      rerender(<ViewNav hermes={quietHermes} view={view} onView={onView} front={null} onFront={() => {}} />);
+      expect(screen.getByRole('radio', { name: 'Carnet' }).getAttribute('aria-checked'), view).toBe(lit);
+    }
   });
 
   it('counts the notes of the journal not read yet on its button, said in words, nine shown at most', () => {
-    const { rerender } = render(<ViewNav view="chart" onView={() => {}} front={null} onFront={() => {}} unread={3} />);
+    const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={3} />);
     const journal = screen.getByRole('radio', { name: 'Journal, 3 notes non lues' });
     expect(journal.textContent).toBe('3Journal');
-    rerender(<ViewNav view="chart" onView={() => {}} front={null} onFront={() => {}} unread={1} />);
+    rerender(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={1} />);
     screen.getByRole('radio', { name: 'Journal, 1 note non lue' });
-    rerender(<ViewNav view="chart" onView={() => {}} front={null} onFront={() => {}} unread={12} />);
+    rerender(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={12} />);
     expect(screen.getByRole('radio', { name: 'Journal, 12 notes non lues' }).textContent).toBe('9+Journal');
-    rerender(<ViewNav view="chart" onView={() => {}} front={null} onFront={() => {}} unread={0} />);
+    rerender(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={0} />);
     expect(screen.getByRole('radio', { name: 'Journal' }).textContent).toBe('Journal');
   });
 

@@ -980,9 +980,36 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
     expect(await tab('Graphique').getAttribute('aria-checked')).toBe('true');
 
-    await tab(/^Journal/).tap();
-    expect(await past(), 'Journal').toEqual({ down: 0, sideways: 0 });
-    for (const name of ['Trades', 'Performance', 'Règles', 'Labo', 'Réglages']) {
+    // Hermes on a page of his own, about the stock on screen, his keyboard left down; another tab brings the chart back.
+    await tab('Hermes').tap();
+    const hermes = phone.getByRole('region', { name: 'Hermes' });
+    await hermes.getByText('Aucune analyse de MSFT.', { exact: false }).waitFor();
+    await hermes.getByRole('button', { name: 'Parler à Hermes' }).waitFor();
+    expect(await hermes.getByLabel('Question à Hermes').evaluate((field) => field === document.activeElement)).toBe(false);
+    expect(await tab('Hermes').getAttribute('aria-checked')).toBe('true');
+    expect(await past(), 'Hermes').toEqual({ down: 0, sideways: 0 });
+    expect(await tooSmall()).toEqual([]);
+    await hermes.getByLabel('Question à Hermes').fill('Et ce stop ?');
+    await tab('Graphique').tap();
+    await hermes.waitFor({ state: 'hidden' });
+    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await tab('Hermes').tap();
+    expect(await hermes.getByLabel('Question à Hermes').inputValue()).toBe('Et ce stop ?');
+
+    // The « Carnet »: the trades, the performance and the notes under one tab, every section of them in sight.
+    await tab(/^Carnet/).tap();
+    const book = phone.getByRole('radiogroup', { name: 'Carnet' });
+    const slides = () => phone.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role=radiogroup]')].filter((each) => each.checkVisibility() && each.scrollWidth > each.clientWidth + 1).map((each) => each.getAttribute('aria-label')));
+    for (const [name, view] of [['Trades', 'Trades'], ['Performance', 'Performance'], [/^Notes/, 'Journal']] as const) {
+      await book.getByRole('radio', { name }).tap();
+      await phone.getByRole('region', { name: view, exact: true }).waitFor();
+      await phone.waitForTimeout(SETTLE_MS);
+      expect(await tab(/^Carnet/).getAttribute('aria-checked')).toBe('true');
+      expect(await past(), view).toEqual({ down: 0, sideways: 0 });
+      expect(await slides(), view).toEqual([]);
+      expect(await tooSmall(), view).toEqual([]);
+    }
+    for (const name of ['Règles', 'Labo', 'Réglages']) {
       await phone.getByRole('button', { name: 'Plus', exact: true }).tap();
       await phone.getByRole('button', { name, exact: true }).tap();
       await phone.getByRole('heading', { name, level: 1 }).waitFor();
@@ -1017,7 +1044,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.waitForTimeout(SETTLE_MS);
     // Nothing floats over the candles: the buttons stand under the canvas.
     const chart = (await phone.locator('main canvas').first().boundingBox())!;
-    for (const name of ['Achat', 'Vente', /^Demander à Hermes/, 'Réinitialiser la vue']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
+    for (const name of ['Achat', 'Vente', 'Parler à Hermes', 'Réinitialiser la vue']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
 
     // A finger laid on the chart reads the candle under it; another touch lets it go.
     const reading = phone.getByRole('status', { name: 'Bougie lue' });

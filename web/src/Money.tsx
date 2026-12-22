@@ -9,6 +9,6 @@ export const SimulatedAmounts = ({ children }: { children: ReactNode }) => <Simu
 // An amount shown on the page: the figure itself, blurred by the stylesheet while the amounts are hidden (incognito.ts,
 // `[data-incognito] .money`), its colour and its length kept. A sentence, a title or the chart's canvas, which cannot
 // blur a part of itself, takes the mask of format.ts' formatMoney instead.
-export const Money = ({ value, currency, signed = false }: { value: number; currency: ListingCurrency; signed?: boolean }) => (
-  <span className={useContext(Simulated) ? undefined : 'money'}>{formatMoney(value, currency, signed)}</span>
+export const Money = ({ value, currency, signed = false, wraps = false }: { value: number; currency: ListingCurrency; signed?: boolean; wraps?: boolean }) => (
+  <span className={useContext(Simulated) ? undefined : 'money'}>{wraps ? formatMoney(value, currency, signed).replace(/\s(?=\D+$)/u, ' ') : formatMoney(value, currency, signed)}</span>
 );

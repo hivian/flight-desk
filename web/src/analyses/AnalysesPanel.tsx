@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis, type CoachingNote, type PlanHit } from '../../../shared/schemas.ts';
 import { BIAS_CLASS, Markdown } from '../Markdown.tsx';
+import { usePhone } from '../shell/use-phone.ts';
 import { Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
 import { formatPct, formatQuote } from '../../../shared/format.ts';
@@ -69,7 +70,7 @@ export const Caduceus = ({ size }: { size: number }) => (
 // Hermes' bubble, fixed at the foot of the screen on the right: an annunciator lit gold, dark glass whatever the theme
 // (`hermes-bubble`), its glow wider once pointed at or while his window is open. His mark breathes while he is on the
 // chart; the answers come in while the window was closed are counted on it. A click opens or closes the window.
-export function HermesBubble({ open, pending, unread, onToggle, inline = false, ref }: { open: boolean; pending: boolean; unread: number; onToggle: () => void; inline?: boolean; ref?: Ref<HTMLButtonElement> }) {
+export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: boolean; pending: boolean; unread: number; onToggle: () => void; ref?: Ref<HTMLButtonElement> }) {
   const status = pending ? t('Hermes analyse le graphique…') : unread > 0 ? t('{count} réponse de Hermes à lire', { count: unread }) : null;
   return (
     <button
@@ -78,7 +79,7 @@ export function HermesBubble({ open, pending, unread, onToggle, inline = false, 
       aria-expanded={open}
       title={status ?? t('Demander à Hermes')}
       onClick={onToggle}
-      className={`hermes-bubble ${inline ? 'relative shrink-0' : 'fixed right-4 bottom-[calc(var(--foot)+16px)] z-40'} grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none`}
+      className="hermes-bubble fixed right-4 bottom-4 z-40 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
     >
       <span className="sr-only">
         {t('Demander à Hermes')}
@@ -130,15 +131,23 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
 // The window's two sizes: beside the chart, or large, for a long analysis read at ease. The large one takes the height
 // under the bar and widens to the left from the corner it sits in.
 const WINDOW_SIZE = {
-  normal: { width: 'w-[min(400px,calc(100vw-32px))]', height: 'h-[min(640px,calc(100dvh-120px-var(--foot)))]' },
-  large: { width: 'w-[min(960px,calc(100vw-32px))]', height: 'h-[calc(100dvh-120px-var(--foot))]' },
+  normal: { width: 'w-[min(400px,calc(100vw-32px))]', height: 'h-[min(640px,calc(100dvh-120px))]' },
+  large: { width: 'w-[min(960px,calc(100vw-32px))]', height: 'h-[calc(100dvh-120px)]' },
 };
 
+// On a phone, a page of its own between the bar and the tabs, kept mounted too.
 export function HermesWindow({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const [large, setLarge] = useState(false);
   const size = WINDOW_SIZE[large ? 'large' : 'normal'];
+  if (usePhone()) {
+    return (
+      <section aria-label={t('Hermes')} className={`col-start-1 row-start-2 min-h-0 min-w-0 flex-col bg-panel ${open ? 'flex' : 'hidden'}`}>
+        {children}
+      </section>
+    );
+  }
   return (
-    <Dialog open={open} modal={false} keepMounted movable label={t('Hermes')} onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[calc(var(--foot)+76px)]! max-desk:bottom-[calc(var(--foot)+8px)]! left-auto! z-40 mx-0! ${size.width}`}>
+    <Dialog open={open} modal={false} keepMounted movable label={t('Hermes')} onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[76px]! left-auto! z-40 mx-0! ${size.width}`}>
       <div
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
@@ -205,6 +214,8 @@ type Props = {
   onShow: (analysis: ChartAnalysis) => void;
   // Its plan made the ticket's: entry, stop and target on the chart, the ticket open.
   onPlan: (analysis: ChartAnalysis) => void;
+  // On a phone, what opens his voice, when it is on.
+  voice?: ReactNode;
 };
 
 // One choice of the menu, the message or a framed analysis: its name, what it reads in a few words, the whole in its
@@ -250,7 +261,8 @@ function StockNotes({ symbol }: { symbol: string }) {
   );
 }
 
-export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, error, asking, onAsk, shownId, onClear, onRemove, onShow, onPlan }: Props) {
+export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, error, asking, onAsk, shownId, onClear, onRemove, onShow, onPlan, voice }: Props) {
+  const phone = usePhone();
   // The clock of the waits, once a half-minute.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -289,12 +301,28 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
     });
     return () => cancelAnimationFrame(frame);
   }, [last?.id, last?.status, hidden]);
-  // The window opened: the question field ready to type in.
+  // The window opened: the question field ready to type in. Not on a phone, whose keyboard would cover the conversation.
   useEffect(() => {
-    if (hidden) return;
+    if (hidden || phone) return;
     const frame = requestAnimationFrame(() => field.current?.focus());
     return () => cancelAnimationFrame(frame);
   }, [hidden]);
+  const recordRead = recordText && (
+    <p className="text-2xs text-muted" title={t('Analyses sur un jour et plus, biais jugé sur l’écart avec le S&P 500, plan sur le niveau touché en premier en 20 séances')}>
+      {recordText}
+    </p>
+  );
+  // What goes with the next question.
+  const context = (
+    <span className="text-2xs text-muted">
+      {t('{symbol}, {period}, {indicators} et la plage affichée, {context}', {
+        symbol,
+        period: PERIOD_TITLE[period],
+        indicators: t('{count} indicateur', { count: shownIndicators }),
+        context: exchanges > 0 ? t('avec {count} échange précédent', { count: exchanges }) : t('conversation neuve'),
+      })}
+    </span>
+  );
   return (
     <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
       {(list?.length ?? 0) > 0 && (
@@ -331,6 +359,13 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
       {/* Laid out from its foot: what loads after (the notes above, the record under the question) takes its room from the
           top, and the end of the answer, « Faire un plan » with it, stays in view. */}
       <div ref={thread} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+      {/* On a phone they go with the conversation: the foot is the thumb's. */}
+      {phone && (
+        <div className="grid gap-1.5 px-3 py-3">
+          {recordRead}
+          {context}
+        </div>
+      )}
       <ol aria-label={t('Analyses de {symbol}', { symbol })} className="shrink-0 grow">
         {list?.length === 0 && (
           <li className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-2xs text-muted">
@@ -354,7 +389,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
         )}
         {ordered?.map((analysis) => (
           <li key={analysis.id} className="grid gap-2 border-b border-rule px-3 py-3">
-            <div className="flex items-center gap-2 text-2xs text-muted">
+            <div className="flex items-center gap-2 text-2xs text-muted max-desk:flex-wrap max-desk:gap-y-0 max-desk:whitespace-nowrap">
               <span>{DATE_TIME.format(analysis.requestedAt)}</span>
               <span>{PERIOD_TITLE[analysis.period]}</span>
               {analysis.bias && <span className={`font-bold capitalize ${BIAS_CLASS[analysis.bias]}`}>{BIAS_LABEL[analysis.bias]}</span>}
@@ -481,23 +516,12 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           placeholder={kind === 'chat' ? t('Écris à Hermes…') : t('{kind} : une précision ?', { kind: KIND_NAME[kind] })}
           className="field resize-y px-2 py-1.5"
         />
-        {recordText && (
-          <p className="text-2xs text-muted" title={t('Analyses sur un jour et plus, biais jugé sur l’écart avec le S&P 500, plan sur le niveau touché en premier en 20 séances')}>
-            {recordText}
-          </p>
-        )}
+        {!phone && recordRead}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-2xs text-muted">
-            {t('{symbol}, {period}, {indicators} et la plage affichée, {context}', {
-              symbol,
-              period: PERIOD_TITLE[period],
-              indicators: t('{count} indicateur', { count: shownIndicators }),
-              context: exchanges > 0 ? t('avec {count} échange précédent', { count: exchanges }) : t('conversation neuve'),
-            })}
-          </span>
+          {!phone && context}
           {/* The button is the call to action, primary and the form's only submit (Enter); the menu beside it only
               chooses what it sends. */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-desk:w-full max-desk:justify-between">
             <Menu id={analysisMenu} label={t('Choisir ce que le bouton envoie')} className="btn btn-secondary btn-sm" button={<>{kind === 'chat' ? t('Analyse') : KIND_NAME[kind]} ▾</>}>
               <div role="menu" aria-label={t('Choisir ce que le bouton envoie')} className="grid">
                 <AnalysisChoice menu={analysisMenu} name={t('Message')} hint={t('Une réponse courte dans la conversation')} title={t('Un message dans la conversation : Hermes répond en quelques lignes, sans refaire l’analyse.')} picked={kind === 'chat'} onPick={() => setKind('chat')} />
@@ -537,6 +561,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               {asking ? t('Envoi…') : kind === 'chat' ? t('Envoyer') : t('Lancer l’analyse')}
             </button>
           </div>
+          {voice}
         </div>
       </form>
     </div>
