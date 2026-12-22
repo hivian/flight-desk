@@ -15,7 +15,7 @@ function obstacle(): string | null {
   if (!window.isSecureContext) return t('Les notifications demandent une adresse en HTTPS.');
   if ('PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window) return null;
   return /iPhone|iPad/.test(navigator.userAgent)
-    ? t('Sur iPhone, ajoute d’abord le poste à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil »), et ouvre-le depuis son icône.')
+    ? t('Sur iPhone, ouvre d’abord le poste dans Safari, ajoute-le à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil »), et ouvre-le depuis son icône.')
     : t('Ce navigateur ne reçoit pas de notifications.');
 }
 
@@ -28,7 +28,7 @@ async function signUp(publicKey: string): Promise<string | undefined> {
   // One left by an earlier sign-up may hold another key of the engine.
   await (await pushManager.getSubscription())?.unsubscribe();
   const subscription = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }).catch(() => null);
-  if (!subscription) return t('Ce navigateur n’a pas pu joindre son service de notifications.');
+  if (!subscription) return 'brave' in navigator ? t('Brave coupe ce service au départ : active « Utiliser les services de Google de messagerie push » (Réglages › Confidentialité et sécurité), relance Brave, puis recommence.') : t('Ce navigateur n’a pas pu joindre son service de notifications.');
   const { id } = await postJson<{ id: string }>(API.devices, subscription.toJSON());
   localStorage.setItem(DEVICE_STORAGE_KEY, id);
 }

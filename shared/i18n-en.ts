@@ -1913,7 +1913,9 @@ export const EN: Record<string, string | Plural> = {
   Navigateur: 'Browser',
   'Service de notifications inconnu : le poste n’écrit qu’à ceux d’Apple, Google, Mozilla et Microsoft.': 'Unknown notification service: the desk only writes to those of Apple, Google, Mozilla and Microsoft.',
   'Les notifications demandent une adresse en HTTPS.': 'Notifications need an HTTPS address.',
-  'Sur iPhone, ajoute d’abord le poste à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil »), et ouvre-le depuis son icône.': 'On an iPhone, first add the desk to the home screen (Share button, then “Add to Home Screen”), and open it from its icon.',
+  'Sur iPhone, ouvre d’abord le poste dans Safari, ajoute-le à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil »), et ouvre-le depuis son icône.': 'On an iPhone, first open the desk in Safari, add it to the home screen (Share button, then “Add to Home Screen”), and open it from its icon.',
+  'Brave coupe ce service au départ : active « Utiliser les services de Google de messagerie push » (Réglages › Confidentialité et sécurité), relance Brave, puis recommence.':
+    'Brave leaves this service off at first: turn on “Use Google services for push messaging” (Settings › Privacy and security), restart Brave, then try again.',
   'Ce navigateur ne reçoit pas de notifications.': 'This browser takes no notifications.',
   'Notifications refusées : autorise-les pour le poste dans les réglages de l’appareil, puis recommence.': 'Notifications refused: allow them for the desk in the device’s settings, then try again.',
   'Ce navigateur n’a pas pu joindre son service de notifications.': 'This browser could not reach its notification service.',
