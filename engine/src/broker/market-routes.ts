@@ -10,7 +10,7 @@ import type { BrokerGateway } from './gateway.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 
 const NO_ISIN = msg('Fondamentaux indisponibles : le courtier ne donne pas d’ISIN pour cette valeur.');
-const NOT_IN_SIMULATION = msg('Non disponible en Simulation pour {symbol} : Eulerpool demande son ISIN, que ni la liste du labo ni sa recherche ne donnent.');
+const NOT_IN_SIMULATION = msg('Non disponible en Simulation pour {symbol} : Eulerpool demande son ISIN, que ni la liste du poste ni sa recherche ne donnent.');
 const NO_CONTEXT = msg('Pas de contexte de marché pour cette valeur.');
 
 // The followed stocks and their bars, from the broker: none when it gives none, the chart says why. Their fundamentals

@@ -3,6 +3,7 @@ import type { View } from './views.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
 import { Menu, toolRow } from '../ui.tsx';
 import { msg, t, translated } from '../../../shared/i18n.ts';
+import { LAB_ENABLED } from '../../../shared/lab.ts';
 
 type NavView = Exclude<View, 'settings'>;
 const MAX_COUNTED = 9;
@@ -18,7 +19,7 @@ const VIEWS: { value: NavView; label: string; icon: ReactNode }[] = translated([
   { value: 'trades', label: msg('Trades'), icon: icon(<path d="M3 5h14M3 10h14M3 15h9" />) },
   { value: 'analysis', label: msg('Performance'), icon: icon(<path d="M3 17h14M5 14V9M9 14V4M13 14v-6M17 14v-3" />) },
   { value: 'journal', label: msg('Journal'), icon: icon(<path d="M5 2.5h9.5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5M5 2.5v15M5 2.5H4M5 17.5H4M8 6.5h5M8 9.5h5M8 12.5h3" />) },
-  { value: 'lab', label: msg('Labo'), icon: icon(<path d="M8 2h4M9 2v5l-4.5 8a1.5 1.5 0 0 0 1.3 2.3h8.4a1.5 1.5 0 0 0 1.3-2.3L11 7V2M6.5 13h7" />) },
+  ...(LAB_ENABLED ? [{ value: 'lab' as const, label: msg('Labo'), icon: icon(<path d="M8 2h4M9 2v5l-4.5 8a1.5 1.5 0 0 0 1.3 2.3h8.4a1.5 1.5 0 0 0 1.3-2.3L11 7V2M6.5 13h7" />) }] : []),
   { value: 'limits', label: msg('Règles'), icon: icon(<path d="M10 2l6 2.5v5c0 4-2.7 6.7-6 8.5-3.3-1.8-6-4.5-6-8.5v-5z M7.5 10l2 2 3.5-4" />) },
 ]);
 
@@ -33,7 +34,7 @@ export const BOOK = ['trades', 'analysis', 'journal'] as const;
 export const inBook = (view: View): view is (typeof BOOK)[number] => (BOOK as readonly View[]).includes(view);
 const MORE_ICON = icon(<path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.5" />);
 const SETTINGS_ICON = icon(<path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" />);
-const MORE: readonly View[] = ['limits', 'lab', 'settings'];
+const MORE: readonly View[] = LAB_ENABLED ? ['limits', 'lab', 'settings'] : ['limits', 'settings'];
 const MORE_MENU = 'more-views';
 
 const item = 'touch grid min-w-12 justify-items-center content-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 max-desk:px-0.5 max-desk:text-[12px]';

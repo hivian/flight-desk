@@ -6,6 +6,7 @@ import { dateFormat } from '../format.ts';
 import { Dialog } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
+import { LAB_ENABLED } from '../../../shared/lab.ts';
 
 const LAST_CALL = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 // Hermes resolves ${VAR} in MCP headers from its own .env: the token stays out of config.yaml.
@@ -306,15 +307,17 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
         onEdit={(change) => edit({ analyses: { ...form.analyses, ...change } })}
       />
 
-      <RouteSection
-        title={t('Labo')}
-        intro={t('Dans la vue Labo, Hermes trade seul sur l’historique réel, sur un registre simulé qui n’atteint aucun courtier. À chaque tour, le moteur le prévient par cette route ; il lit et agit par MCP (outils lab_*), puis rend la main avec lab_end_turn.')}
-        check={{ label: t('Prévenir Hermes à chaque tour du labo'), hint: t('Route avec modèle et la compétence flight-desk-trader. Un tour = un appel au modèle.') }}
-        placeholder={`${HERMES_WEBHOOKS}/flight-desk-trader`}
-        stored={settings.trader}
-        form={form.trader}
-        onEdit={(change) => edit({ trader: { ...form.trader, ...change } })}
-      />
+      {LAB_ENABLED && (
+        <RouteSection
+          title={t('Labo')}
+          intro={t('Dans la vue Labo, Hermes trade seul sur l’historique réel, sur un registre simulé qui n’atteint aucun courtier. À chaque tour, le moteur le prévient par cette route ; il lit et agit par MCP (outils lab_*), puis rend la main avec lab_end_turn.')}
+          check={{ label: t('Prévenir Hermes à chaque tour du labo'), hint: t('Route avec modèle et la compétence flight-desk-trader. Un tour = un appel au modèle.') }}
+          placeholder={`${HERMES_WEBHOOKS}/flight-desk-trader`}
+          stored={settings.trader}
+          form={form.trader}
+          onEdit={(change) => edit({ trader: { ...form.trader, ...change } })}
+        />
+      )}
 
       <RouteSection
         title={t("Bilan d'observation")}

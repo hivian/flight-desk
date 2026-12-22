@@ -1079,7 +1079,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       expect(await slides(), view).toEqual([]);
       expect(await tooSmall(), view).toEqual([]);
     }
-    for (const name of ['Règles', 'Labo', 'Réglages']) {
+    for (const name of ['Règles', 'Réglages']) {
       await phone.getByRole('button', { name: 'Plus', exact: true }).tap();
       await phone.getByRole('button', { name, exact: true }).tap();
       await phone.getByRole('heading', { name, level: 1 }).waitFor();
