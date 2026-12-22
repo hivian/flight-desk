@@ -977,6 +977,15 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // The lists take the chart's place; a stock picked brings its chart back.
     await tab('Valeurs').tap();
     expect(await tooSmall()).toEqual([]);
+    // The positions scroll with the list under them, which they would push off a short screen.
+    const positions = phone.getByRole('list', { name: 'Positions en cours' });
+    const top = async () => (await positions.boundingBox())!.y;
+    await phone.setViewportSize({ width: 390, height: 450 });
+    const before = await top();
+    await positions.hover();
+    await phone.mouse.wheel(0, 200);
+    await expect.poll(top).toBeLessThan(before);
+    await phone.setViewportSize(devices['iPhone 14'].viewport);
     await phone.getByRole('complementary').getByRole('button', { name: /MSFT/ }).first().tap();
     await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
     expect(await tab('Graphique').getAttribute('aria-checked')).toBe('true');
