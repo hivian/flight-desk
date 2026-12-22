@@ -86,17 +86,18 @@ export function figureColors(indicator: Pick<Indicator, 'figures' | 'styles' | '
     const list = lists[type] as Record<string, unknown>[];
     const base = list[count[type]++ % list.length]!;
     const start = type === 'line' ? base : { ...base, color: base.noChangeColor };
-    const own = figure.styles?.({ data, indicator, defaultStyles: defaults, barSpace } as never);
-    return [{ key: figure.key, color: String((own ? { ...start, ...own } : start).color) }];
+    const own = figure.styles?.({ data, indicator, defaultStyles: defaults, barSpace } as never) as { color?: string; borderColor?: string } | undefined;
+    // A dimmed bar's tag in its full colour, kept in its border (barStyle).
+    return [{ key: figure.key, color: String(own?.borderColor ?? own?.color ?? start.color) }];
   });
 }
 
 // A value written as klinecharts writes the axis' own: through the axis (a percentage, a logarithm), to the precision
-// given, big numbers shortened, with the desk's thousands.
+// given, big numbers shortened to a decimal (145.441M ran past the axis), with the desk's thousands.
 function valueText(chart: Chart, yAxis: YAxis, value: number, precision: number, big: boolean): string {
   const range = yAxis.getRange();
   const text = yAxis.displayValueToText(yAxis.realValueToDisplayValue(yAxis.valueToRealValue(value, { range }), { range }), precision);
-  return chart.getDecimalFold().format(chart.getThousandsSeparator().format(big ? utils.formatBigNumber(text) : text));
+  return chart.getDecimalFold().format(chart.getThousandsSeparator().format(big ? utils.formatBigNumber(text).replace(/\d+\.\d+/, (n) => String(Math.round(Number(n) * 10) / 10)) : text));
 }
 
 const OVERLAY_TAGS: Record<string, (overlay: Overlay) => AxisTag[]> = {

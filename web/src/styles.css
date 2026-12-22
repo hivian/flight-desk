@@ -76,6 +76,11 @@
   --color-series-6: #e2524d;
   --color-volume-up: #959ba4;
   --color-volume-down: #7f858e;
+  /* The volume profile in one blue, its point of control in gold; the week's and the month's opens. */
+  --color-profile: #5b8def;
+  --color-profile-poc: #ffd23f;
+  --color-open-week: #3fa9ff;
+  --color-open-month: #b98cff;
 
   /* 12 px at least for any data or label: the desk is read for hours. */
   --text-2xs: 12px;
@@ -154,6 +159,10 @@
   --color-level: #5f626d;
   --color-volume-up: #4a4f58;
   --color-volume-down: #5c646f;
+  --color-profile: #2f5fc4;
+  --color-profile-poc: #946a00;
+  --color-open-week: #0f5fa8;
+  --color-open-month: #6a3ab8;
   --color-series-1: #a04a0d;
   --color-series-2: #7c5f08;
   --color-series-3: #2b61b6;

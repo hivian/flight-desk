@@ -18,6 +18,10 @@ const COLOR_NAMES = translated<Record<ThemedColor, string>>({
   'volume-up': msg('gris de hausse'),
   'volume-down': msg('gris de baisse'),
   level: msg('gris des niveaux'),
+  profile: msg('bleu du profil'),
+  'profile-poc': msg('or du POC'),
+  'open-week': msg('bleu de la semaine'),
+  'open-month': msg('violet du mois'),
 });
 
 const HEX = /^#[0-9a-f]{6}$/i;

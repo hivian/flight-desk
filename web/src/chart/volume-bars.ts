@@ -1,6 +1,6 @@
 import { registerIndicator, type KLineData, type TooltipLegend } from 'klinecharts';
 import { formatFixed } from '../format.ts';
-import type { Tokens } from '../tokens.ts';
+import { barStyle, type Tokens } from '../tokens.ts';
 import { CATALOG, type IndicatorName } from './indicator-catalog.ts';
 import { readExtend } from './indicator-extend.ts';
 import { msg, translated } from '../../../shared/i18n.ts';
@@ -54,8 +54,8 @@ export function registerVolumeBars(t: Tokens): void {
           if (collapsed) return { color: 'transparent' };
           const bar = data.current;
           const color = bar ? volumeBarColor(bar, colors, t) : t['candle-down'];
-          // Low volume is drawn hollow, so it never rests on its grey alone; its colour still fills the value's tag on the axis.
-          return bar?.kind === 'low' ? { style: 'stroke', color, borderColor: color, borderSize: 1 } : { color };
+          // Low volume dimmed: its bar is short, its grey steps back from the ordinary bars'.
+          return barStyle(color, bar?.kind === 'low');
         },
       },
     ],

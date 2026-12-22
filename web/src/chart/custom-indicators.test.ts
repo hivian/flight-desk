@@ -82,7 +82,7 @@ describe('custom indicators', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('registers each one the catalog offers, and the band of the HLC area', () => {
-    expect([...registered.keys()].sort()).toEqual(['ADR', 'ATR', 'BOLL', 'CMF', 'DISTHIGH', 'DONCH', 'DWMYO', 'EVEBITDA', 'EWO', 'FCFM', 'FCFY', 'FNG', 'FRACTALS', 'GM', 'HLC_BAND', 'MACD', 'MFI', 'OPM', 'PE', 'PS', 'R40', 'REVG', 'REVQ', 'REVQQ', 'RS', 'RSI', 'RVOL', 'SAR', 'SHARES', 'VOLSTOP', 'VRVP', 'VWAP']);
+    expect([...registered.keys()].sort()).toEqual(['ADR', 'AO', 'ATR', 'BOLL', 'CMF', 'DISTHIGH', 'DONCH', 'DWMYO', 'EVEBITDA', 'EWO', 'FCFM', 'FCFY', 'FNG', 'FRACTALS', 'GM', 'HLC_BAND', 'MACD', 'MFI', 'OPM', 'PE', 'PS', 'R40', 'REVG', 'REVQ', 'REVQQ', 'RS', 'RSI', 'RVOL', 'SAR', 'SHARES', 'VOLSTOP', 'VRVP', 'VWAP']);
   });
 
   it('reads the comparative strength against the benchmark the trader picked, the relative volume of each bar', async () => {
@@ -261,29 +261,39 @@ describe('the volatility now', () => {
 });
 
 describe('the histograms’ tones', () => {
-  it('paints a MACD bar in its sign’s colour, solid while it grows away from zero and hollow as it shrinks back', () => {
-    expect(histogram('MACD', 'macd', 2, 1)).toEqual({ style: 'fill', color: '#00ff00', borderColor: '#00ff00' });
-    // Hollow keeps the full colour, which the value's tag on the axis takes.
-    expect(histogram('MACD', 'macd', 1, 2)).toEqual({ style: 'stroke', color: '#00ff00', borderColor: '#00ff00' });
-    expect(histogram('MACD', 'macd', -2, -1)).toMatchObject({ style: 'fill', color: '#ff0000' });
-    expect(histogram('MACD', 'macd', -1, -2)).toMatchObject({ style: 'stroke', color: '#ff0000' });
-    // Back to zero from a bar: the neutral colour, hollow as any bar shrinking.
-    expect(histogram('MACD', 'macd', 0, 1)).toMatchObject({ style: 'stroke', color: '#888888' });
-    expect(histogram('MACD', 'macd', 0, 0)).toMatchObject({ style: 'fill', color: '#888888' });
+  it('paints a MACD bar in its sign’s colour, full while it grows away from zero and dimmed as it shrinks back', () => {
+    expect(histogram('MACD', 'macd', 2, 1)).toEqual({ color: '#00ff00', borderColor: '#00ff00' });
+    // Dimmed, its border keeps the full colour, which the value's tag on the axis takes.
+    expect(histogram('MACD', 'macd', 1, 2)).toEqual({ color: 'rgba(0, 255, 0, 0.65)', borderColor: '#00ff00' });
+    expect(histogram('MACD', 'macd', -2, -1).color).toBe('#ff0000');
+    expect(histogram('MACD', 'macd', -1, -2)).toEqual({ color: 'rgba(255, 0, 0, 0.65)', borderColor: '#ff0000' });
+    // Back to zero from a bar: the neutral colour, dimmed as any bar shrinking.
+    expect(histogram('MACD', 'macd', 0, 1)).toEqual({ color: 'rgba(136, 136, 136, 0.65)', borderColor: '#888888' });
+    expect(histogram('MACD', 'macd', 0, 0).color).toBe('#888888');
     // A bar equal to the one before counts as growing.
-    expect(histogram('MACD', 'macd', 1, 1).style).toBe('fill');
+    expect(histogram('MACD', 'macd', 1, 1).color).toBe('#00ff00');
+    // A folded pane's bars stay transparent, shrinking too.
+    expect(histogram('MACD', 'macd', 1, 2, { bars: [{ upColor: 'transparent' }] })).toEqual({ color: 'transparent', borderColor: 'transparent' });
   });
 
   it("takes the trader's bar colours over the defaults", () => {
-    expect(histogram('MACD', 'macd', 1, 2, { bars: [{ upColor: '#abcdef' }] })).toEqual({ style: 'stroke', color: '#abcdef', borderColor: '#abcdef' });
+    expect(histogram('MACD', 'macd', 1, 2, { bars: [{ upColor: '#abcdef' }] })).toEqual({ color: 'rgba(171, 205, 239, 0.65)', borderColor: '#abcdef' });
     // No bar at hand yet: zero.
     expect(stylesOf('MACD', 'macd')({ data: {}, indicator: {}, defaultStyles: barStyles }).color).toBe('#888888');
   });
 
+  it('measures the Awesome Oscillator on the median price, its bars painted the same way', async () => {
+    const { result } = await calc('AO', bars(40));
+    expect(result[32]).toEqual({});
+    // The price climbs by one a bar: the averages of 5 and 34 bars stand 14.5 apart.
+    expect((result.at(-1) as { ao: number }).ao).toBeCloseTo(14.5);
+    expect(histogram('AO', 'ao', 1, 2)).toEqual({ color: 'rgba(0, 255, 0, 0.65)', borderColor: '#00ff00' });
+  });
+
   it('paints the Elliott Wave Oscillator the same way, and dashes its bands in the lines’ colours', () => {
-    expect(histogram('EWO', 'ewo', 3, 1)).toMatchObject({ style: 'fill', color: '#00ff00' });
-    expect(histogram('EWO', 'ewo', 0.9, 1.2)).toEqual({ style: 'stroke', color: '#00ff00', borderColor: '#00ff00' });
-    expect(histogram('EWO', 'ewo', -1, -3)).toMatchObject({ style: 'stroke', color: '#ff0000' });
+    expect(histogram('EWO', 'ewo', 3, 1).color).toBe('#00ff00');
+    expect(histogram('EWO', 'ewo', 0.9, 1.2)).toEqual({ color: 'rgba(0, 255, 0, 0.65)', borderColor: '#00ff00' });
+    expect(histogram('EWO', 'ewo', -1, -3)).toEqual({ color: 'rgba(255, 0, 0, 0.65)', borderColor: '#ff0000' });
     expect(histogram('EWO', 'ewo', 0, 0).color).toBe('#888888');
     expect(stylesOf('EWO', 'upper')({ indicator: { styles: {} }, defaultStyles: barStyles })).toEqual({ color: '#111111', size: 1, style: 'dashed', dashedValue: [4, 4] });
     expect(stylesOf('EWO', 'lower')({ indicator: { styles: { lines: [{}, { color: '#abcdef', size: 2 }] } }, defaultStyles: barStyles })).toEqual({ color: '#abcdef', size: 2, style: 'dashed', dashedValue: [4, 4] });
