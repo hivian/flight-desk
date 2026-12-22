@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { API } from '../../shared/api.ts';
+import { API, BEAT_MS } from '../../shared/api.ts';
 import { ApiError, closeSession, deleteJson, ENGINE_DOWN, errorText, getJson, listen, listenBars, patchJson, postJson, putJson, SESSION_CLOSED, SESSION_LOST, showList } from './api.ts';
 
 // The page's one stream, as the browser's EventSource: every instance kept, its listeners callable by the test.
 class FakeEventSource {
   static all: FakeEventSource[] = [];
+  static CLOSED = 2;
   closed = false;
+  readyState = 1;
   handlers = new Map<string, ((event: { data: string }) => void)[]>();
   url: string;
   constructor(url: string) {
@@ -86,6 +88,42 @@ describe('API client', () => {
     expect(live()).toHaveLength(1);
     stopQuotes();
     expect(live()).toHaveLength(0);
+  });
+
+  it('takes a stream gone silent for an engine gone, says so and opens it again; one refused too, until the engine is back', () => {
+    vi.useFakeTimers();
+    const failed = vi.fn();
+    const stop = listen('account', () => undefined, failed);
+    // An engine that sends no beat is not watched.
+    vi.advanceTimersByTime(10 * BEAT_MS);
+    expect(failed).not.toHaveBeenCalled();
+    const [first] = live();
+    for (let i = 0; i < 4; i++) {
+      first!.emit('beat');
+      vi.advanceTimersByTime(BEAT_MS);
+    }
+    expect(live()).toEqual([first]);
+    vi.advanceTimersByTime(2 * BEAT_MS);
+    expect(failed).toHaveBeenCalledTimes(1);
+    const [second] = live();
+    expect(second).not.toBe(first);
+    // Refused: the browser gives up on it.
+    second!.readyState = FakeEventSource.CLOSED;
+    second!.emit('error');
+    expect(failed).toHaveBeenCalledTimes(2);
+    vi.advanceTimersByTime(3_000);
+    const [third] = live();
+    expect(third).not.toBe(second);
+    // Cut, not refused: the browser opens it again itself.
+    third!.emit('error');
+    vi.advanceTimersByTime(10 * BEAT_MS);
+    expect(live()).toEqual([third]);
+    // No listener left: nothing opens again.
+    third!.emit('beat');
+    stop();
+    vi.advanceTimersByTime(10 * BEAT_MS);
+    expect(live()).toHaveLength(0);
+    vi.useRealTimers();
   });
 
   it('opens the stream again with the bars of the chart on screen, and without them once the chart leaves', () => {

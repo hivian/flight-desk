@@ -70,4 +70,7 @@ export const API = {
 } as const;
 // Path of the MCP endpoint on its own listener, which Hermes' config names.
 export const MCP_PATH = '/mcp';
-export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', alert: 'alert', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice', note: 'note', journalRead: 'journalRead' } as const;
+export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', news: 'news', fill: 'fill', alert: 'alert', priceAlert: 'priceAlert', analysis: 'analysis', drawings: 'drawings', priceAlerts: 'priceAlerts', voice: 'voice', note: 'note', journalRead: 'journalRead', beat: 'beat' } as const;
+// How often the engine says it is there on the live stream: a proxy or a phone that changed network may hold a dead
+// connection open without a word.
+export const BEAT_MS = 15_000;

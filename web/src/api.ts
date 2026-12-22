@@ -1,4 +1,4 @@
-import { API } from '../../shared/api.ts';
+import { API, BEAT_MS, STREAM_EVENT } from '../../shared/api.ts';
 import type { ApiErrorBody } from '../../shared/schemas.ts';
 import { msg, t } from '../../shared/i18n.ts';
 
@@ -64,6 +64,12 @@ const failures = new Set<() => void>();
 let barsAsked: string | null = null;
 let listShown: string | null = null;
 let source: EventSource | null = null;
+// Two beats missed: the engine is gone, whatever the connection says.
+const SILENCE_MS = 2.5 * BEAT_MS;
+// The browser opens a stream cut short again by itself, never one that was refused (the engine starting, its proxy
+// answering for it).
+const REOPEN_MS = 3_000;
+let reopening: ReturnType<typeof setTimeout> | undefined;
 // The events the open stream hands to their listeners.
 let attached = new Set<string>();
 
@@ -76,15 +82,28 @@ function attach(event: string) {
   });
 }
 
+function lost() {
+  for (const failed of failures) failed();
+  reopen();
+}
+
 function reopen() {
   source?.close();
+  clearTimeout(reopening);
   attached = new Set();
   const query = [barsAsked, listShown && new URLSearchParams({ list: listShown }).toString()].filter(Boolean).join('&');
   source = listeners.size > 0 ? new EventSource(query ? `${API.liveStream}?${query}` : API.liveStream) : null;
   if (!source) return;
   for (const event of listeners.keys()) attach(event);
+  // Watched from its first beat on: an engine older than the page sends none.
+  source.addEventListener(STREAM_EVENT.beat, () => {
+    clearTimeout(reopening);
+    reopening = setTimeout(lost, SILENCE_MS);
+  });
   source.addEventListener('error', () => {
     for (const failed of failures) failed();
+    clearTimeout(reopening);
+    if (source?.readyState === EventSource.CLOSED) reopening = setTimeout(reopen, REOPEN_MS);
   });
 }
 
