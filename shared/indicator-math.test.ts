@@ -83,21 +83,26 @@ describe('periodOpens', () => {
       open: 100 + i,
     }));
     const opens = periodOpens(candles);
-    expect(opens.map((o) => o.day)).toEqual([100, 100, 102, 103, 104]);
-    expect(opens.map((o) => o.week)).toEqual([100, 100, 100, 103, 104]);
-    expect(opens.map((o) => o.month)).toEqual([100, 100, 100, 100, 104]);
-    expect(opens.map((o) => o.year)).toEqual([100, 100, 100, 100, 100]);
-    // The open of the period before, once the data has seen one.
-    expect(opens.map((o) => o.pday)).toEqual([undefined, undefined, 100, 102, 103]);
-    expect(opens.map((o) => o.pweek)).toEqual([undefined, undefined, undefined, 100, 103]);
-    expect(opens.map((o) => o.pmonth)).toEqual([undefined, undefined, undefined, undefined, 100]);
-    expect(opens.map((o) => o.pyear)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    // Nothing says the first bar opened its day, let alone its year: left out until a period starts in the data.
+    expect(opens.map((o) => o.day)).toEqual([undefined, undefined, 102, 103, 104]);
+    expect(opens.map((o) => o.week)).toEqual([undefined, undefined, undefined, 103, 104]);
+    expect(opens.map((o) => o.month)).toEqual([undefined, undefined, undefined, undefined, 104]);
+    expect(opens.map((o) => o.year)).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(opens.map((o) => o.pday)).toEqual([undefined, undefined, undefined, 102, 103]);
+    expect(opens.map((o) => o.pweek)).toEqual([undefined, undefined, undefined, undefined, 103]);
     // A current open's line starts with its period; the open before starts where it happened, a period earlier.
     expect(openLineStart(opens, 'month', 4)).toBe(4);
-    expect(openLineStart(opens, 'pmonth', 4)).toBe(0);
     expect(openLineStart(opens, 'pday', 4)).toBe(3);
     expect(openLineStart(opens, 'pweek', 4)).toBe(3);
-    expect(openLineStart(opens, 'year', 4)).toBe(0);
+  });
+
+  it('reads from the daily bars the opens of the periods that began before the first bar', () => {
+    const day = (y: number, m: number, d: number, open: number) => ({ ...bar(Date.UTC(y, m, d), 0, 0, 0), open });
+    const daily = [day(2024, 11, 31, 1), day(2025, 0, 2, 2), day(2025, 11, 31, 3), day(2026, 0, 2, 4), day(2026, 9, 30, 5), day(2026, 10, 2, 6), day(2026, 10, 3, 7)];
+    const [now] = periodOpens([{ ...bar(Date.UTC(2026, 10, 3, 15), 0, 0, 0), open: 99 }], daily);
+    expect(now).toEqual({ day: 7, pday: 6, week: 6, pweek: 5, month: 6, pmonth: 5, year: 4, pyear: 2 });
+    // The daily bars' own first period is no better known.
+    expect(periodOpens([{ ...bar(Date.UTC(2026, 10, 3, 15), 0, 0, 0), open: 99 }], daily.slice(3))[0]!.year).toBeUndefined();
   });
 });
 

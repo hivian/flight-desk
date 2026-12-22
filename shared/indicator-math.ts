@@ -101,19 +101,35 @@ function periodKeys(timestamp: number): Record<OpenPeriod, string> {
 // The open of the period before: PDO, PWO, PMO, PYO.
 export type PreviousOpen = `p${OpenPeriod}`;
 export const previousOf = (period: OpenPeriod): PreviousOpen => `p${period}`;
-export type PeriodOpens = Record<OpenPeriod, number> & Partial<Record<PreviousOpen, number>>;
+export type PeriodOpens = Partial<Record<OpenPeriod | PreviousOpen, number>>;
 
 // Each bar carries the open of its day, week, month and year (DO, WO, MO, YO), and the open of the day, week, month
-// and year before (PDO, PWO, PMO, PYO), once the data holds one.
-export function periodOpens(candles: readonly (Candle & { open: number })[]): PeriodOpens[] {
-  const current: Partial<Record<OpenPeriod, { key: string; open: number }>> = {};
+// and year before (PDO, PWO, PMO, PYO). The first bar may stand anywhere in its week, month or year: the opens it has
+// missed are read from the daily bars, and left out without them (22 Dec. 2026: a year's open was the first bar's).
+export function periodOpens(candles: readonly (Candle & { open: number })[], daily: readonly (Candle & { open: number })[] = []): PeriodOpens[] {
+  const current: Partial<Record<OpenPeriod, { key: string; open: number | undefined }>> = {};
   const previous: Partial<Record<OpenPeriod, number>> = {};
+  if (candles[0]) {
+    const days = daily.map((d) => periodKeys(d.timestamp));
+    // The first day of a period, known as such by the day before it.
+    const firstDay = (period: OpenPeriod, key: string | undefined) => {
+      const i = days.findIndex((d) => d[period] === key);
+      return i > 0 ? i : undefined;
+    };
+    const keys = periodKeys(candles[0].timestamp);
+    for (const period of OPEN_PERIODS) {
+      const first = firstDay(period, keys[period]);
+      current[period] = { key: keys[period], open: first && daily[first]!.open };
+      const before = first && firstDay(period, days[first - 1]![period]);
+      if (before) previous[period] = daily[before]!.open;
+    }
+  }
   return candles.map((candle) => {
     const keys = periodKeys(candle.timestamp);
     const opens = {} as PeriodOpens;
     for (const period of OPEN_PERIODS) {
       if (current[period]?.key !== keys[period]) {
-        if (current[period]) previous[period] = current[period]!.open;
+        previous[period] = current[period]!.open;
         current[period] = { key: keys[period], open: candle.open };
       }
       opens[period] = current[period]!.open;
