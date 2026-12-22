@@ -59,15 +59,19 @@ const readAlerts = () => {
 function notify(item: NewsItem) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const summary = item.summary.trim();
-  const notification = new Notification(item.headline, {
-    body: summary.length > SUMMARY_LENGTH ? `${summary.slice(0, SUMMARY_LENGTH - 1)}…` : summary || undefined,
-    tag: String(item.id),
-  });
-  notification.onclick = () => {
-    window.focus();
-    if (item.url) window.open(item.url, '_blank', 'noopener');
-    notification.close();
-  };
+  try {
+    const notification = new Notification(item.headline, {
+      body: summary.length > SUMMARY_LENGTH ? `${summary.slice(0, SUMMARY_LENGTH - 1)}…` : summary || undefined,
+      tag: String(item.id),
+    });
+    notification.onclick = () => {
+      window.focus();
+      if (item.url) window.open(item.url, '_blank', 'noopener');
+      notification.close();
+    };
+  } catch {
+    // Chrome on Android gives a page no notification of its own: the headline stays in the list, unread.
+  }
 }
 
 const readIds = (): ReadonlySet<number> => {

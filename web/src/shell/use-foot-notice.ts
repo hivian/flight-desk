@@ -3,7 +3,7 @@ import { STREAM_EVENT } from '../../../shared/api.ts';
 import { t } from '../../../shared/i18n.ts';
 import type { FillEvent, PriceAlert } from '../../../shared/schemas.ts';
 import { errorText, listen } from '../api.ts';
-import { fillNotice, type FootNotice } from './fill-notice.ts';
+import { fillNotice, type FootNotice } from '../../../shared/notices.ts';
 
 const SHOWN_MS = 8_000;
 

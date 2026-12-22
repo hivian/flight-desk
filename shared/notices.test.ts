@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FillEvent } from '../../../shared/schemas.ts';
-import { fillNotice, priceAlertNotice } from './fill-notice.ts';
+import type { FillEvent } from './schemas.ts';
+import { STREAM_EVENT } from './api.ts';
+import { fillNotice, noticeOf, priceAlertNotice } from './notices.ts';
 
 const fill = (role: FillEvent['role'], action: FillEvent['action'] = 'BUY'): FillEvent => ({ at: 1, symbol: 'AIR', currency: 'EUR', action, qty: 40, price: 152.4, role });
 
@@ -20,5 +21,24 @@ describe('fill notice', () => {
     expect(priceAlertNotice({ ...alert, note: 'Support du mois' }).text).toMatch(/149,95\s€\. Support du mois$/);
     // Reached by a bar's close: the close and its unit.
     expect(priceAlertNotice({ ...alert, closeUnit: '1D' }).text.replace(/\s/g, ' ')).toBe('AIR : alerte 150,00 € déclenchée, clôture 1 jour à 149,95 €.');
+  });
+});
+
+describe('what a trader away from the desk is told', () => {
+  it('names what happened, and what the desk opens on when it is touched', () => {
+    const open = (event: string, data: unknown) => noticeOf(event, data)?.open;
+    expect(open(STREAM_EVENT.alert, { key: 'day-loss:2026-12-22', message: '**Perte du jour atteinte**', at: 1 })).toEqual({ page: 'now' });
+    expect(open(STREAM_EVENT.alert, { key: 'earnings:NVDA:2027-02-24', message: '**NVDA : résultats demain**', at: 1 })).toEqual({ page: 'chart', symbol: 'NVDA' });
+    const analysis = { id: 'a1', symbol: 'NVDA', period: '1D', status: 'done', answer: '# NVDA\n**Haussier** au-dessus de 112.\n## Niveaux\n- 112' };
+    expect(noticeOf(STREAM_EVENT.analysis, analysis)).toEqual({
+      title: 'Hermes a répondu sur NVDA',
+      body: 'Haussier au-dessus de 112.',
+      tag: 'analysis:a1',
+      open: { page: 'hermes', analysis: { id: 'a1', symbol: 'NVDA', period: '1D' } },
+    });
+    expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'failed', answer: 'Sans réponse.' })).toMatchObject({ title: 'Analyse de NVDA abandonnée', body: 'Sans réponse.' });
+    // What the page follows without it being news.
+    expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'pending', answer: null })).toBeNull();
+    for (const event of [STREAM_EVENT.quotes, STREAM_EVENT.account, STREAM_EVENT.drawings, STREAM_EVENT.voice]) expect(noticeOf(event, {})).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -20,6 +20,7 @@ import { INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
 import { cookieValue, SESSION_COOKIE, SESSION_MS, type DeskAuth } from './settings/desk-auth.ts';
 import type { DataKeys } from './settings/data-keys.ts';
 import type { DockerStack } from './settings/docker-stack.ts';
+import { deviceLabel, type Devices } from './monitor/devices.ts';
 import type { MailSettings } from './settings/mail-settings.ts';
 import { messageOf } from '../../shared/errors.ts';
 import { titled } from './monitor/alerts.ts';
@@ -56,6 +57,8 @@ type ShellOptions = {
   // The SMTP account the alerts are mailed with, given in the page, and how a mail is sent; absent in the tests of the
   // other routes.
   mail?: { settings: MailSettings; notifier: (account: MailSettingsChange) => Notify } | null;
+  // The devices that take the desk's notifications; absent in the tests of the other routes.
+  devices?: Devices | null;
   // The desk run whole by Docker Compose: the IBKR login and Hermes' keys given in the page; absent otherwise.
   stack?: DockerStack | null;
   // IB Gateway's window, relayed for the IBKR login; absent in the tests.
@@ -114,7 +117,7 @@ const hostnameOf = (url: string) => {
 
 // Who may call the desk (origin, password, session), and what it serves whether an account is open or not; `mode`, the
 // account open, null while none is.
-function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, stack = null, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
+function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, devices = null, stack = null, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -200,6 +203,23 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
       } catch (failure) {
         return reply.code(502).send({ error: t('Mail non envoyé : {error}', { error: messageOf(failure) }) });
       }
+    });
+  }
+  // The devices that take the desk's notifications: this browser signed up, told so at once; one taken off.
+  if (devices) {
+    app.get(API.devices, async () => devices.status());
+    app.post(API.devices, async (request, reply) => {
+      const body = DeviceInput.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      try {
+        return await devices.add(body.data, deviceLabel(request.headers['user-agent'] ?? ''));
+      } catch (failure) {
+        return reply.code(502).send({ error: t('Notification non envoyée : {error}', { error: messageOf(failure) }) });
+      }
+    });
+    app.delete<{ Params: { id: string } }>(`${API.devices}/:id`, async ({ params }) => {
+      devices.remove(params.id);
+      return devices.status();
     });
   }
   // Run by Docker Compose: the paper account's IBKR login and Hermes' keys, given or changed, never sent back.
@@ -302,8 +322,8 @@ export function buildAccountlessServer({ prefs, now, ...options }: ShellOptions 
 }
 
 // The desk's API and its page, on the account open: the shell, then each part's routes.
-export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, stack, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
-  const app = shell({ allowedHosts, auth, dataSources, mail, stack, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
+export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, devices, stack, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
+  const app = shell({ allowedHosts, auth, dataSources, mail, devices, stack, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
   const quotes = createQuoteFeed(desk.gateway);
   const interest = createQuoteInterest(desk.gateway, {
     alerted: () => desk.priceAlerts.followed().map((item) => item.symbol),

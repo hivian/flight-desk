@@ -1,46 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { STREAM_EVENT } from '../../../shared/api.ts';
 import { t } from '../../../shared/i18n.ts';
+import { alertNotice, isCritical, noteNotice, priceAlertNotice, priceAlertTitle } from '../../../shared/notices.ts';
 import type { CoachingNote, DeskAlert, PriceAlert } from '../../../shared/schemas.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
 import { listen } from '../api.ts';
 import { chime } from '../chime.ts';
-import { NOTE_LABEL } from '../journal/JournalView.tsx';
 import { useNotificationPrefs } from '../settings/notification-prefs.ts';
-import { priceAlertNotice } from './fill-notice.ts';
 
 type Card = { id: string; title: string; body: string; tone: 'critical' | 'warning' | 'hermes'; note?: CoachingNote };
 const BORDER: Record<Card['tone'], string> = { critical: 'border-critical', warning: 'border-warning', hermes: 'border-hermes/60' };
 const MAX_SHOWN = 4;
-// The account at risk now; the rest (a report tomorrow, a dividend) is to know.
-const CRITICAL = ['margin-low', 'day-loss:'];
 
-// An alert's first line, bold for Discord, is its title.
-const plain = (line: string) => line.replaceAll('**', '');
-function alertCard({ key, message, at }: DeskAlert): Card {
-  const [first = '', ...rest] = message.split('\n');
-  return { id: `${key}@${at}`, title: plain(first), body: rest.map(plain).join('\n'), tone: CRITICAL.some((prefix) => key.startsWith(prefix)) ? 'critical' : 'warning' };
-}
-const priceAlertCard = (alert: PriceAlert): Card => ({
-  id: `price:${alert.id}@${alert.triggeredAt ?? 0}`,
-  title: t('Alerte de prix : {symbol}', { symbol: alert.symbol }),
-  body: priceAlertNotice(alert).text,
-  tone: 'warning',
-});
-// A note Hermes just kept: its kind, its stock, and its first line, the rest of its title marks left out.
-function noteCard(note: CoachingNote): Card {
-  const kind = NOTE_LABEL[note.kind];
-  return {
-    id: `note:${note.id}`,
-    title: note.symbol ? t('Hermes : {kind} sur {symbol}', { kind, symbol: note.symbol }) : t('Hermes : {kind}', { kind }),
-    body: note.body.split('\n').map((line) => line.replace(/[#*]/g, '').trim()).find(Boolean) ?? '',
-    tone: 'hermes',
-    note,
-  };
-}
+const alertCard = (alert: DeskAlert): Card => ({ id: `${alert.key}@${alert.at}`, ...alertNotice(alert), tone: isCritical(alert) ? 'critical' : 'warning' });
+const priceAlertCard = (alert: PriceAlert): Card => ({ id: `price:${alert.id}@${alert.triggeredAt ?? 0}`, title: priceAlertTitle(alert), body: priceAlertNotice(alert).text, tone: 'warning' });
+const noteCard = (note: CoachingNote): Card => ({ id: `note:${note.id}`, ...noteNotice(note), tone: 'hermes', note });
 
 // The alerts of the account's watch and the price alerts reached, as they come: on screen until closed, with a sound
-// (Réglages › Notifications), and in the system's notifications while the page is hidden, when the browser allows them.
+// (Réglages › Notifications), and in the system's notifications while the page is hidden, when the browser allows them and
+// the engine does not send them itself (its service worker there).
 // The notes Hermes keeps in the journal the same way, in his colour and without a sound (a note is not urgent): a click
 // opens the journal on the note's section (`onNote`).
 export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void }) {
@@ -57,7 +35,7 @@ export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void })
     const show = (card: Card) => {
       setCards((current) => [card, ...current.filter(({ id }) => id !== card.id)].slice(0, MAX_SHOWN));
       if (sound.current && card.tone !== 'hermes') chime(2);
-      if (document.hidden && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      if (document.hidden && !navigator.serviceWorker?.controller && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         const notice = new Notification(card.title, { body: card.body, tag: card.id });
         notice.onclick = () => {
           window.focus();

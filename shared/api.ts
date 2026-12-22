@@ -48,6 +48,8 @@ export const API = {
   // The SMTP account the alerts are mailed with: GET, PUT, DELETE; POST …/test sends a mail to try it.
   mailSettings: '/api/settings/mail',
   mailTest: '/api/settings/mail/test',
+  // The devices that take the desk's notifications: GET, POST the browser's subscription, DELETE …/:id.
+  devices: '/api/settings/devices',
   // The desk run whole by Docker Compose: the IBKR login and Hermes' keys, given in the page (GET their state, PUT a change).
   stackSettings: '/api/settings/stack',
   stackIbkr: '/api/settings/stack/ibkr',

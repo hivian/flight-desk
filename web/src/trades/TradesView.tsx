@@ -173,10 +173,10 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
 
 // A trade on a phone, one line to read at a glance: the stock, its side and size, when; its result and its R at the
 // right. Touched, it opens on the rest of the desk's columns, one trade at a time.
-function PhoneRow({ tone, symbol, side, qty, when, result, children }: { tone: string; symbol: string; side: TradeSummary['side']; qty: number; when: ReactNode; result: ReactNode; children: ReactNode }) {
+function PhoneRow({ tone, symbol, side, qty, when, result, open = false, children }: { open?: boolean; tone: string; symbol: string; side: TradeSummary['side']; qty: number; when: ReactNode; result: ReactNode; children: ReactNode }) {
   return (
     <li className={`border-b border-rule ${tone}`}>
-      <details name="trade" className="group">
+      <details name="trade" open={open} className="group">
         <summary className="touch flex list-none items-center gap-3 px-4 py-2 [&::-webkit-details-marker]:hidden">
           <span className="grid min-w-0 flex-1 gap-0.5">
             <span className="flex items-baseline gap-2">
@@ -205,6 +205,8 @@ const Figure = ({ label, children }: { label: string; children: ReactNode }) => 
 );
 
 type Props = {
+  // The stock whose latest trade a phone shows open, when a notification led here.
+  opened?: string;
   baseCurrency: ListingCurrency;
   // Its entries still waiting come first; none while the account is not read.
   account: Account | null;
@@ -215,7 +217,7 @@ type Props = {
 
 // Every trade on its row, the open ones tinted in the plan's colour, the ones still waiting for their entry above them
 // in the warning's: nothing opens under a row, the figures are all.
-export function TradesView({ baseCurrency, account, instruments, quotes }: Props) {
+export function TradesView({ baseCurrency, account, instruments, quotes, opened }: Props) {
   const phone = usePhone();
   const { trades, error, update } = useTrades();
   const [{ setups, mistakes }] = useJournalTags();
@@ -271,6 +273,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes }: Props
         return (
           <PhoneRow
             key={trade.id}
+            open={trade === listed.find((each) => each.trade.symbol === opened)?.trade}
             tone={open ? 'bg-set/10' : ''}
             symbol={trade.symbol}
             side={trade.side}

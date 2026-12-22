@@ -41,6 +41,7 @@ import { hermesNotifier } from './monitor/hermes.ts';
 import { analysisBrief, analysisToDiscord, analysisToPhone } from './analysis/analysis-notice.ts';
 import { homeAssistantNotifier } from './monitor/home-assistant.ts';
 import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.ts';
+import { createDevices } from './monitor/devices.ts';
 import { mailNotifier } from './monitor/mail.ts';
 import { createCloseWatch, createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
@@ -118,6 +119,8 @@ let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
 const dataKeys = createDataKeys(join(dirname(config.authPath), 'data-keys.json'), { alpaca: config.alpaca, eulerpool: config.eulerpoolKey });
 // The SMTP account the alerts are mailed with, given in the page.
 const mail = createMailSettings(join(dirname(config.authPath), 'mail.json'));
+// The trader's devices that take the desk's notifications, page closed included.
+const devices = createDevices(join(dirname(config.authPath), 'devices.json'), { warn: (failure) => console.warn('Notification non envoyée à un appareil', failure) });
 // Alpaca's market data elsewhere (the tests' stand-in, ALPACA_MARKET_URL): its REST and its streams at that address.
 const alpacaAt = config.alpacaMarketUrl
   ? {
@@ -184,6 +187,7 @@ const shellOptions = {
   // Alpaca's keys tried on its market data, read-only, before they are kept.
   dataSources: { keys: dataKeys, remakeNews: news.remake, checkAlpaca: (keys: AlpacaKeys) => checkAlpacaKeys(keys, alpacaAt.fetcher) },
   mail: { settings: mail, notifier: mailNotifier },
+  devices,
   gatewayScreen: config.gatewayScreen,
   accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), logout: () => session.logout(), state: () => session.state() },
   news,
@@ -350,6 +354,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // Each fill read is told to the pages at once, with what it did: the entry, the stop or the target of an order; each
   // price alert reached too.
   const pushes = createPushFeed();
+  devices.follow(pushes.feed, mode);
   const roles = createRoleMemory();
   gateway.onAccount(roles.remember);
   const app = buildServer({

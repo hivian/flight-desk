@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { QUESTION_MAX, type AnalysisBias, type AnalysisKind, type ChartAnalysis, type CoachingNote, type PlanHit } from '../../../shared/schemas.ts';
 import { BIAS_CLASS, Markdown } from '../Markdown.tsx';
+import { verdictOf } from '../../../shared/notices.ts';
 import { usePhone } from '../shell/use-phone.ts';
 import { Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
@@ -102,7 +103,6 @@ export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: b
 // window open on it. A request given up tells its reason the same way, in the colour of a failure.
 export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartAnalysis; onOpen: () => void; onClose: () => void }) {
   const failed = analysis.status === 'failed';
-  const verdict = (analysis.answer ?? '').split('\n').find((line) => line.trim() !== '' && !line.startsWith('#'))?.trim() ?? '';
   return (
     <div
       role="status"
@@ -116,7 +116,7 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
               ? t('Analyse de {symbol} abandonnée', { symbol: analysis.symbol })
               : t('Analyse de {symbol} en {period} : {bias}', { symbol: analysis.symbol, period: PERIOD_TITLE[analysis.period], bias: analysis.bias ? BIAS_LABEL[analysis.bias] : t('sans biais') })}
           </span>
-          <span className="truncate text-2xs text-ink-2">{failed ? analysis.answer : verdict}</span>
+          <span className="truncate text-2xs text-ink-2">{failed ? analysis.answer : verdictOf(analysis.answer)}</span>
         </span>
       </button>
       <button type="button" onClick={onClose} aria-label={t('Fermer le bandeau')} className="grid size-7 shrink-0 place-items-center rounded-control text-muted hover:text-ink">

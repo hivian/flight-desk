@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { DEFAULT_RISK_PCT, measuredPlan, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
-import { chartOnly, DEFAULT_CURRENCY, isCryptoSymbol, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis } from '../../shared/schemas.ts';
+import { chartOnly, DEFAULT_CURRENCY, isCryptoSymbol, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis, type CoachingNote, type NoticeTarget } from '../../shared/schemas.ts';
 import { actionOf, closesPosition } from '../../shared/orders.ts';
 import { API } from '../../shared/api.ts';
-import type { FootNotice } from './shell/fill-notice.ts';
+import type { FootNotice } from '../../shared/notices.ts';
 import { usePriceAlerts } from './use-price-alerts.ts';
 import { downloadImage, type Snapshot } from './chart/snapshot.ts';
 import { SnapshotPreview } from './chart/SnapshotPreview.tsx';
@@ -47,6 +47,7 @@ import { useTrades } from './trades/use-trades.ts';
 import { DATE_TIME } from './format.ts';
 import { useHermesDesk } from './analyses/use-hermes-desk.ts';
 import { AlertStack } from './shell/AlertStack.tsx';
+import { useNoticeTarget } from './shell/use-notice-target.ts';
 import type { Held } from './now/now.ts';
 import { NowView } from './now/NowView.tsx';
 import { usePhone } from './shell/use-phone.ts';
@@ -128,6 +129,7 @@ export function App() {
   const [journalFilter, setJournalFilter] = useState<JournalFilter>('all');
   const openView = (next: View) => {
     if (next === 'journal') setJournalFilter('all');
+    setTradeOpened(undefined);
     setView(next);
   };
   // Prices dragged on the chart or typed in the ticket, not sent yet, by order id.
@@ -224,6 +226,11 @@ export function App() {
     voiceEnd,
   );
   useVoiceKeys(voice, voiceAllowed);
+  // A notification touched, on this device: what it is about brought up, carried out below.
+  const openNotice = useRef<(target: NoticeTarget) => void>(() => undefined);
+  useNoticeTarget((target) => openNotice.current(target), instrument !== undefined);
+  // The trade it was about, its line open on a phone.
+  const [tradeOpened, setTradeOpened] = useState<string>();
   // Asked by voice, each at its moment: an order alone's shares, a working order's cancel, the ticket lit as it opens.
   const [voiceQty, setVoiceQty] = useState<{ symbol: string; qty: number; at: number } | null>(null);
   const [cancelAsked, setCancelAsked] = useState<{ orderId: string; at: number } | null>(null);
@@ -338,7 +345,7 @@ export function App() {
   // Set for its own stock, which may not be on screen yet (the lab's, one named by voice): the trade tool shown with it.
   // An answer of Hermes on the chart: its stock, on its unit of time, his window open on it; a stock the engine no longer
   // follows leaves the chart where it is.
-  const openAnalysis = (analysis: ChartAnalysis) => {
+  const openAnalysis = (analysis: Pick<ChartAnalysis, 'id' | 'symbol' | 'period'>) => {
     if (instruments.some((i) => i.symbol === analysis.symbol)) pickSymbol(analysis.symbol);
     setPrefs((current) => ({ ...current, period: analysis.period }));
     setView('chart');
@@ -375,6 +382,32 @@ export function App() {
     if (next === instrument.symbol) return;
     setSymbol(next);
     setLayout((current) => ({ ...current, symbol: next }));
+  };
+  const openNote = (note: Pick<CoachingNote, 'kind' | 'symbol'>) => {
+    setJournalFilter(sectionOf(note) ?? 'all');
+    setView('journal');
+  };
+  openNotice.current = (target) => {
+    if (unknown === null) closeTicket();
+    switch (target.page) {
+      case 'now':
+        return phone ? bringFront('now') : setView('chart');
+      case 'chart':
+        setView('chart');
+        if (instruments.some((i) => i.symbol === target.symbol)) pickSymbol(target.symbol!);
+        return;
+      case 'trades':
+        setTradeOpened(target.symbol);
+        return setView('trades');
+      case 'journal':
+        return openNote(target.note);
+      case 'hermes':
+        return openAnalysis(target.analysis);
+      default: {
+        const never: never = target;
+        return never;
+      }
+    }
   };
   // What Hermes does on the desk by voice, as the trader's own clicks would: a stock, a unit, a page or a list brought
   // up, indicators added or taken off, an order prepared in the ticket and lit there. Nothing is sent from here: the
@@ -483,7 +516,7 @@ export function App() {
   );
   // The views beside the chart, each over the whole width.
   const views: Record<Exclude<View, 'chart'>, { label: string; content: () => ReactNode }> = {
-    trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} quotes={quotes} /> },
+    trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} quotes={quotes} opened={tradeOpened} /> },
     analysis: {
       label: t('Performance'),
       content: () => <AnalysisView baseCurrency={baseCurrency} account={account} />,
@@ -849,12 +882,7 @@ export function App() {
           onClose={() => setBanner(null)}
         />
       )}
-      <AlertStack
-        onNote={(note) => {
-          setJournalFilter(sectionOf(note) ?? 'all');
-          setView('journal');
-        }}
-      />
+      <AlertStack onNote={openNote} />
       {footNotice && (
         <p role="status" className={`fixed bottom-[calc(var(--foot)+var(--dock)+24px)] left-1/2 z-50 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-control border bg-panel px-4 py-2 text-ink shadow-dialog ${FOOT_BORDER[footNotice.tone]}`}>
           {footNotice.text}

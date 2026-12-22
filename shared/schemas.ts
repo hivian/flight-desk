@@ -497,6 +497,24 @@ export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => t(
 // alertSound: the alerts on screen ring, on until unticked.
 export const NotificationPrefs = z.object({ analysisDiscord: z.boolean().default(false), analysisPhone: z.boolean().default(true), alertSound: z.boolean().default(true) });
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
+// A browser that takes the desk's notifications, as its push service names it. Only the makers' push services: the
+// engine writes to that address.
+const PUSH_SERVICE = /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[a-z0-9-]+\.(push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com))\/\S+$/;
+const Base64Url = (bytes: number) => z.base64url().refine((value) => Math.floor((value.length * 3) / 4) === bytes);
+export const DeviceInput = z.object({
+  endpoint: z.string().max(1000).regex(PUSH_SERVICE, { error: () => t('Service de notifications inconnu : le poste n’écrit qu’à ceux d’Apple, Google, Mozilla et Microsoft.') }),
+  keys: z.object({ p256dh: Base64Url(65), auth: Base64Url(16) }),
+});
+export type DeviceInput = z.infer<typeof DeviceInput>;
+export type DevicesStatus = { publicKey: string; devices: { id: string; label: string; addedAt: number }[] };
+// What the page shows when a notification is touched.
+export const NoticeTarget = z.discriminatedUnion('page', [
+  z.object({ page: z.literal('now') }),
+  z.object({ page: z.enum(['chart', 'trades']), symbol: z.string().optional() }),
+  z.object({ page: z.literal('journal'), note: z.object({ kind: z.enum(COACHING_KINDS), symbol: z.string().nullable() }) }),
+  z.object({ page: z.literal('hermes'), analysis: z.object({ id: z.string(), symbol: z.string(), period: Period }) }),
+]);
+export type NoticeTarget = z.infer<typeof NoticeTarget>;
 // What Hermes may read of the account through its tools: everything, or, discreet, proportions only (percent of the
 // account, R), never an amount nor a quantity.
 // discreet: Hermes reads proportions only; voice: Cmd+E opens the spoken conversation on the chart.
