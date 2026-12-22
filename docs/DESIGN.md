@@ -56,7 +56,9 @@ de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure 
   `hermes`. Il signe sa bulle (`HermesBubble`, un voyant rond fixe en bas à droite : verre sombre comme les autres
   voyants, lampe or qui luit, halo plus large au survol et fenêtre ouverte, 48 px), le titre de sa fenêtre (`HermesWindow`, déplaçable, qui grandit depuis la bulle), l'entête
   de chaque réponse (« ☤ Hermes » et un filet or à gauche du texte), la conversation vide, et respire pendant l'attente
-  à la place de l'anneau générique.
+  à la place de l'anneau générique. La barre vocale (`VoiceBar.tsx`) est le même voyant couché, sur une ligne : le caducée,
+  remplacé par les barres du son quand quelqu'un parle ; l'état ; la prochaine étape sur un bouton or plein (« Couper »,
+  en sourdine) avec son raccourci à 10 px. Son liseré ne s'allume que micro ouvert.
 
 - Logo (`web/src/Brand.tsx`, `web/public/favicon.svg`) : un horizon artificiel dont l'horizon est une courbe de cours qui
   monte, la maquette d'avion jaune cerclée de sombre au-dessus. Couleurs fixes quel que soit le thème, comme un marquage.

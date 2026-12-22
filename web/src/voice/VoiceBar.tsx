@@ -18,11 +18,14 @@ const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, str
   thinking: msg('Couper'),
   speaking: msg('Couper'),
 });
-const BARS = 28;
+const BARS = 7;
+// The key beside the word it stands for, quieter than it; none on a phone.
+const KEY = 'font-sans text-[10px] leading-none font-normal opacity-70 pointer-coarse:hidden';
 
 // The spoken conversation, a lamp at the foot of the screen beside Hermes' bubble, over the side column and clear of
-// the chart (its tags, its price axis, its volume pane): what Hermes is doing, the key's next step on a button (talk,
-// send, cut him off), a button that closes it, as Escape does, and under them the sound heard or said as bars of gold.
+// the chart (its tags, its price axis, its volume pane), on one line: his mark, or the sound in its place while someone
+// speaks; what he is doing; the key's next step on a button (talk, send, cut him off); a button that closes it, as
+// Escape does. Its rim lights up while the microphone is open.
 // Above it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order
 // prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
 // On a phone it sits at the same place, under the thumb: over the chart's own rows or the ticket's send button
@@ -30,10 +33,11 @@ const BARS = 28;
 export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
+  const sounding = state === 'listening' || state === 'speaking';
 
   useEffect(() => {
     const target = canvas.current;
-    if (state === 'off' || !target) return;
+    if (!sounding || !target) return;
     const draw = target.getContext('2d')!;
     const lamp = getComputedStyle(target).color;
     const levels = new Uint8Array(64);
@@ -49,15 +53,14 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
       const barWidth = (width - gap * (BARS - 1)) / BARS;
       for (let i = 0; i < BARS; i++) {
         // The voice's band (some 100 Hz to 4 kHz) spread over the bars, a breath of height when quiet.
-        const level = state === 'thinking' ? 0.15 + 0.1 * Math.sin(Date.now() / 180 + i / 2) : (levels[2 + i] ?? 0) / 255;
-        const barHeight = Math.max(2, level * height);
+        const barHeight = Math.max(6, ((levels[2 + i * 4] ?? 0) / 255) * height);
         draw.fillRect(i * (barWidth + gap), (height - barHeight) / 2, barWidth, barHeight);
       }
       frame = requestAnimationFrame(paint);
     };
     paint();
     return () => cancelAnimationFrame(frame);
-  }, [state, analyser]);
+  }, [sounding, analyser]);
 
   if (state === 'off' && !error) return null;
   // Open, in the place of the button that opened it, left of the bubble, over the side column; closed on a failure,
@@ -68,23 +71,35 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
       : 'right-20 bottom-4 w-[calc(var(--aside)-96px)] max-desk:right-4 max-desk:z-50 max-desk:bottom-[calc(var(--foot)+var(--dock)+16px)] max-desk:w-[calc(100vw-32px)]';
   return (
     <div className={`pointer-events-none visible fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
-      <div className="flex w-fit max-w-full flex-col-reverse gap-1.5">
-        {/* As wide as what it says: the state, its buttons, and under them the meter at its own size. */}
-        <div role="status" aria-live="polite" data-session={voice.session() ?? undefined} className="hermes-voice pointer-events-auto flex min-h-12 max-w-full flex-col justify-center gap-y-1 rounded-[24px] border px-4 py-1.5 text-xs">
-          <div className="flex items-center gap-x-2">
-            <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
-            {state !== 'opening' && state !== 'off' && (
-              <button type="button" onClick={voice.talk} className="touch flex items-center gap-1.5 rounded-full border border-current/40 px-2 py-0.5 font-bold whitespace-nowrap hover:bg-current/10">
-                {TALK_LABEL[state]}
-                <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
-              </button>
-            )}
-            <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -mr-1 px-1 text-sm leading-none opacity-70 hover:opacity-100">
-              ×
-            </button>
-          </div>
+      {/* As wide as what it says: past a narrow column, over the chart's edge rather than cut. */}
+      <div className={`flex w-fit flex-col-reverse gap-1.5 ${error ? 'max-w-full' : 'shrink-0'}`}>
+        <div
+          role="status"
+          aria-live="polite"
+          data-session={voice.session() ?? undefined}
+          data-live={state === 'listening' || undefined}
+          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-1.5 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5"
+        >
           {/* Drawn at twice its CSS size. */}
-          {state !== 'off' && <canvas ref={canvas} width={168} height={22} aria-hidden="true" className="block h-[11px] w-[84px]" />}
+          {sounding ? (
+            <canvas ref={canvas} width={40} height={32} aria-hidden="true" className="h-4 w-5 shrink-0" />
+          ) : (
+            state !== 'off' && (
+              <span aria-hidden="true" className={`grid w-5 shrink-0 place-items-center ${state === 'waiting' ? '' : 'motion-safe:animate-pulse'}`}>
+                <Caduceus size={16} />
+              </span>
+            )
+          )}
+          <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
+          {state !== 'opening' && state !== 'off' && (
+            <button type="button" onClick={voice.talk} data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step touch flex h-8 items-center gap-1.5 rounded-full px-2.5 font-bold whitespace-nowrap max-desk:px-4">
+              {TALK_LABEL[state]}
+              <kbd className={KEY}>{VOICE_KEY}</kbd>
+            </button>
+          )}
+          <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -ml-0.5 grid size-7 shrink-0 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">
+            ×
+          </button>
         </div>
         {heard && (
           // Never wider than the bar under it, whatever was said: its own width counts for nothing in theirs.
@@ -128,7 +143,7 @@ export function VoiceButton({ voice, place }: { voice: Pick<ReturnType<typeof us
     >
       <Caduceus size={16} />
       {place === 'bar' ? t('Parler') : t('Parler à Hermes')}
-      <kbd className="text-2xs font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
+      <kbd className={KEY}>{VOICE_KEY}</kbd>
     </button>
   );
 }

@@ -506,6 +506,29 @@
       0 0 18px color-mix(in oklab, var(--lamp) 35%, transparent);
   }
 
+  /* The microphone open: the lamp full on, as the bubble pointed at. */
+  .hermes-voice[data-live] {
+    border-color: var(--lamp);
+    box-shadow:
+      var(--shadow-pop),
+      0 0 26px color-mix(in oklab, var(--lamp) 55%, transparent);
+  }
+  /* The key's next step, lit; cutting Hermes off, quieter: he is at work. */
+  .hermes-voice-step {
+    background: var(--lamp);
+    color: #181c20;
+  }
+  .hermes-voice-step:hover {
+    background: color-mix(in oklab, var(--lamp) 85%, white);
+  }
+  .hermes-voice-step[data-cut] {
+    background: color-mix(in oklab, var(--lamp) 16%, transparent);
+    color: var(--lamp);
+  }
+  .hermes-voice-step[data-cut]:hover {
+    background: color-mix(in oklab, var(--lamp) 28%, transparent);
+  }
+
   /* Under the voice's lamp: the words heard, then what Hermes did, each card sliding in. An order prepared stays lit:
      it waits for the trader in the ticket. */
   .hermes-voice-heard {
