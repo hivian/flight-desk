@@ -147,55 +147,55 @@ describe('Fortuneo statements', () => {
   // operation that converts it, a fee of the account, a sweep to the bank left out.
   const DEGIRO_TRANSACTIONS = [
     "Date,Heure,Produit,Code ISIN,Place boursière sectionnée,Lieu d'exécution,Quantité,Cours,,Montant devise locale,,Montant EUR,Taux de change,Frais conversion AutoFX,Frais de courtage et/ou de parties,Montant négocié EUR,ID Ordre,",
-    '17-10-2025,21:31,PAN AMERICAN SILVER CORP,CA6979001089,NSY,CDED,-57,"38,5850",USD,"2199,34",USD,"1885,11","1,1667","-4,71","-2,00","1878,40",,16283ac1',
-    '04-09-2025,17:26,PAN AMERICAN SILVER CORP,CA6979001089,NSY,CDED,57,"29,2750",USD,"-1668,68",USD,"-1433,89","1,1638","-3,59","-2,00","-1439,48",,027f4290',
-    '14-08-2025,10:00,COINSHARES XRP ETP,GB00BLD4ZN31,XET,XETA,-10,"104,4400",EUR,"1044,40",EUR,"1044,40",,"0,00","-3,00","1041,40",,907d0610',
+    '16-10-2026,15:31,TESTCO MINES,CA0000000001,NSY,CDED,-50,"36,0000",USD,"1800,00",USD,"1500,00","1,2000","-3,75","-2,00","1494,25",,o3',
+    '03-09-2026,16:26,TESTCO MINES,CA0000000001,NSY,CDED,50,"30,0000",USD,"-1500,00",USD,"-1250,00","1,2000","-3,10","-2,00","-1255,10",,o2',
+    '13-08-2026,10:00,TESTCO ETP,GB0000000001,XET,XETA,-10,"100,0000",EUR,"1000,00",EUR,"1000,00",,"0,00","-3,00","997,00",,o1',
   ].join('\n');
   const DEGIRO_ACCOUNT = [
     'Date,Heure,Date de,Produit,Code ISIN,Description,FX,Mouvements,,Solde,,ID Ordre',
-    '27-04-2026,12:03,27-04-2026,,,Retrait instantané SEPA,,EUR,"-4910,47",EUR,"0,01",',
-    '02-09-2025,10:00,01-09-2025,,,Operation de change - Crédit,,EUR,"4,38",EUR,"5,00",',
-    '02-09-2025,10:00,01-09-2025,,,Opération de change - Débit,"1,1714",USD,"-5,13",USD,"0,00",',
-    '31-08-2025,10:00,29-08-2025,PAN AMERICAN SILVER CORP,CA6979001089,Dividende,,USD,"6,84",USD,"5,13",',
-    '31-08-2025,10:00,29-08-2025,PAN AMERICAN SILVER CORP,CA6979001089,Impôts sur dividende,,USD,"-1,71",USD,"-1,71",',
-    '04-08-2025,10:00,04-08-2025,,,Frais de connexion aux places boursières 2025 (NSY),,EUR,"-2,50",EUR,"0,62",',
-    '02-06-2025,10:00,02-06-2025,,,Degiro Cash Sweep Transfer,,EUR,"1023,64",EUR,"3,12",',
-    '02-06-2025,10:00,02-06-2025,,,Virement depuis votre Compte Espèces à la flatexDEGIRO Bank: 1 023,64 EUR,,,,EUR,"3,12",',
-    '03-01-2025,10:00,03-01-2025,,,Dépôt flatex,,EUR,"5000,00",EUR,"5000,00",',
+    '15-11-2026,12:03,15-11-2026,,,Retrait instantané SEPA,,EUR,"-4500,00",EUR,"0,00",',
+    '02-09-2026,10:00,01-09-2026,,,Operation de change - Crédit,,EUR,"4,25",EUR,"5,00",',
+    '02-09-2026,10:00,01-09-2026,,,Opération de change - Débit,"1,2000",USD,"-5,10",USD,"0,00",',
+    '31-08-2026,10:00,29-08-2026,TESTCO MINES,CA0000000001,Dividende,,USD,"6,00",USD,"5,10",',
+    '31-08-2026,10:00,29-08-2026,TESTCO MINES,CA0000000001,Impôts sur dividende,,USD,"-0,90",USD,"-0,90",',
+    '04-08-2026,10:00,04-08-2026,,,Frais de connexion aux places boursières 2026 (NSY),,EUR,"-2,50",EUR,"0,75",',
+    '02-06-2026,10:00,02-06-2026,,,Degiro Cash Sweep Transfer,,EUR,"1000,00",EUR,"3,25",',
+    '02-06-2026,10:00,02-06-2026,,,Virement depuis votre Compte Espèces à la flatexDEGIRO Bank: 1 000,00 EUR,,,,EUR,"3,25",',
+    '03-01-2026,10:00,03-01-2026,,,Dépôt flatex,,EUR,"5000,00",EUR,"5000,00",',
   ].join('\n');
 
   it("reads DeGiro's transactions in euros all in, and its account: deposits, withdrawals, dividends converted, the fees of the account, the sweeps left out", () => {
     const transactions = parseFortuneoFile(DEGIRO_TRANSACTIONS);
     expect(transactions.kind).toBe('titres');
     expect(transactions.titres.map((r) => [r.date, r.kind, r.symbol, r.qty, r.gross, r.fees, r.net])).toEqual([
-      ['2025-10-17', 'sell', 'PAN AMERICAN SILVER CORP', 57, 1885.11, -6.71, 1878.4],
-      ['2025-09-04', 'buy', 'PAN AMERICAN SILVER CORP', 57, -1433.89, -5.59, -1439.48],
-      ['2025-08-14', 'sell', 'COINSHARES XRP ETP', 10, 1044.4, -3, 1041.4],
+      ['2026-10-16', 'sell', 'TESTCO MINES', 50, 1500, -5.75, 1494.25],
+      ['2026-09-03', 'buy', 'TESTCO MINES', 50, -1250, -5.1, -1255.1],
+      ['2026-08-13', 'sell', 'TESTCO ETP', 10, 1000, -3, 997],
     ]);
     // The price in euros a share, as the amounts are.
-    expect(transactions.titres[1]!.price).toBeCloseTo(1433.89 / 57);
+    expect(transactions.titres[1]!.price).toBeCloseTo(1250 / 50);
     const account = parseFortuneoFile(DEGIRO_ACCOUNT);
     expect(account.kind).toBe('cash');
-    // 6,84 $ less 1,71 $ of tax, at the 1,1714 of the exchange operation two days later: 4,38 €.
+    // 6 $ less 0,90 $ of tax, at the 1,2 of the exchange operation two days later: 4,25 €.
     expect(account.titres.map((r) => [r.date, r.kind, r.symbol, Math.round(r.net * 100) / 100])).toEqual([
-      ['2025-08-31', 'dividend', 'PAN AMERICAN SILVER CORP', 5.84],
-      ['2025-08-31', 'dividend', 'PAN AMERICAN SILVER CORP', -1.46],
-      ['2025-08-04', 'fee', '', -2.5],
+      ['2026-08-31', 'dividend', 'TESTCO MINES', 5],
+      ['2026-08-31', 'dividend', 'TESTCO MINES', -0.75],
+      ['2026-08-04', 'fee', '', -2.5],
     ]);
     expect(account.cash.map((r) => [r.date, r.kind, r.amount])).toEqual([
-      ['2026-04-27', 'withdrawal', -4910.47],
-      ['2025-09-02', 'other', 4.38],
-      ['2025-08-04', 'other', -2.5],
-      ['2025-01-03', 'deposit', 5000],
+      ['2026-11-15', 'withdrawal', -4500],
+      ['2026-09-02', 'other', 4.25],
+      ['2026-08-04', 'other', -2.5],
+      ['2026-01-03', 'deposit', 5000],
     ]);
     const report = fortuneoReport([file('t', DEGIRO_TRANSACTIONS), file('a', DEGIRO_ACCOUNT)], 'degiro');
-    expect(report.trades.map((t) => [t.symbol, t.qty, Math.round(t.pnl * 100) / 100])).toEqual([['PAN AMERICAN SILVER CORP', 57, 438.92]]);
-    expect(report.totals).toMatchObject({ deposits: 5000, withdrawals: 4910.47, fees: 17.8 });
-    expect(report.totals.dividends).toBeCloseTo(4.38, 2);
+    expect(report.trades.map((t) => [t.symbol, t.qty, Math.round(t.pnl * 100) / 100])).toEqual([['TESTCO MINES', 50, 239.15]]);
+    expect(report.totals).toMatchObject({ deposits: 5000, withdrawals: 4500, fees: 16.35 });
+    expect(report.totals.dividends).toBeCloseTo(4.25, 2);
     // The cash is the account's euro rows; no word on a cut file nor on the balance, DeGiro's files are whole.
-    expect(report.cash).toBeCloseTo(-4910.47 + 4.38 - 2.5 + 5000, 2);
+    expect(report.cash).toBeCloseTo(-4500 + 4.25 - 2.5 + 5000, 2);
     expect(report.warnings).toEqual(["1 vente sans achat connu : relevé titres incomplet ?"]);
-    expect(operationsCsv([file('t', DEGIRO_TRANSACTIONS)], 'degiro').name).toBe('DeGiro-operations-2025-08-14-2025-10-17.csv');
+    expect(operationsCsv([file('t', DEGIRO_TRANSACTIONS)], 'degiro').name).toBe('DeGiro-operations-2026-08-13-2026-10-16.csv');
     // Its own format back, by date: the fee row has no stock, and stays a fee.
     const again = parseFortuneoFile(operationsCsv([file('a', DEGIRO_ACCOUNT)], 'degiro').body);
     expect(again.titres.map((r) => r.kind)).toEqual(['fee', 'dividend', 'dividend']);

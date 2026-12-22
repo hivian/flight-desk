@@ -1624,19 +1624,26 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   });
 
   it('imports the two Fortuneo statements in the Analyse view, reads the PEA apart from the account, and takes them out', async () => {
+    const titres = ["libellé;Opération;Place;Date;Qté;Prix d'éxé;Montant brut;Courtage;Montant net;Devise", 'TESTCO;Vente comptant;PAR;01/09/2026;4;150,00;600,00;-2,00;598,00;EUR', 'TESTCO;Taxe sur transactions financieres;PAR;05/01/2026;10;;-3,00;0,00;-3,00;EUR', 'TESTCO;Achat comptant;PAR;05/01/2026;10;100,00;-1 000,00;-2,00;-1 002,00;EUR'].join('\r\n');
+    const cash = ['Date opération;Date valeur;libellé;Débit;Crédit', '02/01/2026;02/01/2026;Versement especes;;5000,00'].join('\r\n');
+    await open();
+    await page.getByRole('radio', { name: 'Performance' }).click();
+    await page.getByRole('heading', { name: 'Performance' }).first().waitFor();
+    // Named nowhere on a desk that holds no statement.
+    expect(await page.getByRole('radio', { name: 'Relevés importés' }).count()).toBe(0);
+    const held = await fetch(`${url}/api/statements/fortuneo/files`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'HistoriqueOperationsBourse.csv', content: cash }) });
+    expect(held.ok).toBe(true);
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
     await page.getByRole('radio', { name: 'Relevés importés' }).click();
-    await page.getByRole('radio', { name: 'Fortuneo' }).click();
+    await page.getByRole('radio', { name: 'DeGiro' }).click();
     await page.getByText(/Aucun relevé\./).waitFor();
-    const titres = ["libellé;Opération;Place;Date;Qté;Prix d'éxé;Montant brut;Courtage;Montant net;Devise", 'TESTCO;Vente comptant;PAR;01/09/2026;4;150,00;600,00;-2,00;598,00;EUR', 'TESTCO;Taxe sur transactions financieres;PAR;05/01/2026;10;;-3,00;0,00;-3,00;EUR', 'TESTCO;Achat comptant;PAR;05/01/2026;10;100,00;-1 000,00;-2,00;-1 002,00;EUR'].join('\r\n');
-    const cash = ['Date opération;Date valeur;libellé;Débit;Crédit', '02/01/2026;02/01/2026;Versement especes;;5000,00'].join('\r\n');
+    await page.getByRole('radio', { name: 'Fortuneo' }).click();
     // As Fortuneo writes them: Windows-1252.
     await page.locator('input[type=file]').setInputFiles([
       { name: 'HistoriqueOperationsPEATitres.csv', mimeType: 'text/csv', buffer: Buffer.from(titres, 'latin1') },
-      { name: 'HistoriqueOperationsBourse.csv', mimeType: 'text/csv', buffer: Buffer.from(cash, 'latin1') },
     ]);
-    await page.getByText('2 relevés importés.').waitFor();
+    await page.getByText('1 relevé importé.').waitFor();
     await page.getByRole('cell', { name: 'Opérations sur titres' }).waitFor();
     await page.getByRole('cell', { name: 'Espèces' }).waitFor();
     const tile = (label: string) => page.getByText(label, { exact: true }).locator('xpath=following-sibling::span[1]');
