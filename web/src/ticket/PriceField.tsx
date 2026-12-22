@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
 import type { PlanLevel } from '../../../shared/schemas.ts';
 import { formatPrice, parseDecimal } from '../format.ts';
 import { LEVEL_STYLE } from '../plan-levels.ts';
 import { cssVar } from '../tokens.ts';
+import { stepPrice } from './price-step.ts';
+import { StepButton } from './StepButton.tsx';
 
 export function LineKey({ level }: { level: PlanLevel }) {
   const style = LEVEL_STYLE[level];
@@ -40,11 +42,20 @@ export function PriceField({ level, value, hint, tickOf, onCommit }: Props) {
     if (parsed !== null) onCommit(snapToTick(parsed, tickOf));
   };
 
+  const { label } = LEVEL_COPY[level];
+  const id = useId();
+  const step = (direction: 1 | -1) => onCommit(stepPrice(value, direction, tickOf));
+
   return (
-    <label className="grid grid-cols-[16px_64px_minmax(0,1fr)_56px] items-center gap-2">
+    <div className="grid grid-cols-[16px_64px_minmax(0,1fr)_56px] items-center gap-2 max-desk:grid-cols-[16px_64px_44px_minmax(0,1fr)_44px]">
       <LineKey level={level} />
-      <span className="text-ink-2">{LEVEL_COPY[level].label}</span>
+      <span className="text-ink-2">
+        <label htmlFor={id}>{label}</label>
+        <span className="block text-2xs text-muted tabular-nums desk:hidden">{hint}</span>
+      </span>
+      <StepButton label={label} direction={-1} onStep={step} />
       <input
+        id={id}
         inputMode="decimal"
         value={draft ?? formatPrice(value, tickOf)}
         onChange={(event) => setDraft(event.target.value)}
@@ -59,7 +70,8 @@ export function PriceField({ level, value, hint, tickOf, onCommit }: Props) {
         }}
         className="w-full field px-2 py-1 text-right tabular-nums"
       />
-      <span className="text-right text-2xs text-muted tabular-nums">{hint}</span>
-    </label>
+      <StepButton label={label} direction={1} onStep={step} />
+      <span className="text-right text-2xs text-muted tabular-nums max-desk:hidden">{hint}</span>
+    </div>
   );
 }

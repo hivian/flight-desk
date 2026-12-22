@@ -137,6 +137,13 @@ describe('ticket views', () => {
     expect(screen.getByText(/Stop suiveur 30/).textContent).toBe('Stop suiveur 30 · GTC');
   });
 
+  it('holds every order, an exit too, while the page is cut from its engine, and says why', () => {
+    const { submission: sent } = simple({ frozen: 'Moteur injoignable : les cours sont figés, rien ne part avant son retour.' });
+    expect(screen.getByText(/^Moteur injoignable/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 AIR/ }));
+    expect(sent.send).not.toHaveBeenCalled();
+  });
+
   it('says what blocks an order: no quantity, IBKR away, a stop past the price', () => {
     simple({ account: account(0), side: 'LONG' });
     expect(screen.getByRole('status').textContent).toMatch(/quantité|actions/i);

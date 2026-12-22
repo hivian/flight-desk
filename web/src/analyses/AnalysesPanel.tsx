@@ -69,7 +69,7 @@ export const Caduceus = ({ size }: { size: number }) => (
 // Hermes' bubble, fixed at the foot of the screen on the right: an annunciator lit gold, dark glass whatever the theme
 // (`hermes-bubble`), its glow wider once pointed at or while his window is open. His mark breathes while he is on the
 // chart; the answers come in while the window was closed are counted on it. A click opens or closes the window.
-export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: boolean; pending: boolean; unread: number; onToggle: () => void; ref?: Ref<HTMLButtonElement> }) {
+export function HermesBubble({ open, pending, unread, onToggle, inline = false, ref }: { open: boolean; pending: boolean; unread: number; onToggle: () => void; inline?: boolean; ref?: Ref<HTMLButtonElement> }) {
   const status = pending ? t('Hermes analyse le graphique…') : unread > 0 ? t('{count} réponse de Hermes à lire', { count: unread }) : null;
   return (
     <button
@@ -78,7 +78,7 @@ export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: b
       aria-expanded={open}
       title={status ?? t('Demander à Hermes')}
       onClick={onToggle}
-      className="hermes-bubble fixed right-4 bottom-[calc(var(--foot)+16px)] z-40 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
+      className={`hermes-bubble ${inline ? 'relative shrink-0' : 'fixed right-4 bottom-[calc(var(--foot)+16px)] z-40'} grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none`}
     >
       <span className="sr-only">
         {t('Demander à Hermes')}

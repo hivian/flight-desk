@@ -7,8 +7,10 @@ import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { Section, Segmented, WarningIcon } from '../ui.tsx';
 import { useRules } from '../use-rules.ts';
 import { useJournalTags } from '../limits/journal-tags.ts';
+import { usePhone } from '../shell/use-phone.ts';
 import { ExposureLines, type LocalCurrency } from './ExposureLines.tsx';
 import { PriceField } from './PriceField.tsx';
+import { SlideToSend } from './SlideToSend.tsx';
 import type { Readiness } from './readiness.ts';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { msg, t } from '../../../shared/i18n.ts';
@@ -18,6 +20,8 @@ export const sideOptions = () => Side.options.map((side) => ({ value: side, labe
 // Market first, as in the order alone: one order of the types whatever the mode.
 const orderTypeOptions = () => (['MKT', 'STP', 'LMT'] as const satisfies readonly OrderType[]).map((type) => ({ value: type, label: ORDER_TYPE_COPY[type].label, title: ORDER_TYPE_COPY[type].title }));
 const primaryButton = 'btn btn-primary w-full py-3';
+// The ticket's foot, the send button on it: over a phone's home indicator.
+export const SEND_FOOT = 'sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom,0px))]';
 
 // The order in a few words, on the send button and atop its summary: « Acheter 40 AIR ».
 export const orderHeadline = (side: Side, qty: number, symbol: string) => `${SIDE_COPY[side].verb} ${formatCount(qty)} ${symbol}`;
@@ -40,14 +44,23 @@ export function PlanSection(props: {
   onTrailUnitChange: (unit: TrailUnit | null) => void;
 }) {
   const { plan, orderType, tickOf } = props;
+  const phone = usePhone();
+  const trail = props.trailUnit && trailFrom(plan.entry, plan.stop, props.trailUnit, tickOf);
+  const options = (
+    <>
+      {orderType !== 'MKT' && <TifChoice value={props.tif} onChange={props.onTifChange} />}
+      {props.onOutsideRthChange && <OutsideRthBox checked={props.outsideRth ?? false} market={orderType !== 'LMT'} onChange={props.onOutsideRthChange} />}
+      <TrailBox unit={props.trailUnit} trail={trail} tickOf={tickOf} onChange={props.onTrailUnitChange} />
+    </>
+  );
+  // What the folded options hold, said without opening them.
+  const chosen = [orderType !== 'MKT' && TIF_COPY[props.tif].label, props.outsideRth && orderType === 'LMT' && t('Hors séance'), props.trailUnit && t(TRAILING_STOP)].filter(Boolean).join(' · ');
   return (
     <Section title={t('Plan')}>
       <div className="grid gap-2">
         <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
         <Segmented label={t("Type d'ordre")} options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
-        {orderType !== 'MKT' && <TifChoice value={props.tif} onChange={props.onTifChange} />}
-        {props.onOutsideRthChange && <OutsideRthBox checked={props.outsideRth ?? false} market={orderType !== 'LMT'} onChange={props.onOutsideRthChange} />}
-        <TrailBox unit={props.trailUnit} trail={props.trailUnit && trailFrom(plan.entry, plan.stop, props.trailUnit, tickOf)} tickOf={tickOf} onChange={props.onTrailUnitChange} />
+        {!phone && options}
       </div>
       <div className="mt-3 grid gap-1.5">
         {LEVELS_TOP_DOWN[plan.side].map((level) => (
@@ -61,6 +74,17 @@ export function PlanSection(props: {
           />
         ))}
       </div>
+      {/* On a phone the prices and the size come first: the rest folds under them. */}
+      {phone && (
+        <details className="mt-2">
+          <summary className="touch flex cursor-pointer items-center gap-2 text-ink-2 [&::-webkit-details-marker]:hidden">
+            <span aria-hidden="true" className="inline-block [[open]>summary>&]:rotate-90">›</span>
+            {t('Options')}
+            <span className="ml-auto text-2xs text-muted">{chosen}</span>
+          </summary>
+          <div className="grid gap-2 pb-1">{options}</div>
+        </details>
+      )}
     </Section>
   );
 }
@@ -184,7 +208,7 @@ export function SetupChoice({ value, onChange }: { value: string | null; onChang
           type="button"
           aria-pressed={value === setup.id}
           onClick={() => onChange(value === setup.id ? null : setup.id)}
-          className={`rounded-control border px-2 py-0.5 ${value === setup.id ? 'border-transparent bg-selected text-on-selected' : 'border-rule text-ink-2 hover:text-ink'}`}
+          className={`touch rounded-control border px-2 py-0.5 ${value === setup.id ? 'border-transparent bg-selected text-on-selected' : 'border-rule text-ink-2 hover:text-ink'}`}
         >
           {setup.name}
         </button>
@@ -276,10 +300,12 @@ type SendBarProps = {
   mode: TradingMode;
   submission: OrderSubmission;
   onReview: () => void;
+  // The button sends at once, without a summary to confirm: on a phone, slid rather than tapped.
+  slide?: boolean;
 };
 
 // The send button and the line above it: what sending accepts, what the last send became.
-export function SendBar({ blocker, ready, label, mode, submission, onReview }: SendBarProps) {
+export function SendBar({ blocker, ready, label, mode, submission, onReview, slide = false }: SendBarProps) {
   const { status } = submission;
   // An order of unknown fate prepared on the other account: the engine would refuse it here.
   const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? (status.request.mode === 'live' ? t('réel') : t('démo')) : null;
@@ -335,6 +361,8 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview }: S
             {t('Abandonner cet envoi')}
           </button>
         </div>
+      ) : slide ? (
+        <SlideToSend label={label} disabled={blocker !== null || submission.busy} danger={mode === 'live'} onSend={onReview} />
       ) : (
         <button type="button" disabled={blocker !== null || submission.busy} onClick={onReview} className={primaryButton}>
           {label}

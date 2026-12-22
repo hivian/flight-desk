@@ -102,6 +102,8 @@
   color-scheme: dark;
   /* On a phone, the row of views at the foot of the screen, over its home indicator: what floats sits above it. */
   --foot: 0px;
+  /* What else stands at the foot of a phone's screen, under what floats: the chart's own bar (App.tsx). */
+  --dock: 0px;
   @variant max-desk {
     --foot: calc(56px + env(safe-area-inset-bottom, 0px));
   }

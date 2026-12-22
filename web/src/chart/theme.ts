@@ -108,7 +108,7 @@ export const tagHeight = (t: Tokens) => t.fontSize + TAG_PADDING.y * 2;
 // chart shifts. Its width is set instead, for a tag twice the highest price loaded and its tick.
 const AXIS_MARGIN = 8;
 // The legend starts under the chart's buy and sell buttons.
-const LEGEND_TOP = 52;
+export const LEGEND_TOP = 52;
 export function priceAxisWidth(chart: Chart, format: (price: number) => string, t: Tokens): number | null {
   const high = Math.max(...chart.getDataList().map((bar) => bar.high));
   return Number.isFinite(high) ? Math.ceil(tagWidth(format(high * 2), t)) + TAG_TICK + AXIS_MARGIN : null;

@@ -9,7 +9,7 @@ import { OrderRecap } from './OrderRecap.tsx';
 import { PendingOrders } from './PendingOrders.tsx';
 import { orderReadiness } from './readiness.ts';
 import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
-import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SendBar, SetupChoice, SizeSection, trailFrom } from './TicketSections.tsx';
+import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SEND_FOOT, SendBar, SetupChoice, SizeSection, trailFrom } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { t } from '../../../shared/i18n.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
@@ -25,6 +25,8 @@ type Props = {
   company: Company | null;
   lastPrice: number | null;
   account: Account | null;
+  // What holds every order for now: the page cut from its engine, its figures those of before.
+  frozen: string | null;
   sizing: Sizing | null;
   limitConfig: LimitConfig;
   plan: Plan | null;
@@ -102,7 +104,8 @@ export function Ticket(props: Props) {
     orderType,
     lastPrice,
   });
-  const { exposure, blocker } = readiness;
+  const { exposure } = readiness;
+  const blocker = props.frozen ?? readiness.blocker;
   const cautions = tradeCautions((props.trades ?? []).flatMap((trade) => (trade.closedAt !== null && trade.pnl !== null ? [{ symbol: trade.symbol, openedAt: trade.openedAt, closedAt: trade.closedAt, pnl: trade.pnl }] : [])), instrument.symbol, Date.now());
   const held = account.positions.find((p) => p.symbol === instrument.symbol)?.qty ?? 0;
   const priceText = (price: number) => formatPrice(price, tickOf);
@@ -195,6 +198,7 @@ export function Ticket(props: Props) {
           legs={props.legs}
           onLegChange={props.onLegChange}
           submission={submission}
+          frozen={props.frozen}
           onConfirmed={props.onConfirmed}
           presetQty={props.presetQty ?? null}
         />
@@ -232,7 +236,7 @@ export function Ticket(props: Props) {
           </fieldset>
 
           {plan && (
-            <div className="sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-4">
+            <div className={SEND_FOOT}>
               <SendBar
                 blocker={blocker}
                 ready={

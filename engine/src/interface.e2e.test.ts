@@ -950,9 +950,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor();
     expect(await tooSmall()).toEqual([]);
 
-    // The lists take the chart's place, the order's window away; a stock picked brings its chart back.
-    await tab('Valeurs').tap();
+    await phone.getByRole('button', { name: "Fermer l'ordre" }).tap();
     await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor({ state: 'hidden' });
+
+    // The lists take the chart's place; a stock picked brings its chart back.
+    await tab('Valeurs').tap();
     expect(await tooSmall()).toEqual([]);
     await phone.getByRole('complementary').getByRole('button', { name: /MSFT/ }).first().tap();
     await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
@@ -973,6 +975,80 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const { display, icons } = (await manifest.json()) as { display: string; icons: { src: string }[] };
     expect(display).toBe('standalone');
     for (const src of [...icons.map((each) => each.src), '/icon-180.png']) expect((await context.request.get(`${url}${src}`)).headers()['content-type'], src).toBe('image/png');
+    await context.close();
+  });
+
+  it('works the chart and an order with a thumb: a candle read, an alert at the height lifted from, the ticket over the whole screen, sent by a slide', async () => {
+    const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
+    await mantraRead(context);
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+    const fingers = await context.newCDPSession(phone);
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', x = 0, y = 0) => fingers.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    const drag = async (from: { x: number; y: number }, right: number) => {
+      await touch('touchStart', from.x, from.y);
+      for (let step = 1; step <= 6; step++) await touch('touchMove', from.x + (right * step) / 6, from.y);
+      await touch('touchEnd');
+    };
+    await phone.goto(url);
+    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
+    const buy = phone.getByRole('button', { name: 'Achat', exact: true });
+    await buy.waitFor();
+    await phone.waitForTimeout(SETTLE_MS);
+    // Nothing floats over the candles: the buttons stand under the canvas.
+    const chart = (await phone.locator('main canvas').first().boundingBox())!;
+    for (const name of ['Achat', 'Vente', /^Demander à Hermes/, 'Réinitialiser la vue']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
+
+    // A finger laid on the chart reads the candle under it; another touch lets it go.
+    const reading = phone.getByRole('status', { name: 'Bougie lue' });
+    await touch('touchStart', chart.x + 120, chart.y + 180);
+    await reading.waitFor();
+    await touch('touchEnd');
+    expect(await reading.innerText()).toMatch(/Ouv\.\s+[\d ,]+\s+Haut\s+[\d ,]+\s+Clôt\.\s+[\d ,]+\s+Bas\s+[\d ,]+/);
+    const alert = phone.getByRole('button', { name: /^Alerte à / });
+    const price = Number((await alert.innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+    await alert.tap();
+    await reading.waitFor({ state: 'hidden' });
+    await expect.poll(async () => ((await (await fetch(`${url}/api/price-alerts`)).json()) as { price: number }[]).map((each) => each.price)).toEqual([price]);
+
+    // Bought: the ticket takes the whole screen, its stop and its target posed from the last price.
+    await buy.tap();
+    const ticket = phone.getByRole('dialog', { name: 'Ordre', exact: true });
+    await ticket.waitFor();
+    await phone.waitForTimeout(SETTLE_MS);
+    expect(await ticket.boundingBox()).toEqual({ x: 0, y: 0, ...devices['iPhone 14'].viewport });
+    expect(await ticket.getByLabel('Ordre avec stop et objectif (outil sur le graphique)').isChecked()).toBe(true);
+    const stop = ticket.getByRole('textbox', { name: 'Stop', exact: true });
+    const posed = await stop.inputValue();
+    await ticket.getByRole('button', { name: 'Stop : plus bas' }).tap();
+    const lowered = await stop.inputValue();
+    expect(Number(lowered.replace(',', '.'))).toBeLessThan(Number(posed.replace(',', '.')));
+    // Looked at on the chart, then come back to: the plan is as it was left.
+    await ticket.getByRole('button', { name: 'Voir sur le graphique' }).tap();
+    await ticket.waitFor({ state: 'hidden' });
+    await buy.tap();
+    expect(await stop.inputValue()).toBe(lowered);
+
+    // The summary, then the slide: cut short, nothing leaves.
+    await ticket.getByRole('button', { name: /^Acheter / }).tap();
+    const thumb = phone.getByRole('slider', { name: /^Glisse pour envoyer/ });
+    await expect.poll(() => thumb.getAttribute('aria-disabled')).toBe('false');
+    await phone.waitForTimeout(SETTLE_MS);
+    const at = (await thumb.boundingBox())!;
+    const from = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+    const room = (await thumb.locator('..').boundingBox())!.width - at.width;
+    const sent: string[] = [];
+    phone.on('request', (request) => request.method() === 'POST' && request.url().endsWith('/api/orders') && sent.push(request.postData() ?? ''));
+    await thumb.tap();
+    await drag(from, room * 0.6);
+    await phone.waitForTimeout(SETTLE_MS);
+    expect(sent).toEqual([]);
+    expect(await thumb.isVisible()).toBe(true);
+    await drag(from, room);
+    await ticket.waitFor({ state: 'hidden' });
+    await phone.getByRole('status').filter({ hasText: /^Achat envoyé/ }).waitFor();
+    expect(sent).toHaveLength(1);
+    expect(JSON.parse(sent[0]!)).toMatchObject({ side: 'LONG', stop: Number(lowered.replace(',', '.')) });
     await context.close();
   });
 

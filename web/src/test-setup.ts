@@ -18,3 +18,5 @@ if (typeof HTMLDialogElement !== 'undefined') {
 if (typeof navigator !== 'undefined') Object.defineProperty(navigator, 'language', { value: 'fr-FR', configurable: true });
 // Nor any layout: an element scrolled into view stays where it is.
 if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= function () {};
+// Nor any width: the page is laid out as on the desk, not as on a phone, unless a test says otherwise.
+if (typeof window !== 'undefined') window.matchMedia ??= () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList;
