@@ -19,7 +19,7 @@ Then the desk sizes the trade from your risk and keeps a record of what you deci
 
 <p align="center">
   <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a close above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min 37)</a> · the demo desk on demo prices, the voice scene replayed</sub>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (2 min 09)</a> · the demo desk on demo prices, the voice scene replayed</sub>
 </p>
 
 Flight Desk is an open-source trading desk for Interactive Brokers, made to work on a trader's discipline. Most
