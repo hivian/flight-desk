@@ -18,7 +18,8 @@ import { registerVoiceTools } from '../../engine/src/mcp/voice-tools.ts';
 import { buildServer } from '../../engine/src/server.ts';
 import { createDeskVoice } from '../../engine/src/voice/desk-voice.ts';
 import { FIRST_LIST } from '../../engine/src/watchlist/watchlists-store.ts';
-import { caption, endCard, labelDemoPrices, launch, say, SHOWCASE_LANG, toMp4, VIEWPORT } from './capture.ts';
+import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
+import { caption, endCard, labelDemoPrices, launch, MA, PROFILE, say, SHOWCASE_LANG, toMp4, VIEWPORT, VOLUME_BARS } from './capture.ts';
 import { SHOWCASE_LIST } from './seed.ts';
 
 // The desk driven by voice, as a silent film and a picture: the bar listens, shows the words heard, Hermes thinks, then
@@ -67,8 +68,10 @@ function analysisOf(bars: readonly Bar[], level: number) {
   const cents = (value: number) => Math.round(value * 100) / 100;
   const shown = (value: number) => (Number.isInteger(value) ? String(value) : say(value.toFixed(2).replace('.', ','), value.toFixed(2)));
   const highest = (from: number, to: number) => bars.slice(from, to).reduce((top, bar) => (bar.high > top.high ? bar : top));
-  const top = highest(-110, -60);
-  const lower = highest(-30, -2);
+  // The fall's last top, then the lower high its bounce stalled at: twice the risk away, the target.
+  const top = highest(-66, -46);
+  const lower = highest(-44, -28);
+  const bounce = highest(-6, -1);
   const low = cents(Math.min(...bars.slice(-60).map((bar) => bar.low)));
   const stop = cents(low - 0.4);
   const target = cents(lower.high);
@@ -76,6 +79,8 @@ function analysisOf(bars: readonly Bar[], level: number) {
   const at = (bar: Bar, price: number) => ({ time: DESK_CLOCK.format(bar.time), price });
   // A level across the chart, named on its left.
   const named = (price: number, text: string, textPosition = 'above') => ({ tool: 'horizontalStraightLine' as const, points: [at(bars.at(-1)!, price)], style: { text, textAlign: 'left', textPosition } });
+  // A zone, from the fall's top on.
+  const zone = (high: number, below: number, text: string) => ({ tool: 'rect' as const, points: [at(top, high), at(bars.at(-1)!, below)], style: { extend: 'right', text, textAlign: 'left', textBaseline: 'middle' } });
   const analysis = say(
     [
       `Nvidia baisse encore en 15 minutes : plus hauts plus bas, plus bas plus bas. Pas d’achat pour l’instant : le rebond n’est vrai qu’à la clôture au-dessus de ${l}.`,
@@ -84,7 +89,7 @@ function analysisOf(bars: readonly Bar[], level: number) {
       `- Le plus bas à ${lo} est la dernière défense.`,
       `- Une clôture au-dessus de ${l}, et la route s’ouvre vers ${tp}.`,
       '## Niveaux',
-      `- ${tp} — dernier sommet descendant, premier objectif`,
+      `- ${tp} — zone des vendeurs, premier objectif`,
       `- ${l} — clôture au-dessus : rebond confirmé, entrée`,
       `- ${lo} — le plus bas, invalidation`,
       '## Scénarios',
@@ -102,7 +107,7 @@ function analysisOf(bars: readonly Bar[], level: number) {
       `- The low at ${lo} is the last line of defence.`,
       `- A close above ${l}, and the way opens to ${tp}.`,
       '## Levels',
-      `- ${tp} — last lower high, first target`,
+      `- ${tp} — the sellers’ zone, first target`,
       `- ${l} — a close above: the bounce confirmed, entry`,
       `- ${lo} — the low, invalidation`,
       '## Scenarios',
@@ -119,10 +124,10 @@ function analysisOf(bars: readonly Bar[], level: number) {
     bias: 'haussier' as const,
     plan: { entry: level, stop, target, invalidation: say(`Clôture sous ${lo}.`, `A close below ${lo}.`) },
     drawings: [
-      { tool: 'segment' as const, points: [at(top, top.high), at(lower, lower.high)], style: { text: say('Sommets descendants', 'Falling highs'), textAlign: 'center', textPosition: 'above' } },
-      named(target, say('Premier objectif', 'First target')),
+      { tool: 'segment' as const, points: [at(lower, lower.high), at(bounce, bounce.high)], style: { text: say('Sommets descendants', 'Falling highs'), textAlign: 'center', textPosition: 'above' } },
+      zone(target, cents(target - 1.4), say('Vendeurs', 'Sellers')),
+      zone(cents(low + 0.9), low, say('Dernière défense', 'Last line of defence')),
       named(level, say('Clôture au-dessus : rebond confirmé', 'A close above: the bounce confirmed')),
-      named(low, say('Invalidation', 'Invalidation'), 'below'),
     ],
   };
 }
@@ -246,6 +251,9 @@ export async function voiceFilm(
       [THEME_STORAGE_KEY, LANGUAGE_STORAGE_KEY, SHOWCASE_LANG, MIC_RATE] as const,
     );
     await page.request.put(new URL(`/api/prefs/language`, url).href, { data: JSON.stringify(SHOWCASE_LANG), headers: { 'content-type': 'application/json' } });
+    // The demo's volumes are even: its strong and weak bars told apart from half and one and a half times the average.
+    const volume = { ...VOLUME_BARS, params: [20, 30, 0, 1.5, 0.55] };
+    await page.request.put(new URL('/api/prefs/chart', url).href, { data: JSON.stringify({ version: CHART_PREFS_VERSION, period: '15m', indicators: [MA, PROFILE, volume] }), headers: { 'content-type': 'application/json' } });
     // Each sentence the page sends: the words heard shown, a moment to think, then his voice.
     let turn = 0;
     let session = '';
