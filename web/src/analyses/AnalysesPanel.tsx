@@ -9,7 +9,7 @@ import { formatPct, formatQuote } from '../../../shared/format.ts';
 import { PERIOD_TITLE } from '../topbar/periods.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { API } from '../../../shared/api.ts';
-import { moveOf, netMoveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
+import { moveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
 import { getJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
@@ -43,7 +43,7 @@ function recordLine({ minCalls, horizons, plans }: AnalysisRecord): string | nul
     .map((h) =>
       h.right === null
         ? t('{count} appel à {sessions} séances', { count: h.calls, sessions: h.sessions })
-        : t('{right}/{calls} justes à {sessions} séances ({net} net en moyenne)', { right: h.right, calls: h.calls, sessions: h.sessions, net: movePercent(h.averageNetPct!) }),
+        : t('{right}/{calls} justes à {sessions} séances ({move} en moyenne)', { right: h.right, calls: h.calls, sessions: h.sessions, move: movePercent(h.averageMovePct!) }),
     );
   if (plans.calls > 0)
     parts.push(
@@ -53,7 +53,7 @@ function recordLine({ minCalls, horizons, plans }: AnalysisRecord): string | nul
     );
   if (parts.length === 0) return null;
   const few = horizons.some((h) => h.calls > 0 && h.right === null) || (plans.calls > 0 && plans.hits === null);
-  return `${t('Bilan de Hermes contre le S&P 500 : {record}', { record: parts.join(' · ') })}${few ? ` (${t('aucun taux sous {min} appels', { min: minCalls })})` : ''}`;
+  return `${t('Bilan de Hermes : {record}', { record: parts.join(' · ') })}${few ? ` (${t('aucun taux sous {min} appels', { min: minCalls })})` : ''}`;
 }
 
 // Hermes' mark, the caduceus: the herald's winged staff, two serpents about it. His bubble's sign, the head of his
@@ -308,7 +308,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
     return () => cancelAnimationFrame(frame);
   }, [hidden]);
   const recordRead = recordText && (
-    <p className="text-2xs text-muted" title={t('Analyses sur un jour et plus, biais jugé sur l’écart avec le S&P 500, plan sur le niveau touché en premier en 20 séances')}>
+    <p className="text-2xs text-muted" title={t('Analyses sur un jour et plus, le biais juste quand le cours est allé dans son sens, plan sur le niveau touché en premier en 20 séances')}>
       {recordText}
     </p>
   );
@@ -393,19 +393,14 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               <span>{DATE_TIME.format(analysis.requestedAt)}</span>
               <span>{PERIOD_TITLE[analysis.period]}</span>
               {analysis.bias && <span className={`font-bold capitalize ${BIAS_CLASS[analysis.bias]}`}>{BIAS_LABEL[analysis.bias]}</span>}
-              {/* What the price did after it, net of the market's move once read, signed its bias' way: green, the bias was right. */}
+              {/* What the price did after it, signed its bias' way: green, the bias was right. */}
               {SCORE_SESSIONS.map((sessions) => {
-                const net = netMoveOf(analysis, sessions);
-                const move = net ?? moveOf(analysis, sessions);
+                const move = moveOf(analysis, sessions);
                 return move === null ? null : (
                   <span
                     key={sessions}
                     className={`tabular-nums ${move > 0 ? 'text-good-ink' : 'text-critical-ink'}`}
-                    title={
-                      net === null
-                        ? t('Cours {sessions} séances après, par rapport à la clôture du jour de l’analyse', { sessions })
-                        : t('Écart avec le S&P 500 sur les {sessions} séances après le jour de l’analyse, dans le sens du biais', { sessions })
-                    }
+                    title={t('Cours {sessions} séances après, par rapport à la clôture du jour de l’analyse, dans le sens du biais', { sessions })}
                   >
                     {movePercent(move)} · {t('{sessions} séances', { sessions })}
                   </span>

@@ -139,11 +139,6 @@ export class SimulatedBroker implements BrokerGateway {
     return this.#market.bars(symbol, period, to, session);
   }
 
-  // The S&P 500 by its ETF: the market has no index.
-  benchmarkBars(): Promise<Bar[]> {
-    return this.#market.bars('SPY', '1D');
-  }
-
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session?: ChartSession): () => void {
     return this.#market.onBar(symbol, period, listener, session);
   }

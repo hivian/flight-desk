@@ -234,11 +234,6 @@ export class IbkrDouble implements BrokerGateway {
     return series ? pageOf(series.bars, to) : [];
   }
 
-  // The generated S&P 500.
-  benchmarkBars(): Promise<Bar[]> {
-    return this.bars('SPX.IND', '1D');
-  }
-
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, _session?: ChartSession): () => void {
     this.#seriesFor(symbol, period);
     const key = `${symbol}|${period}`;
