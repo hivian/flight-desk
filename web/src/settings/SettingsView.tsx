@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import type { SessionState } from '../../../shared/schemas.ts';
+import { DeviceForm, signOff } from './DeviceForm.tsx';
 import { useNotificationPrefs } from './notification-prefs.ts';
 import { useHermesPrefs } from './hermes-prefs.ts';
 import { closeSession, errorText } from '../api.ts';
@@ -93,8 +94,9 @@ export function SettingsView() {
               </div>
             </details>
           </Block>
-          <Block id="settings-notifications" title={t('Notifications')} lead={t('Les alertes à l’écran et leur son, et ce qui part aussi sur Discord et par mail.')}>
+          <Block id="settings-notifications" title={t('Notifications')} lead={t('Les notifications de cet appareil, les alertes à l’écran et leur son, et ce qui part aussi sur Discord et par mail.')}>
             <div className="grid gap-4 desk:grid-cols-2">
+              <DeviceForm />
               <AlertsSection />
               <MailForm />
               <HermesSettingsForm part="alerts" hermes={hermes} />
@@ -216,10 +218,10 @@ function SessionSection() {
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
         <h3 className="font-bold text-ink">{t('Session')}</h3>
-        <p className="mt-1 text-2xs text-muted">{t('Ouverte avec le mot de passe du poste. Fermée, le poste le demande à nouveau dans ce navigateur.')}</p>
+        <p className="mt-1 text-2xs text-muted">{t('Ouverte avec le mot de passe du poste. Fermée, le poste le demande à nouveau dans ce navigateur, qui ne reçoit plus ses notifications.')}</p>
       </div>
       <div className="flex items-center gap-3">
-        <button type="button" onClick={() => closeSession().catch((failure: unknown) => setError(errorText(failure)))} className="btn btn-secondary">
+        <button type="button" onClick={() => signOff().catch(() => undefined).then(closeSession).catch((failure: unknown) => setError(errorText(failure)))} className="btn btn-secondary">
           {t('Se déconnecter')}
         </button>
         {error && (

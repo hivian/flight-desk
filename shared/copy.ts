@@ -2,7 +2,7 @@ import { formatCount, formatPct, formatQuote } from './format.ts';
 import { msg, t, translated } from './i18n.ts';
 import { deskTimeZone } from './time.ts';
 import type { MarketRefusal, PlanIssue } from './risk.ts';
-import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice, type Tif } from './schemas.ts';
+import { foreignListing, indexTicker, isMetal, type Check, type CloseUnit, type CoachingKind, type LimitChangeKind, type OrderType, type PlanLevel, type Quotes, type QuoteSession, type ReviewVerdict, type RuleStatus, type Side, type AccountChoice, type Tif } from './schemas.ts';
 
 // The desk's words, in French here and read in its language (translated tables, t() sentences): the trading vocabulary
 // kept the same everywhere, on the page, in the engine's refusals and in the alerts to Hermes.
@@ -33,6 +33,16 @@ export const MODE_COPY = translated<Record<AccountChoice, { account: string; mon
 
 // Where the account's orders go, in the trader's messages: at IBKR on the paper and live accounts, or in the Simulation.
 export const atBroker = (simulated: boolean | undefined) => (simulated ? t('dans la Simulation') : t('chez IBKR'));
+
+// What a note of Hermes is, in the journal and in its notice; one on a stock goes by « Par valeur » in the journal.
+export const NOTE_LABEL: Record<CoachingKind | 'stock', string> = translated({
+  weekly: msg('Revue de la semaine'),
+  review: msg("Revue d'observation"),
+  signal: msg('Signal du jour'),
+  stock: msg('Par valeur'),
+  note: msg('Note'),
+  conversation: msg('Conversation'),
+});
 
 // The unit of a price alert that waits for a bar's close: « clôture 1 h ».
 export const CLOSE_UNIT_COPY = translated<Record<CloseUnit, string>>({

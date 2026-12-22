@@ -22,6 +22,7 @@ import { createCompanyStore } from './fundamentals/company.ts';
 import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
 import type { BrokerExecution } from './broker/gateway.ts';
 import type { PriceAlert } from '../../shared/schemas.ts';
+import { noticeOf, type Notice } from '../../shared/notices.ts';
 import { addDays, deskDay } from '../../shared/time.ts';
 
 // The chart, the panes, the menus and the pages in a real browser, against the built interface served by the engine
@@ -1097,6 +1098,52 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(sent).toHaveLength(1);
     expect(JSON.parse(sent[0]!)).toMatchObject({ side: 'LONG', stop: Number(lowered.replace(',', '.')) });
     await context.close();
+  });
+
+  it('shows a notification sent to a phone, and opens the desk on what it is about when it is touched', async () => {
+    // The whole browser: the light one of the other tests has no notifications. Kept off the machine's own bus, or they
+    // would go to its desktop.
+    const whole = await chromium.launch({ channel: 'chromium', env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:' } });
+    const context = await whole.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
+    await mantraRead(context);
+    await context.grantPermissions(['notifications'], { origin: new URL(url).origin });
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+    // The desk closed: the notification's address opens it there, and leaves nothing in the bar.
+    await phone.goto(`${url}/?open=${encodeURIComponent(JSON.stringify({ page: 'chart', symbol: 'MSFT' }))}`);
+    await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
+    expect(new URL(phone.url()).search).toBe('');
+
+    // The desk open: the service worker shows what the engine sent, then tells the page.
+    const started = context.waitForEvent('serviceworker');
+    await phone.evaluate(() => navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).then(() => undefined));
+    const worker = await started;
+    const push = await context.newCDPSession(phone);
+    const registered = new Promise<string>((done) => push.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => registrations[0] && done(registrations[0].registrationId)));
+    await push.send('ServiceWorker.enable');
+    const registrationId = await registered;
+    const touch = async (notice: Notice) => {
+      await push.send('ServiceWorker.deliverPushMessage', { origin: new URL(url).origin, registrationId, data: JSON.stringify(notice) });
+      const shown = () => worker.evaluate(async () => (await (self as unknown as { registration: ServiceWorkerRegistration }).registration.getNotifications()).map(({ title, body }) => ({ title, body })));
+      await expect.poll(shown, { timeout: STEP_TIMEOUT_MS }).toEqual([{ title: notice.title, body: notice.body }]);
+      await worker.evaluate(async () => {
+        const scope = self as unknown as { registration: ServiceWorkerRegistration; NotificationEvent: new (type: string, init: { notification: Notification }) => Event };
+        const [notification] = await scope.registration.getNotifications();
+        self.dispatchEvent(new scope.NotificationEvent('notificationclick', { notification: notification! }));
+      });
+      await expect.poll(shown, { timeout: STEP_TIMEOUT_MS }).toEqual([]);
+    };
+    const fill = noticeOf(STREAM_EVENT.fill, { at: 1, symbol: 'MSFT', currency: 'USD', action: 'SELL', qty: 40, price: 412.5, role: 'stop' })!;
+    await touch(fill);
+    await phone.getByRole('region', { name: 'Trades', exact: true }).waitFor();
+    await touch(noticeOf(STREAM_EVENT.note, { id: 1, kind: 'signal', body: 'MSFT au-dessus de 410.', writtenAt: 1, symbol: 'MSFT' })!);
+    await phone.getByRole('region', { name: 'Journal', exact: true }).waitFor();
+    expect(await phone.getByRole('radio', { name: /^Signaux/ }).getAttribute('aria-checked')).toBe('true');
+    await touch(noticeOf(STREAM_EVENT.analysis, { id: 'gone', symbol: 'MSFT', period: '1D', status: 'done', answer: 'Haussier.' })!);
+    await phone.getByRole('region', { name: 'Hermes' }).getByLabel('Question à Hermes').waitFor();
+    await touch(noticeOf(STREAM_EVENT.alert, { key: 'margin-low', message: '**Réserve de marge basse**\n12 %.', at: 1 })!);
+    await phone.getByRole('region', { name: 'Maintenant' }).waitFor();
+    await whole.close();
   });
 
   it('clears every indicator and every drawing from the chart’s context menu', async () => {

@@ -1,6 +1,6 @@
 import { useState, type RefObject } from 'react';
 import { t } from '../../../shared/i18n.ts';
-import type { FootNotice } from '../shell/fill-notice.ts';
+import type { FootNotice } from '../../../shared/notices.ts';
 import { copyImage, type Snapshot } from './snapshot.ts';
 import type { Shot } from './SnapshotPreview.tsx';
 

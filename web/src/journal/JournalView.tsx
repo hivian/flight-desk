@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
-import type { CoachingKind, CoachingNote, JournalRead } from '../../../shared/schemas.ts';
+import { NOTE_LABEL } from '../../../shared/copy.ts';
+import type { CoachingNote, JournalRead } from '../../../shared/schemas.ts';
 import { listen } from '../api.ts';
 import { dateFormat } from '../format.ts';
 import { LoadState, Segmented, ViewHeader } from '../ui.tsx';
@@ -12,17 +13,9 @@ const WRITTEN = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', hou
 // The journal's sections besides Tout. A note about one stock (the Sunday notes on the account's stocks) is in Par
 // valeur; a note about none (an older one of those, a correction) shows under Tout only.
 type Section = 'signal' | 'stock' | 'review' | 'conversation';
-export const sectionOf = (note: CoachingNote): Section | null =>
+export const sectionOf = (note: Pick<CoachingNote, 'kind' | 'symbol'>): Section | null =>
   note.kind === 'note' ? (note.symbol ? 'stock' : null) : note.kind === 'weekly' || note.kind === 'review' ? 'review' : note.kind;
 
-export const NOTE_LABEL: Record<CoachingKind | 'stock', string> = translated({
-  weekly: msg('Revue de la semaine'),
-  review: msg("Revue d'observation"),
-  signal: msg('Signal du jour'),
-  stock: msg('Par valeur'),
-  note: msg('Note'),
-  conversation: msg('Conversation'),
-});
 // An accent per section, from the desk's tokens and kept to their meaning: caution's amber for the signal, the day's
 // irregularity worth a look; the plan's cyan for the reviews, which judge whether it was kept. Hermes' gold is too close
 // to the amber to tell apart (docs/DESIGN.md): conversations in ink, the notes by stock quiet.
