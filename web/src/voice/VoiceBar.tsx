@@ -22,11 +22,11 @@ const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, str
 // The sound as a wave, the low notes of a voice in the middle and the higher ones out to both sides, over its band (some
 // 100 Hz to 4 kHz). Drawn at twice its CSS size. It keeps a wave's shape, quiet (a row of dots read as nothing at all) or
 // loud (a block).
-const METER = { bars: 15, width: 116, height: 52, bar: 4 };
+const METER = { bars: 15, width: 116, height: 36, bar: 4 };
 const MIDDLE = (METER.bars - 1) / 2;
 const barHeightAt = (away: number, level: number) => {
   const swell = Math.cos((away / (MIDDLE + 1)) * (Math.PI / 2));
-  return Math.max(8 + 12 * swell, level * METER.height * (0.4 + 0.6 * swell));
+  return Math.max(6 + 10 * swell, level * METER.height * (0.4 + 0.6 * swell));
 };
 // A word and the key that stands for it, on one line of writing, the key quieter; no key on a phone.
 const Keyed = ({ word }: { word: string }) => (
@@ -37,8 +37,8 @@ const Keyed = ({ word }: { word: string }) => (
 );
 
 // The spoken conversation, a lamp at the foot of the screen beside Hermes' bubble, over the side column and clear of
-// the chart (its tags, its price axis, its volume pane), on one line: his mark, or the sound in its place while someone
-// speaks; what he is doing; the key's next step on a button (talk, send, cut him off); a button that closes it, as
+// the chart (its tags, its price axis, its volume pane): his mark, or the sound in its place while someone speaks, and
+// under it what he is doing; the key's next step on a button (talk, send, cut him off); a button that closes it, as
 // Escape does. Its rim lights up while the microphone is open.
 // Above it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order
 // prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
@@ -93,18 +93,26 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           aria-live="polite"
           data-session={voice.session() ?? undefined}
           data-live={state === 'listening' || undefined}
-          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-1.5 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5 max-desk:text-sm"
+          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-2 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5 max-desk:text-sm"
         >
-          {sounding ? (
-            <canvas ref={canvas} width={METER.width} height={METER.height} aria-hidden="true" className="mr-1 h-[26px] w-[58px] shrink-0" />
-          ) : (
-            state !== 'off' && (
-              <span aria-hidden="true" className={`grid w-5 shrink-0 place-items-center ${state === 'waiting' ? '' : 'motion-safe:animate-pulse'}`}>
-                <Caduceus size={16} />
-              </span>
-            )
+          {error && state !== 'off' && (
+            <span aria-hidden="true" className="shrink-0">
+              <Caduceus size={16} />
+            </span>
           )}
-          <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
+          {error && <span className="min-w-0 flex-1">{error}</span>}
+          {!error && state !== 'off' && (
+            <span className="grid min-w-19 justify-items-center gap-[3px] text-2xs leading-none whitespace-nowrap max-desk:text-xs max-desk:leading-none">
+              {sounding ? (
+                <canvas ref={canvas} width={METER.width} height={METER.height} aria-hidden="true" className="h-[18px] w-[58px]" />
+              ) : (
+                <span aria-hidden="true" className={`grid h-[18px] place-items-center ${state === 'waiting' ? '' : 'motion-safe:animate-pulse'}`}>
+                  <Caduceus size={16} />
+                </span>
+              )}
+              {STATE_LABEL[state]}
+            </span>
+          )}
           {state !== 'opening' && state !== 'off' && (
             <button type="button" onClick={voice.talk} className="touch flex items-center font-bold whitespace-nowrap">
               {/* The pill, lower than the button a finger touches. */}
