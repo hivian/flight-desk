@@ -1061,6 +1061,7 @@ export const EN: Record<string, string | Plural> = {
 
   // Performance: account, calendar, curves, years, notes, statements
   faible: 'weak',
+  fort: 'strong',
   'à surveiller': 'to watch',
   confortable: 'comfortable',
   'Avant liquidation': 'Before liquidation',
