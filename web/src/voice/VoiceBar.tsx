@@ -19,18 +19,33 @@ const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, str
   thinking: msg('Couper'),
   speaking: msg('Couper'),
 });
-// The sound as a wave, the low notes of a voice in the middle and the higher ones out to both sides, over its band (some
-// 100 Hz to 4 kHz). Drawn at twice its CSS size. Quiet, a few short bars in the middle; it opens out as someone speaks.
-const METER = { bars: 15, width: 116, height: 36, bar: 4 };
+// A line under the words, as wide as them, drawn at twice its CSS size. Flat while nobody speaks; the sound lifts it into
+// bars, the low notes of a voice in the middle and the higher ones out to both sides, over its band (some 100 Hz to
+// 4 kHz); a light slides along it while Hermes thinks.
+const METER = { width: 196, height: 28, line: 4, bars: 25, slide: 60, slideMs: 1_100 };
 const MIDDLE = (METER.bars - 1) / 2;
-const RESTING = [14, 11, 7];
 // A room's own hum, under a voice: no bar for it.
 const HUM = 0.25;
-const barHeightAt = (away: number, level: number) => {
-  const swell = Math.cos((away / (MIDDLE + 1)) * (Math.PI / 2));
-  const height = Math.max(0, (level - HUM) / (1 - HUM)) * METER.height * (0.4 + 0.6 * swell);
-  return Math.max(RESTING[away] ?? 0, height < METER.bar ? 0 : height);
-};
+function drawMeter(draw: CanvasRenderingContext2D, levels: Uint8Array | null, slide: number | null) {
+  const { width, height, line, bars } = METER;
+  const bar = (x: number, w: number, h: number) => {
+    draw.beginPath();
+    draw.roundRect(x, (height - h) / 2, w, h, line / 2);
+    draw.fill();
+  };
+  draw.clearRect(0, 0, width, height);
+  draw.globalAlpha = 0.3;
+  bar(0, width, line);
+  draw.globalAlpha = 1;
+  if (slide !== null) bar(slide * (width - METER.slide), METER.slide, line);
+  if (!levels) return;
+  for (let i = 0; i < bars; i++) {
+    const away = Math.abs(i - MIDDLE);
+    const level = Math.max(0, ((levels[2 + Math.floor(away * 2.4)] ?? 0) / 255 - HUM) / (1 - HUM));
+    const tall = level * height * (0.4 + 0.6 * Math.cos((away / (MIDDLE + 1)) * (Math.PI / 2)));
+    if (tall > line) bar(i * ((width - line) / (bars - 1)), line, tall);
+  }
+}
 // A word and the key that stands for it, on one line of writing, the key quieter; no key on a phone.
 const Keyed = ({ word }: { word: string }) => (
   <span className="flex items-baseline gap-1 leading-none">
@@ -40,8 +55,7 @@ const Keyed = ({ word }: { word: string }) => (
 );
 
 // The spoken conversation, a lamp at the foot of the screen beside Hermes' bubble, over the side column and clear of
-// the chart (its tags, its price axis, its volume pane): his mark, or the sound in its place while someone speaks, and
-// under it what he is doing; the key's next step on a button (talk, send, cut him off); a button that closes it, as
+// the chart (its tags, its price axis, its volume pane): what Hermes is doing, the sound on a line under it; the key's next step on a button (talk, send, cut him off); a button that closes it, as
 // Escape does. Its rim lights up while the microphone is open.
 // Above it, the trader's last words as Hermes heard them, and a card for each thing he did on the desk: an order
 // prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
@@ -50,35 +64,27 @@ const Keyed = ({ word }: { word: string }) => (
 export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
-  const sounding = state === 'listening' || state === 'speaking';
 
   useEffect(() => {
     const target = canvas.current;
-    if (!sounding || !target) return;
+    if (!target) return;
     const draw = target.getContext('2d')!;
-    const lamp = getComputedStyle(target).color;
+    draw.fillStyle = getComputedStyle(target).color;
     const levels = new Uint8Array(64);
+    const sounding = state === 'listening' || state === 'speaking';
+    const sliding = state === 'thinking' && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     const paint = () => {
-      const source = analyser();
-      if (source) source.getByteFrequencyData(levels);
-      else levels.fill(0);
-      const { width, height } = target;
-      draw.clearRect(0, 0, width, height);
-      draw.fillStyle = lamp;
-      const step = (width - METER.bar) / (METER.bars - 1);
-      for (let i = 0; i < METER.bars; i++) {
-        const away = Math.abs(i - MIDDLE);
-        const barHeight = barHeightAt(away, (levels[2 + away * 4] ?? 0) / 255);
-        draw.beginPath();
-        draw.roundRect(i * step, (height - barHeight) / 2, METER.bar, barHeight, METER.bar / 2);
-        draw.fill();
-      }
-      frame = requestAnimationFrame(paint);
+      const source = sounding ? analyser() : null;
+      source?.getByteFrequencyData(levels);
+      // There and back, slower at the ends; in the middle for who wants no motion.
+      const slide = state !== 'thinking' ? null : sliding ? (1 - Math.cos((performance.now() / METER.slideMs) * Math.PI)) / 2 : 0.5;
+      drawMeter(draw, source ? levels : null, slide);
+      if (sounding || sliding) frame = requestAnimationFrame(paint);
     };
     paint();
     return () => cancelAnimationFrame(frame);
-  }, [sounding, analyser]);
+  }, [state, error, analyser]);
 
   if (state === 'off' && !error) return null;
   // Open, in the place of the button that opened it, left of the bubble, over the side column; closed on a failure,
@@ -96,7 +102,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           aria-live="polite"
           data-session={voice.session() ?? undefined}
           data-live={state === 'listening' || undefined}
-          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-2 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5 max-desk:text-sm"
+          className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-2.5 rounded-[24px] border py-1.5 pr-2.5 pl-4 text-xs max-desk:py-0.5 max-desk:text-sm"
         >
           {error && state !== 'off' && (
             <span aria-hidden="true" className="shrink-0">
@@ -105,26 +111,20 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           )}
           {error && <span className="min-w-0 flex-1">{error}</span>}
           {!error && state !== 'off' && (
-            <span className="grid min-w-19 justify-items-center gap-[3px] text-2xs leading-none whitespace-nowrap max-desk:text-xs max-desk:leading-none">
-              {sounding ? (
-                <canvas ref={canvas} width={METER.width} height={METER.height} aria-hidden="true" className="h-[18px] w-[58px]" />
-              ) : (
-                <span aria-hidden="true" className={`grid h-[18px] place-items-center ${state === 'waiting' ? '' : 'motion-safe:animate-pulse'}`}>
-                  <Caduceus size={16} />
-                </span>
-              )}
-              {STATE_LABEL[state]}
+            <span className="grid gap-[3px]">
+              <span className="hermes-voice-state text-2xs leading-[14px] whitespace-nowrap">{STATE_LABEL[state]}</span>
+              <canvas ref={canvas} width={METER.width} height={METER.height} aria-hidden="true" className="h-[14px] w-[98px]" />
             </span>
           )}
           {state !== 'opening' && state !== 'off' && (
             <button type="button" onClick={voice.talk} className="touch flex items-center font-bold whitespace-nowrap">
               {/* The pill, lower than the button a finger touches. */}
-              <span data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step flex h-6 items-center rounded-full px-2.5 max-desk:h-8 max-desk:px-3.5">
+              <span data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step flex h-6 min-w-[86px] items-center justify-center rounded-full px-2.5 max-desk:h-8 max-desk:px-3.5">
                 <Keyed word={TALK_LABEL[state]} />
               </span>
             </button>
           )}
-          <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -ml-0.5 grid size-7 shrink-0 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">
+          <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -ml-1.5 grid size-6 shrink-0 max-desk:size-7 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">
             <Cross letter="×" />
           </button>
         </div>
