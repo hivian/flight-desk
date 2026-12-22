@@ -5,7 +5,7 @@ import { homeAssistantNotifier, spokenVerdict } from './home-assistant.ts';
 const analysis: ChartAnalysis = {
   id: 'a1', symbol: 'NVDA', period: '1D', kind: 'standard', question: '', indicators: [], visible: null, session: 'regular', status: 'done',
   answer: 'Haussier à **trois semaines** : la correction est finie.\nLe volume confirme.\n## En bref\n- détail',
-  bias: 'haussier', outcome: { closeAt: null, close5: null, close20: null, benchmarkAt: null, benchmark5: null, benchmark20: null, planHit: null }, chosenIndicators: [], drawingIds: [], plan: null, requestedAt: 1, answeredAt: 2,
+  bias: 'haussier', outcome: { closeAt: null, close5: null, close20: null, planHit: null }, chosenIndicators: [], drawingIds: [], plan: null, requestedAt: 1, answeredAt: 2,
 };
 
 describe('Home Assistant notifier', () => {

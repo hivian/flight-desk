@@ -100,8 +100,6 @@ export interface BrokerGateway {
   // The ISIN of a stock whose instrument names none, found elsewhere: the Simulation's (fundamentals/us-isins.ts), null
   // when none is found; absent from a broker whose instruments name theirs (IBKR).
   isinFor?(symbol: string): Promise<string | null>;
-  // The S&P 500's daily bars, the market Hermes' calls are scored against; absent from a broker without them.
-  benchmarkBars?(): Promise<Bar[]>;
   // The broker's market scanner, asked once: the listings it ranks first on that market, followed or not.
   scan(code: ScanCode, market: ScanMarket): Promise<ScanRow[]>;
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session?: ChartSession): () => void;

@@ -467,7 +467,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   void every('broker', CLOSE_ALERT_MS, 'Alertes à la clôture non vérifiées', async () => {
     for (const alert of await closeWatch(Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
   });
-  void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D'), async () => (await gateway.benchmarkBars?.()) ?? []));
+  void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D')));
   // A request Hermes never answers is given up after a while and told to the pages, which would wait for ever.
   void every('desk', ANALYSIS_SWEEP_MS, 'Analyses sans réponse non closes', () => {
     const at = Date.now();

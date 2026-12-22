@@ -1035,15 +1035,11 @@ export const AnalysisPlan = z.object({ entry: Price, stop: Price, target: Price,
 export type AnalysisPlan = z.infer<typeof AnalysisPlan>;
 // Which of a plan's target or stop the price touched first within twenty sessions.
 export type PlanHit = 'target' | 'stop' | 'neither';
-// The S&P 500's closes on the same days as the stock's, and the plan's first level touched: null on an analysis scored
-// before them, until it is read again.
+// The stock's closes on the analysis' day and after it, and the plan's first level touched: null until they come.
 export type AnalysisOutcome = {
   closeAt: number | null;
   close5: number | null;
   close20: number | null;
-  benchmarkAt: number | null;
-  benchmark5: number | null;
-  benchmark20: number | null;
   planHit: PlanHit | null;
 };
 export type ChartAnalysis = AnalysisRequest & {

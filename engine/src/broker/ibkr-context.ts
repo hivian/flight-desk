@@ -60,8 +60,6 @@ function keptBars(ib: IBApiNext, name: string, contract: Contract, duration: str
 }
 const indexCloses = (ib: IBApiNext, name: keyof typeof INDEX, duration: string, now: number) => keptBars(ib, name, INDEX[name], duration, now).then(closesOf);
 const etfCloses = (ib: IBApiNext, etf: string, now: number) => keptBars(ib, etf, { symbol: etf, secType: SecType.STK, exchange: 'SMART', currency: 'USD' }, YEAR, now).then(closesOf);
-// The S&P 500's year of daily bars, the one the relative strength reads: Hermes' calls are scored against it.
-export const benchmarkBarsOf = (ib: IBApiNext, now: number) => keptBars(ib, 'SPX', INDEX.SPX, YEAR, now);
 
 // The shortable ticks (generic tick 236) from a live subscription, closed once the shares to borrow came, or the
 // level alone when they take too long; the ticks come seconds after the quote.

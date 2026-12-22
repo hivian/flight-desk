@@ -49,7 +49,7 @@ import { CANCELLED_STATUSES, INACTIVE_STATUS,
   type RawOrder,
   positionsAfter, textOf } from './ibkr-mapping.ts';
 import { msg, t } from '../../../shared/i18n.ts';
-import { benchmarkBarsOf, marketContextOf } from './ibkr-context.ts';
+import { marketContextOf } from './ibkr-context.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
 import { deskDay } from '../../../shared/time.ts';
 
@@ -732,10 +732,6 @@ export class IbkrGateway implements BrokerGateway {
     this.#contexts.set(symbol, { at: now, value });
     value.catch(() => this.#contexts.delete(symbol));
     return value;
-  }
-
-  benchmarkBars(): Promise<Bar[]> {
-    return this.#whileConnected(() => benchmarkBarsOf(this.#ib, Date.now()), CONTEXT_TIMEOUT_MS);
   }
 
   // The rows IBKR lists first, then the scan cancelled (take): no standing subscription, IBKR holding 10 at most. Each
