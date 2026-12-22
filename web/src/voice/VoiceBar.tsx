@@ -19,9 +19,22 @@ const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, str
   thinking: msg('Couper'),
   speaking: msg('Couper'),
 });
-const BARS = 7;
-// The key beside the word it stands for, quieter than it; none on a phone.
-const KEY = 'font-sans text-[10px] leading-none font-normal opacity-70 pointer-coarse:hidden';
+// The sound as a wave, the low notes of a voice in the middle and the higher ones out to both sides, over its band (some
+// 100 Hz to 4 kHz). Drawn at twice its CSS size. It keeps a wave's shape, quiet (a row of dots read as nothing at all) or
+// loud (a block).
+const METER = { bars: 15, width: 116, height: 52, bar: 4 };
+const MIDDLE = (METER.bars - 1) / 2;
+const barHeightAt = (away: number, level: number) => {
+  const swell = Math.cos((away / (MIDDLE + 1)) * (Math.PI / 2));
+  return Math.max(8 + 12 * swell, level * METER.height * (0.4 + 0.6 * swell));
+};
+// A word and the key that stands for it, on one line of writing, the key quieter; no key on a phone.
+const Keyed = ({ word }: { word: string }) => (
+  <span className="flex items-baseline gap-1 leading-none">
+    {word}
+    <kbd className="font-sans text-[10px] leading-none font-normal opacity-70 pointer-coarse:hidden">{VOICE_KEY}</kbd>
+  </span>
+);
 
 // The spoken conversation, a lamp at the foot of the screen beside Hermes' bubble, over the side column and clear of
 // the chart (its tags, its price axis, its volume pane), on one line: his mark, or the sound in its place while someone
@@ -50,12 +63,13 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
       const { width, height } = target;
       draw.clearRect(0, 0, width, height);
       draw.fillStyle = lamp;
-      const gap = 2;
-      const barWidth = (width - gap * (BARS - 1)) / BARS;
-      for (let i = 0; i < BARS; i++) {
-        // The voice's band (some 100 Hz to 4 kHz) spread over the bars, a breath of height when quiet.
-        const barHeight = Math.max(6, ((levels[2 + i * 4] ?? 0) / 255) * height);
-        draw.fillRect(i * (barWidth + gap), (height - barHeight) / 2, barWidth, barHeight);
+      const step = (width - METER.bar) / (METER.bars - 1);
+      for (let i = 0; i < METER.bars; i++) {
+        const away = Math.abs(i - MIDDLE);
+        const barHeight = barHeightAt(away, (levels[2 + away * 4] ?? 0) / 255);
+        draw.beginPath();
+        draw.roundRect(i * step, (height - barHeight) / 2, METER.bar, barHeight, METER.bar / 2);
+        draw.fill();
       }
       frame = requestAnimationFrame(paint);
     };
@@ -81,9 +95,8 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           data-live={state === 'listening' || undefined}
           className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-1.5 rounded-[24px] border py-1.5 pr-2 pl-3.5 text-xs max-desk:py-0.5 max-desk:text-sm"
         >
-          {/* Drawn at twice its CSS size. */}
           {sounding ? (
-            <canvas ref={canvas} width={40} height={32} aria-hidden="true" className="h-4 w-5 shrink-0" />
+            <canvas ref={canvas} width={METER.width} height={METER.height} aria-hidden="true" className="mr-1 h-[26px] w-[58px] shrink-0" />
           ) : (
             state !== 'off' && (
               <span aria-hidden="true" className={`grid w-5 shrink-0 place-items-center ${state === 'waiting' ? '' : 'motion-safe:animate-pulse'}`}>
@@ -95,9 +108,8 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           {state !== 'opening' && state !== 'off' && (
             <button type="button" onClick={voice.talk} className="touch flex items-center font-bold whitespace-nowrap">
               {/* The pill, lower than the button a finger touches. */}
-              <span data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step flex h-8 items-center gap-1.5 rounded-full px-2.5 max-desk:px-3.5">
-                {TALK_LABEL[state]}
-                <kbd className={KEY}>{VOICE_KEY}</kbd>
+              <span data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step flex h-6 items-center rounded-full px-2.5 max-desk:h-8 max-desk:px-3.5">
+                <Keyed word={TALK_LABEL[state]} />
               </span>
             </button>
           )}
@@ -146,8 +158,7 @@ export function VoiceButton({ voice, place }: { voice: Pick<ReturnType<typeof us
       className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:text-base ${place === 'wide' ? 'w-full justify-center' : place === 'bar' ? 'shrink-0' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
     >
       <Caduceus size={16} />
-      {place === 'bar' ? t('Parler') : t('Parler à Hermes')}
-      <kbd className={KEY}>{VOICE_KEY}</kbd>
+      <Keyed word={place === 'bar' ? t('Parler') : t('Parler à Hermes')} />
     </button>
   );
 }
