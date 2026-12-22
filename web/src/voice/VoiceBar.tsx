@@ -112,7 +112,8 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           {error && <span className="min-w-0 flex-1">{error}</span>}
           {!error && state !== 'off' && (
             <span className="grid gap-[3px]">
-              <span className="hermes-voice-state text-2xs leading-[14px] whitespace-nowrap">{STATE_LABEL[state]}</span>
+              {/* Small on the desk: the sound under it tells it already. */}
+              <span className="hermes-voice-state text-[10px] leading-3 whitespace-nowrap max-desk:text-2xs max-desk:leading-[14px]">{STATE_LABEL[state]}</span>
               <canvas ref={canvas} width={METER.width} height={METER.height} aria-hidden="true" className="h-[14px] w-[98px]" />
             </span>
           )}
