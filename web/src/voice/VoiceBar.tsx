@@ -20,13 +20,16 @@ const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, str
   speaking: msg('Couper'),
 });
 // The sound as a wave, the low notes of a voice in the middle and the higher ones out to both sides, over its band (some
-// 100 Hz to 4 kHz). Drawn at twice its CSS size. It keeps a wave's shape, quiet (a row of dots read as nothing at all) or
-// loud (a block).
+// 100 Hz to 4 kHz). Drawn at twice its CSS size. Quiet, a few short bars in the middle; it opens out as someone speaks.
 const METER = { bars: 15, width: 116, height: 36, bar: 4 };
 const MIDDLE = (METER.bars - 1) / 2;
+const RESTING = [14, 11, 7];
+// A room's own hum, under a voice: no bar for it.
+const HUM = 0.25;
 const barHeightAt = (away: number, level: number) => {
   const swell = Math.cos((away / (MIDDLE + 1)) * (Math.PI / 2));
-  return Math.max(6 + 10 * swell, level * METER.height * (0.4 + 0.6 * swell));
+  const height = Math.max(0, (level - HUM) / (1 - HUM)) * METER.height * (0.4 + 0.6 * swell);
+  return Math.max(RESTING[away] ?? 0, height < METER.bar ? 0 : height);
 };
 // A word and the key that stands for it, on one line of writing, the key quieter; no key on a phone.
 const Keyed = ({ word }: { word: string }) => (
