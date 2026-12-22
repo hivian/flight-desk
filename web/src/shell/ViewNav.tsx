@@ -21,11 +21,15 @@ const VIEWS: { value: NavView; label: string; icon: ReactNode }[] = translated([
   { value: 'limits', label: msg('Règles'), icon: icon(<path d="M10 2l6 2.5v5c0 4-2.7 6.7-6 8.5-3.3-1.8-6-4.5-6-8.5v-5z M7.5 10l2 2 3.5-4" />) },
 ]);
 
-// The phone's own two: the lists, which stand beside the chart on the desk, and what is read there less often.
-const LISTS_ICON = icon(<path d="M3 5h9M3 10h9M3 15h9M15.5 4v5M13.5 7l2 2 2-2" />);
+// The phone's own: « Maintenant », the lists, which stand beside the chart on the desk, and what is read there less often.
+type Front = 'now' | 'lists';
+const FRONTS: { value: Front; label: string; icon: ReactNode }[] = translated([
+  { value: 'now', label: msg('Maintenant'), icon: icon(<path d="M3.5 14.5a7 7 0 1 1 13 0M10 12.5l3.5-4.5M10 12.5h.01" />) },
+  { value: 'lists', label: msg('Valeurs'), icon: icon(<path d="M3 5h9M3 10h9M3 15h9M15.5 4v5M13.5 7l2 2 2-2" />) },
+]);
 const MORE_ICON = icon(<path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.5" />);
 const SETTINGS_ICON = icon(<path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" />);
-const MORE: readonly View[] = ['analysis', 'limits', 'lab', 'settings'];
+const MORE: readonly View[] = ['trades', 'analysis', 'limits', 'lab', 'settings'];
 const MORE_MENU = 'more-views';
 
 const item = 'touch grid min-w-12 justify-items-center content-center gap-0.5 rounded-control px-1.5 py-1.5 text-[11px] leading-none max-desk:min-w-0 max-desk:flex-1 max-desk:px-0.5 max-desk:text-2xs';
@@ -35,25 +39,27 @@ type Props = {
   view: View;
   onView: (view: View) => void;
   unread?: number;
-  // On a phone, the lists' column in the chart's place.
-  lists: boolean;
-  onLists: () => void;
+  // On a phone, what stands in the chart's place.
+  front: Front | null;
+  onFront: (front: Front) => void;
 };
 
 // The desk's views, a column of icons down the left of every one of them, as an app's activity bar: the bar at the top
 // keeps its room for the chart's tools; the column takes the width of its longest label, the same for every button.
-// On a phone, a row at the foot of the screen, under the thumb: the lists, the chart, the trades and the journal, the
-// others behind « Plus ». The journal counts the notes of Hermes not read yet, in his gold as his bubble does.
-export function ViewNav({ view, onView, unread = 0, lists, onLists }: Props) {
+// On a phone, a row at the foot of the screen, under the thumb: « Maintenant », the lists, the chart and the journal, the
+// others behind « Plus » (the trades too: the open ones are on « Maintenant »). The journal counts the notes of Hermes not read yet, in his gold as his bubble does.
+export function ViewNav({ view, onView, unread = 0, front, onFront }: Props) {
   return (
     <nav aria-label={t('Vues')} className="flex flex-col items-stretch gap-1 border-r border-rule bg-panel px-1 py-2 max-desk:row-start-3 max-desk:h-(--foot) max-desk:flex-row max-desk:gap-0 max-desk:border-t max-desk:border-r-0 max-desk:py-0 max-desk:pb-[env(safe-area-inset-bottom,0px)]">
       <div role="radiogroup" aria-label={t('Vue')} className="contents">
-        <button type="button" role="radio" aria-checked={lists} onClick={onLists} className={`${item} ${look(lists)} desk:hidden`}>
-          {LISTS_ICON}
-          <span>{t('Valeurs')}</span>
-        </button>
+        {FRONTS.map(({ value, label, icon: drawn }) => (
+          <button key={value} type="button" role="radio" aria-checked={front === value} onClick={() => onFront(value)} className={`${item} ${look(front === value)} desk:hidden`}>
+            {drawn}
+            <span>{label}</span>
+          </button>
+        ))}
         {VIEWS.map((each) => {
-          const selected = each.value === view && !lists;
+          const selected = each.value === view && front === null;
           const count = each.value === 'journal' ? unread : 0;
           const label = count > 0 ? t('Journal, {count} note non lue', { count }) : each.label;
           return (

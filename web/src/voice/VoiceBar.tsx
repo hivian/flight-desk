@@ -114,14 +114,15 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
 // What opens the voice without a keyboard, for the mouse and the thumb: a lamp beside Hermes' bubble at the foot of the
 // screen, doing what Cmd+E does. Gone while the voice is open, the bar's buttons taking over; a microphone the browser
 // would not give is told in the bar, and in its tooltip.
-export function VoiceButton({ voice }: { voice: Pick<ReturnType<typeof useVoice>, 'state' | 'error' | 'talk'> }) {
+// `inline`: in the flow of a phone's screen, over its width, instead.
+export function VoiceButton({ voice, inline = false }: { voice: Pick<ReturnType<typeof useVoice>, 'state' | 'error' | 'talk'>; inline?: boolean }) {
   if (voice.state !== 'off') return null;
   return (
     <button
       type="button"
       onClick={voice.talk}
       title={voice.error ?? t('{key} : parler à Hermes de vive voix', { key: VOICE_KEY })}
-      className="hermes-voice fixed right-20 bottom-4 z-40 flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:bottom-[calc(var(--foot)+16px)]"
+      className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold ${inline ? 'w-full justify-center' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
     >
       <Caduceus size={16} />
       {t('Parler à Hermes')}

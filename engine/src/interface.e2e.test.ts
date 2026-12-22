@@ -933,6 +933,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
         return { down: document.documentElement.scrollHeight - innerHeight, sideways: Math.max(...boxes.map((each) => each.scrollWidth - each.clientWidth)) };
       });
 
+    // « Maintenant » first, its figures the account's; the chart one tab away.
+    const now = phone.getByRole('region', { name: 'Maintenant' });
+    await now.getByText(/^Il te reste .* avant ta limite de perte du jour/).waitFor();
+    expect(await tab('Maintenant').getAttribute('aria-checked')).toBe('true');
+    expect(await past()).toEqual({ down: 0, sideways: 0 });
+    expect(await tooSmall()).toEqual([]);
+    await tab('Graphique').tap();
+    await now.waitFor({ state: 'hidden' });
     await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
     expect(await past()).toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
@@ -950,11 +958,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
     expect(await tab('Graphique').getAttribute('aria-checked')).toBe('true');
 
-    for (const name of ['Trades', /^Journal/]) {
-      await tab(name).tap();
-      expect(await past(), String(name)).toEqual({ down: 0, sideways: 0 });
-    }
-    for (const name of ['Performance', 'Règles', 'Labo', 'Réglages']) {
+    await tab(/^Journal/).tap();
+    expect(await past(), 'Journal').toEqual({ down: 0, sideways: 0 });
+    for (const name of ['Trades', 'Performance', 'Règles', 'Labo', 'Réglages']) {
       await phone.getByRole('button', { name: 'Plus', exact: true }).tap();
       await phone.getByRole('button', { name, exact: true }).tap();
       await phone.getByRole('heading', { name, level: 1 }).waitFor();

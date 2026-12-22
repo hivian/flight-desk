@@ -19,12 +19,13 @@ export const DEFAULT_LIMIT_CONFIG: LimitConfig = {
   dayLock: false,
 };
 
-// The stops that guard a position now. The stop of a bracket whose entry has not filled at all is inactive at IBKR:
-// it guards nothing yet. Once the entry fills in part, the stop is live.
-export function activeStops(orders: readonly WorkingOrder[]): WorkingOrder[] {
+// The stops that guard a position now, or its targets. The leg of a bracket whose entry has not filled at all is inactive
+// at IBKR: it guards nothing yet. Once the entry fills in part, the leg is live.
+export function activeExits(orders: readonly WorkingOrder[], role: 'stop' | 'target'): WorkingOrder[] {
   const waiting = new Map(orders.filter((o) => o.role === 'entry' && o.bracket !== null).map((o) => [o.bracket, o.qty]));
-  return orders.filter((o) => o.role === 'stop' && !((waiting.get(o.bracket) ?? 0) >= o.qty));
+  return orders.filter((o) => o.role === role && !((waiting.get(o.bracket) ?? 0) >= o.qty));
 }
+export const activeStops = (orders: readonly WorkingOrder[]) => activeExits(orders, 'stop');
 export type PlanIssue = 'MISSING_PRICE' | 'NON_POSITIVE_PRICE' | 'STOP_WRONG_SIDE' | 'TARGET_WRONG_SIDE';
 // By the risk taken, or by a number of shares the trader typed, whatever risk it makes.
 // lot: the shares the stock trades by (a Hong Kong board lot), the size rounded down to it.
@@ -58,6 +59,12 @@ export const tickRule =
   ({ tickBands, minTick }: Pick<Instrument, 'tickBands' | 'minTick'>): TickRule =>
   (price) =>
     tickAt(tickBands, price) ?? minTick;
+
+// A stock the desk does not follow is priced to the cent.
+export function tickOfStock(instruments: readonly Pick<Instrument, 'symbol' | 'tickBands' | 'minTick'>[], symbol: string): TickRule {
+  const instrument = instruments.find((i) => i.symbol === symbol);
+  return instrument ? tickRule(instrument) : () => DEFAULT_TICK;
+}
 
 export const snapToTick = (value: number, tickOf: TickRule) => roundToTick(value, tickOf(value));
 
