@@ -92,9 +92,12 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           )}
           <span className={error ? 'min-w-0 flex-1' : 'mr-auto whitespace-nowrap'}>{error ?? (state === 'off' ? '' : STATE_LABEL[state])}</span>
           {state !== 'opening' && state !== 'off' && (
-            <button type="button" onClick={voice.talk} data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step touch flex h-8 items-center gap-1.5 rounded-full px-2.5 font-bold whitespace-nowrap max-desk:px-4">
-              {TALK_LABEL[state]}
-              <kbd className={KEY}>{VOICE_KEY}</kbd>
+            <button type="button" onClick={voice.talk} className="touch flex items-center font-bold whitespace-nowrap">
+              {/* The pill, lower than the button a finger touches. */}
+              <span data-cut={state === 'thinking' || state === 'speaking' || undefined} className="hermes-voice-step flex h-8 items-center gap-1.5 rounded-full px-2.5 max-desk:px-3.5">
+                {TALK_LABEL[state]}
+                <kbd className={KEY}>{VOICE_KEY}</kbd>
+              </span>
             </button>
           )}
           <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -ml-0.5 grid size-7 shrink-0 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">

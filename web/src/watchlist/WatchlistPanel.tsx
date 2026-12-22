@@ -256,55 +256,58 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
                         <span className="text-right">{t('Var. %')}</span>
           </div>
 
-          {main && (
-            <ul aria-label={t('Positions en cours')}>
-              <li
-                className="flex items-baseline justify-between border-b border-rule bg-aside px-3 pt-3 pb-1 text-2xs font-bold text-ink"
-                title={t('Une valeur en sort à la clôture de sa position')}
-              >
-                {t('Positions en cours')}
-                <span className="font-normal tabular-nums text-muted">{held.length}</span>
-              </li>
-              {held.length === 0 ? (
-                <li className="border-b border-rule px-3 py-1.5 text-2xs text-muted">{t('Aucune position')}</li>
-              ) : (
-                held.map((symbol) => stockRow(symbol, null))
-              )}
-              <li aria-hidden="true" className="h-px bg-rule-strong" />
-            </ul>
-          )}
-          {list.rows.length === 0 ? (
-            <p className="px-4 py-6 text-ink-2">{t('Watchlist vide : ajoute une valeur, ou tape son nom sur le graphique.')}</p>
-          ) : (
-            <ul aria-label={t('Valeurs de {list}', { list: list.name })} className="min-h-0 overflow-y-auto max-desk:pb-20">
-              {list.rows.map((row, index) => {
-                if (row.kind === 'section') {
-                  return (
-                    <li key={rowKey(row)} {...dragProps(index)} className={`group relative border-b border-rule bg-aside ${dropMark(index)}`}>
-                      <button
-                        type="button"
-                        onDoubleClick={() => setNaming({ kind: 'rename-section', id: row.id, title: row.title })}
-                        title={t('Double-clic pour renommer la section')}
-                        className="w-full px-3 pt-3 pb-1 text-left text-2xs font-bold text-ink-2"
-                      >
-                        {row.title}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={t('Retirer la section {title}', { title: row.title })}
-                                                title={t('Retirer la section : ses valeurs restent dans la watchlist')}
-                        onClick={() => void lists.removeSection(list.id, row.id).catch(() => undefined)}
-                        className={removeButton}
-                      >
-                        ✕
-                      </button>
-                    </li>
-                  );
-                }
-                return held.includes(row.symbol) ? null : stockRow(row.symbol, index);
-              })}
-            </ul>
-          )}
+          {/* On a phone the positions scroll away with the list, which they would leave no room; on the desk they stay above it. */}
+          <div className="max-desk:min-h-0 max-desk:overflow-y-auto max-desk:pb-20 desk:contents">
+            {main && (
+              <ul aria-label={t('Positions en cours')}>
+                <li
+                  className="flex items-baseline justify-between border-b border-rule bg-aside px-3 pt-3 pb-1 text-2xs font-bold text-ink"
+                  title={t('Une valeur en sort à la clôture de sa position')}
+                >
+                  {t('Positions en cours')}
+                  <span className="font-normal tabular-nums text-muted">{held.length}</span>
+                </li>
+                {held.length === 0 ? (
+                  <li className="border-b border-rule px-3 py-1.5 text-2xs text-muted">{t('Aucune position')}</li>
+                ) : (
+                  held.map((symbol) => stockRow(symbol, null))
+                )}
+                <li aria-hidden="true" className="h-px bg-rule-strong" />
+              </ul>
+            )}
+            {list.rows.length === 0 ? (
+              <p className="px-4 py-6 text-ink-2">{t('Watchlist vide : ajoute une valeur, ou tape son nom sur le graphique.')}</p>
+            ) : (
+              <ul aria-label={t('Valeurs de {list}', { list: list.name })} className="desk:min-h-0 desk:overflow-y-auto">
+                {list.rows.map((row, index) => {
+                  if (row.kind === 'section') {
+                    return (
+                      <li key={rowKey(row)} {...dragProps(index)} className={`group relative border-b border-rule bg-aside ${dropMark(index)}`}>
+                        <button
+                          type="button"
+                          onDoubleClick={() => setNaming({ kind: 'rename-section', id: row.id, title: row.title })}
+                          title={t('Double-clic pour renommer la section')}
+                          className="w-full px-3 pt-3 pb-1 text-left text-2xs font-bold text-ink-2"
+                        >
+                          {row.title}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t('Retirer la section {title}', { title: row.title })}
+                                                  title={t('Retirer la section : ses valeurs restent dans la watchlist')}
+                          onClick={() => void lists.removeSection(list.id, row.id).catch(() => undefined)}
+                          className={removeButton}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    );
+                  }
+                  return held.includes(row.symbol) ? null : stockRow(row.symbol, index);
+                })}
+              </ul>
+            )}
+          </div>
           {lists.error && (
             <p role="alert" className="px-3 py-2 text-2xs text-critical-ink">
               {lists.error}

@@ -518,14 +518,14 @@
     background: var(--lamp);
     color: #181c20;
   }
-  .hermes-voice-step:hover {
+  button:hover > .hermes-voice-step {
     background: color-mix(in oklab, var(--lamp) 85%, white);
   }
   .hermes-voice-step[data-cut] {
     background: color-mix(in oklab, var(--lamp) 16%, transparent);
     color: var(--lamp);
   }
-  .hermes-voice-step[data-cut]:hover {
+  button:hover > .hermes-voice-step[data-cut] {
     background: color-mix(in oklab, var(--lamp) 28%, transparent);
   }
 
