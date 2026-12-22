@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.0](https://github.com/hivian/flight-desk/compare/v0.5.0...v0.6.0) (2026-12-22)
+
+
+### Features
+
+* **desk:** remove the First steps guide from the chart ([#108](https://github.com/hivian/flight-desk/issues/108)) ([5e59407](https://github.com/hivian/flight-desk/commit/5e59407184eeacbd26b1e1c5fed2773ce57940e3))
+* **mantra:** a plain text and its button, without questions ([#109](https://github.com/hivian/flight-desk/issues/109)) ([2834984](https://github.com/hivian/flight-desk/commit/28349840a8892b2f2c77a8d537c7c21967881685))
+* notifications on the phone that open the right page ([#119](https://github.com/hivian/flight-desk/issues/119)) ([07351e2](https://github.com/hivian/flight-desk/commit/07351e284242d65423f45e518ff10c6a78f6eeaa))
+* **phone:** open on Now, where the day and the positions stand ([#113](https://github.com/hivian/flight-desk/issues/113)) ([a43bdc9](https://github.com/hivian/flight-desk/commit/a43bdc9bcb90ac8bb281441a64095de336847146))
+* **phone:** the desk laid out as an app, installable on the home screen ([#110](https://github.com/hivian/flight-desk/issues/110)) ([fd15170](https://github.com/hivian/flight-desk/commit/fd1517032bab832f77d93ef20d0bd5c325c695a1))
+* **trades:** open trades show their running P&L ([#105](https://github.com/hivian/flight-desk/issues/105)) ([bc6342e](https://github.com/hivian/flight-desk/commit/bc6342e2e0b24361ba77eca0a2cbe169f07b1925))
+* **web:** a page for Hermes and a logbook on a phone ([#117](https://github.com/hivian/flight-desk/issues/117)) ([dc808f1](https://github.com/hivian/flight-desk/commit/dc808f1d4e82b1dee7b8c1a06b2efcbba231940a))
+* **web:** chart and ticket made for the thumb on a phone ([#115](https://github.com/hivian/flight-desk/issues/115)) ([8c10474](https://github.com/hivian/flight-desk/commit/8c10474bf780918b4a954924d48ae71a0eb11f3b))
+* **web:** the voice bar on one line, its next step lit ([#118](https://github.com/hivian/flight-desk/issues/118)) ([bc802bc](https://github.com/hivian/flight-desk/commit/bc802bcaebe3eeeaffb3993403e4277dd2eace29))
+
+
+### Bug fixes
+
+* a page whose engine is gone says so, and comes back by itself ([#114](https://github.com/hivian/flight-desk/issues/114)) ([8af7a3c](https://github.com/hivian/flight-desk/commit/8af7a3c2b57b8a887a30ce65833864ba2e91649f))
+* **chart:** a new trade tool keeps its proportions when the price sits at the chart's edge ([#103](https://github.com/hivian/flight-desk/issues/103)) ([5051298](https://github.com/hivian/flight-desk/commit/505129864c2f2bc10c959b488409a2aef3de788f))
+* the desk comes back on its account, and smaller defects ([#112](https://github.com/hivian/flight-desk/issues/112)) ([b7b3d5a](https://github.com/hivian/flight-desk/commit/b7b3d5a4860885146c12257a7553bc8c515195be))
+* **voice:** the words Hermes heard stay as wide as his bar ([#106](https://github.com/hivian/flight-desk/issues/106)) ([3f9ab9b](https://github.com/hivian/flight-desk/commit/3f9ab9bb1423654da23fb263fa702568594cb0d9))
+* **web:** every chart tool in sight on a phone, without a row to slide ([#116](https://github.com/hivian/flight-desk/issues/116)) ([7238473](https://github.com/hivian/flight-desk/commit/72384731ad93f39d3409ac04e12b17528e1c0e9b))
+* **web:** say how to get notifications in brave and on an iphone ([#120](https://github.com/hivian/flight-desk/issues/120)) ([32f29a3](https://github.com/hivian/flight-desk/commit/32f29a30263bd40f40cbd7918d4cb7ccc3766fd9))
+
 ## [0.5.0](https://github.com/hivian/flight-desk/compare/v0.4.0...v0.5.0) (2026-12-21)
 
 
