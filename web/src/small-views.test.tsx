@@ -46,6 +46,16 @@ describe('small views', () => {
     expect(screen.getByRole('radio', { name: 'Journal' }).textContent).toBe('Journal');
   });
 
+  it('keeps in a narrow bar the first units it holds, the one on screen always among them', () => {
+    const picker = (period: '5m' | '1W') => <PeriodPicker period={period} favorites={['1m', '5m', '15m', '1h', '4h', '1D', '1W']} onChange={vi.fn()} onFavorites={vi.fn()} fits={5} />;
+    const { rerender } = render(picker('5m'));
+    const shown = () => screen.getAllByRole('radio').map((each) => each.textContent);
+    expect(shown()).toEqual(['1m', '5m', '15m', '1h', '4h']);
+    rerender(picker('1W'));
+    expect(shown()).toEqual(['1m', '5m', '15m', '1h', '1S']);
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('1S');
+  });
+
   it('picks a period from the bar, pins one from the full list, and applies a period typed on the chart', () => {
     const onChange = vi.fn();
     const onFavorites = vi.fn();

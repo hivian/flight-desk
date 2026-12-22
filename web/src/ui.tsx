@@ -192,6 +192,8 @@ export function Dialog({
 
 // A button and the list it opens below itself; a click elsewhere or Escape closes it.
 const MENU_MARGIN = 8;
+// A tool named in full, a line of a phone's menu.
+export const toolRow = 'touch flex w-full items-center gap-3 rounded-control px-3 text-left text-ink-2 hover:bg-raised hover:text-ink';
 
 export function Menu({ id, label, button, className = toolClass, children }: { id: string; label: string; button: ReactNode; className?: string; children: ReactNode }) {
   const anchor = useRef<HTMLButtonElement>(null);
@@ -219,7 +221,7 @@ export function Menu({ id, label, button, className = toolClass, children }: { i
         id={id}
         popover="auto"
         onBeforeToggle={place}
-        className="m-0 min-w-44 rounded-window border border-rule bg-panel p-1 text-ink shadow-pop"
+        className="m-0 max-h-[calc(100dvh-16px)] min-w-44 overflow-y-auto rounded-window border border-rule bg-panel p-1 text-ink shadow-pop"
       >
         {children}
       </div>

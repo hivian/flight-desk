@@ -530,8 +530,8 @@ export function Chart(props: Props) {
       {phone && (
         <div className="shrink-0 border-t border-rule bg-panel">
           <div className="flex h-12 items-center">
-            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto px-1 [scrollbar-width:none]">{phone.tools}</div>
-            {/* The way back after a drag and a pinch, in reach whatever the row beside it shows. */}
+            <div className="flex min-w-0 flex-1 items-center px-1">{phone.tools}</div>
+            {/* The way back after a drag and a pinch, one tap away. */}
             <button type="button" onClick={reset} aria-label={t('Réinitialiser la vue')} className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
               <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.5V6h-2.5" />

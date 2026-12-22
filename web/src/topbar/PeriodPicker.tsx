@@ -11,18 +11,22 @@ type Props = {
   favorites: readonly Period[];
   onChange: (period: Period) => void;
   onFavorites: (favorites: Period[]) => void;
+  // How many units a narrow bar holds: the first ones, the one on screen always among them, the others in the menu.
+  fits?: number;
 };
 
 // TradingView's interval control: the favourite units in the bar, every unit in the menu, a star to pin one.
-export function PeriodPicker({ period, favorites, onChange, onFavorites }: Props) {
+export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }: Props) {
   // The unit on screen stays in the bar even when it is not a favourite.
-  const shown = PERIODS.filter((p) => favorites.includes(p) || p === period);
+  const pinned = PERIODS.filter((p) => favorites.includes(p) || p === period);
+  const first = pinned.slice(0, fits);
+  const shown = first.includes(period) ? first : [...first.slice(0, -1), period];
   const toggleFavorite = (p: Period) =>
     onFavorites(favorites.includes(p) ? favorites.filter((f) => f !== p) : PERIODS.filter((f) => f === p || favorites.includes(f)));
 
   return (
-    <div className="flex items-center">
-      <div role="radiogroup" aria-label={t('Unité de temps')} className="flex items-center">
+    <div className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
+      <div role="radiogroup" aria-label={t('Unité de temps')} className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
         {shown.map((p) => {
           const selected = p === period;
           return (
@@ -34,7 +38,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites }: Props
               aria-label={PERIOD_TITLE[p]}
               title={PERIOD_TITLE[p]}
               onClick={() => onChange(p)}
-              className={`touch h-7 rounded-control px-1.5 tabular-nums ${
+              className={`touch h-7 rounded-control px-1.5 tabular-nums ${fits ? 'min-w-0! flex-1' : ''} ${
                 selected ? 'font-bold text-set' : favorites.includes(p) ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-muted italic'
               }`}
             >
@@ -84,7 +88,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites }: Props
               })}
             </div>
           ))}
-          <p className="border-t border-rule px-2 pt-1.5 text-2xs text-muted">{t('Astuce : tape 5, 60 ou J sur le graphique.')}</p>
+          <p className="border-t border-rule px-2 pt-1.5 text-2xs text-muted max-desk:hidden">{t('Astuce : tape 5, 60 ou J sur le graphique.')}</p>
         </div>
       </Menu>
     </div>
