@@ -57,8 +57,8 @@ const PROFILE_WASH = { valueArea: 0.5, outside: 0.2 };
 const SELLERS_SHADE = 0.55;
 const PROFILE_ROW_GAP = 1;
 
-// The daily bars behind the ADR of an intraday chart, once per stock and day: the broker's; without them, the ADR is
-// worked out from the chart's own bars.
+// The daily bars behind the ADR and the period opens of an intraday chart, once per stock and day: the broker's; without
+// them, the ADR is worked out from the chart's own bars.
 // ponytail: kept for the page's life, a new day needs a reload.
 const dailyBars = new Map<string, Promise<KLineData[]>>();
 function dailyOf(symbol: string): Promise<KLineData[]> {
@@ -736,7 +736,10 @@ export function registerCustomIndicators(t: Tokens): void {
     series: 'price',
     precision: 2,
     figures: [],
-    calc: (dataList) => periodOpens(dataList),
+    calc: async (dataList, indicator) => {
+      const { symbol, period } = readExtend(indicator);
+      return periodOpens(dataList, DAILY_OR_LONGER.has(period) ? [] : await dailyOf(symbol).catch(() => []));
+    },
     draw: ({ ctx, chart, indicator, bounding, xAxis, yAxis }) => {
       const { from, to } = chart.getVisibleRange();
       const half = chart.getBarSpace().halfGapBar;
@@ -750,7 +753,9 @@ export function registerCustomIndicators(t: Tokens): void {
       // bar, one line over the other) read side by side instead of one over the other.
       const placed: { y: number; left: number }[] = [];
       OPEN_KEYS.forEach((key, index) => {
-        const changes = (i: number) => i === 0 || result[i]?.[key] !== result[i - 1]?.[key];
+        // The open before goes with the current one: known a period later, it says less of how long the period lasts.
+        const period = OPEN_PERIODS[index % OPEN_PERIODS.length]!;
+        const changes = (i: number) => i === 0 || result[i]?.[period] !== result[i - 1]?.[period];
         let groups = 0;
         for (let i = from; i < to; i++) if (changes(i)) groups++;
         const value = result[last]?.[key];

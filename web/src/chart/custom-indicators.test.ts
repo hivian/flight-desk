@@ -585,7 +585,8 @@ describe('the opens drawn', () => {
     expect(labels).not.toContain('DO');
     expect(labels).not.toContain('PDO');
     expect(labels).not.toContain('PYO');
-    expect(labels).toEqual(['WO', 'MO', 'YO', 'PWO', 'PMO']);
+    // The year began before the first bar: its open is not in the data, no line is drawn for it.
+    expect(labels).toEqual(['WO', 'MO', 'PWO', 'PMO']);
   });
 
   it('tiles the labels of two opens at one height side by side, from the lines’ end leftwards', async () => {
@@ -594,23 +595,36 @@ describe('the opens drawn', () => {
     // The lines end 56 px past the last bar (x = 620); WO is written there, MO left of it, by its width and a gap.
     expect(at.WO).toBe(620 + 56);
     expect(at.MO).toBe(676 - 2 * 6 - 6);
-    // The year's open is alone at its height: at the end.
-    expect(at.YO).toBe(676);
+    // The month's before is alone at its height: at the end.
+    expect(at.PMO).toBe(676);
   });
 
   it('draws each open from the first bar of its period, the opens before dashed, and stops at the pane’s edge', async () => {
     const { named } = draw('DWMYO', await calc('DWMYO', data), data);
     const starts = named('moveTo').map((c) => c[1]);
-    // WO and MO start at bar 62 less half a bar; YO at bar 0; PWO at bar 55 (25 August), PMO at bar 31 (1 August).
-    expect(starts).toEqual([618, 618, 0, 548, 308]);
-    expect(named('setLineDash').map((c) => c[1])).toEqual([[], [], [], [], [], [], [4, 3], [], [4, 3], []]);
+    // WO and MO start at bar 62 less half a bar; PWO at bar 55 (25 August), PMO at bar 31 (1 August).
+    expect(starts).toEqual([618, 618, 548, 308]);
+    expect(named('setLineDash').map((c) => c[1])).toEqual([[], [], [], [], [4, 3], [], [4, 3], []]);
     const long = bars(80);
     expect(draw('DWMYO', await calc('DWMYO', long), long).named('lineTo').every((c) => c[1] === 800)).toBe(true);
   });
 
+  it('reads from the daily bars, on an intraday chart, the opens of the periods begun before its first bar', async () => {
+    vi.stubGlobal('window', { navigator: { userAgent: 'node' }, dispatchEvent: () => true });
+    const day = (time: number, open: number) => ({ time, open, high: open, low: open, close: open, volume: 1 });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([day(Date.UTC(2024, 11, 31), 50), day(Date.UTC(2025, 0, 2), 60), day(Date.UTC(2025, 6, 1), 70)]))));
+    const hours = bars(5, 3_600_000);
+    const last = (await calc('DWMYO', hours, { extendData: extend({ symbol: 'OPENS', period: '1h' }) })).result.at(-1);
+    expect(last).toMatchObject({ month: 70, year: 60 });
+    // No daily bars to be had: none of the four is known.
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
+    expect((await calc('DWMYO', hours, { extendData: extend({ symbol: 'NONE', period: '1h' }) })).result.at(-1)).toEqual({ day: undefined, week: undefined, month: undefined, year: undefined });
+    vi.unstubAllGlobals();
+  });
+
   it('leaves out an open switched off, and draws one in the trader’s colour, width and dash', async () => {
     const indicator = await calc('DWMYO', data);
-    const styles = { lines: [{}, { color: 'transparent' }, { color: '#123456', size: 2, style: 'dashed', dashedValue: [1, 2] }, { color: '#654321', style: 'dashed' }] };
+    const styles = { lines: [{}, { color: 'transparent' }, { color: '#123456', size: 2, style: 'dashed', dashedValue: [1, 2] }, {}, {}, {}, { color: '#654321', style: 'dashed' }] };
     const { named, calls } = draw('DWMYO', { ...indicator, styles }, data);
     const labels = named('fillText').map((c) => c[1]);
     expect(labels).not.toContain('WO');
