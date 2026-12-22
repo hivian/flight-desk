@@ -7,7 +7,7 @@ import { barsQuery, toKLine } from './bar-feed.ts';
 import { CATALOG } from './indicator-catalog.ts';
 import { isLineHidden, readExtend } from './indicator-extend.ts';
 import { barStyle, withAlpha, type Tokens } from '../tokens.ts';
-import { profileOn } from './volume-profile.ts';
+import { profileOn, rowHeight } from './volume-profile.ts';
 import { fundamentalsOf, quarterAt } from './fundamentals.ts';
 import { fearGreedPoints } from './fear-greed.ts';
 import { fearGreedAt } from '../../../shared/fear-greed.ts';
@@ -55,7 +55,6 @@ const DIAMOND = { half: 6, gap: 5 };
 const PROFILE_WASH = { valueArea: 0.5, outside: 0.2 };
 // Sellers in a lighter shade of their colour: one profile, its split still readable.
 const SELLERS_SHADE = 0.55;
-const PROFILE_ROW_GAP = 1;
 
 // The daily bars behind the ADR and the period opens of an intraday chart, once per stock and day: the broker's; without
 // them, the ADR is worked out from the chart's own bars.
@@ -650,13 +649,13 @@ export function registerCustomIndicators(t: Tokens): void {
         if (boughtWidth + soldWidth === 0) return;
         const top = yAxis.convertToPixel(profile.low + (r + 1) * profile.step);
         const bottom = yAxis.convertToPixel(profile.low + r * profile.step);
-        const height = Math.max(1, bottom - top - PROFILE_ROW_GAP);
+        const height = rowHeight(bottom - top);
         const inArea = r >= profile.valueArea[0] && r <= profile.valueArea[1];
         const alpha = inArea ? PROFILE_WASH.valueArea : PROFILE_WASH.outside;
         const left = bounding.width - boughtWidth - soldWidth;
         if (pocShown && r === profile.poc) {
           ctx.fillStyle = poc;
-          ctx.fillRect(left, top, boughtWidth + soldWidth, height);
+          ctx.fillRect(left, top, boughtWidth + soldWidth, Math.max(1, height));
           return;
         }
         ctx.fillStyle = withAlpha(buying, alpha);
