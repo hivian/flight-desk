@@ -40,7 +40,7 @@ describe('small views', () => {
     screen.getByRole('radio', { name: 'Hermes, Hermes analyse le graphique…' });
     cleanup();
     render(<MoreViews view="chart" onView={onView} />);
-    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['Plus', 'Règles', 'Labo', 'Réglages']);
+    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['Plus', 'Règles', 'Réglages']);
     fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
     expect(onView).toHaveBeenCalledExactlyOnceWith('settings');
   });

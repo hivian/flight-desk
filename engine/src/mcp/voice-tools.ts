@@ -4,6 +4,7 @@ import { LEVEL_COPY, ORDER_TYPE_COPY, SIDE_COPY, planIssueMessage } from '../../
 import { VOICE_INDICATORS, VoiceIndicator, type DeskCommand } from '../../../shared/desk-voice.ts';
 import { formatPct, formatPrice, formatQty, formatR } from '../../../shared/format.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
+import { LAB_ENABLED } from '../../../shared/lab.ts';
 import { workingExits } from '../../../shared/orders.ts';
 import { DEFAULT_RISK_PCT, exposure, planIssue, quantityFor, sizingFor, snapToTick, tickRule, type Plan } from '../../../shared/risk.ts';
 import { Period, PLAN_LEVELS, Ticker, type Account, type Instrument, type OrderType, type PlanLevel, type Side, type Watchlist, type WorkingOrder } from '../../../shared/schemas.ts';
@@ -26,7 +27,9 @@ export type VoiceDesk = {
 const ON_SCREEN = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 // The pages as the trader names them, to the page's own names.
 const PAGES = { chart: 'chart', trades: 'trades', performance: 'analysis', journal: 'journal', lab: 'lab', rules: 'limits', settings: 'settings' } as const;
-const PAGE_LABEL = translated<Record<keyof typeof PAGES, string>>({
+type Page = keyof typeof PAGES;
+const OPEN_PAGES = (Object.keys(PAGES) as Page[]).filter((page) => page !== 'lab' || LAB_ENABLED) as [Page, ...Page[]];
+const PAGE_LABEL = translated<Record<Page, string>>({
   chart: msg('Graphique'),
   trades: msg('Trades'),
   performance: msg('Performance'),
@@ -66,11 +69,11 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
     'show_on_desk',
     {
       description:
-        "During a voice conversation at the desk, brings to the trader's screen what they ask: a stock the desk follows (its chart), a unit of time, a page (chart, trades, performance, journal, lab, rules, settings) or a watchlist by its name. Several at once in one call: « open Nvidia in 15 minutes » is symbol and period.",
+        `During a voice conversation at the desk, brings to the trader's screen what they ask: a stock the desk follows (its chart), a unit of time, a page (${OPEN_PAGES.join(', ')}) or a watchlist by its name. Several at once in one call: « open Nvidia in 15 minutes » is symbol and period.`,
       inputSchema: {
         symbol: Ticker.optional(),
         period: Period.optional(),
-        page: z.enum(Object.keys(PAGES) as [keyof typeof PAGES, ...(keyof typeof PAGES)[]]).optional(),
+        page: z.enum(OPEN_PAGES).optional(),
         watchlist: z.string().trim().min(1).max(60).optional().describe('A watchlist by its name, as list_watchlists gives them.'),
       },
       annotations: ON_SCREEN,

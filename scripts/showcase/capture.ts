@@ -13,6 +13,7 @@ import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { MANTRA_READ_KEY, exampleMantra } from '../../web/src/shell/mantra.ts';
 import { deskDay } from '../../shared/time.ts';
 import { formatPct } from '../../shared/format.ts';
+import { LAB_ENABLED } from '../../shared/lab.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../shared/risk.ts';
 import { isLanguage, setLanguage, t } from '../../shared/i18n.ts';
 import { LAB_RUN_NAME, monthsBackToSeededWeek } from './seed.ts';
@@ -349,7 +350,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await shot(page, '17-analyse-ia');
     await context.close();
   }
-  {
+  if (LAB_ENABLED) {
     // The lab: the run Hermes traded alone, its curve, its figures, its chart and its trades.
     const { page, context } = await open(browser, url, [MA], { scale: STILL_SCALE });
     await nav(page, 'Labo');

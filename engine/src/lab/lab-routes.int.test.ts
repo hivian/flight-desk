@@ -23,7 +23,7 @@ let app: ReturnType<typeof buildServer>;
 beforeEach(() => {
   db = openDatabase(':memory:');
   labDb = openDatabase(':memory:');
-  desk = createDesk(db, new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb });
+  desk = createDesk(db, new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb, labOn: true });
   app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
 });
 afterEach(async () => {
@@ -44,7 +44,7 @@ describe('the lab routes', () => {
     const live = new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 });
     const paper = live.account.bind(live);
     Object.assign(live, { account: () => ({ ...paper(), mode: 'live' as const }) });
-    app = buildServer({ ...createDesk(db, live, () => SIMULATED_NOW, { lab: labDb }), allowedHosts: new Set(['localhost']), logger: false });
+    app = buildServer({ ...createDesk(db, live, () => SIMULATED_NOW, { lab: labDb, labOn: true }), allowedHosts: new Set(['localhost']), logger: false });
     const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(refused.statusCode).toBe(409);
     expect((await app.inject({ method: 'GET', url: `${API.lab}/harvest` })).json<HarvestStatus>().running).toBe(false);
@@ -53,14 +53,14 @@ describe('the lab routes', () => {
   it('harvests from Alpaca on any account once its keys are set, never the Simulation’s bars, and replaces only when no run plays', async () => {
     await app.close();
     const { broker: sim } = await fakeSimulation({ now: () => SIMULATED_NOW });
-    app = buildServer({ ...createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb }), allowedHosts: new Set(['localhost']), logger: false });
+    app = buildServer({ ...createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb, labOn: true }), allowedHosts: new Set(['localhost']), logger: false });
     const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(refused.statusCode).toBe(409);
     expect(refused.json<{ error: string }>().error).toMatch(/clés d’Alpaca/);
     expect((await app.inject({ method: 'POST', url: `${API.lab}/harvest`, payload: { replace: true } })).statusCode).toBe(409);
 
     await app.close();
-    const keyed = createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb, alpacaDaily: () => async () => AAPL });
+    const keyed = createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb, labOn: true, alpacaDaily: () => async () => AAPL });
     app = buildServer({ ...keyed, allowedHosts: new Set(['localhost']), logger: false });
     keyed.lab.store.symbols.upsert({ symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
     keyed.lab.store.symbols.harvested('AAPL', 1, 'ibkr', 'split');

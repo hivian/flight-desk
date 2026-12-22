@@ -36,6 +36,7 @@ import { createLimitStore, DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts
 import { createObservation, observationReport } from './trading/observation.ts';
 import { createWatchlistStore } from './watchlist/watchlists-store.ts';
 import type { FearGreedSource } from './sentiment/fear-greed.ts';
+import { LAB_ENABLED } from '../../shared/lab.ts';
 import { createHarvester, type AlpacaDaily } from './lab/harvest.ts';
 import { createLabStore } from './lab/lab-store.ts';
 import { createPlayer } from './lab/player.ts';
@@ -77,6 +78,8 @@ type DeskOptions = {
   fearGreed?: FearGreedSource;
   // The lab's database, apart from every account; the journal itself when none is given, as in the tests.
   lab?: Db;
+  // Whether the lab can be reached, by the page and by Hermes; its own tests turn it on.
+  labOn?: boolean;
   // The live account's journal, read-only, while the desk is on another account: Hermes' dossier reads the real
   // account from it. Null on the live account itself, and in the tests.
   liveJournal?: JournalReader | null;
@@ -92,7 +95,7 @@ type DeskOptions = {
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, companyByIsin = async () => null, alpacaDaily = () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, labOn = LAB_ENABLED, companyByIsin = async () => null, alpacaDaily = () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -231,7 +234,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       now,
     },
     analysis: analysisDesk,
-    lab: { store: labStore, player: lab.player, now, fxToEur: () => rebased(gateway.account().fxToBase, 'EUR') },
+    lab: labOn ? { store: labStore, player: lab.player, now, fxToEur: () => rebased(gateway.account().fxToBase, 'EUR') } : undefined,
     chart: {
       drawings,
       priceAlerts,
@@ -270,6 +273,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     observationState,
     alertLog,
     lab,
+    labOn,
     mcp,
     // What the trader sees on a chart, read as Hermes reads it: the voice at the desk tells him from it.
     screen: (view: ChartView, maxRows?: number) => readScreen(analysisDesk, view, maxRows),

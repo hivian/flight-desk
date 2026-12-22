@@ -30,7 +30,6 @@ done <<'LIST'
 14-arbre-des-objets object-tree
 16-mantra mantra
 17-analyse-ia ai-analysis
-18-labo lab
 19-voix voice
 20-scanner scanner
 21-setups setups

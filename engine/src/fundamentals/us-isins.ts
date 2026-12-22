@@ -28,7 +28,7 @@ export function createUsIsins({ file, key, fetcher = fetch, log }: { file: strin
     const response = await fetcher(`${SEARCH_URL}?q=${encodeURIComponent(symbol)}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
     if (response === null) return null;
     if (REFUSED.has(response.status)) {
-      if (!refused) log(t('Eulerpool refuse sa recherche ({status}) avec cette clé : les ISIN des actions hors de la liste du labo ne sont plus cherchés jusqu’au redémarrage.', { status: response.status }));
+      if (!refused) log(t('Eulerpool refuse sa recherche ({status}) avec cette clé : les ISIN des actions hors de la liste du poste ne sont plus cherchés jusqu’au redémarrage.', { status: response.status }));
       refused = true;
       return null;
     }
