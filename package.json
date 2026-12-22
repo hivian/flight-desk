@@ -1,6 +1,6 @@
 {
   "name": "flight-desk",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Open-source trading desk for Interactive Brokers: chart, plan, order and journal on one screen, with risk checks before every order and an AI assistant that reads the same desk you do.",
   "license": "AGPL-3.0-or-later",
   "homepage": "https://hivian.github.io/flight-desk/",
