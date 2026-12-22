@@ -7,7 +7,8 @@ import { t } from '../../../shared/i18n.ts';
 function Stat({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid leading-tight">
-      <span className="text-2xs text-muted">{label}</span>
+      {/* On a phone a large account cuts the labels short, never a figure, and the line never slides sideways. */}
+      <span className="text-2xs text-muted max-desk:truncate">{label}</span>
       {/* The figure leads, its label stays quiet above it (Refactoring UI: labels support the data). */}
       <span className="text-sm font-bold tabular-nums">{children}</span>
     </div>
@@ -19,7 +20,7 @@ export function AccountStrip({ account }: { account: Account | null }) {
   if (!account) return <span className="text-2xs text-muted">{t('Compte non connecté')}</span>;
   const currency = account.baseCurrency;
   return (
-    <div className="flex items-center gap-2 whitespace-nowrap">
+    <div className="flex items-center gap-2 whitespace-nowrap max-desk:w-full max-desk:justify-between">
       <Stat label={t('Capital')}>{orUnknown(account.nav, (v) => <Money value={v} currency={currency} />)}</Stat>
       <Stat label={t('P&L du jour')}>
         {Number.isFinite(account.dayPnl) ? (
