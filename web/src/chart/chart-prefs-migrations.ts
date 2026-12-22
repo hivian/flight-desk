@@ -3,7 +3,7 @@ import { VOLUME_PALETTE } from '../../../shared/volume-classes.ts';
 
 // The version of the stored chart settings. Each change of the indicators' default colours raises it, and a setting
 // left on the colours of its time takes the new ones; the colours the trader chose are kept.
-export const VERSION = 14;
+export const VERSION = 15;
 
 // The order of the series hues before series-2 went last.
 const SERIES_COLORS_V9 = ['series-1', 'series-2', 'series-3', 'series-4', 'series-5', 'ink-2'];
@@ -20,6 +20,9 @@ const CHARTER_V11: Partial<Record<IndicatorName, string>> = {
 };
 // The operating margin in copper and the share count in white, as the EV/EBITDA and the revenue growth were.
 const FUNDAMENTALS_V13: Partial<Record<IndicatorName, string>> = { OPM: 'series-1', SHARES: 'series-5' };
+// The volume profile in the oscillators' ink and copper; the opens in sky blue and teal (the four before were added later).
+const OPENS_V14 = ['ink-2', 'series-3', 'series-4', 'series-5'];
+const DEFAULTS_V14: Partial<Record<IndicatorName, string[]>> = { VRVP: ['series-5', 'series-5', 'series-1'], DWMYO: [...OPENS_V14, ...OPENS_V14] };
 const PROFILE_DEFAULTS_V7 = [
   ['volume-up', 'volume-down', 'series-1'],
   ['series-2', 'series-1', 'series-3'],
@@ -79,6 +82,14 @@ const MIGRATIONS: Migration[] = [
   { below: 12, migrate: (s) => (s.colors.join() === CHARTER_V11[s.name] ? { ...s, colors: defaultSetting(s.name).colors } : s) },
   // 14: the operating margin in yellow and the share count in grey, each fundamental in a hue of its own.
   { below: 14, migrate: (s) => (s.colors.join() === FUNDAMENTALS_V13[s.name] ? { ...s, colors: defaultSetting(s.name).colors } : s) },
+  // 15: the volume profile in blue and gold, the week's and the month's opens in blue and violet.
+  {
+    below: 15,
+    migrate: (s) => {
+      const old = DEFAULTS_V14[s.name];
+      return old && s.colors.every((color, i) => color === old[i]) ? { ...s, colors: defaultSetting(s.name).colors } : s;
+    },
+  },
 ];
 
 export const migrateIndicator = (setting: IndicatorSetting, version: number): IndicatorSetting =>

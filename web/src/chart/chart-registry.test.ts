@@ -59,7 +59,7 @@ describe('volume bars', () => {
     expect((ratio!.value as { text: string }).text).toMatch(/×2,4/);
   });
 
-  it('colours each bar by its class, a low one hollow, and none when its pane is folded', async () => {
+  it('colours each bar by its class, a low one dimmed, and none when its pane is folded', async () => {
     const volume = recorded.indicators.get('VOLB')!;
     const indicator = { calcParams: volume.calcParams, extendData: { colors: palette, collapsed: false } };
     const result = (await volume.calc!(candles(30), indicator as never)) as { kind: string }[];
@@ -67,11 +67,10 @@ describe('volume bars', () => {
     expect(result.at(-1)!.kind).toBe('high');
     const styles = volume.figures![0]!.styles as (a: unknown) => Record<string, unknown>;
     expect(styles({ data: { current: result.at(-1) }, indicator })).toHaveProperty('color');
-    // Hollow, its colour kept for the value's tag on the axis.
+    // Dimmed, its full colour kept for the value's tag on the axis.
     const low = styles({ data: { current: { ...result.at(-1), kind: 'low', up: true } }, indicator });
-    expect(low).toMatchObject({ style: 'stroke' });
-    expect(low.color).toBe(low.borderColor);
-    expect(low.color).not.toBe('transparent');
+    expect(low.borderColor).toMatch(/^#/);
+    expect(low.color).toMatch(/^rgba\(.*0\.65\)$/);
     expect(styles({ data: { current: undefined }, indicator })).toHaveProperty('color');
     expect(styles({ data: { current: result.at(-1) }, indicator: { ...indicator, extendData: { colors: palette, collapsed: true } } })).toEqual({ color: 'transparent' });
   });

@@ -6,7 +6,7 @@ import { getJson } from '../api.ts';
 import { barsQuery, toKLine } from './bar-feed.ts';
 import { CATALOG } from './indicator-catalog.ts';
 import { isLineHidden, readExtend } from './indicator-extend.ts';
-import { withAlpha, type Tokens } from '../tokens.ts';
+import { barStyle, withAlpha, type Tokens } from '../tokens.ts';
 import { profileOn } from './volume-profile.ts';
 import { fundamentalsOf, quarterAt } from './fundamentals.ts';
 import { fearGreedPoints } from './fear-greed.ts';
@@ -305,15 +305,14 @@ function previousQuarterValue(result: FundamentalPoint[], i: number): number | n
   return result[j]?.v ?? null;
 }
 
-// A histogram bar in its sign's colour (use-indicators.ts): solid while it grows away from zero, hollow as it shrinks
-// back. Hollow rather than faded: the value's tag on the axis takes the bar's colour, and a faded one sank into the axis.
+// A histogram bar in its sign's colour (use-indicators.ts): full while it grows away from zero, dimmed as it shrinks back.
 function signBar<K extends string>(key: K): IndicatorFigureStylesCallback<Partial<Record<K, number>>> {
   return ({ data, indicator, defaultStyles }) => {
     const now = data.current?.[key] ?? 0;
     const before = data.prev?.[key] ?? 0;
     const bars = { ...defaultStyles!.bars[0]!, ...indicator.styles?.bars?.[0] };
     const color = now > 0 ? bars.upColor : now < 0 ? bars.downColor : bars.noChangeColor;
-    return { style: Math.abs(now) >= Math.abs(before) ? 'fill' : 'stroke', color, borderColor: color };
+    return barStyle(color, Math.abs(now) < Math.abs(before));
   };
 }
 
@@ -505,8 +504,8 @@ export function registerCustomIndicators(t: Tokens): void {
     draw: (params) => drawLevels(params, { levels: [], color: t['ink-2'] }),
   });
 
-  // Replaces klinecharts' MACD with TradingView's: its histogram is MACD less signal, not twice that, solid while it
-  // grows away from zero and hollow as it shrinks back (signBar), in the sign's inks rather than klinecharts' greys.
+  // Replaces klinecharts' MACD with TradingView's: its histogram is MACD less signal, not twice that, full while it
+  // grows away from zero and dimmed as it shrinks back (signBar), in the sign's inks rather than klinecharts' greys.
   registerIndicator<{ dif?: number; dea?: number; macd?: number }, number>({
     name: 'MACD',
     shortName: 'MACD',
@@ -528,7 +527,20 @@ export function registerCustomIndicators(t: Tokens): void {
     },
   });
 
-  // The Elliott Wave Oscillator: a histogram in the sign's colours, solid while the bar grows away from zero, hollow as
+  // Replaces klinecharts' Awesome Oscillator, for the same bars as the MACD's: the EWO's formula, on the median price.
+  registerIndicator<{ ao?: number }, number>({
+    name: 'AO',
+    shortName: 'AO',
+    calcParams: [...CATALOG.AO.defaults],
+    precision: 2,
+    figures: [{ key: 'ao', title: 'AO : ', type: 'bar', baseValue: 0, styles: signBar('ao') }],
+    calc: (dataList, indicator) => {
+      const [fast, slow] = indicator.calcParams as [number, number];
+      return elliottWaveOscillator(dataList.map((bar) => ({ ...bar, close: (bar.high + bar.low) / 2 })), fast, slow).map(({ ewo }) => (ewo === undefined ? {} : { ao: ewo }));
+    },
+  });
+
+  // The Elliott Wave Oscillator: a histogram in the sign's colours, full while the bar grows away from zero, dimmed as
   // it shrinks back, as the MACD's.
   registerIndicator<{ ewo?: number; upper?: number; lower?: number }, number>({
     name: 'EWO',
