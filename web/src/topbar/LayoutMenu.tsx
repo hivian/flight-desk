@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Layout } from '../shell/layouts.ts';
-import { Menu, NameDialog } from '../ui.tsx';
+import { Menu, NameDialog, toolClass, toolRow } from '../ui.tsx';
 import { t } from '../../../shared/i18n.ts';
 
 const LAYOUTS_MENU = 'layouts-menu';
@@ -15,21 +15,27 @@ type Props = {
   onSave: (name: string) => void;
   onApply: (layout: Layout) => void;
   onRemove: (name: string) => void;
+  // Named in full beside its icon: a line of a phone's menu.
+  named?: boolean;
 };
 
 // TradingView's layouts: the whole screen saved under a name, back in one click.
-export function LayoutMenu({ layouts, onSave, onApply, onRemove }: Props) {
+export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }: Props) {
   const [naming, setNaming] = useState(false);
   return (
     <>
       <Menu
         id={LAYOUTS_MENU}
         label={t('Mises en page')}
+        className={named ? toolRow : toolClass}
         button={
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
-            <rect x="2" y="2" width="12" height="12" rx="1.5" />
-            <path d="M2 6h12M10 6v8" />
-          </svg>
+          <>
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
+              <rect x="2" y="2" width="12" height="12" rx="1.5" />
+              <path d="M2 6h12M10 6v8" />
+            </svg>
+            {named && t('Mises en page')}
+          </>
         }
       >
         <div className="grid w-64 gap-0.5">
@@ -54,7 +60,7 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove }: Props) {
                 aria-label={t('Supprimer la mise en page {name}', { name: layout.name })}
                             title={t('Supprimer la mise en page')}
                 onClick={() => onRemove(layout.name)}
-                className="mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
+                className="touch mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-ink focus-visible:opacity-100"
               >
                 ✕
               </button>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CATEGORIES, entryOf, INDICATOR_NAMES, paramsText, type Category, type IndicatorName, type IndicatorSetting } from '../chart/indicator-catalog.ts';
+import { usePhone } from '../shell/use-phone.ts';
 import { Dialog } from '../ui.tsx';
 import { t } from '../../../shared/i18n.ts';
 
@@ -26,8 +27,8 @@ export function IndicatorCatalog(props: Props) {
   );
 }
 
-
 function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props) {
+  const phone = usePhone();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(settings.length > 0 ? 'active' : FIRST_CATEGORY);
   const wanted = fold(query.trim());
@@ -41,11 +42,19 @@ function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props)
     { value: 'active', label: t('Sur le graphique'), count: settings.length },
     ...(Object.keys(CATEGORIES) as Category[]).map((value) => ({ value, label: CATEGORIES[value] })),
   ];
+  const pick = (next: Filter) => {
+    setFilter(next);
+    setQuery('');
+  };
 
   return (
     <div className="flex h-[min(560px,80vh)] flex-col">
       <div className="flex items-center gap-3 border-b border-rule px-4 py-3">
-        <h2 className="font-bold">{t('Indicateurs')}</h2>
+        {/* A window opened gives the focus to what comes first in it: on a phone its title, or the search's keyboard would
+            cover the list before it is read. */}
+        <h2 tabIndex={phone ? -1 : undefined} className="font-bold focus:outline-none">
+          {t('Indicateurs')}
+        </h2>
         <input
           autoFocus
           type="search"
@@ -53,14 +62,25 @@ function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props)
           placeholder={t('Chercher : RSI, moyenne, volume…')}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          className="min-w-0 flex-1 rounded-control border border-rule bg-raised px-2.5 py-1 placeholder:text-muted focus:border-set focus:outline-none"
+          className="touch min-w-0 flex-1 rounded-control border border-rule bg-raised px-2.5 py-1 placeholder:text-muted focus:border-set focus:outline-none"
         />
-        <button type="button" onClick={onClose} aria-label={t('Fermer')} className="rounded-control px-1.5 text-ink-2 hover:bg-raised hover:text-ink">
+        <button type="button" onClick={onClose} aria-label={t('Fermer')} className="touch rounded-control px-1.5 text-ink-2 hover:bg-raised hover:text-ink">
           ✕
         </button>
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[11rem_minmax(0,1fr)]">
-        <nav aria-label={t("Familles d'indicateurs")} className="border-r border-rule py-2">
+      {phone && (
+        <div className="border-b border-rule px-4 py-2">
+          <select aria-label={t("Familles d'indicateurs")} value={filter} onChange={(event) => pick(event.target.value as Filter)} className="touch field w-full px-2">
+            {filters.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.count === undefined ? f.label : `${f.label} (${f.count})`}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+      <div className="grid min-h-0 flex-1 desk:grid-cols-[11rem_minmax(0,1fr)]">
+        <nav aria-label={t("Familles d'indicateurs")} className="border-r border-rule py-2 max-desk:hidden">
           {filters.map((f) => {
             const selected = !wanted && filter === f.value;
             return (
@@ -68,10 +88,7 @@ function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props)
                 key={f.value}
                 type="button"
                 aria-pressed={selected}
-                onClick={() => {
-                  setFilter(f.value);
-                  setQuery('');
-                }}
+                onClick={() => pick(f.value)}
                 className={`flex w-full items-baseline justify-between border-l-2 px-4 py-1.5 text-left ${
                   selected ? 'border-set bg-raised text-ink' : 'border-transparent text-ink-2 hover:text-ink'
                 }`}
@@ -92,7 +109,7 @@ function CatalogPanel({ settings, onAdd, onRemove, onSettings, onClose }: Props)
             const entry = entryOf(name);
             const on = setting(name);
             return (
-              <li key={name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 border-b border-rule px-4 py-2.5">
+              <li key={name} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4 max-desk:grid-cols-1 max-desk:gap-2 border-b border-rule px-4 py-2.5">
                 <div className="min-w-0">
                   <p className="text-ink">
                     {entry.label}

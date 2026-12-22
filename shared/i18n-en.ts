@@ -1904,6 +1904,7 @@ export const EN: Record<string, string | Plural> = {
   'Parler à Hermes': 'Talk to Hermes',
   // The chart and the ticket on a phone
   'Bougie lue': 'Candle read',
+  Outils: 'Tools',
   'Ouv.': 'Open',
   'Clôt.': 'Close',
   'Alerte à {price}': 'Alert at {price}',

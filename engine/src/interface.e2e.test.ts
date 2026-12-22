@@ -944,6 +944,26 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
     expect(await past()).toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
+    // The units keep the row under the chart, the one on screen among them; the other tools are named in full in a menu:
+    // nothing to slide for.
+    const units = phone.getByRole('radiogroup', { name: 'Unité de temps' });
+    expect(await units.getByRole('radio').count()).toBe(5);
+    const pinned = (await units.getByRole('radio').last().boundingBox())!;
+    expect(pinned.x + pinned.width).toBeLessThanOrEqual((await phone.getByRole('button', { name: 'Toutes les unités de temps' }).boundingBox())!.x + 0.5);
+    await phone.getByRole('button', { name: 'Outils du graphique' }).tap();
+    for (const name of [/^Indicateurs/, "Modèles d'indicateurs", 'Mises en page', 'Capture du graphique']) await phone.getByRole('button', { name, exact: true }).waitFor();
+    await phone.getByRole('radiogroup', { name: 'Séance' }).waitFor();
+    expect(await tooSmall()).toEqual([]);
+    // One picked closes the menu; the catalogue holds in the screen.
+    await phone.getByRole('button', { name: /^Indicateurs/ }).tap();
+    const catalogue = phone.getByRole('dialog', { name: 'Indicateurs' });
+    expect(await catalogue.getByRole('searchbox').evaluate((field) => field === document.activeElement)).toBe(false);
+    await catalogue.getByRole('combobox', { name: "Familles d'indicateurs" }).selectOption('Momentum');
+    await catalogue.getByRole('button', { name: 'Ajouter' }).first().waitFor();
+    expect(await phone.getByRole('button', { name: 'Capture du graphique' }).count()).toBe(0);
+    expect(await catalogue.getByRole('list').evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
+    expect(await tooSmall()).toEqual([]);
+    await catalogue.getByRole('button', { name: 'Fermer' }).tap();
     const foot = await phone.getByRole('navigation', { name: 'Vues' }).boundingBox();
     expect(foot!.y + foot!.height).toBe(devices['iPhone 14'].viewport.height);
     await phone.getByRole('button', { name: 'Achat', exact: true }).tap();
