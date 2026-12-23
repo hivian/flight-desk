@@ -526,7 +526,7 @@ export function Chart(props: Props) {
           </div>
         )}
         {phone && (
-          <CandleReading chart={chart} container={container} of={`${instrument.symbol}|${period}|${props.full}`} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
+          <CandleReading key={`${instrument.symbol}|${period}|${props.full}`} chart={chart} container={container} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
         )}
         {/* IBKR may take seconds for a long history (weeks, months, quarters of a stock at Xetra): the chart says so. */}
         {!loadError && dataset !== `${instrument.symbol}|${props.period}` && (
