@@ -6,7 +6,7 @@ import { usePhone } from '../shell/use-phone.ts';
 import { Cross, Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
 import { formatPct, formatQuote } from '../../../shared/format.ts';
-import { PERIOD_TITLE } from '../topbar/periods.ts';
+import { periodTitle } from '../topbar/periods.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { API } from '../../../shared/api.ts';
 import { moveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
@@ -114,7 +114,7 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
           <span className="font-bold">
             {failed
               ? t('Analyse de {symbol} abandonnée', { symbol: analysis.symbol })
-              : t('Analyse de {symbol} en {period} : {bias}', { symbol: analysis.symbol, period: PERIOD_TITLE[analysis.period], bias: analysis.bias ? BIAS_LABEL[analysis.bias] : t('sans biais') })}
+              : t('Analyse de {symbol} en {period} : {bias}', { symbol: analysis.symbol, period: periodTitle(analysis.period), bias: analysis.bias ? BIAS_LABEL[analysis.bias] : t('sans biais') })}
           </span>
           <span className="truncate text-2xs text-ink-2">{failed ? analysis.answer : verdictOf(analysis.answer)}</span>
         </span>
@@ -317,7 +317,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
     <span className="text-2xs text-muted">
       {t('{symbol}, {period}, {indicators} et la plage affichée, {context}', {
         symbol,
-        period: PERIOD_TITLE[period],
+        period: periodTitle(period),
         indicators: t('{count} indicateur', { count: shownIndicators }),
         context: exchanges > 0 ? t('avec {count} échange précédent', { count: exchanges }) : t('conversation neuve'),
       })}
@@ -391,7 +391,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           <li key={analysis.id} className="grid gap-2 border-b border-rule px-3 py-3">
             <div className="flex items-center gap-2 text-2xs text-muted max-desk:flex-wrap max-desk:gap-y-0 max-desk:whitespace-nowrap">
               <span>{DATE_TIME.format(analysis.requestedAt)}</span>
-              <span>{PERIOD_TITLE[analysis.period]}</span>
+              <span>{periodTitle(analysis.period)}</span>
               {analysis.bias && <span className={`font-bold capitalize ${BIAS_CLASS[analysis.bias]}`}>{BIAS_LABEL[analysis.bias]}</span>}
               {/* What the price did after it, signed its bias' way: green, the bias was right. */}
               {SCORE_SESSIONS.map((sessions) => {

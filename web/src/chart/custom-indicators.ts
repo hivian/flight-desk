@@ -1,6 +1,7 @@
 import { registerIndicator, type Indicator, type IndicatorDrawParams, type IndicatorFigureStylesCallback, type KLineData } from 'klinecharts';
 import { dateFormat } from '../format.ts';
 import { type Bar, type Period } from '../../../shared/schemas.ts';
+import { isIntraday } from '../../../shared/periods.ts';
 import { API } from '../../../shared/api.ts';
 import { getJson } from '../api.ts';
 import { barsQuery, toKLine } from './bar-feed.ts';
@@ -49,7 +50,6 @@ const OPEN_KEYS: readonly (OpenPeriod | PreviousOpen)[] = [...OPEN_PERIODS, ...O
 const OPEN_TAIL = 56;
 const OPEN_LABEL_GAP = 6;
 // The periods whose bars are a day or longer: the ADR reads them as they are.
-const DAILY_OR_LONGER = new Set(['1D', '1W', '2W', '1M', '3M', '6M', '1Y']);
 // The diamond's half size, and its gap to the candle's wick, in pixels.
 const DIAMOND = { half: 6, gap: 5 };
 const PROFILE_WASH = { valueArea: 0.5, outside: 0.2 };
@@ -73,7 +73,7 @@ function dailyOf(symbol: string): Promise<KLineData[]> {
 // unit shown, the ADR of the daily bars on an intraday chart; null while too few bars.
 export async function volatilityNow(dataList: KLineData[], symbol: string, period: Period): Promise<{ atr: number | null; adr: number | null }> {
   const atr = averageTrueRange(dataList, CATALOG.ATR.defaults[0]!).at(-1)?.atr ?? null;
-  const days = DAILY_OR_LONGER.has(period) ? dataList : await dailyOf(symbol).catch(() => dataList);
+  const days = !isIntraday(period) ? dataList : await dailyOf(symbol).catch(() => dataList);
   const adrPct = averageDailyRange(days, CATALOG.ADR.defaults[0]!).at(-1)?.adr;
   const close = dataList.at(-1)?.close;
   return { atr, adr: adrPct === undefined || close === undefined ? null : (adrPct / 100) * close };
@@ -391,7 +391,7 @@ export function registerCustomIndicators(t: Tokens): void {
     calcParams: [...CATALOG.RVOL.defaults],
     precision: 2,
     figures: [{ key: 'rvol', title: 'RVOL : ', type: 'bar', baseValue: 0 }],
-    calc: (dataList, indicator) => relativeVolume(dataList, indicator.calcParams[0]!, !DAILY_OR_LONGER.has(readExtend(indicator).period)),
+    calc: (dataList, indicator) => relativeVolume(dataList, indicator.calcParams[0]!, isIntraday(readExtend(indicator).period)),
   });
 
   registerIndicator<{ rs?: number; rsMa?: number }, number>({
@@ -442,7 +442,7 @@ export function registerCustomIndicators(t: Tokens): void {
     calc: async (dataList, indicator) => {
       const length = indicator.calcParams[0]!;
       const { symbol, period } = readExtend(indicator);
-      if (DAILY_OR_LONGER.has(period)) return averageDailyRange(dataList, length);
+      if (!isIntraday(period)) return averageDailyRange(dataList, length);
       const daily = await dailyOf(symbol).catch(() => null);
       return daily ? adrFromDaily(dataList, daily, length) : averageDailyRange(dataList, length);
     },
@@ -464,7 +464,7 @@ export function registerCustomIndicators(t: Tokens): void {
       const [measure, length, multiple] = indicator.calcParams as [number, number, number];
       if (measure === 0) return volatilityStops(dataList, averageTrueRange(dataList, length).map((r) => r.atr), multiple);
       const { symbol, period } = readExtend(indicator);
-      const daily = DAILY_OR_LONGER.has(period) ? null : await dailyOf(symbol).catch(() => null);
+      const daily = !isIntraday(period) ? null : await dailyOf(symbol).catch(() => null);
       const adr = daily ? adrFromDaily(dataList, daily, length) : averageDailyRange(dataList, length);
       return volatilityStops(dataList, adrDistance(dataList, adr), multiple);
     },
@@ -749,7 +749,7 @@ export function registerCustomIndicators(t: Tokens): void {
     figures: [],
     calc: async (dataList, indicator) => {
       const { symbol, period } = readExtend(indicator);
-      return periodOpens(dataList, DAILY_OR_LONGER.has(period) ? [] : await dailyOf(symbol).catch(() => []));
+      return periodOpens(dataList, !isIntraday(period) ? [] : await dailyOf(symbol).catch(() => []));
     },
     draw: ({ ctx, chart, indicator, bounding, xAxis, yAxis }) => {
       const { from, to } = chart.getVisibleRange();

@@ -25,11 +25,11 @@ import { LEVEL_COPY } from '../../../shared/copy.ts';
 import { messageOf } from '../../../shared/errors.ts';
 import { brokerFuture, continuousName, futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, tickAt } from '../../../shared/risk.ts';
-import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, DEFAULT_CURRENCY, foreignListing, indexSymbol, indexTicker, isCurrency, isCurrencyCode, isIsin, isMetal, listingSymbol, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Currency, type FxRates, type Instrument, type OpenPosition, type OrderType, type Period, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession, type Trail } from '../../../shared/schemas.ts';
+import { continuousRoot, continuousSymbol, cryptoSymbol, cryptoTicker, CURRENCIES, DEFAULT_CURRENCY, foreignListing, indexSymbol, indexTicker, isCurrency, isCurrencyCode, isIsin, isMetal, listingSymbol, UNKNOWN_BALANCES, type AccountBalances, type Bar, type BrokerAccount, type BrokerNotice, type Currency, type FxRates, type Instrument, type OpenPosition, type OrderType, type Period, type Preset, type Quote, type Quotes, type QuoteSession, type SymbolMatch, type ChartSession, type Trail } from '../../../shared/schemas.ts';
 import { sessionAt, sessionHoursOf, type TradingHours } from './trading-hours.ts';
 import type { PlanLevel, WatchItem, Company, ScanCode, ScanMarket, ScanRow } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type SingleOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder } from './gateway.ts';
-import { FOLDS, foldBars, isFolded, onFoldedBar, type FoldedPeriod } from './quarters.ts';
+import { foldedPage, foldOf, onFoldedBar, type MarketDay } from './folded-bars.ts';
 import { liveWithoutBadPrints, withoutBadPrints } from './bad-prints.ts';
 import { CANCELLED_STATUSES, INACTIVE_STATUS,
   LATEST_DURATION,
@@ -51,7 +51,7 @@ import { CANCELLED_STATUSES, INACTIVE_STATUS,
 import { msg, t } from '../../../shared/i18n.ts';
 import { marketContextOf } from './ibkr-context.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
-import { deskDay } from '../../../shared/time.ts';
+import { deskDay, zonedParts } from '../../../shared/time.ts';
 
 const CONNECT_TIMEOUT_MS = 15_000;
 const QUOTE_PROBE_MS = 5_000;
@@ -183,8 +183,8 @@ const within = <T>(request: Promise<T>, ms: number): Promise<T> =>
 // from its registry, so ask the API for a fresh stream. The pause keeps a refused bar stream within IBKR's pacing limits.
 const resilient = <T>(open: () => Observable<T>): Observable<T> => defer(open).pipe(retry({ delay: RESUBSCRIBE_MS }));
 
-// No quarter, half-year, year nor fortnight at IBKR: they are made of months or weeks (`quarters.ts`).
-const BAR_SIZE: Record<Exclude<Period, FoldedPeriod>, BarSizeSetting> = {
+// IBKR has no quarter, half-year, year nor fortnight, nor the trader's own intervals: made of shorter ones (`folded-bars.ts`).
+const BAR_SIZE = {
   '1m': BarSizeSetting.MINUTES_ONE,
   '2m': BarSizeSetting.MINUTES_TWO,
   '3m': BarSizeSetting.MINUTES_THREE,
@@ -199,7 +199,8 @@ const BAR_SIZE: Record<Exclude<Period, FoldedPeriod>, BarSizeSetting> = {
   '1D': BarSizeSetting.DAYS_ONE,
   '1W': BarSizeSetting.WEEKS_ONE,
   '1M': BarSizeSetting.MONTHS_ONE,
-};
+} satisfies Partial<Record<Preset, BarSizeSetting>>;
+const isServed = (period: Period): period is keyof typeof BAR_SIZE => period in BAR_SIZE;
 
 const ENTRY_TYPE: Record<OrderType, IbkrOrderType> = {
   LMT: IbkrOrderType.LMT,
@@ -228,6 +229,13 @@ type Summary = Omit<BrokerAccount, 'openRiskPct' | 'positions' | 'orders' | 'bal
 const isStock = (contract: Contract) => contract.secType === SecType.STK;
 const isIndex = (contract: Contract) => contract.secType === SecType.IND;
 const isCrypto = (contract: Contract) => contract.secType === SecType.CRYPTO;
+// The day the trader's own intervals are counted on; without the contract's hours, UTC's.
+const marketDayOf = (tracked: Tracked | undefined): MarketDay | undefined => {
+  const day = tracked?.hours && [...tracked.hours.days.values()].find((each) => each !== null);
+  if (!tracked || !day) return tracked && isCrypto(tracked.contract) ? { zone: 'UTC', open: 0, weekends: true } : undefined;
+  const { hour, minute } = zonedParts(day.start, tracked.hours!.zone);
+  return { zone: tracked.hours!.zone, open: hour * 60 + minute, weekends: isCrypto(tracked.contract) };
+};
 const isCommodity = (contract: Contract) => contract.secType === SecType.CMDTY;
 // What IBKR's bars carry: a metal has no trade, its bars are of the middle of bid and ask; a cryptocurrency's are its
 // aggregated trades at Zero Hash's European venue. IBKR names the right one when asked another (« Expected what to show
@@ -763,12 +771,8 @@ export class IbkrGateway implements BrokerGateway {
   }
 
   async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {
-    if (isFolded(period)) {
-      const { base, groupOf } = FOLDS[period];
-      const folded = foldBars(await this.bars(symbol, base, to, session), period);
-      return to === undefined ? folded : folded.filter((bar) => groupOf(bar.time) < groupOf(to));
-    }
     const tracked = this.#tracked.get(symbol);
+    if (!isServed(period)) return foldedPage(this, symbol, foldOf(period, marketDayOf(tracked)), to, session);
     // IBKR takes no end date for a continuous future: its history is the one page asked without, its start lies there.
     if (!tracked || (to !== undefined && tracked.contract.secType === SecType.CONTFUT)) return [];
     const raw = await this.#whileConnected(
@@ -809,8 +813,8 @@ export class IbkrGateway implements BrokerGateway {
 
   // IBKR's live updates are of all hours (the library asks them so): a regular chart takes them as they come.
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session: ChartSession = 'regular'): () => void {
-    if (isFolded(period)) return onFoldedBar(this, symbol, period, listener, session);
     const tracked = this.#tracked.get(symbol);
+    if (!isServed(period)) return onFoldedBar(this, symbol, foldOf(period, marketDayOf(tracked)), listener, session);
     if (!tracked) return () => {};
     const clean = this.#liveClean(tracked.contract, symbol, period, session);
     if (tracked.instrument.quotes === 'realtime') {
