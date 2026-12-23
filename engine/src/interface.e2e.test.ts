@@ -1152,6 +1152,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(foot!.y + foot!.height).toBe(devices['iPhone 14'].viewport.height);
     await phone.getByRole('button', { name: 'Achat', exact: true }).tap();
     await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor();
+    // Its title gives the last price: pulled open, the window covers the chart's axis.
+    await phone.getByRole('dialog', { name: /^Ordre/ }).getByLabel('Dernier prix').first().waitFor();
     expect(await tooSmall()).toEqual([]);
     expect(await tooFine()).toEqual([]);
 
@@ -1182,6 +1184,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await hermes.getByRole('button', { name: 'Parler à Hermes' }).waitFor();
     expect(await hermes.getByLabel('Question à Hermes').evaluate((field) => field === document.activeElement)).toBe(false);
     expect(await tab('Hermes').getAttribute('aria-checked')).toBe('true');
+    // The top bar stays over his screen, without the chart's stock.
+    await phone.getByRole('button', { name: 'Règles et réglages' }).waitFor();
+    await phone.getByRole('button', { name: 'Changer de compte' }).waitFor();
     expect(await past(), 'Hermes').toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
     await hermes.getByLabel('Question à Hermes').fill('Et ce stop ?');
@@ -1205,7 +1210,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       expect(await tooSmall(), view).toEqual([]);
     }
     for (const name of ['Règles', 'Réglages']) {
-      await phone.getByRole('button', { name: 'Plus', exact: true }).tap();
+      await phone.getByRole('button', { name: 'Règles et réglages' }).tap();
       await phone.getByRole('button', { name, exact: true }).tap();
       await phone.getByRole('heading', { name, level: 1 }).waitFor();
       expect(await past(), name).toEqual({ down: 0, sideways: 0 });

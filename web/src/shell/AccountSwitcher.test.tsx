@@ -31,6 +31,17 @@ afterEach(() => {
 });
 
 describe('the account menu', () => {
+  it('shortens its lamp on a phone, beside the stock and its report', async () => {
+    engine(true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const { rerender } = render(<AccountSwitcher mode="live" connected />);
+    await settle();
+    const lamp = () => screen.getByRole('button', { name: 'Changer de compte' }).textContent;
+    expect(lamp()).toBe('Réel');
+    rerender(<AccountSwitcher mode="sim" connected />);
+    expect(lamp()).toBe('Simu');
+  });
+
   it('lists one Simulation, on Alpaca, which opens with its keys', async () => {
     const posts = engine(true);
     render(<AccountSwitcher mode="paper" connected />);

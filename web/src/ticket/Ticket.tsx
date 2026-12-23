@@ -173,7 +173,7 @@ export function Ticket(props: Props) {
 
   return (
     <div className="flex min-h-full flex-col">
-      {/* A phone's top bar already names the stock and its price: only what it does not say is kept there. */}
+      {/* On a phone the top bar names the stock and the window's title gives its price: only what they do not say is kept. */}
       <header className={`flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3 max-desk:py-2 ${priceFirst || (held === 0 && !soon) ? 'max-desk:hidden' : ''}`}>
         <div className="min-w-0">
           <p className="text-figure font-bold max-desk:hidden">{instrument.symbol}</p>

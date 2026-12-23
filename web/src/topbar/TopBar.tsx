@@ -1,8 +1,6 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import { QUOTES_COPY, SESSION_COPY } from '../../../shared/copy.ts';
-import type { Account, Company, Instrument, Period, Quote } from '../../../shared/schemas.ts';
-import { tickRule } from '../../../shared/risk.ts';
-import { formatPct, formatPrice, signClass } from '../format.ts';
+import { QUOTES_COPY } from '../../../shared/copy.ts';
+import type { Account, Company, Instrument, Period } from '../../../shared/schemas.ts';
 import { CompanyMenu } from './CompanyMenu.tsx';
 import { ContextMenu } from './ContextMenu.tsx';
 import { AccountStrip } from '../shell/AccountStrip.tsx';
@@ -13,7 +11,7 @@ import { SearchIcon, toolClass, WarningIcon } from '../ui.tsx';
 import { Divider } from './ChartTools.tsx';
 import { PeriodPrompt } from './PeriodPicker.tsx';
 import { Logo, Wordmark } from '../shell/Brand.tsx';
-import { MoreViews, type Front } from '../shell/ViewNav.tsx';
+import { GearIcon, MoreViews, type Front } from '../shell/ViewNav.tsx';
 import { setIncognito, useIncognito } from '../incognito.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
@@ -63,8 +61,6 @@ type Props = {
   onPeriod: (period: Period) => void;
   // The chart's tools; none on a phone, where they sit under the chart.
   tools: ReactNode;
-  // On a phone's chart, the stock's last price and its day, in the place of the desk's mark.
-  quote: Quote | null;
 };
 
 const isTyping = (target: EventTarget | null) =>
@@ -93,18 +89,17 @@ export function TopBar(props: Props) {
   const quotes = QUOTES_TAG[instrument.quotes];
   const quotesTitle = QUOTES_COPY[instrument.quotes] ?? undefined;
   const quotesWarn = instrument.quotes === 'delayed' || instrument.quotes === 'unavailable';
-  const { quote } = props;
-  const phoneChart = chartView && (front === null || front === 'hermes');
+  const phoneChart = chartView && front === null;
 
   return (
     // Held in place on a phone, of one flat colour: iOS 26 blurs the top of an installed page that has no such bar.
     <header className="panel-metal relative col-span-full max-desk:sticky max-desk:top-0 max-desk:bg-none flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-rule bg-panel px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
-      {/* The mark always, but over a phone's chart, where the price takes its room; its name once the bar has room for it. */}
+      {/* The mark always, but over a phone's chart, where the report takes its room; its name once the bar has room for it. */}
       <span className={`mr-1 flex items-center gap-2 ${phoneChart ? 'max-desk:hidden' : ''}`} title="Flight Desk">
         <Logo size={26} />
         <Wordmark className="hidden text-[17px] min-[1760px]:inline" />
       </span>
-      {/* On a phone (under the desk breakpoint) the bar is one row, the stock and its price; the account's under it. */}
+      {/* On a phone (under the desk breakpoint) the bar is one row, the stock and its next report; the account's under it. */}
       <div className={chartView ? 'contents max-desk:flex max-desk:min-w-0 max-desk:flex-1 max-desk:items-center max-desk:gap-1 max-desk:overflow-hidden max-desk:[&>:first-child]:hidden' : 'hidden'}>
         <Divider />
         <button
@@ -114,7 +109,7 @@ export function TopBar(props: Props) {
           aria-label={t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: instrument.symbol, name: instrument.name })}
           title={`${t('Changer de valeur (ou tape son nom sur le graphique)')}${sectorLine ? `\n${sectorLine}` : ''}`}
           // On a phone the frame is not the finger's 44 px: an icon as the bar's others, or a frame around the ticker alone.
-          className="touch flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink max-desk:justify-center max-desk:overflow-hidden max-desk:border-0 max-desk:bg-transparent max-desk:px-0 max-desk:text-ink-2"
+          className="touch flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink-0 max-desk:justify-center max-desk:overflow-hidden max-desk:border-0 max-desk:bg-transparent max-desk:px-0 max-desk:text-ink-2"
         >
           <span className={phoneChart ? 'max-desk:hidden' : 'contents'}>
             <SearchIcon size={14} />
@@ -124,23 +119,16 @@ export function TopBar(props: Props) {
               the title still name the stock. */}
           <span className="hidden max-w-32 truncate text-2xs text-ink-2 min-[1680px]:inline">{instrument.name}</span>
         </button>
-        {phoneChart && quote && (
-          <p aria-label={t('Dernier prix')} className="ml-2 min-w-0 leading-tight tabular-nums desk:hidden">
-            <span className="block truncate text-base font-bold">{formatPrice(quote.last, tickRule(instrument))}</span>
-            {quote.previousClose !== null && quote.previousClose > 0 && (
-              <span className={`block text-2xs whitespace-nowrap ${signClass(quote.last - quote.previousClose)}`}>{formatPct((quote.last / quote.previousClose - 1) * 100, 2, true)}{quote.session !== 'regular' && <span className="ml-1.5 text-muted">{SESSION_COPY[quote.session].tag}</span>}</span>
-            )}
-          </p>
-        )}
-        {/* On a phone the report and the quotes' state give way: the ticket says the report, and the row keeps the lamp. */}
+        {/* On a phone the stock's report and last surprise stand over its chart, on two lines; the quotes' state gives way. Short of room, they
+            are cut before the ticker is. */}
         {props.company && (
-          <div className="desk:contents max-desk:hidden">
+          <div className={`desk:contents max-desk:min-w-0 max-desk:overflow-hidden ${phoneChart ? '' : 'max-desk:hidden'}`}>
             <CompanyMenu company={props.company} today={deskDay(Date.now())} />
           </div>
         )}
         {!props.company && props.companyMissing && (
           // Short, or at 1600 px it pushed the clocks over the tools: the title says why.
-          <span title={props.companyMissing} className="mr-2 text-2xs whitespace-nowrap text-muted max-desk:hidden">
+          <span title={props.companyMissing} className={`mr-2 text-2xs whitespace-nowrap text-muted max-desk:ml-2 max-desk:text-[12px] ${phoneChart ? '' : 'max-desk:hidden'}`}>
             {t('Résultats : n. d.')}
           </span>
         )}
@@ -169,9 +157,9 @@ export function TopBar(props: Props) {
         </div>
         <AccountStrip account={props.account} />
       </div>
-      {/* Always on screen, whatever the view or the width: the account's lamp and the eye; the settings too, among the
-          views of « Plus » on a phone, where the stock's price leaves it the room. */}
-      <div className="ml-3 flex shrink-0 items-center gap-3 max-desk:order-2 max-desk:ml-auto max-desk:gap-2">
+      {/* Always on screen, whatever the view or the width: the account's lamp, the eye and the settings, with the
+          other views its foot has no room for on a phone. */}
+      <div className="ml-3 flex shrink-0 items-center gap-3 max-desk:order-2 max-desk:ml-auto max-desk:gap-0">
         {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} feed={props.account.feed} />}
         <IncognitoToggle />
         <button
@@ -183,16 +171,11 @@ export function TopBar(props: Props) {
           onClick={() => props.onView(view === 'settings' ? 'chart' : 'settings')}
           className={`flex h-7 w-7 items-center justify-center rounded-control hover:bg-raised max-desk:hidden ${view === 'settings' ? 'bg-raised text-set' : 'text-ink-2 hover:text-ink'}`}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
+          <GearIcon />
         </button>
-        {!phoneChart && (
-          <div className="desk:hidden">
-            <MoreViews view={view} onView={props.onView} />
-          </div>
-        )}
+        <div className="desk:hidden">
+          <MoreViews view={view} onView={props.onView} />
+        </div>
       </div>
 
       {props.caution}

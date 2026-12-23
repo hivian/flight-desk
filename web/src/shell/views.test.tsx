@@ -103,6 +103,11 @@ describe('views', () => {
     cleanup();
     render(<CompanyMenu company={{ ...company, earnings: company.earnings.slice(0, 1) }} today="2026-08-12" />);
     expect(screen.getByRole('button', { name: 'Derniers résultats : le détail' }).textContent).toBe('BPA +25 %');
+    cleanup();
+    // A phone's bar has the room for the day alone; the button still says all of it.
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<CompanyMenu company={company} today="2026-11-13" />);
+    expect(screen.getByRole('button', { name: /^Résultats dans 2 jours/ }).textContent).toBe('Rés. 15 nov.');
   });
 
   it('lists every trade on its row, the open ones on top and tinted, then the latest event first, nothing to unfold; the closed one makes its picture', async () => {

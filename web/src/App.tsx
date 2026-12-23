@@ -46,7 +46,7 @@ import { WatchlistPanel } from './watchlist/WatchlistPanel.tsx';
 import { AnalysesPanel, AnalysisBanner, BIAS_LABEL, HermesBubble, HermesWindow } from './analyses/AnalysesPanel.tsx';
 import { MantraGate } from './shell/MantraGate.tsx';
 import { useTrades } from './trades/use-trades.ts';
-import { DATE_TIME } from './format.ts';
+import { DATE_TIME, formatPrice } from './format.ts';
 import { useHermesDesk } from './analyses/use-hermes-desk.ts';
 import { AlertStack } from './shell/AlertStack.tsx';
 import { useNoticeTarget } from './shell/use-notice-target.ts';
@@ -631,7 +631,6 @@ export function App() {
         onSearch={(query) => setSearch({ query, mode: 'open' })}
         onPeriod={choosePeriod}
         tools={phone ? null : tools}
-        quote={quotes[instrument.symbol] ?? null}
       />
       <SymbolSearch
         open={search !== null}
@@ -865,6 +864,12 @@ export function App() {
               </svg>
               {stopFirst && simple.orderType === 'STP' ? t('Préparer un stop') : t('Ordre')}
             </h2>
+            {/* Pulled open, the window covers the chart and its price axis. */}
+            {phone && lastPrice !== null && (
+              <p aria-label={t('Dernier prix')} className="mr-1 ml-auto font-bold tabular-nums">
+                {formatPrice(lastPrice, tickOf)}
+              </p>
+            )}
             <button
               type="button"
               aria-label={t("Fermer l'ordre")}

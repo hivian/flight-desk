@@ -24,7 +24,7 @@ const VIEWS: { value: NavView; label: string; icon: ReactNode }[] = translated([
 ]);
 
 // The phone's own: « Maintenant », the lists, which stand beside the chart on the desk, Hermes, whose window opens over it
-// there, and the views that look back, together under « Carnet ». What is set or studied less often is behind « Plus ».
+// there, and the views that look back, together under « Carnet ». What is set or studied less often is behind the gear.
 export type Front = 'now' | 'lists' | 'hermes';
 const FRONTS: { value: Exclude<Front, 'hermes'>; label: string; icon: ReactNode }[] = translated([
   { value: 'now', label: msg('Maintenant'), icon: icon(<path d="M3.5 14.5a7 7 0 1 1 13 0M10 12.5l3.5-4.5M10 12.5h.01" />) },
@@ -32,8 +32,12 @@ const FRONTS: { value: Exclude<Front, 'hermes'>; label: string; icon: ReactNode 
 ]);
 export const BOOK = ['trades', 'analysis', 'journal'] as const;
 export const inBook = (view: View): view is (typeof BOOK)[number] => (BOOK as readonly View[]).includes(view);
-const MORE_ICON = icon(<path d="M4.5 10h.01M10 10h.01M15.5 10h.01" strokeWidth="2.5" />);
-const SETTINGS_ICON = icon(<path d="M3 6h8M15 6h2M3 14h2M9 14h8M13 4v4M7 12v4" />);
+export const GearIcon = ({ size = 16 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </svg>
+);
 const MORE: readonly View[] = LAB_ENABLED ? ['limits', 'lab', 'settings'] : ['limits', 'settings'];
 const MORE_MENU = 'more-views';
 
@@ -66,7 +70,7 @@ type Props = {
 // The desk's views, a column of icons down the left of every one of them, as an app's activity bar: the bar at the top
 // keeps its room for the chart's tools; the column takes the width of its longest label, the same for every button.
 // On a phone, a row at the foot of the screen, under the thumb: « Maintenant », the lists, the chart, Hermes and the
-// « Carnet » (the trades, or his notes when some are to be read); the others are behind « Plus », at the top. The journal
+// « Carnet » (the trades, or his notes when some are to be read); the others are behind the gear, at the top. The journal
 // counts the notes of Hermes not read yet.
 export function ViewNav({ view, onView, unread = 0, hermes, front, onFront }: Props) {
   const book = inBook(view);
@@ -119,23 +123,18 @@ export function ViewNav({ view, onView, unread = 0, hermes, front, onFront }: Pr
   );
 }
 
-// On a phone, the views its foot has no room for, each by its name.
+// On a phone, the views its foot has no room for, each by its name, behind the gear.
 export function MoreViews({ view, onView }: Pick<Props, 'view' | 'onView'>) {
   return (
     <Menu
       id={MORE_MENU}
-      label={t('Plus')}
-      className={`touch flex items-center gap-1.5 rounded-control px-2 ${look(MORE.includes(view))}`}
-      button={
-        <>
-          {MORE_ICON}
-          <span>{t('Plus')}</span>
-        </>
-      }
+      label={t('Règles et réglages')}
+      className={`touch flex items-center justify-center rounded-control px-2 ${look(MORE.includes(view))}`}
+      button={<GearIcon size={20} />}
     >
       {MORE.map((each) => (
         <button key={each} type="button" popoverTarget={MORE_MENU} popoverTargetAction="hide" onClick={() => onView(each)} className={`${toolRow} ${each === view ? 'text-set' : ''}`}>
-          {VIEWS.find(({ value }) => value === each)?.icon ?? SETTINGS_ICON}
+          {VIEWS.find(({ value }) => value === each)?.icon ?? <GearIcon size={20} />}
           {VIEWS.find(({ value }) => value === each)?.label ?? t('Réglages')}
         </button>
       ))}

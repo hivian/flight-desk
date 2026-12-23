@@ -25,10 +25,11 @@ export const SIDE_COPY = translated<Record<Side, { label: string; short: string;
   },
 });
 
-export const MODE_COPY = translated<Record<AccountChoice, { account: string; money: string }>>({
-  paper: { account: msg('Compte démo'), money: msg('argent fictif') },
-  live: { account: msg('Compte réel'), money: msg('argent réel') },
-  sim: { account: msg('Simulation'), money: msg('actions US, Alpaca, différé 15 min') },
+// `lamp`: a phone's, beside the stock and its report.
+export const MODE_COPY = translated<Record<AccountChoice, { account: string; lamp: string; money: string }>>({
+  paper: { account: msg('Compte démo'), lamp: msg('Démo'), money: msg('argent fictif') },
+  live: { account: msg('Compte réel'), lamp: msg('Réel'), money: msg('argent réel') },
+  sim: { account: msg('Simulation'), lamp: msg('Simu'), money: msg('actions US, Alpaca, différé 15 min') },
 });
 
 // Where the account's orders go, in the trader's messages: at IBKR on the paper and live accounts, or in the Simulation.

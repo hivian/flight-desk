@@ -4,10 +4,13 @@ import { formatPct, formatQuote } from '../../../shared/format.ts';
 import type { Company } from '../../../shared/schemas.ts';
 import { earningsSurprise, surprisePct } from '../../../shared/earnings.ts';
 import { EARNINGS_WARN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
+import { usePhone } from '../shell/use-phone.ts';
 import { Menu } from '../ui.tsx';
 import { t } from '../../../shared/i18n.ts';
 
 const DAY_LONG = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+// The report's day in a phone's bar, short whatever the days left.
+const DAY_MONTH = dateFormat({ day: 'numeric', month: 'short' });
 const DAY_SHORT = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 // The last reports shown under the next one: what the company does against what was expected of it.
 const PAST_SHOWN = 4;
@@ -16,9 +19,10 @@ const tone = (pct: number) => (pct >= 0 ? 'text-good-ink' : 'text-critical-ink')
 
 // The next earnings report, said in the bar and opened on its details: the date, the days left, the EPS expected, the
 // last reports against their estimates, the next ex-dividend, and the company's profile. After a report, its surprise
-// beside it while the drift may run.
+// beside it while the drift may run; under it on a phone.
 export function CompanyMenu({ company, today }: { company: Company; today: string }) {
   const id = useId();
+  const phone = usePhone();
   const report = nextEarnings(company, today);
   const surprise = earningsSurprise(company, today);
   if (!report && !surprise) return null;
@@ -31,8 +35,8 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
       id={id}
       label={report ? t('Résultats {when} : le détail', { when: report.text }) : t('Derniers résultats : le détail')}
       button={
-        <span className="flex items-center gap-2 text-2xs whitespace-nowrap">
-          {report && <span className={report.days <= EARNINGS_WARN_WITHIN_DAYS ? 'text-warning' : 'text-muted'}>{t('Résultats {when}', { when: report.text })}</span>}
+        <span className="flex items-center gap-2 text-2xs whitespace-nowrap max-desk:flex-col max-desk:items-start max-desk:gap-0 max-desk:text-[12px] max-desk:leading-4">
+          {report && <span className={report.days <= EARNINGS_WARN_WITHIN_DAYS ? 'text-warning' : 'text-muted'}>{phone ? t('Rés. {date}', { date: DAY_MONTH.format(Date.parse(report.date)) }) : t('Résultats {when}', { when: report.text })}</span>}
           {surprise && <span className={tone(surprise.pct)}>{t('BPA {pct}', { pct: formatPct(surprise.pct, 1, true) })}</span>}
         </span>
       }
