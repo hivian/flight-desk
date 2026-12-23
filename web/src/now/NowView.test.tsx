@@ -25,26 +25,38 @@ describe('« Maintenant »', () => {
     vi.unstubAllGlobals();
   });
 
-  it('says what is left before the day’s limit and what the stops still risk, the position without one left out and named', () => {
-    show(account({ positions: [position('AAPL'), position('TSLA', { qty: -10 })], orders: [order('1', 'AAPL')] }));
-    // 1.5 % of 50,000 less the 250 lost; 20 × (110 − 95).
-    expect(text()).toMatch(/Il te reste 500 .* fixée à 750 .*\(1,5 % du capital\)/);
-    expect(text()).toMatch(/tu perds encore 300 .* au cours actuel\. Sans compter TSLA, sans stop complet\./);
-  });
-
-  it('warns when the stops risk more than what is left, and says the limit reached', () => {
-    show(account({ dayPnl: -600, positions: [position('AAPL')], orders: [order('1', 'AAPL')] }));
-    expect(text()).toMatch(/tu perds encore 300 .* : plus que ce qu’il te reste/);
+  it('says one thing of the day: what is left before its loss limit, or that it is reached', () => {
+    show(account({ positions: [position('AAPL')], orders: [order('1', 'AAPL')] }));
+    // 1.5 % of 50,000 less the 250 lost.
+    expect(text()).toMatch(/Encore 500 .* avant ta limite de perte du jour\./);
+    expect(screen.queryByRole('heading', { name: 'À regarder' })).toBeNull();
     cleanup();
     show(account({ dayPnl: -900 }));
-    expect(text()).toContain('Ta limite de perte du jour est atteinte');
-    expect(text()).not.toContain('Il te reste');
+    expect(text()).toContain('Ta limite de perte du jour est atteinte.');
+    expect(text()).not.toContain('Encore');
+  });
+
+  it('reddens the day’s bar up to the limit on a loss, and has green on a gain alone, however large', () => {
+    const bar = (dayPnl: number) => {
+      cleanup();
+      show(account({ dayPnl }));
+      const lost = document.querySelector<HTMLElement>('section [aria-hidden="true"] > div')!;
+      return `${lost.parentElement!.className.includes('bg-good') ? 'green' : 'empty'}, red ${lost.style.width}`;
+    };
+    // Against 1.5 % of 50,000.
+    expect([-375, -5_000, 0, 375, 5_000].map(bar)).toEqual(['empty, red 50%', 'empty, red 100%', 'empty, red 0%', 'green, red 0%', 'green, red 0%']);
+    expect(text()).toMatch(/Ta limite de perte du jour : 750/);
+  });
+
+  it('warns only when the stops, all hit, would go past what is left', () => {
+    show(account({ dayPnl: -600, positions: [position('AAPL')], orders: [order('1', 'AAPL')] }));
+    // 20 × (110 − 95), against 750 − 600.
+    expect(text()).toMatch(/Tes stops peuvent dépasser ta limite du jourS’ils sautent tous : 300 .* de plus, il te reste 150/);
   });
 
   it('shows missing what is not known: no day P&L yet, no price, positions not listed', () => {
     show(account({ dayPnl: Number.NaN, positions: [position('AAPL', { marketPrice: Number.NaN })], orders: [order('1', 'AAPL')] }));
     expect(text()).toContain('Le P&L du jour n’est pas encore reçu');
-    expect(text()).toContain('Ce que tes stops risquent encore est inconnu');
     expect(within(screen.getByRole('button', { name: /AAPL/ })).getAllByText(/—/).length).toBeGreaterThan(1);
     cleanup();
     show(account({ positionsKnown: false }));

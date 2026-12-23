@@ -1088,7 +1088,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
     // « Maintenant » first, its figures the account's; the chart one tab away.
     const now = phone.getByRole('region', { name: 'Maintenant' });
-    await now.getByText(/^Il te reste .* avant ta limite de perte du jour/).waitFor();
+    await now.getByText(/^Encore .* avant ta limite de perte du jour/).waitFor();
     expect(await tab('Maintenant').getAttribute('aria-checked')).toBe('true');
     expect(await past()).toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
