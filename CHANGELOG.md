@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.6.1](https://github.com/hivian/flight-desk/compare/v0.6.0...v0.6.1) (2026-12-23)
+
+
+### Features
+
+* a distant plane crosses the login sky ([#130](https://github.com/hivian/flight-desk/issues/130)) ([0319bfe](https://github.com/hivian/flight-desk/commit/0319bfeff1870c4266a24d220ebda8a0b30fdd67))
+* new default colours for the volume profile and the period opens, no more hollow bars ([#133](https://github.com/hivian/flight-desk/issues/133)) ([a5f1743](https://github.com/hivian/flight-desk/commit/a5f174318041cf15181a9e0ea450bc06dbf02e22))
+* score Hermes' calls right or wrong, without the index ([#124](https://github.com/hivian/flight-desk/issues/124)) ([57fb50f](https://github.com/hivian/flight-desk/commit/57fb50fe414908e45665310aeee080ef933974ad))
+* turn the lab off for now ([#128](https://github.com/hivian/flight-desk/issues/128)) ([a571f3f](https://github.com/hivian/flight-desk/commit/a571f3fb4973d87fa7f229dcd07ba3ce18cfa1ac))
+* **web:** larger type, drawn icons and sheets at the foot of a phone ([#123](https://github.com/hivian/flight-desk/issues/123)) ([ffb25f4](https://github.com/hivian/flight-desk/commit/ffb25f46d7fe4a5211ee106f2c89edf622b64ba3))
+* **web:** the chart on the whole screen, without its indicators ([#122](https://github.com/hivian/flight-desk/issues/122)) ([192ea14](https://github.com/hivian/flight-desk/commit/192ea14f2aaa60d27cb8aac01753081f68f73312))
+
+
+### Bug fixes
+
+* light Hermes' button, bubble and voice bar in the light theme ([#132](https://github.com/hivian/flight-desk/issues/132)) ([c6a586d](https://github.com/hivian/flight-desk/commit/c6a586dafb45a2e5eefa41f0d482bd14ade031be))
+* read a period's open from its first day, not from the first bar loaded ([#131](https://github.com/hivian/flight-desk/issues/131)) ([64fe608](https://github.com/hivian/flight-desk/commit/64fe608c4aa3cac0a38941c90e07cf89cd69d0f2))
+* show imported statements only on a desk that holds some ([#126](https://github.com/hivian/flight-desk/issues/126)) ([e3653b3](https://github.com/hivian/flight-desk/commit/e3653b3f474619f7cf8dcafdb4b4d15fe77cfc5e))
+* volume legend in the page's language ([#129](https://github.com/hivian/flight-desk/issues/129)) ([810b86d](https://github.com/hivian/flight-desk/commit/810b86dd5f3177b0e3deacb8012467ad5b027592))
+* **web:** a lower search button and a full-width account line on the phone's top bar ([#136](https://github.com/hivian/flight-desk/issues/136)) ([20f3925](https://github.com/hivian/flight-desk/commit/20f39257e2589fafb85b43df84267bd93c535d29))
+* **web:** a stock's tag no taller than its text in the phone's notes, and « Low » in English ([#138](https://github.com/hivian/flight-desk/issues/138)) ([62d0b8c](https://github.com/hivian/flight-desk/commit/62d0b8ce4ebbdd50b4e084d6a3044d2b29a8585b))
+* **web:** a voice bar with its words over the sound, and a meter one can see ([#134](https://github.com/hivian/flight-desk/issues/134)) ([5e934b0](https://github.com/hivian/flight-desk/commit/5e934b0590deee722669ee827872849a5bd0c6de))
+* **web:** smaller words for what Hermes is doing in the voice bar ([#135](https://github.com/hivian/flight-desk/issues/135)) ([5c66430](https://github.com/hivian/flight-desk/commit/5c6643079df6c31a1b8d0b2775efa94c4fbef74b))
+* **web:** the positions scroll with the list on a phone, a slimmer voice button ([#121](https://github.com/hivian/flight-desk/issues/121)) ([b9ae8c3](https://github.com/hivian/flight-desk/commit/b9ae8c37b33409575eee2748e51e77a3d17cfc1d))
+
 ## [0.6.0](https://github.com/hivian/flight-desk/compare/v0.5.0...v0.6.0) (2026-12-22)
 
 
