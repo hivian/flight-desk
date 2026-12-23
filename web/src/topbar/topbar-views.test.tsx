@@ -69,23 +69,39 @@ describe('top bar views', () => {
     render(<PeriodPicker period="45m" favorites={['1h', '45m', '3D']} onChange={onChange} onFavorites={onFavorites} />);
     expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['45m', '1h', '3J']);
     expect(within(screen.getByRole('group', { name: 'Minutes', hidden: true })).getAllByRole('button', { name: /^\d+ minutes?$/, hidden: true }).at(-1)!.textContent).toBe('45 minutes');
-    const show = screen.getByRole<HTMLButtonElement>('button', { name: 'OK', hidden: true });
-    const count = screen.getByLabelText('Durée d’une bougie');
-    fireEvent.change(count, { target: { value: '30' } });
-    fireEvent.change(screen.getByLabelText('Unité de la durée'), { target: { value: 'h' } });
-    expect(show.disabled).toBe(true);
-    fireEvent.change(count, { target: { value: '6' } });
-    fireEvent.submit(count.closest('form')!);
+    const choose = (typed: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Autre…', hidden: true }));
+      const field = screen.getByRole('textbox', { name: 'Unité de temps' });
+      fireEvent.change(field, { target: { value: typed } });
+      fireEvent.submit(field.closest('form')!);
+    };
+    choose('30h');
+    expect(screen.getByText('Unité de temps non valable')).toBeTruthy();
+    expect(onChange).not.toHaveBeenCalled();
+    choose('6h');
     expect(onChange).toHaveBeenCalledWith('6h');
+    expect(screen.queryByRole('textbox', { name: 'Unité de temps' })).toBeNull();
     expect(onFavorites).toHaveBeenCalledExactlyOnceWith(['45m', '1h', '6h', '3D']);
-    fireEvent.change(count, { target: { value: '2' } });
-    fireEvent.submit(count.closest('form')!);
+    choose('2h');
     expect(onChange).toHaveBeenLastCalledWith('2h');
     expect(onFavorites).toHaveBeenLastCalledWith(['45m', '1h', '2h', '3D']);
     // Pinned already: shown, and kept pinned.
-    fireEvent.change(count, { target: { value: '1' } });
-    fireEvent.submit(count.closest('form')!);
+    choose('1h');
     expect(onChange).toHaveBeenLastCalledWith('1h');
     expect(onFavorites).toHaveBeenCalledTimes(2);
+  });
+
+  it('removes an interval of the trader’s own from the list, never one of the desk’s, and leaves it when it is on screen', () => {
+    const onChange = vi.fn();
+    const onFavorites = vi.fn();
+    render(<PeriodPicker period="5D" favorites={['1h', '45m', '5D']} onChange={onChange} onFavorites={onFavorites} />);
+    const removals = () => screen.getAllByRole('button', { name: /^Retirer .* de la liste$/, hidden: true });
+    expect(removals().map((each) => each.getAttribute('aria-label'))).toEqual(['Retirer 45 minutes de la liste', 'Retirer 5 jours de la liste']);
+    fireEvent.click(removals()[0]!);
+    expect(onFavorites).toHaveBeenLastCalledWith(['1h', '5D']);
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(removals()[1]!);
+    expect(onFavorites).toHaveBeenLastCalledWith(['1h', '45m']);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('1D');
   });
 });

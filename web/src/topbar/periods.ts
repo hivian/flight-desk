@@ -29,15 +29,6 @@ export const periodFamilies = (own: readonly Period[]) => {
   return FAMILIES.map(({ label, holds }) => ({ label, periods: all.filter(holds) }));
 };
 
-// The units a trader's own interval is counted in, and the most of each.
-export const OWN_UNITS: { unit: 'm' | 'h' | 'D' | 'W' | 'M'; label: string }[] = translated([
-  { unit: 'm', label: msg('minutes') },
-  { unit: 'h', label: msg('heures') },
-  { unit: 'D', label: msg('jours') },
-  { unit: 'W', label: msg('semaines') },
-  { unit: 'M', label: msg('mois') },
-]);
-
 // What a trader types on the chart to change the unit, TradingView style: minutes as a number, or a count and a letter
 // or a word, a day, a week, a month or a year without its 1.
 const TYPED = /^(\d{0,4})(m|min|h|d|j|w|s|mo|mois|y|a|an)?$/;

@@ -101,7 +101,12 @@ describe('small views', () => {
     render(<PeriodPrompt typed="4" onChange={onTyped} onClose={onClose} />);
     const field = screen.getByLabelText('Unité de temps');
     fireEvent.change(field, { target: { value: '4h' } });
-    expect(screen.getByText(/Entrée pour l'appliquer/)).toBeTruthy();
+    expect(screen.getByText('4 heures')).toBeTruthy();
+    fireEvent.change(field, { target: { value: '4x' } });
+    expect(screen.getByText('Unité de temps non valable')).toBeTruthy();
+    fireEvent.submit(field.closest('form')!);
+    expect(onTyped).not.toHaveBeenCalled();
+    fireEvent.change(field, { target: { value: '4h' } });
     fireEvent.submit(field.closest('form')!);
     expect(onTyped).toHaveBeenCalledWith('4h');
     expect(onClose).toHaveBeenCalled();
