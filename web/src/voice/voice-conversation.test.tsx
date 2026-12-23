@@ -160,9 +160,15 @@ describe('a conversation with Hermes', () => {
     act(() => voice().talk());
     say(1, 0.3);
     act(() => voice().talk());
-    turns[0]!.answer(new Response(JSON.stringify({ error: 'Hermes ne répond pas.' }), { status: 502 }));
+    turns[0]!.answer(new Response(JSON.stringify({ error: 'Hermes ne répond pas.' }), { status: 503 }));
     await settle();
     expect(voice()).toMatchObject({ state: 'waiting', error: 'Hermes ne répond pas.' });
+    // He speaks again: the failure is over, and he sees that he is listened to.
+    act(() => voice().talk());
+    expect(voice()).toMatchObject({ state: 'listening', error: null });
+    say(1, 0.3);
+    act(() => voice().talk());
+    expect(turns).toHaveLength(2);
   });
 
   it('sent by the silence, takes the pause as the end, and the trader’s voice over Hermes’ as the next question', async () => {

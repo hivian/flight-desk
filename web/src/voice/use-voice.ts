@@ -120,7 +120,11 @@ export function useVoice(view: () => ChartView, onCommand: (command: DeskCommand
   const step = (current: Live, { state: next, speech, cut }: ReturnType<Live['turns']['key']>) => {
     if (cut) hush(current);
     if (speech) void turn(current, speech);
-    else if (next !== now.current) setState(next);
+    else if (next !== now.current) {
+      // The last turn's failure is over once he speaks again.
+      setError(null);
+      setState(next);
+    }
   };
 
   const close = () => {

@@ -158,7 +158,7 @@ describe("Hermes' test alert", () => {
     expect(JSON.parse(received[0]!.body).message).toMatch(/Alerte d’essai/);
     status = 500;
     const refused = await app.inject({ method: 'POST', url: API.testAlert });
-    expect(refused.statusCode).toBe(502);
+    expect(refused.statusCode).toBe(503);
     expect(refused.json().error).toMatch(/Hermes n’a pas pris l’alerte/);
   });
 });
@@ -392,7 +392,7 @@ describe('watchlists, when something is missing or fails', () => {
   it('says why the broker would not follow a stock, refuses a second listing of one followed, and frees a list deleted', async () => {
     const { app, id } = await setUp();
     const refused = await app.inject({ method: 'POST', url: `${API.watchlists}/${id}/items`, payload: { symbol: 'MC', currency: 'EUR', exchange: 'Euronext' } });
-    expect(refused.statusCode).toBe(502);
+    expect(refused.statusCode).toBe(503);
     expect(refused.json().error).toBe('Contrat introuvable');
     const followed = await app.inject({ method: 'POST', url: `${API.watchlists}/${id}/items`, payload: { symbol: 'TTE', currency: 'EUR', exchange: 'Euronext' } });
     expect(followed.statusCode).toBe(201);
@@ -419,7 +419,7 @@ describe('watchlists, when something is missing or fails', () => {
     const followed = await follow('TTE');
     expect(followed.json<WatchlistsState>().instruments.map((i) => i.symbol)).toContain('TTE');
     const refused = await follow('MC');
-    expect([refused.statusCode, refused.json().error]).toEqual([502, 'Contrat introuvable']);
+    expect([refused.statusCode, refused.json().error]).toEqual([503, 'Contrat introuvable']);
     expect((await follow('ZZZ')).statusCode).toBe(404);
     expect((await app.inject({ method: 'POST', url: `${API.scanner}/follow`, payload: {} })).statusCode).toBe(400);
   });

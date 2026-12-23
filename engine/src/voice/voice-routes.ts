@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 import { ChartView, PageId } from '../../../shared/schemas.ts';
-import { parsed } from '../http.ts';
+import { BEHIND_FAILED, parsed } from '../http.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
 import type { DeskVoice } from './desk-voice.ts';
 import type { WyomingAddress } from './wyoming.ts';
@@ -52,7 +52,7 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, recor
 
     const failed = (what: string, failure: unknown) => {
       request.log.warn({ err: failure }, `voix : ${what}`);
-      return cut.signal.aborted ? reply : reply.code(502).send({ error: t(what === 'oreille' ? EARS_DOWN : HERMES_SILENT, { error: failure instanceof Error ? failure.message : String(failure) }) });
+      return cut.signal.aborted ? reply : reply.code(BEHIND_FAILED).send({ error: t(what === 'oreille' ? EARS_DOWN : HERMES_SILENT, { error: failure instanceof Error ? failure.message : String(failure) }) });
     };
     // The screen is read while the words are transcribed: the turn waits only for the slower of the two.
     const asked = performance.now();

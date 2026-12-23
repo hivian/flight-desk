@@ -48,7 +48,7 @@ describe('the alerts’ mail account given in the page', () => {
     const { app } = desk(true);
     await app.inject({ method: 'PUT', url: API.mailSettings, payload: ACCOUNT });
     const tried = await app.inject({ method: 'POST', url: API.mailTest });
-    expect(tried.statusCode).toBe(502);
+    expect(tried.statusCode).toBe(503);
     expect(tried.json().error).toBe('Mail non envoyé : Invalid login: 535 Authentication failed');
   });
 });

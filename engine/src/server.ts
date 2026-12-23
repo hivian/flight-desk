@@ -16,7 +16,7 @@ import { registerDrawingRoutes } from './drawings/drawing-routes.ts';
 import { registerDrawingSetRoutes } from './drawings/drawing-set-routes.ts';
 import { registerPriceAlertRoutes } from './monitor/price-alert-routes.ts';
 import { registerFortuneoRoutes } from './fortuneo/fortuneo-routes.ts';
-import { INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
+import { BEHIND_FAILED, INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
 import { cookieValue, SESSION_COOKIE, SESSION_MS, type DeskAuth } from './settings/desk-auth.ts';
 import type { DataKeys } from './settings/data-keys.ts';
 import type { DockerStack } from './settings/docker-stack.ts';
@@ -201,7 +201,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
         await mail.notifier(account)({ key: 'mail-test', message: titled(t('Flight Desk : mail d’essai'), t('Les alertes du poste arriveront ainsi.')) });
         return reply.code(204).send();
       } catch (failure) {
-        return reply.code(502).send({ error: t('Mail non envoyé : {error}', { error: messageOf(failure) }) });
+        return reply.code(BEHIND_FAILED).send({ error: t('Mail non envoyé : {error}', { error: messageOf(failure) }) });
       }
     });
   }
@@ -214,7 +214,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
       try {
         return await devices.add(body.data, deviceLabel(request.headers['user-agent'] ?? ''));
       } catch (failure) {
-        return reply.code(502).send({ error: t('Notification non envoyée : {error}', { error: messageOf(failure) }) });
+        return reply.code(BEHIND_FAILED).send({ error: t('Notification non envoyée : {error}', { error: messageOf(failure) }) });
       }
     });
     app.delete<{ Params: { id: string } }>(`${API.devices}/:id`, async ({ params }) => {

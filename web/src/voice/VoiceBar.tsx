@@ -84,7 +84,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
     };
     paint();
     return () => cancelAnimationFrame(frame);
-  }, [state, error, analyser]);
+  }, [state, analyser]);
 
   if (state === 'off' && !error) return null;
   // Open, in the place of the button that opened it, left of the bubble, over the side column; closed on a failure,
@@ -96,7 +96,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
   return (
     <div className={`pointer-events-none visible fixed z-30 flex flex-col-reverse items-end gap-1.5 ${place}`}>
       {/* As wide as what it says: past a narrow column, over the chart's edge rather than cut. */}
-      <div className={`flex w-fit flex-col-reverse gap-1.5 ${error ? 'max-w-full' : 'shrink-0'}`}>
+      <div className={`flex w-fit flex-col-reverse gap-1.5 ${state === 'off' ? 'max-w-full' : 'shrink-0'}`}>
         <div
           role="status"
           aria-live="polite"
@@ -104,13 +104,9 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           data-live={state === 'listening' || undefined}
           className="hermes-voice pointer-events-auto flex min-h-12 max-w-full items-center gap-2.5 rounded-[24px] border py-1.5 pr-2.5 pl-4 text-xs max-desk:py-0.5 max-desk:text-sm"
         >
-          {error && state !== 'off' && (
-            <span aria-hidden="true" className="shrink-0">
-              <Caduceus size={16} />
-            </span>
-          )}
-          {error && <span className="min-w-0 flex-1">{error}</span>}
-          {!error && state !== 'off' && (
+          {state === 'off' ? (
+            <span className="min-w-0 flex-1">{error}</span>
+          ) : (
             <span className="grid gap-[3px]">
               {/* Small on the desk: the sound under it tells it already. */}
               <span className="hermes-voice-state text-[10px] leading-3 whitespace-nowrap max-desk:text-2xs max-desk:leading-[14px]">{STATE_LABEL[state]}</span>
@@ -129,6 +125,12 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
             <Cross letter="×" />
           </button>
         </div>
+        {error && state !== 'off' && (
+          // Over the bar, never in it: he goes on seeing whether he is listened to.
+          <p role="alert" title={error} className="hermes-voice-heard line-clamp-3 w-0 min-w-full rounded-[12px] px-3 py-1 text-2xs text-critical-ink not-italic">
+            {error}
+          </p>
+        )}
         {heard && (
           // Never wider than the bar under it, whatever was said: its own width counts for nothing in theirs.
           <p aria-label={t('Ce que Hermes a entendu')} title={heard} className="hermes-voice-heard line-clamp-3 w-0 min-w-full rounded-[12px] px-3 py-1 text-2xs">

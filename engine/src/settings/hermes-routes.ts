@@ -4,7 +4,7 @@ import { messageOf } from '../../../shared/errors.ts';
 import { HermesSettingsChange, type HermesSettings } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import type { Desk } from '../desk.ts';
-import { parsed } from '../http.ts';
+import { BEHIND_FAILED, parsed } from '../http.ts';
 import { titled } from '../monitor/alerts.ts';
 import { hermesNotifier } from '../monitor/hermes.ts';
 import { t } from '../../../shared/i18n.ts';
@@ -47,7 +47,7 @@ export function registerHermesRoutes(app: FastifyInstance, { hermes, mcp, now }:
     try {
       await hermesNotifier(target, () => at)({ key: `test:${at}`, message: titled(t('Alerte d’essai'), t('Le poste joint Hermes : les alertes arriveront ici.')) });
     } catch (failure) {
-      return reply.code(502).send({ error: t('Hermes n’a pas pris l’alerte : {error}.', { error: messageOf(failure) }) });
+      return reply.code(BEHIND_FAILED).send({ error: t('Hermes n’a pas pris l’alerte : {error}.', { error: messageOf(failure) }) });
     }
     return reply.code(204).send();
   });

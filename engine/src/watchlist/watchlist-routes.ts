@@ -5,7 +5,7 @@ import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import type { QuoteFeed } from '../broker/quote-feed.ts';
 import type { Scanner } from '../broker/scanner.ts';
-import { parsed, type LiveFeed } from '../http.ts';
+import { BEHIND_FAILED, parsed, type LiveFeed } from '../http.ts';
 import { listingConflict, releaseIfUnused } from './following.ts';
 import type { PriceAlertStore } from '../monitor/price-alerts.ts';
 import type { WatchlistStore } from './watchlists-store.ts';
@@ -49,7 +49,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
       await scanner.follow(body.symbol);
     } catch (failure) {
       request.log.warn(failure);
-      return reply.code(502).send({ error: messageOf(failure) });
+      return reply.code(BEHIND_FAILED).send({ error: messageOf(failure) });
     }
     if (!gateway.instruments().some((i) => i.symbol === body.symbol)) return reply.code(404).send({ error: t('{symbol} ne vient d’aucun scan récent.', { symbol: body.symbol }) });
     return state();
@@ -97,7 +97,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
         await gateway.follow(item);
       } catch (failure) {
         request.log.warn(failure);
-        return reply.code(502).send({ error: messageOf(failure) });
+        return reply.code(BEHIND_FAILED).send({ error: messageOf(failure) });
       }
     }
     watchlists.add(request.params.id, { ...item, currency: known?.currency ?? currency });
