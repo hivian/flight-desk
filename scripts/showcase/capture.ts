@@ -26,7 +26,7 @@ setLanguage(SHOWCASE_LANG);
 export const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
 
 // The showcase's pictures, shot on the demo engine (the Simulation on the fake Alpaca's generated prices, seeded
-// trades), in the light theme. Never confirms an order: the recap is shown, then left.
+// trades), in the dark theme, the site's and the film's. Never confirms an order: the recap is shown, then left.
 
 // The throwaway engine's password: the login screen opens the gallery.
 export const DEMO_PASSWORD = 'poste-demo';
@@ -45,13 +45,13 @@ const BREATHING = { from: { x: 1000, y: 500 }, by: 300 };
 type Setting = IndicatorSetting;
 const line = (name: Setting['name'], params: number[], colors: Setting['colors']): Setting => ({ name, params, colors, width: 1.5, visible: true });
 const levels = (values: number[]) => values.map((value) => ({ value, color: 'level' as const, visible: true }));
-const MA = line('MA', [20, 50], ['series-1', 'series-4']);
+export const MA = line('MA', [20, 50], ['series-1', 'series-4']);
 const BOLL = line('BOLL', [20, 2], ['series-5', 'series-1', 'series-5']);
 const RSI = { ...line('RSI', [14, 14], ['series-5', 'series-1']), levels: levels([70, 50, 30]) };
-const VOLUME_BARS = line('VOLB', [20, 30, 0, 3, 0.25], ['series-4', 'series-1', 'level', 'series-3', 'series-3', 'volume-up', 'volume-down']);
+export const VOLUME_BARS = line('VOLB', [20, 30, 0, 3, 0.25], ['series-4', 'series-1', 'level', 'series-3', 'series-3', 'volume-up', 'volume-down']);
 const KDJ = { ...line('KDJ', [9, 3, 3], ['series-5', 'series-1', 'series-4']), levels: levels([80, 50, 20]) };
 // Narrow, so that it leaves the last candles readable.
-const PROFILE = line('VRVP', [32, 70, 16], ['profile', 'profile', 'profile-poc']);
+export const PROFILE = line('VRVP', [150, 70, 16], ['profile', 'profile', 'profile-poc']);
 
 // The demo's prices are generated, never Alpaca's: where the desk names their source (the quote tag by the stock, the
 // account's annunciator), the pictures and the film say demo prices instead, so that none passes for a real quote.
@@ -107,7 +107,7 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
       localStorage.setItem(languageKey, lang);
       if (mantraRead) localStorage.setItem(mantraKey, mantraRead);
     },
-    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'light', MANTRA_READ_KEY, options.mantra ? '' : deskDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
+    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'dark', MANTRA_READ_KEY, options.mantra ? '' : deskDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
   );
   await page.goto(url, { waitUntil: 'networkidle' });
   const gate = page.getByRole('button', { name: t('Ouvrir le poste') });
