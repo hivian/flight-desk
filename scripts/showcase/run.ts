@@ -6,6 +6,7 @@ import { basename, join, resolve } from 'node:path';
 import { setDeskPassword } from '../../engine/src/settings/desk-auth.ts';
 import { architecturePicture, DEMO_PASSWORD, launch, stills, toMp4 } from './capture.ts';
 import { showcaseEngine } from './engine.ts';
+import { phoneStills } from './phone.ts';
 import { voiceFilm } from './voice.ts';
 import { FLEX_SYNC_HOURS } from '../../shared/schemas.ts';
 import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
@@ -81,6 +82,8 @@ try {
   const browser = await launch();
   try {
     console.log('Captures…');
+    // The phone first: the desk's last picture leaves orders and the day's lock behind.
+    await phoneStills(browser, url, OUT);
     await stills(browser, url, OUT);
     console.log('Vidéos…');
     const talk = await voiceFilm(browser, OUT);

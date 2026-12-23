@@ -1206,7 +1206,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await push.send('ServiceWorker.enable');
     const registrationId = await registered;
     const touch = async (notice: Notice) => {
+      // Read only once displayed: Chromium takes a notification listed before it is on screen for a closed one, and drops it.
+      await worker.evaluate(() => {
+        const scope = self as unknown as { registration: ServiceWorkerRegistration; displayed: Promise<void> };
+        const show = ServiceWorkerRegistration.prototype.showNotification;
+        scope.displayed = new Promise((done) => {
+          scope.registration.showNotification = (...asked) => show.apply(scope.registration, asked).then(done);
+        });
+      });
       await push.send('ServiceWorker.deliverPushMessage', { origin: new URL(url).origin, registrationId, data: JSON.stringify(notice) });
+      await worker.evaluate(() => (self as unknown as { displayed: Promise<void> }).displayed);
       const shown = () => worker.evaluate(async () => (await (self as unknown as { registration: ServiceWorkerRegistration }).registration.getNotifications()).map(({ title, body }) => ({ title, body })));
       await expect.poll(shown, { timeout: STEP_TIMEOUT_MS }).toEqual([{ title: notice.title, body: notice.body }]);
       await worker.evaluate(async () => {

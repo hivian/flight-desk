@@ -1,8 +1,8 @@
 <p align="center"><img src="web/public/logo.svg" width="88" alt="Flight Desk logo"></p>
 <h1 align="center">Flight Desk</h1>
-<p align="center"><strong>The open-source trading desk for Interactive Brokers.</strong><br>
-Plan on the chart, size from your risk, keep every decision: the discipline TWS and TradingView leave to you.<br>
-Chart, plan, order and journal on one screen, wired to your own IBKR account,<br>and an AI analyst you can <b>talk to</b>.</p>
+<p align="center"><strong>The trading desk that talks back.</strong><br>
+Say what you are about to do: Hermes, an AI coach who sees the same chart, tells you when it sounds like fear.<br>
+Then the desk sizes the trade from your risk and keeps a record of what you decided.<br>Open source, for Interactive Brokers.</p>
 
 <p align="center">
   <a href="https://github.com/hivian/flight-desk/actions/workflows/ci.yml"><img src="https://github.com/hivian/flight-desk/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -18,22 +18,24 @@ Chart, plan, order and journal on one screen, wired to your own IBKR account,<br
 </p>
 
 <p align="center">
-  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a close above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
+  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a break above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
   <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min 45)</a> · the demo desk on demo prices, the voice scene replayed</sub>
 </p>
 
-Flight Desk is an open-source trading desk for Interactive Brokers, with Hermes, an AI analyst you can talk to. Most
-platforms make it easy to click *Buy*; Flight Desk makes it easy to trade **the way you planned to**: the plan is drawn
-on the chart, the size follows your risk, and you see what is at stake before anything reaches IBKR. It runs on your
-own machine, macOS, Windows or Linux, against your own account: no cloud, no telemetry.
+Flight Desk is an open-source trading desk for Interactive Brokers, made to work on a trader's discipline. Most
+platforms make it easy to click *Buy*; here you talk the trade through first with Hermes, who names the bias you may
+not see and pushes back when you are about to rush. Then **plan the flight, fly the plan**: the trade is drawn on
+the chart, its size follows your risk, and you see what is at stake before anything reaches IBKR. It runs on your own
+machine, macOS, Windows or Linux, against your own account: no cloud, no telemetry.
 
 ## What it does
 
 - **[Talk to your desk](https://hivian.github.io/flight-desk/#voice)**: press Cmd+E (Ctrl+E on Linux and Windows), talk, press it again to send; Hermes sees your chart, names the bias you may not see and works the desk.
-- **[The plan is the order](https://hivian.github.io/flight-desk/#plan)**: entry, stop and target on the chart, the size from your risk, the stake and every limit shown before you send.
-- **[An analyst on your chart](https://hivian.github.io/flight-desk/#analyst)**: standard, Elliott wave or fundamental readings, levels and scenarios drawn, every call scored afterwards, right or wrong.
 - **[A coach and an observation month](https://hivian.github.io/flight-desk/#coaching)**: a verdict on each trade, a month of limits measured without blocking, then a report.
+- **[The plan is the order](https://hivian.github.io/flight-desk/#plan)**: entry, stop and target on the chart, the size from your risk, the stake and every limit shown before you send.
 - **[Your record, as IBKR keeps it](https://hivian.github.io/flight-desk/#journal)**: an insert-only journal, trades with net P&L and R, performance by fiscal year and by setup.
+- **[An analyst on your chart](https://hivian.github.io/flight-desk/#analyst)**: standard, Elliott wave or fundamental readings, levels and scenarios drawn, every call scored afterwards, right or wrong.
+- **[The desk on your phone](https://hivian.github.io/flight-desk/#phone)**: installed like an app over your private network, laid out for one thumb, with its notifications.
 
 Every feature, the screens and how it all fits together are on the [website](https://hivian.github.io/flight-desk/).
 
