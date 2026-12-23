@@ -8,10 +8,9 @@ import { CANDLE_PANE } from './theme.ts';
 type Reading = { bar: KLineData; price: number | null };
 
 // What a finger laid on the chart reads: the candle's prices, over the legend, and an alert at the height it was lifted
-// from. Another touch elsewhere lets both go, the crosshair with them. `of`: the bars on screen; others, nothing read.
-export function CandleReading({ chart, container, of, tickOf, canAlert, onAlert }: { chart: Chart | null; container: RefObject<HTMLElement | null>; of: string; tickOf: TickRule; canAlert: boolean; onAlert: (price: number) => void }) {
+// from. Another touch elsewhere lets both go, the crosshair with them. Keyed by the bars on screen: others, nothing read.
+export function CandleReading({ chart, container, tickOf, canAlert, onAlert }: { chart: Chart | null; container: RefObject<HTMLElement | null>; tickOf: TickRule; canAlert: boolean; onAlert: (price: number) => void }) {
   const [reading, setReading] = useState<Reading | null>(null);
-  useEffect(() => setReading(null), [of]);
   useEffect(() => {
     const touched = container.current;
     if (!chart || !touched) return;

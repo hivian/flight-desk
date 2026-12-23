@@ -28,8 +28,8 @@ type Input = {
 export function useSimpleOrder({ symbol, lastPrice, tickOf, held, previewing }: Input) {
   const [side, setSide] = useState<Side>('LONG');
   const [typedType, setOrderType] = useState<OrderType | null>(null);
-  // Until the trader picks one: at the market on an order that closes the position (the usual exit), a stop otherwise.
-  const orderType: OrderType = typedType ?? (closesPosition(held, actionOf(side)) ? 'MKT' : 'STP');
+  // At the market until the trader picks another.
+  const orderType: OrderType = typedType ?? 'MKT';
   const [kept, setKept] = useState<ForSymbol<{ price: number }> | null>(null);
   const [keptLegs, setKeptLegs] = useState<ForSymbol<AttachedLegs> | null>(null);
   const price = forSymbol(kept, symbol)?.price ?? (lastPrice === null ? null : snapToTick(lastPrice, tickOf));
@@ -54,7 +54,13 @@ export function useSimpleOrder({ symbol, lastPrice, tickOf, held, previewing }: 
     // For the stock on screen, or a named one about to be.
     setPrice: (next: number, forSymbol = symbol) => setKept({ symbol: forSymbol, price: next }),
     legs,
-    setLeg: (leg: keyof AttachedLegs, next: number | null) => setKeptLegs({ ...legs, symbol, [leg]: next }),
+    setLeg: (leg: keyof AttachedLegs, next: number | null) => setKeptLegs((kept) => ({ ...(forSymbol(kept, symbol) ?? NO_LEGS), symbol, [leg]: next })),
+    // A new order: nothing left of the one before.
+    renew: () => {
+      setOrderType(null);
+      setKept(null);
+      setKeptLegs(null);
+    },
     previews,
   };
 }

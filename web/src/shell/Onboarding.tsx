@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { API } from '../../../shared/api.ts';
 import { LIMIT_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import { LANGUAGES, msg, t, translated, type Language } from '../../../shared/i18n.ts';
-import { DEFAULT_RISK_PCT } from '../../../shared/risk.ts';
 import { z } from 'zod';
 import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, putJson } from '../api.ts';
@@ -447,7 +446,7 @@ function LimitsStep({ config, onChanged, onBack, onNext }: { config: LimitConfig
               <span className="text-2xs text-muted">{LIMIT_HINT[kind]}</span>
             </label>
           ))}
-          <p className="text-2xs text-muted">{t('La taille de chaque trade suit le risque choisi dans le ticket : {risk} % par défaut.', { risk: DEFAULT_RISK_PCT })}</p>
+          <p className="text-2xs text-muted">{t('La taille de chaque trade suit le risque, ou le nombre d’actions, choisi dans le ticket.')}</p>
           {error && (
             <p role="alert" className="text-sm text-critical-ink">
               {error}

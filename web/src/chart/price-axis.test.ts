@@ -6,17 +6,19 @@ vi.hoisted(() => {
   (globalThis as { window?: unknown }).window ??= { navigator: { userAgent: 'node' } };
 });
 import { HLC_BAND } from './custom-indicators.ts';
-import { resetView, setPriceScale, visiblePrices } from './price-axis.ts';
+import { resetView, setPriceScale, showOrder, visiblePrices } from './price-axis.ts';
 import { CANDLE_PANE } from './theme.ts';
 
 // A chart of 400 px of height where a price is 1 per pixel from 200 at the top.
 const chartOf = (height: number | null) =>
   ({
-    getSize: vi.fn(() => (height === null ? null : { height })),
+    getSize: vi.fn(() => (height === null ? null : { height, width: 300 })),
     convertFromPixel: vi.fn((points: { y: number }[]) => points.map(({ y }) => ({ value: 200 - y }))),
     overrideYAxis: vi.fn(),
     setBarSpace: vi.fn(),
     scrollToRealTime: vi.fn(),
+    setOffsetRightDistance: vi.fn(),
+    getDataList: vi.fn(() => (height === null ? [] : [{ close: 150 }, { close: 190 }])),
   }) as unknown as Chart & Record<string, ReturnType<typeof vi.fn>>;
 
 describe('price axis', () => {
@@ -34,6 +36,31 @@ describe('price axis', () => {
     expect(chart.overrideYAxis).toHaveBeenCalledWith(expect.objectContaining({ paneId: CANDLE_PANE, name: 'logarithm' }));
     setPriceScale(chart, 'normal');
     expect(chart.overrideYAxis).toHaveBeenLastCalledWith(expect.objectContaining({ paneId: CANDLE_PANE, name: 'normal' }));
+  });
+
+  it('puts the last price in the middle for an order, room after it, with the candles, the stop and the target in view', () => {
+    // The prices at the pane's two edges, klinecharts' gaps added, for candles from 100 to 200.
+    const edges = (scale: 'normal' | 'logarithm', levels: number[]) => {
+      const chart = chartOf(400);
+      showOrder(chart, scale, levels);
+      expect(chart.setOffsetRightDistance).toHaveBeenCalledWith(120);
+      const { createRange } = vi.mocked(chart.overrideYAxis).mock.calls[0]![0] as unknown as { createRange: (params: unknown) => { realFrom: number; realTo: number; realRange: number } };
+      const { realFrom, realTo, realRange } = createRange({ defaultRange: { from: 100, to: 200 } });
+      expect(realRange).toBeCloseTo(realTo - realFrom);
+      return [realFrom - 0.1 * realRange, realTo + 0.2 * realRange] as const;
+    };
+    for (const [levels, low, high] of [[[], 100, 200], [[190, 180, 320], 100, 320], [[190, 210, 40], 40, 210]] as const) {
+      const [bottom, top] = edges('normal', [...levels]);
+      expect((bottom + top) / 2).toBeCloseTo(190);
+      expect(bottom).toBeLessThan(low);
+      expect(top).toBeGreaterThan(high);
+    }
+    const [bottom, top] = edges('logarithm', [180, 320]);
+    expect((bottom + top) / 2).toBeCloseTo(Math.log10(191));
+    // No candle yet: nothing to stand on.
+    const empty = chartOf(null);
+    showOrder(empty, 'normal', []);
+    expect(empty.overrideYAxis).not.toHaveBeenCalled();
   });
 
   it('keeps the highest candle and its price mark under the legend, however short the pane', () => {

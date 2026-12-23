@@ -1,6 +1,6 @@
 import { registerOverlay, type Overlay, type OverlayFigure, type Point } from 'klinecharts';
 import { LEVEL_COPY, planIssueMessage, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { distancePct, measuredPlan, planIssue, sizePlan, snapToTick, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
+import { distancePct, measuredPlan, planIssue, sizePlan, snapToTick, unsized, type Plan, type Sizing, type TickRule } from '../../../shared/risk.ts';
 import type { ListingCurrency, PlanLevel, Side, OrderType } from '../../../shared/schemas.ts';
 import { formatFixed, formatMoney, formatPct, formatPrice, formatR } from '../format.ts';
 import { LEVEL_STYLE, levelTagColors } from '../plan-levels.ts';
@@ -140,7 +140,7 @@ export function registerPositionOverlay(): void {
         line(entry.y, 'entry'),
         ...chipOf('target', target.y - rewardDirection * LABEL_GAP, towards(-rewardDirection), [
           info.prices && price('target'),
-          info.amounts && sized && amount(sized.rewardAmount),
+          info.amounts && sized && !unsized(data.sizing) && amount(sized.rewardAmount),
           info.r && sized && formatR(sized.rewardR, true),
           info.percent && fromEntry('target'),
           inVolatility('target'),
@@ -149,12 +149,12 @@ export function registerPositionOverlay(): void {
         ...chipOf('entry', entry.y + rewardDirection * LABEL_GAP, towards(rewardDirection), [
           // The side first: the colours alone would not say which way the trade goes.
           `${plan.side === 'LONG' ? t('▲ Achat') : t('▼ Vente')}${info.prices ? (atMarket ? ` ${ORDER_TYPE_COPY.MKT.word} ≈ ${formatPrice(measured.entry, tickOf)}` : ` ${formatPrice(plan.entry, tickOf)}`) : ''}`,
-          issue ? planIssueMessage(issue, plan.side).replace(/\.$/, '') : sized && info.shares && t('{count} action', { count: sized.qty }),
+          issue ? planIssueMessage(issue, plan.side).replace(/\.$/, '') : sized && !unsized(data.sizing) && info.shares && t('{count} action', { count: sized.qty }),
         ]),
         // On the far side of the stop line, away from the entry: a tight stop would put it over the entry's chip.
         ...chipOf('stop', stop.y - rewardDirection * LABEL_GAP, towards(-rewardDirection), [
           info.prices && price('stop'),
-          info.amounts && sized && amount(sized.riskAmount),
+          info.amounts && sized && !unsized(data.sizing) && amount(sized.riskAmount),
           info.percent && fromEntry('stop'),
           inVolatility('stop'),
         ]),

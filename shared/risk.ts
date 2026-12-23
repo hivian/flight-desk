@@ -35,6 +35,9 @@ export type PlanDistance = { stopPct: number; targetPct: number };
 // The risks a trade may take, in % of the capital, the middle one by default.
 export const RISK_PRESETS = [0.25, 0.5, 1] as const;
 export const DEFAULT_RISK_PCT: number = RISK_PRESETS[1];
+// A new order's: none chosen yet, no size before the trader picks a risk or types a number of shares.
+export const NO_RISK = 0;
+export const unsized = ({ riskPct, shares }: Pick<Sizing, 'riskPct' | 'shares'>) => riskPct === NO_RISK && shares === undefined;
 const TICK_TOLERANCE = 1e-6;
 
 export function tickDecimals(tick: number): number {

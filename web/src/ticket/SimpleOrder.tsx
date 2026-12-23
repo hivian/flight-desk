@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { actionOf } from '../../../shared/orders.ts';
@@ -50,7 +50,10 @@ type Props = {
   // What holds every order for now, whatever this one is: the page cut from its engine.
   frozen?: string | null;
   // The shares named by voice, at their moment: typed in for the trader to check.
-  presetQty?: { qty: number; at: number } | null;
+  // None on a new order: the one before goes.
+  presetQty?: { qty: number | null; at: number } | null;
+  // Given, the price comes first, and this last, under the order's own options.
+  rest?: ReactNode;
 };
 
 // An order alone, without the trade tool: a stop or a target added to a position afterwards, an exit in part, or an
@@ -58,7 +61,7 @@ type Props = {
 // quantity by default. Its prices show as dashed lines on the chart, dragged there as well as typed here; at the market
 // the order itself has none.
 export function SimpleOrder(props: Props) {
-  const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null } = props;
+  const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null, rest = null } = props;
   const [typedQty, setTypedQty] = useState<number | null>(presetQty?.qty ?? null);
   // Prepared from elsewhere (by voice, from « Maintenant »): its price and its size in view, on a phone too, where they are
   // under the fold and the price of a stop is left to the trader.
@@ -66,7 +69,7 @@ export function SimpleOrder(props: Props) {
   useEffect(() => {
     if (!presetQty) return;
     setTypedQty(presetQty.qty);
-    figures.current?.scrollIntoView({ block: 'center' });
+    if (presetQty.qty !== null) figures.current?.scrollIntoView({ block: 'center' });
   }, [presetQty?.at]);
   const [amount, setAmount] = useState<number | null>(null);
   const [reviewing, setReviewing] = useState(false);
@@ -150,18 +153,22 @@ export function SimpleOrder(props: Props) {
     onLegChange('target', null);
   }
 
+  const options = (
+    <div className="grid gap-2">
+      <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
+      <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />
+      {offersTif && <TifChoice value={tif} onChange={setTif} />}
+      {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
+      {trailable && <TrailBox unit={trailUnit} trail={trail} tickOf={tickOf} onChange={setTrailUnit} />}
+    </div>
+  );
+
   return (
     <>
       <fieldset disabled={submission.busy} className="contents">
-        <Section title={t('Ordre simple')}>
-          <div className="grid gap-2">
-            <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
-            <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />
-            {offersTif && <TifChoice value={tif} onChange={setTif} />}
-            {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
-            {trailable && <TrailBox unit={trailUnit} trail={trail} tickOf={tickOf} onChange={setTrailUnit} />}
-          </div>
-          <div ref={figures} className="mt-3 grid gap-1.5">
+        <Section title={rest ? null : t('Ordre simple')}>
+          {!rest && options}
+          <div ref={figures} className={`grid gap-1.5 ${rest ? '' : 'mt-3'}`}>
             {!market && (
               <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onStep={price === null ? undefined : (direction) => onPriceChange(stepPrice(price, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
@@ -220,7 +227,9 @@ export function SimpleOrder(props: Props) {
           )}
           <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>
         </Section>
+        {rest && <Section title={null}>{options}</Section>}
       </fieldset>
+      {rest}
       <div className={SEND_FOOT}>
         <SendBar
           blocker={blocker}

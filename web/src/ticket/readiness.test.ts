@@ -75,6 +75,13 @@ describe('orderReadiness', () => {
     );
   });
 
+  it('asks for a size on a new order, and measures no limit before there is one', () => {
+    const blank = ready({ sizing: { ...sizing, riskPct: 0 } });
+    expect(blank.blocker).toBe('Choisis un risque ou un nombre d’actions.');
+    expect(blank.checks).toEqual([]);
+    expect(ready({ sizing: { ...sizing, riskPct: 0, shares: 10 } })).toMatchObject({ blocker: null, exposure: { qty: 10 } });
+  });
+
   it('refuses a plan against the shares held: closing is the simple order at the market', () => {
     const long = { ...account, positions: [{ symbol: 'AIR', currency: 'EUR' as const, qty: 20, avgCost: 100, marketPrice: 104, tracked: true }] };
     expect(ready({ account: long, plan: { side: 'SHORT', entry: 100, stop: 102, target: 94 } }).blocker).toMatch(/Tu détiens 20 AIR : un trade vendeur retournerait la position/);

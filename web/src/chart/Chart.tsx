@@ -24,7 +24,7 @@ import { useDoubleTap } from './use-double-tap.ts';
 import { indicatorPanes, legendMargins, paneAt, useIndicators, type LegendAction } from './use-indicators.ts';
 import { useKlineChart } from './use-kline-chart.ts';
 import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
-import { priceAt, resetView, setPriceScale, visiblePrices, type Span } from './price-axis.ts';
+import { priceAt, resetView, setPriceScale, showOrder, visiblePrices, type Span } from './price-axis.ts';
 import { chartSnapshot, snapshotName, type Snapshot } from './snapshot.ts';
 import { CANDLE_PANE, chartOptions, LEGEND_TOP, priceAxisWidth } from './theme.ts';
 import { CandleReading } from './CandleReading.tsx';
@@ -270,6 +270,18 @@ export function Chart(props: Props) {
   useEffect(() => {
     if (chart) setPriceScale(chart, props.priceScale);
   }, [chart, props.priceScale]);
+  // A phone's order opens on the last price, wherever the chart was, its stop and its target in view; closed, the chart is
+  // back on its last candles.
+  const ordering = props.phone?.bare ?? false;
+  const ordered = useRef(false);
+  const levels = useEffectEvent(() => (plan && props.planShown ? [plan.entry, plan.stop, plan.target] : []));
+  useEffect(() => {
+    if (!chart || !dataset || (!ordering && !ordered.current)) return;
+    ordered.current = ordering;
+    if (ordering) return showOrder(chart, props.priceScale, levels());
+    setPriceScale(chart, props.priceScale);
+    chart.scrollToRealTime();
+  }, [chart, dataset, ordering, props.priceScale]);
 
   // Alt+R, as on TradingView, or the rail's button; left to a field being typed in, and to a modal dialog open.
   const logarithmic = props.priceScale === 'logarithm';
@@ -514,7 +526,7 @@ export function Chart(props: Props) {
           </div>
         )}
         {phone && (
-          <CandleReading chart={chart} container={container} of={`${instrument.symbol}|${period}|${props.full}`} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
+          <CandleReading key={`${instrument.symbol}|${period}|${props.full}`} chart={chart} container={container} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
         )}
         {/* IBKR may take seconds for a long history (weeks, months, quarters of a stock at Xetra): the chart says so. */}
         {!loadError && dataset !== `${instrument.symbol}|${props.period}` && (
