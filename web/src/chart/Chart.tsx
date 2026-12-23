@@ -4,7 +4,7 @@ import { snapToTick, tickDecimals, tickRule, type Plan, type Sizing } from '../.
 import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
 import { CloseUnit, cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
-import { K_PERIOD } from './bar-feed.ts';
+import { kPeriodOf } from './bar-feed.ts';
 import { FullScreenButton, RESET_ICON, ToolRail } from './ToolRail.tsx';
 import { useOrderActions } from './use-order-actions.ts';
 import { useAccountLines } from './use-account-lines.ts';
@@ -253,7 +253,7 @@ export function Chart(props: Props) {
   }, [chart, instrument.symbol, instrument.minTick]);
 
   useEffect(() => {
-    chart?.setPeriod(K_PERIOD[period]);
+    chart?.setPeriod(kPeriodOf(period));
   }, [chart, period]);
 
   useEffect(() => {

@@ -1,12 +1,12 @@
-import type { Bar, Period, TradeSummary } from '../../../shared/schemas.ts';
+import type { Bar, Period, Preset, TradeSummary } from '../../../shared/schemas.ts';
 import { messageOf } from '../../../shared/errors.ts';
 import { HOUR_MS } from '../../../shared/time.ts';
 import { PAGE_SPAN_MS } from '../broker/ibkr-mapping.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 
 // The finest bars whose single page, ending at the path's end, still reaches back to its start.
-const PATH_PERIODS: Period[] = ['5m', '1h'];
-const LONG_PATH: Period = '1D';
+const PATH_PERIODS: Preset[] = ['5m', '1h'];
+const LONG_PATH: Preset = '1D';
 // Room before the entry and past the exit, as a share of the trade's length, an hour at least.
 const PATH_MARGIN = 0.5;
 const NO_BARS = msg('Aucune bougie : la valeur n’est plus suivie par le poste, ou le courtier n’en fournit pas pour cette période.');

@@ -1729,6 +1729,30 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await tool.isChecked()).toBe(false);
   });
 
+  it('adds an interval of the trader’s own from the menu: on the chart at once, pinned in the bar and starred in the list, after a reload too', async () => {
+    await open();
+    const intervals = page.getByRole('radiogroup', { name: 'Unité de temps' });
+    const add = async (count: string) => {
+      await page.getByRole('button', { name: 'Toutes les unités de temps' }).click();
+      await page.getByLabel('Durée d’une bougie').fill(count);
+      await page.getByRole('button', { name: 'OK', exact: true }).click();
+    };
+    await add('45');
+    await intervals.getByRole('radio', { name: '45 minutes', checked: true }).waitFor();
+    // One the desk already lists, typed there, is pinned as well.
+    await add('30');
+    await intervals.getByRole('radio', { name: '30 minutes', checked: true }).waitFor();
+    // Each change goes to the engine a moment later: the last one kept, before the page is read again.
+    const kept = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith(`${API.prefs}/chart`) && (response.request().postData() ?? '').includes('"period":"1h"'));
+    await intervals.getByRole('radio', { name: '1 heure' }).click();
+    await kept;
+    await page.reload();
+    await intervals.getByRole('radio', { name: '1 heure', checked: true }).waitFor();
+    expect(await intervals.getByRole('radio', { name: /^(30|45) minutes$/ }).count()).toBe(2);
+    await page.getByRole('button', { name: 'Toutes les unités de temps' }).click();
+    await page.getByRole('button', { name: 'Retirer 45 minutes de la barre' }).waitFor();
+  });
+
   it('asks the extended hours from the session switch, and the views stay in the left column', async () => {
     await open();
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });

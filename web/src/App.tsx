@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { measuredPlan, NO_RISK, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
-import { chartOnly, DEFAULT_CURRENCY, isCryptoSymbol, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis, type CoachingNote, type NoticeTarget } from '../../shared/schemas.ts';
+import { byLength, isPreset } from '../../shared/periods.ts';
+import { chartOnly, DEFAULT_CURRENCY, isCryptoSymbol, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis, type CoachingNote, type Period, type NoticeTarget } from '../../shared/schemas.ts';
 import { actionOf, closesPosition } from '../../shared/orders.ts';
 import { API } from '../../shared/api.ts';
 import type { FootNotice } from '../../shared/notices.ts';
@@ -516,13 +517,16 @@ export function App() {
       }
     }
   };
+  // An interval of the trader's own is pinned as it is chosen: it is in no list otherwise.
+  const choosePeriod = (period: Period) =>
+    setPrefs((current) => ({ ...current, period, favoritePeriods: isPreset(period) || current.favoritePeriods.includes(period) ? current.favoritePeriods : [...current.favoritePeriods, period].sort(byLength) }));
   // The chart's tools: in the bar at the top on the desk, under the chart on a phone.
   const tools = (
     <ChartTools
       periods={{
         period: prefs.period,
         favorites: prefs.favoritePeriods,
-        onPeriod: (period) => setPrefs((current) => ({ ...current, period })),
+        onPeriod: choosePeriod,
         onFavorites: (favoritePeriods) => setPrefs((current) => ({ ...current, favoritePeriods })),
         session: prefs.session,
         onSession: (session) => setPrefs((current) => ({ ...current, session })),
@@ -625,7 +629,7 @@ export function App() {
         company={company}
         companyMissing={account?.simulated ? companyData.error : null}
         onSearch={(query) => setSearch({ query, mode: 'open' })}
-        onPeriod={(period) => setPrefs((current) => ({ ...current, period }))}
+        onPeriod={choosePeriod}
         tools={phone ? null : tools}
         quote={quotes[instrument.symbol] ?? null}
       />

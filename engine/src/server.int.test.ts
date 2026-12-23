@@ -108,8 +108,9 @@ describe('GET /api/bars', () => {
     expect(older.at(-1)!.time).toBeLessThan(latest[0]!.time);
   });
 
-  it('rejects an unknown period', async () => {
-    expect((await app.inject(`${API.bars}?symbol=AIR&period=45m`)).statusCode).toBe(400);
+  it('serves an interval of the trader’s own, and rejects what is none', async () => {
+    expect((await app.inject(`${API.bars}?symbol=AIR&period=45m`)).statusCode).toBe(200);
+    for (const period of ['0m', '24h', '45x', '1.5h', '']) expect((await app.inject(`${API.bars}?symbol=AIR&period=${period}`)).statusCode).toBe(400);
   });
 });
 

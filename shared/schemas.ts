@@ -67,7 +67,16 @@ export const Tif = z.enum(TIFS);
 export type Tif = z.infer<typeof Tif>;
 export const TrailUnit = z.enum(TRAIL_UNITS);
 export type TrailUnit = z.infer<typeof TrailUnit>;
-export const Period = z.enum(PERIODS);
+export const Preset = z.enum(PERIODS);
+export type Preset = z.infer<typeof Preset>;
+// Any other interval, the trader's own: 45m, 6h, 3D, 3W, 2M, less than a day in minutes or hours, a year at most.
+const OWN_MOST = { m: 1439, h: 23, D: 365, W: 52, M: 12 } as const;
+type OwnPeriod = `${number}${keyof typeof OWN_MOST}`;
+const OwnPeriod = z
+  .string()
+  .regex(/^[1-9]\d{0,3}[mhDWM]$/)
+  .refine((period) => Number.parseInt(period, 10) <= OWN_MOST[period.at(-1) as keyof typeof OWN_MOST]) as unknown as z.ZodType<OwnPeriod>;
+export const Period = z.union([Preset, OwnPeriod]);
 export type Period = z.infer<typeof Period>;
 export const LimitKind = z.enum(LIMIT_KINDS);
 export type LimitKind = z.infer<typeof LimitKind>;

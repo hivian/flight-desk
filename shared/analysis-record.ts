@@ -1,4 +1,5 @@
-import { PERIODS, type AnalysisBias, type AnalysisOutcome, type AnalysisPlan, type Bar, type ChartAnalysis, type Period, type PlanHit } from './schemas.ts';
+import { type AnalysisBias, type AnalysisOutcome, type AnalysisPlan, type Bar, type ChartAnalysis, type Period, type PlanHit } from './schemas.ts';
+import { isIntraday } from './periods.ts';
 
 // Hermes' record: each swing analysis with a bias (bullish or bearish) is scored against the daily closes five and
 // twenty sessions after its day: right when the price went the bias' way, wrong otherwise. Its plan, when it gave one,
@@ -8,7 +9,7 @@ type ScoreSessions = (typeof SCORE_SESSIONS)[number];
 const PLAN_SESSIONS = 20;
 export const SCORED_BIASES: readonly AnalysisBias[] = ['haussier', 'baissier'];
 // Swing calls only: an analysis on a chart under a day is no call on the closes weeks later, it is left out.
-export const SCORED_PERIODS: readonly Period[] = PERIODS.slice(PERIODS.indexOf('1D'));
+export const isScored = (period: Period) => !isIntraday(period);
 // Under this many calls a figure gives its count alone, no rate nor average: three calls say nothing.
 export const RECORD_MIN_CALLS = 5;
 
@@ -44,7 +45,7 @@ export function outcomeOf(bars: readonly Bar[], requestedAt: number, plan: Analy
 }
 
 type Scored = Pick<ChartAnalysis, 'bias' | 'period' | 'outcome'>;
-const isCall = ({ bias, period }: Scored) => bias !== null && SCORED_BIASES.includes(bias) && SCORED_PERIODS.includes(period);
+const isCall = ({ bias, period }: Scored) => bias !== null && SCORED_BIASES.includes(bias) && isScored(period);
 const changePct = (from: number | null, to: number | null) => (from === null || from === 0 || to === null ? null : ((to - from) / from) * 100);
 
 // The move from the analysis' close to the one `sessions` later, in percent, signed the bias' way: positive, the bias

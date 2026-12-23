@@ -1,12 +1,12 @@
 import { closesPosition } from '../../../shared/orders.ts';
 import { fxRate } from '../../../shared/risk.ts';
-import { isCurrency, listingSymbol, type Bar, type FxRates, type Period, type PlanLevel, type WorkingOrder, Tif } from '../../../shared/schemas.ts';
+import { isCurrency, listingSymbol, type Bar, type FxRates, type Period, type PlanLevel, type Preset, type WorkingOrder, Tif } from '../../../shared/schemas.ts';
 import type { AccountPositionsUpdate, OpenOrder, Position } from '@stoqey/ib';
 import { pad, DAY_MS, deskDay, deskMonday, WEEK_DAYS, zonedTime } from '../../../shared/time.ts';
 import { brokerExecution, type BrokerExecution } from './gateway.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 
-export const PAGE_DURATION: Record<Period, string> = {
+export const PAGE_DURATION: Record<Preset, string> = {
   '1m': '2 D',
   '2m': '4 D',
   '3m': '6 D',
@@ -34,9 +34,9 @@ export const PAGE_SPAN_MS = Object.fromEntries(
     const [count, unit] = duration.split(' ');
     return [period, Number(count) * SPAN_UNIT_MS[unit!]!];
   }),
-) as Record<Period, number>;
+) as Record<Preset, number>;
 
-export const LATEST_DURATION: Record<Period, string> = {
+export const LATEST_DURATION: Record<Preset, string> = {
   '1m': '600 S',
   '2m': '1200 S',
   '3m': '1800 S',

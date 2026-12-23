@@ -1,33 +1,16 @@
 import type { DataLoader, KLineData, Period as KPeriod } from 'klinecharts';
-import { PERIODS, type Bar, type ChartSession, type Period } from '../../../shared/schemas.ts';
+import { partsOf, type PeriodUnit } from '../../../shared/periods.ts';
+import { type Bar, type ChartSession, type Period } from '../../../shared/schemas.ts';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import { ApiError, getJson, listenBars } from '../api.ts';
 
-export const K_PERIOD: Record<Period, KPeriod> = {
-  '1m': { span: 1, type: 'minute' },
-  '2m': { span: 2, type: 'minute' },
-  '3m': { span: 3, type: 'minute' },
-  '5m': { span: 5, type: 'minute' },
-  '10m': { span: 10, type: 'minute' },
-  '15m': { span: 15, type: 'minute' },
-  '30m': { span: 30, type: 'minute' },
-  '1h': { span: 1, type: 'hour' },
-  '2h': { span: 2, type: 'hour' },
-  '3h': { span: 3, type: 'hour' },
-  '4h': { span: 4, type: 'hour' },
-  '1D': { span: 1, type: 'day' },
-  '1W': { span: 1, type: 'week' },
-  '2W': { span: 2, type: 'week' },
-  '1M': { span: 1, type: 'month' },
-  '3M': { span: 3, type: 'month' },
-  '6M': { span: 6, type: 'month' },
-  '1Y': { span: 1, type: 'year' },
-};
+const K_TYPES = { m: 'minute', h: 'hour', D: 'day', W: 'week', M: 'month', Y: 'year' } as const satisfies Record<PeriodUnit, KPeriod['type']>;
+export const kPeriodOf = (period: Period): KPeriod => ({ span: partsOf(period).count, type: K_TYPES[partsOf(period).unit] });
+const periodOf = ({ span, type }: KPeriod) => `${span}${(Object.keys(K_TYPES) as PeriodUnit[]).find((unit) => K_TYPES[unit] === type)!}` as Period;
 
 const NO_ANSWER = 'Impossible de charger les bougies : le moteur ne répond pas.';
 
 const samePeriod = (a: KPeriod | null, b: KPeriod) => a?.type === b.type && a.span === b.span;
-const periodOf = (period: KPeriod) => PERIODS.find((key) => samePeriod(K_PERIOD[key], period))!;
 export const toKLine = ({ time, ...bar }: Bar): KLineData => ({ timestamp: time, ...bar });
 // The query of a stock's bars, or of the page of them before `to`, of the session asked.
 export const barsQuery = (ticker: string, period: Period, to?: number, session: ChartSession = 'regular') =>

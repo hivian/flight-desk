@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { SCORED_BIASES, SCORED_PERIODS } from '../../../shared/analysis-record.ts';
+import { SCORED_BIASES } from '../../../shared/analysis-record.ts';
 import type { AnalysisBias, AnalysisIndicator, AnalysisOutcome, AnalysisPlan, AnalysisRequest, ChartAnalysis, PlanHit } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
 
@@ -61,7 +61,7 @@ export function createAnalysisStore(db: Db) {
      WHERE id = @id AND status = 'pending'`,
   );
   const listed = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
-  const calls = `status = 'done' AND bias IN (${listed(SCORED_BIASES)}) AND period IN (${listed(SCORED_PERIODS)})`;
+  const calls = `status = 'done' AND bias IN (${listed(SCORED_BIASES)}) AND period GLOB '*[DWMY]'`;
   const unscored = db.prepare<[], Row>(`SELECT ${COLUMNS} FROM chart_analysis WHERE ${calls} AND (close_5 IS NULL OR close_20 IS NULL) ORDER BY requested_at`);
   const scored = db.prepare<[number], Row>(`SELECT ${COLUMNS} FROM chart_analysis WHERE ${calls} AND close_at IS NOT NULL ORDER BY requested_at DESC LIMIT ?`);
   const setOutcome = db.prepare(

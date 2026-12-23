@@ -2,7 +2,7 @@ import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 import type { AddressInfo } from 'node:net';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
-import type { Bar, Period, WatchItem } from '../../../shared/schemas.ts';
+import type { Bar, Preset, WatchItem } from '../../../shared/schemas.ts';
 import { MINUTE_MS, zonedTime } from '../../../shared/time.ts';
 import { createAlpacaMarket } from '../broker/alpaca-market.ts';
 import type { BrokerExecution } from '../broker/gateway.ts';
@@ -18,13 +18,13 @@ import { generatedBars, priceOf, quoteWalk, US_SYMBOLS } from './generated-marke
 
 // The plan's delay: the stream's trades and the snapshots' last ones are 15 minutes old, as Alpaca's.
 const DELAY_MS = 15 * MINUTE_MS;
-const PERIOD: Record<string, Period> = { '1Min': '1m', '2Min': '2m', '3Min': '3m', '5Min': '5m', '10Min': '10m', '15Min': '15m', '30Min': '30m', '1Hour': '1h', '2Hour': '2h', '3Hour': '3h', '4Hour': '4h', '1Day': '1D', '1Week': '1W', '1Month': '1M', '3Month': '3M', '6Month': '6M', '12Month': '1Y' };
-const INTRADAY = new Set<Period>(['1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h']);
+const PERIOD: Record<string, Preset> = { '1Min': '1m', '2Min': '2m', '3Min': '3m', '5Min': '5m', '10Min': '10m', '15Min': '15m', '30Min': '30m', '1Hour': '1h', '2Hour': '2h', '3Hour': '3h', '4Hour': '4h', '1Day': '1D', '1Week': '1W', '1Month': '1M', '3Month': '3M', '6Month': '6M', '12Month': '1Y' };
+const INTRADAY = new Set<Preset>(['1m', '2m', '3m', '5m', '10m', '15m', '30m', '1h', '2h', '3h', '4h']);
 // The plain US tickers it prices, whichever are asked, share classes included (BRK.B).
 const priced = (symbol: string) => /^[A-Z]{1,5}(\.[A-Z])?$/.test(symbol);
 
 // A bar as Alpaca sends it: a day's, a week's or a month's stamped at New York's midnight of its date.
-const raw = (bar: Bar, period: Period) => {
+const raw = (bar: Bar, period: Preset) => {
   const day = new Date(bar.time);
   const at = INTRADAY.has(period) ? bar.time : zonedTime('America/New_York', day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate());
   return { t: new Date(at).toISOString(), o: bar.open, h: bar.high, l: bar.low, c: bar.close, v: bar.volume };
@@ -37,7 +37,7 @@ type Answer = { status: number; body: unknown };
 // and every page reads them: the same bar for the same moment.
 function restOf(now: () => number, lastOf: (symbol: string) => number) {
   const drawn = new Map<string, Bar[]>();
-  const series = (symbol: string, period: Period) => {
+  const series = (symbol: string, period: Preset) => {
     const key = `${symbol}|${period}`;
     if (!drawn.has(key)) drawn.set(key, generatedBars(symbol, period, now()));
     return drawn.get(key)!;

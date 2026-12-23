@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Period } from '../../../shared/schemas.ts';
+import type { Preset } from '../../../shared/schemas.ts';
 import { zonedParts } from '../../../shared/time.ts';
 import { CONTRACTS } from './ibkr-double.ts';
 import { barTimes, generatedBars } from './generated-market.ts';
@@ -15,7 +15,7 @@ const minutes = (time: number, zone: string) => {
 describe('the generated market\'s calendar', () => {
   it('puts no stock, index or future bar on a weekend, daily, weekly or monthly', () => {
     for (const { symbol } of CONTRACTS.filter((each) => each.exchange !== 'ZEROHASH')) {
-      for (const period of ['1D', '1W', '2W', '1M', '3M', '1Y'] as Period[]) {
+      for (const period of ['1D', '1W', '2W', '1M', '3M', '1Y'] as Preset[]) {
         const weekend = generatedBars(symbol, period, NOW).filter((bar) => weekday(bar.time) >= 5);
         expect(weekend, `${symbol} ${period}`).toEqual([]);
       }
@@ -26,7 +26,7 @@ describe('the generated market\'s calendar', () => {
   });
 
   it('keeps the intraday bars on weekdays within each market\'s hours', () => {
-    const within = (symbol: string, period: Period, zone: string, from: number, to: number) => {
+    const within = (symbol: string, period: Preset, zone: string, from: number, to: number) => {
       const bars = generatedBars(symbol, period, NOW);
       expect(bars.filter((bar) => weekday(bar.time, zone) >= 5 || minutes(bar.time, zone) < from || minutes(bar.time, zone) >= to), `${symbol} ${period}`).toEqual([]);
       return bars;

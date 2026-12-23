@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
-import type { Bar, ChartSession, Instrument, MarketFeed, Period, Quote, QuoteSession, ScanCode, ScanMarket, ScanRow, SymbolMatch, WatchItem } from '../../../shared/schemas.ts';
+import type { Bar, ChartSession, Instrument, MarketFeed, Period, Preset, Quote, QuoteSession, ScanCode, ScanMarket, ScanRow, SymbolMatch, WatchItem } from '../../../shared/schemas.ts';
 import { MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
+import { foldedPage, foldOf, onFoldedBar, type MarketDay } from './folded-bars.ts';
 
 // Alpaca's market data, read only: the bars and last prices of US stocks for the Simulation on real prices and for the
 // lab's harvest. Never its trading API. The free plan serves the consolidated tape (SIP) 15 minutes late, history and
@@ -50,7 +51,8 @@ export const ALPACA_ADJUSTMENT = 'split';
 
 export type AlpacaKeys = { key: string; secret: string };
 
-const TIMEFRAME: Record<Period, string | null> = {
+// No bars of two weeks at Alpaca; its odd minutes are on the clock, not on the opening bell: both made of shorter ones.
+const TIMEFRAME = {
   '1m': '1Min',
   '2m': '2Min',
   '3m': '3Min',
@@ -64,12 +66,13 @@ const TIMEFRAME: Record<Period, string | null> = {
   '4h': '4Hour',
   '1D': '1Day',
   '1W': '1Week',
-  '2W': null,
   '1M': '1Month',
   '3M': '3Month',
   '6M': '6Month',
   '1Y': '12Month',
-};
+} satisfies Partial<Record<Preset, string>>;
+const isServed = (period: Period): period is keyof typeof TIMEFRAME => period in TIMEFRAME;
+const NYSE_DAY: MarketDay = { zone: ZONE, open: OPEN_MINUTE };
 const STEP_MINUTES: Partial<Record<Period, number>> = { '1m': 1, '2m': 2, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '3h': 180, '4h': 240 };
 
 const PROBLEMS = translated<Record<number, string>>({
@@ -79,7 +82,6 @@ const PROBLEMS = translated<Record<number, string>>({
   409: msg('Ces clés Alpaca n’ont pas droit au flux SIP différé.'),
 });
 const NOT_COVERED = msg('{symbol} : Alpaca ne couvre que les actions américaines, pas de prix réel pour elle dans la Simulation.');
-const NO_TWO_WEEKS = msg('Alpaca ne sert pas de bougies de 2 semaines : choisis 1 semaine ou 1 mois.');
 
 const RawBar = z.object({ t: z.string(), o: z.number(), h: z.number(), l: z.number(), c: z.number(), v: z.number() });
 type RawBar = z.infer<typeof RawBar>;
@@ -185,12 +187,10 @@ export function bucketOf(at: number, period: Period): number {
 }
 
 // A page of a stock's bars, oldest first, ending before `to` (now less the plan's 15 minutes when absent).
-export async function alpacaBars(keys: AlpacaKeys, symbol: string, period: Period, options: { to?: number; session?: ChartSession; now: number; limit?: number; fetcher?: Fetch }): Promise<Bar[]> {
-  const timeframe = TIMEFRAME[period];
-  if (timeframe === null) throw new Error(t(NO_TWO_WEEKS));
+export async function alpacaBars(keys: AlpacaKeys, symbol: string, period: keyof typeof TIMEFRAME, options: { to?: number; session?: ChartSession; now: number; limit?: number; fetcher?: Fetch }): Promise<Bar[]> {
   const end = Math.min(options.to === undefined ? Number.POSITIVE_INFINITY : options.to - 1, options.now - ALPACA_DELAY_MS);
   const body = BarsPage.parse(
-    await getJson(keys, '/v2/stocks/bars', { symbols: symbol, timeframe, start: HISTORY_START, end: new Date(end).toISOString(), limit: String(options.limit ?? PAGE_BARS), adjustment: ALPACA_ADJUSTMENT, feed: 'sip', sort: 'desc' }, options.fetcher ?? fetch),
+    await getJson(keys, '/v2/stocks/bars', { symbols: symbol, timeframe: TIMEFRAME[period], start: HISTORY_START, end: new Date(end).toISOString(), limit: String(options.limit ?? PAGE_BARS), adjustment: ALPACA_ADJUSTMENT, feed: 'sip', sort: 'desc' }, options.fetcher ?? fetch),
   );
   const bars = (body.bars?.[symbol] ?? []).map((raw) => toBar(raw, period)).reverse();
   return options.session === 'extended' || !intraday(period) ? bars : bars.filter((bar) => inRegular(bar.time, period));
@@ -368,7 +368,7 @@ export function createAlpacaStream({ key, secret, log, connect = (url) => new We
   };
 }
 
-type Series = { symbol: string; period: Period; session: ChartSession; bar: Bar | null; from: number; listeners: Set<(bar: Bar) => void>; dirty: boolean };
+type Series = { symbol: string; period: keyof typeof TIMEFRAME; session: ChartSession; bar: Bar | null; from: number; listeners: Set<(bar: Bar) => void>; dirty: boolean };
 type MarketOptions = AlpacaKeys & {
   now: () => number;
   log: (line: string) => void;
@@ -591,16 +591,18 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     },
     async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {
       if (!priced(symbol)) throw new Error(t(NOT_COVERED, { symbol }));
+      if (!isServed(period)) return foldedPage(this, symbol, foldOf(period, NYSE_DAY), to, session);
       return alpacaBars(keys, symbol, period, { session, now: now(), fetcher, ...(to === undefined ? {} : { to }) });
     },
     onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session: ChartSession = 'regular'): () => void {
+      if (!isServed(period)) return onFoldedBar(this, symbol, foldOf(period, NYSE_DAY), listener, session);
       const id = `${symbol}|${period}|${session}`;
       let entry = series.get(id);
       if (!entry) {
         const fresh: Series = { symbol, period, session, bar: null, from: Number.POSITIVE_INFINITY, listeners: new Set(), dirty: false };
         entry = fresh;
         series.set(id, fresh);
-        if (priced(symbol) && TIMEFRAME[period] !== null) void seed(fresh).catch((failure: unknown) => log(`bougie en direct de ${symbol} non lue : ${messageOf(failure)}`));
+        if (priced(symbol)) void seed(fresh).catch((failure: unknown) => log(`bougie en direct de ${symbol} non lue : ${messageOf(failure)}`));
       }
       const kept = entry;
       kept.listeners.add(listener);

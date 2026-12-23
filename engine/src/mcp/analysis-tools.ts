@@ -12,6 +12,7 @@ import {
   DRAWING_TOOLS,
   Drawing,
   Period,
+  Preset,
   ChartSession,
   type Account,
   type Bar,
@@ -20,6 +21,7 @@ import {
   type Company,
   type PriceAlert,
   type Fundamentals, AnalysisPlan, type NewsFeedState, type NewsItem, type AnalysisRequest, QUESTION_MAX, firstIssueWithPath } from '../../../shared/schemas.ts';
+import { presetUnder } from '../../../shared/periods.ts';
 import { planIssue } from '../../../shared/risk.ts';
 import { checkCount, type GuidelineCheck, type PatternCheck } from '../../../shared/elliott-rules.ts';
 import { fearGreedAt, type FearGreedPoint } from '../../../shared/fear-greed.ts';
@@ -52,9 +54,9 @@ const FEAR_GREED = 'FNG';
 const ALWAYS_CHOSEN = 'EWO';
 // The unit of time read under the one asked, for the sub-waves of the wave in progress: a step that divides it by three
 // at least, among the desk's units.
-const SUBWAVE_PERIOD: Record<Period, Period | null> = { '1m': null, '2m': '1m', '3m': '1m', '5m': '1m', '10m': '3m', '15m': '5m', '30m': '10m', '1h': '15m', '2h': '30m', '3h': '1h', '4h': '1h', '1D': '4h', '1W': '1D', '2W': '1D', '1M': '1W', '3M': '1M', '6M': '1M', '1Y': '3M' };
+const SUBWAVE_PERIOD: Record<Preset, Preset | null> = { '1m': null, '2m': '1m', '3m': '1m', '5m': '1m', '10m': '3m', '15m': '5m', '30m': '10m', '1h': '15m', '2h': '30m', '3h': '1h', '4h': '1h', '1D': '4h', '1W': '1D', '2W': '1D', '1M': '1W', '3M': '1M', '6M': '1M', '1Y': '3M' };
 // The unit of time above the one asked, for the waves of the larger degree: the trend the count sits in.
-const UPPER_PERIOD: Record<Period, Period | null> = { '1m': '5m', '2m': '10m', '3m': '15m', '5m': '15m', '10m': '1h', '15m': '1h', '30m': '2h', '1h': '4h', '2h': '1D', '3h': '1D', '4h': '1D', '1D': '1W', '1W': '1M', '2W': '1M', '1M': '3M', '3M': '1Y', '6M': '1Y', '1Y': null };
+const UPPER_PERIOD: Record<Preset, Preset | null> = { '1m': '5m', '2m': '10m', '3m': '15m', '5m': '15m', '10m': '1h', '15m': '1h', '30m': '2h', '1h': '4h', '2h': '1D', '3h': '1D', '4h': '1D', '1D': '1W', '1W': '1M', '2W': '1M', '1M': '3M', '3M': '1Y', '6M': '1Y', '1Y': null };
 // The bars as rows, their columns named once: a third of the keyed objects' length. The analyses read about 65 000
 // tokens of tool results each (1 Dec. 2026), bars and indicators most of them.
 const BAR_COLUMNS = ['time', 'open', 'high', 'low', 'close', 'volume'] as const;
@@ -443,7 +445,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     const conversation = desk.analyses.conversation(analysis.symbol, requestedAt).map((a) => ({ at: a.requestedAt, period: a.period, question: a.question, bias: a.bias, answer: a.answer }));
     // A standard analysis reads the chart's own indicators; an Elliott or a fundamental one, its template's.
     const requiredIndicators = analysis.kind === 'elliott' || analysis.kind === 'fundamental' ? desk.requiredIndicators(analysis.kind) : [];
-    return { ...rest, at: requestedAt, language: language(), subwavePeriod: SUBWAVE_PERIOD[analysis.period], requiredIndicators, ...(visible ? { since: visible.from, until: visible.to } : {}), conversation };
+    return { ...rest, at: requestedAt, language: language(), subwavePeriod: SUBWAVE_PERIOD[presetUnder(analysis.period)], requiredIndicators, ...(visible ? { since: visible.from, until: visible.to } : {}), conversation };
   }
 
   // The swings of some bars at the three degrees, or at the thresholds asked.
@@ -549,8 +551,8 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
         };
       };
       const benchmarks = benchmarkReads(desk, session);
-      const upper = elliott ? UPPER_PERIOD[period] : null;
-      const lower = elliott ? SUBWAVE_PERIOD[period] : null;
+      const upper = elliott ? UPPER_PERIOD[presetUnder(period)] : null;
+      const lower = elliott ? SUBWAVE_PERIOD[presetUnder(period)] : null;
       const barsSource = `the desk's broker, ${session} hours`;
       // A unit's bars read, or why not: a stock not followed has none at all.
       const unitRead = async (on: Period, enough: (bars: Bar[]) => boolean) => {
@@ -662,7 +664,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
   server.registerTool(
     'get_bars',
     {
-      description: `A stock's bars on a unit of time up to the last one, oldest first, as rows of \`columns\`: [time (${deskTimeZone}), open, high, low, close, volume]: the latest \`count\`, or every bar since \`from\` (${MAX_COUNT} at most), paged back through the history as the chart is when the trader scrolls. Units: ${Period.options.join(', ')}. ${READ_DESCRIPTION}`,
+      description: `A stock's bars on a unit of time up to the last one, oldest first, as rows of \`columns\`: [time (${deskTimeZone}), open, high, low, close, volume]: the latest \`count\`, or every bar since \`from\` (${MAX_COUNT} at most), paged back through the history as the chart is when the trader scrolls. Units: ${Preset.options.join(', ')}, or any other the trader made, a count and a letter (45m, 6h, 3D). ${READ_DESCRIPTION}`,
       inputSchema: {
         symbol: z.string(),
         period: Period,

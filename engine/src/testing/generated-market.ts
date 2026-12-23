@@ -1,5 +1,5 @@
 import { roundToTick } from '../../../shared/risk.ts';
-import type { Bar, Period } from '../../../shared/schemas.ts';
+import type { Bar, Preset } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
 
 // The tests' market: generated prices, the only ones in the code, read by the tests' brokers (the IBKR double, the fake
@@ -12,7 +12,7 @@ const SESSIONS_PER_WEEK = 5;
 const DAYS_PER_MONTH = 30;
 const SESSIONS_PER_MONTH = 21;
 
-const CALENDAR_MINUTES: Record<Period, number> = {
+const CALENDAR_MINUTES: Record<Preset, number> = {
   '1m': 1,
   '2m': 2,
   '3m': 3,
@@ -33,8 +33,8 @@ const CALENDAR_MINUTES: Record<Period, number> = {
   '1Y': MINUTES_PER_DAY * DAYS_PER_MONTH * 12,
 };
 
-const SESSIONS_PER_BAR: Partial<Record<Period, number>> = { '1D': 1, '1W': SESSIONS_PER_WEEK, '2W': SESSIONS_PER_WEEK * 2, '1M': SESSIONS_PER_MONTH, '3M': SESSIONS_PER_MONTH * 3, '6M': SESSIONS_PER_MONTH * 6, '1Y': SESSIONS_PER_MONTH * 12 };
-const tradingMinutesPerBar = (period: Period) => {
+const SESSIONS_PER_BAR: Partial<Record<Preset, number>> = { '1D': 1, '1W': SESSIONS_PER_WEEK, '2W': SESSIONS_PER_WEEK * 2, '1M': SESSIONS_PER_MONTH, '3M': SESSIONS_PER_MONTH * 3, '6M': SESSIONS_PER_MONTH * 6, '1Y': SESSIONS_PER_MONTH * 12 };
+const tradingMinutesPerBar = (period: Preset) => {
   const sessions = SESSIONS_PER_BAR[period];
   return sessions === undefined ? CALENDAR_MINUTES[period] : MINUTES_PER_SESSION * sessions;
 };
@@ -119,8 +119,8 @@ export const US_SYMBOLS = Object.keys(TRADED).filter((symbol) => TRADED[symbol]!
 // A symbol not listed: a US stock between 20 and 380.
 const tradedOf = (symbol: string): Traded => TRADED[symbol] ?? US(Math.round((20 + (hash(symbol) / 4_294_967_296) * 360) * 100) / 100, 0.02, 30_000);
 const SATURDAY = 6;
-const MONTHS_PER_BAR: Partial<Record<Period, number>> = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 };
-const WEEKS_PER_BAR: Partial<Record<Period, number>> = { '1W': 1, '2W': 2 };
+const MONTHS_PER_BAR: Partial<Record<Preset, number>> = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 };
+const WEEKS_PER_BAR: Partial<Record<Preset, number>> = { '1W': 1, '2W': 2 };
 
 // A date of the calendar (UTC midnight), `back` days before `from`'s, with its weekday (0 Sunday).
 const dayBefore = (from: number, back: number) => {
@@ -132,7 +132,7 @@ const trades = (calendar: Calendar, weekday: number) => calendar.weekends === tr
 // The open times of a symbol's last `count` bars up to `now`, oldest first, on its market's calendar: a daily bar at
 // midnight UTC of its session's date (as IBKR stamps them), a week's on its Monday, a month's on its first session; an
 // intraday bar on the clock (an hour's at 9:00, 10:00…), each one that overlaps the day's hours.
-export function barTimes(symbol: string, period: Period, now: number, count: number): number[] {
+export function barTimes(symbol: string, period: Preset, now: number, count: number): number[] {
   const calendar: Calendar = CALENDARS[tradedOf(symbol).market];
   const times: number[] = [];
   const today = Math.floor(now / DAY_MS) * DAY_MS;
@@ -178,7 +178,7 @@ export function barTimes(symbol: string, period: Period, now: number, count: num
 
 // A symbol's last bars of a period up to `now`, oldest first: a walk with drift, changes of regime, gaps and wicks,
 // scaled to end on its price.
-export function generatedBars(symbol: string, period: Period, now: number): Bar[] {
+export function generatedBars(symbol: string, period: Preset, now: number): Bar[] {
   const traded = tradedOf(symbol);
   const next = seededRandom(hash(symbol + period));
   const times = barTimes(symbol, period, now, GENERATION.historyBars);

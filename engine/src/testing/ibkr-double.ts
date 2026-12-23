@@ -1,10 +1,12 @@
 import { futureRoots } from '../../../shared/index-futures.ts';
 import { activeStops, fxRate, roundToTick } from '../../../shared/risk.ts';
 import { applyFill, roleOf } from '../../../shared/orders.ts';
-import { continuousRoot, isIsin, type ScanCode, type ScanMarket, type ScanRow, type Bar, type BrokerAccount, type Currency, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
+import { continuousRoot, isIsin, type ScanCode, type ScanMarket, type ScanRow, type Bar, type BrokerAccount, type Currency, type Instrument, type OpenPosition, type OrderType, type Period, type PlanLevel, type Preset, type Quote, type SymbolMatch, type WorkingOrder, type ChartSession } from '../../../shared/schemas.ts';
 import type { WatchItem } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from '../broker/gateway.ts';
+import { foldedPage, foldOf, onFoldedBar } from '../broker/folded-bars.ts';
 import { openRiskPct } from '../broker/ibkr-mapping.ts';
+import { isPreset } from '../../../shared/periods.ts';
 import { barTimes, generatedBars, minuteVolumeOf, pageOf, priceOf, quoteWalk, tickOf } from './generated-market.ts';
 import { t } from '../../../shared/i18n.ts';
 
@@ -98,7 +100,7 @@ type Options = { now?: () => number; tickMs?: number; fills?: boolean };
 export class IbkrDouble implements BrokerGateway {
   #now: () => number;
   #walk = quoteWalk();
-  #series = new Map<string, { symbol: string; period: Period; bars: Bar[] }>();
+  #series = new Map<string, { symbol: string; period: Preset; bars: Bar[] }>();
   #lastPrice = new Map<string, number>();
   #barListeners = new Map<string, Set<(bar: Bar) => void>>();
   #accountListeners = new Set<(account: BrokerAccount) => void>();
@@ -230,11 +232,13 @@ export class IbkrDouble implements BrokerGateway {
 
   // One session only: the generated market trades its hours, extended ones included.
   async bars(symbol: string, period: Period, to?: number, _session?: ChartSession): Promise<Bar[]> {
+    if (!isPreset(period)) return foldedPage(this, symbol, foldOf(period), to);
     const series = this.#seriesFor(symbol, period);
     return series ? pageOf(series.bars, to) : [];
   }
 
   onBar(symbol: string, period: Period, listener: (bar: Bar) => void, _session?: ChartSession): () => void {
+    if (!isPreset(period)) return onFoldedBar(this, symbol, foldOf(period), listener);
     this.#seriesFor(symbol, period);
     const key = `${symbol}|${period}`;
     const listeners = this.#barListeners.get(key) ?? new Set();
@@ -474,7 +478,7 @@ export class IbkrDouble implements BrokerGateway {
     return contractOf(symbol)!.currency;
   }
 
-  #seriesFor(symbol: string, period: Period) {
+  #seriesFor(symbol: string, period: Preset) {
     const key = `${symbol}|${period}`;
     const existing = this.#series.get(key);
     if (existing) return existing;

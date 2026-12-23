@@ -116,6 +116,27 @@ describe('Alpaca market data', () => {
     }
   });
 
+  it('makes the trader’s own interval, and two weeks, of the bars Alpaca has, live as in the history', async () => {
+    const socket = new FakeSocket();
+    // Newest first, in New York: 9:15 (left out of the regular session), then 9:30 to 10:45.
+    const quarters = ['15:45', '15:30', '15:15', '15:00', '14:45', '14:30', '14:15'].map((time, i) => raw(`2026-12-18T${time}:00Z`, 105 - i, 106 - i, 104 - i, 105.5 - i, 10));
+    const { fetcher, asked } = fakeAlpaca({ AAPL: 270 }, { AAPL: quarters });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL]);
+    // The page's first bar is left to the page before it: 10:15 alone here, made of its three quarters of an hour.
+    expect(await market.bars('AAPL', '45m')).toEqual([{ time: Date.parse('2026-12-18T15:15:00Z'), open: 103, high: 106, low: 102, close: 105.5, volume: 30 }]);
+    await market.bars('AAPL', '2W');
+    expect(asked.slice(-2).map((url) => url.searchParams.get('timeframe'))).toEqual(['15Min', '1Week']);
+
+    const seen: Bar[] = [];
+    const stop = market.onBar('AAPL', '45m', (bar) => seen.push(bar));
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ time: Date.parse('2026-12-18T15:15:00Z'), open: 103, high: 106, low: 102, close: 105.5, volume: 30 }), { timeout: 3000 });
+    socket.hear({ T: 'b', S: 'AAPL', t: '2026-12-18T15:47:00Z', o: 107, h: 109, l: 107, c: 108, v: 5 });
+    await vi.waitFor(() => expect(seen.at(-1)).toMatchObject({ time: Date.parse('2026-12-18T15:15:00Z'), high: 109, close: 108, volume: 35 }), { timeout: 3000 });
+    stop();
+    market.close();
+  });
+
   it('streams the chart, the positions and the orders first, within the limit, polls the rest and marks it, and prices no foreign stock', async () => {
     vi.useFakeTimers();
     const socket = new FakeSocket();
@@ -272,7 +293,8 @@ describe('Alpaca market data', () => {
     refused = true;
     await expect(market.scan('MOST_ACTIVE', 'US')).rejects.toThrow(/429 : too many requests/);
     await expect(market.search('PLTR', [])).rejects.toThrow(/429/);
-    await expect(market.bars('AAPL', '2W')).rejects.toThrow(/bougies de 2 semaines/);
+    // Two weeks are made of Alpaca's weeks: its refusal is said there too.
+    await expect(market.bars('AAPL', '2W')).rejects.toThrow(/429/);
     market.close();
   });
 

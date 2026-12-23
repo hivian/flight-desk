@@ -1,6 +1,6 @@
 import type { KLineData, Period as KPeriod } from 'klinecharts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { barsQuery, createBarFeed, K_PERIOD, toKLine } from './bar-feed.ts';
+import { barsQuery, createBarFeed, kPeriodOf, toKLine } from './bar-feed.ts';
 
 class FakeEventSource {
   static all: FakeEventSource[] = [];
@@ -23,7 +23,7 @@ class FakeEventSource {
 }
 
 const bar = (time: number, close: number) => ({ time, open: close, high: close, low: close, close, volume: 1 });
-const FIVE: KPeriod = K_PERIOD['5m'];
+const FIVE: KPeriod = kPeriodOf('5m');
 
 describe('bar feed', () => {
   let current: { ticker: string | undefined; period: KPeriod | null };
