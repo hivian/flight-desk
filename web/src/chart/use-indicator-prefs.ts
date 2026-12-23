@@ -76,6 +76,6 @@ export function useIndicatorPrefs(prefs: ChartPrefs, setPrefs: Dispatch<SetState
         return shown.length > 0 ? shown : list;
       }),
     // The settings window: the indicator it shows, and every change made in it.
-    settings: { setting: indicators.find((s) => s.name === settingsFor) ?? null, onChange: (next: IndicatorSetting) => editOne(next.name, () => next), onSaveDefault: (setting: IndicatorSetting) => setPrefs((current) => ({ ...current, indicatorDefaults: { ...current.indicatorDefaults, [setting.name]: setting } })), onClose: () => setSettingsFor(null) },
+    settings: { setting: indicators.find((s) => s.name === settingsFor) ?? null, panes: indicators, onAction: onLegendAction, onChange: (next: IndicatorSetting) => editOne(next.name, () => next), onSaveDefault: (setting: IndicatorSetting) => setPrefs((current) => ({ ...current, indicatorDefaults: { ...current.indicatorDefaults, [setting.name]: setting } })), onClose: () => setSettingsFor(null) },
   };
 }

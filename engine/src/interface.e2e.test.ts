@@ -1212,6 +1212,58 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await context.close();
   });
 
+  it('works an indicator with a thumb: one button beside its name, the height of a finger, its window does the rest', async () => {
+    const context = await browser.newContext({ ...devices['iPhone 14'], viewport: { width: 360, height: 640 }, ...TRADER_BROWSER });
+    await mantraRead(context);
+    await context.addInitScript(
+      ([key, prefs]) => localStorage.getItem(key) ?? localStorage.setItem(key, prefs),
+      [CHART_PREFS, JSON.stringify({ version: CHART_PREFS_VERSION, period: '15m', indicators: [PROFILE, RSI, MACD] })] as const,
+    );
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await phone.goto(url);
+    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
+    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await phone.waitForTimeout(SETTLE_MS);
+    const kept = () => phone.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).indicators as Setting[]).map(({ name, visible, collapsed }) => `${name}${visible ? '' : ' hidden'}${collapsed ? ' folded' : ''}`), CHART_PREFS);
+    const panel = phone.getByRole('dialog', { name: "Réglages de l'indicateur" });
+    // The panes' tops, from the prices down: a canvas to each, over the chart's width.
+    const tops = () => phone.evaluate(() => [...new Set([...document.querySelectorAll('main canvas')].map((each) => each.getBoundingClientRect()).filter((box) => box.left === 0 && box.height > 40).map((box) => box.top))].toSorted((a, b) => a - b));
+    const [prices, first] = await tops();
+    // The legend is drawn on the canvas: its button is felt for along the row, then closed over each time.
+    const openAt = async (y: number) => {
+      for (let x = 40; x < 280; x += 20) {
+        await phone.touchscreen.tap(x, y);
+        if (await panel.waitFor({ timeout: 250 }).then(() => true, () => false)) return x;
+        // A miss reads the candle there, its prices over the legend: a touch elsewhere lets it go.
+        await phone.touchscreen.tap(20, prices! + 110);
+      }
+      throw new Error(`no button on the row at ${y}`);
+    };
+    // The whole height of a finger answers, not the glyph alone.
+    const x = await openAt(first! + 18);
+    await panel.getByRole('heading', { name: 'RSI, force relative' }).waitFor();
+    await panel.getByRole('button', { name: 'Annuler' }).tap();
+    await phone.touchscreen.tap(x, first! + 36);
+    await panel.getByRole('heading', { name: 'RSI, force relative' }).waitFor();
+    const actions = panel.getByRole('group', { name: 'Sur le graphique' });
+    const boxes = await actions.getByRole('button').evaluateAll((all) => all.map((each) => { const { left, right, height } = each.getBoundingClientRect(); return { left, right, height, cut: each.scrollWidth > each.clientWidth }; }));
+    expect(boxes).toHaveLength(5);
+    for (const box of boxes) expect(box.left >= 0 && box.right <= 360 && box.height >= FINGER_PX && !box.cut, JSON.stringify(box)).toBe(true);
+    await actions.getByRole('button', { name: 'Descendre' }).tap();
+    await expect.poll(kept).toEqual(['VRVP', 'MACD', 'RSI']);
+    await actions.getByRole('button', { name: 'Masquer' }).tap();
+    await actions.getByRole('button', { name: 'Afficher' }).waitFor();
+    await expect.poll(kept).toEqual(['VRVP', 'MACD', 'RSI hidden']);
+    await actions.getByRole('button', { name: 'Retirer' }).tap();
+    await panel.waitFor({ state: 'hidden' });
+    await expect.poll(kept).toEqual(['VRVP', 'MACD']);
+    // One drawn on the prices has no pane to fold or move.
+    await openAt(prices! + 18);
+    expect(await actions.getByRole('button').allInnerTexts()).toEqual(['Masquer', 'Retirer']);
+    await context.close();
+  });
+
   it('works the chart and an order with a thumb: a candle read, an alert at the height lifted from, the ticket under the chart its stop moves on, sent by a slide', async () => {
     const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
     await mantraRead(context);

@@ -188,6 +188,8 @@ export function Dialog({
     if (open && !dialog?.open) {
       if (modal) dialog?.showModal();
       else dialog?.show();
+      // Read from its top, wherever it was left the time before.
+      dialog?.scrollTo?.({ top: 0 });
     }
     if (!open && dialog?.open) dialog.close();
   }, [open]);

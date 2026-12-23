@@ -19,7 +19,7 @@ import { useUndo } from './use-undo.ts';
 import { Dialog, toolClass } from '../ui.tsx';
 import type { CandleStyle, DrawingPrefs, PriceScale } from './chart-prefs.ts';
 import type { IndicatorName, IndicatorSetting } from './indicator-catalog.ts';
-import { indicatorPanes, useIndicators, type LegendAction } from './use-indicators.ts';
+import { indicatorPanes, legendMargins, useIndicators, type LegendAction } from './use-indicators.ts';
 import { useKlineChart } from './use-kline-chart.ts';
 import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
 import { priceAt, resetView, setPriceScale, visiblePrices, type Span } from './price-axis.ts';
@@ -306,7 +306,7 @@ export function Chart(props: Props) {
     visiblePricesRef.current = () => (chart ? visiblePrices(chart) : null);
   }, [chart, visiblePricesRef]);
 
-  useIndicators(chart, tokens, indicators, instrument.symbol, period, props.onIndicatorAction);
+  useIndicators(chart, tokens, indicators, instrument.symbol, period, props.phone !== null, props.onIndicatorAction);
   const panes = indicatorPanes(indicators);
   // Each pane's tags laid out on its axis by one overlay (axis-tags.ts), the last price's with them.
   const tagPanes = [CANDLE_PANE, ...panes].join();
@@ -419,9 +419,11 @@ export function Chart(props: Props) {
   );
 
   const { phone } = props;
-  // No button over a phone's candles: the legend goes up to the top.
+  // No button over a phone's candles: the legend goes up to the top, its rows apart enough for a finger.
   useEffect(() => {
-    chart?.setStyles({ candle: { tooltip: { offsetTop: phone ? 0 : LEGEND_TOP } } });
+    if (!chart) return;
+    const row = legendMargins(phone !== null, chart.getStyles().indicator.tooltip.title.size);
+    chart.setStyles({ candle: { tooltip: { offsetTop: phone ? 0 : LEGEND_TOP } }, indicator: { tooltip: { title: row, legend: row } } });
   }, [chart, phone === null]);
   // Buy and sell: each opens the order of its side, its prices from the last one; the trade tool shows only if the
   // trader asks for it.
