@@ -124,14 +124,16 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   // Common to both accounts, as the lists: a conversation on a stock follows the trader from one to the other.
   const analyses = createAnalysisStore(lists);
   const alertLog = createAlertLog(db);
-  // The analyst's Elliott reference, served to it through MCP: the file the skill ships, read once.
-  const waveReference = (() => {
+  // What the analyst reads for one kind of analysis only, served to it through MCP: the files its skill ships, read once.
+  const analystReference = (name: string) => {
     try {
-      return readFileSync(new URL('../../hermes/prompts/skills/flight-desk-analyst/references/elliott-wave-rules.md', import.meta.url), 'utf8');
+      return readFileSync(new URL(`../../hermes/prompts/skills/flight-desk-analyst/references/${name}.md`, import.meta.url), 'utf8');
     } catch {
       return '';
     }
-  })();
+  };
+  const waveReference = analystReference('elliott-wave-rules');
+  const fundamentalGuide = analystReference('fundamental-analysis');
   // The lab: Hermes trades alone on the harvested history, told each turn through its trader route. Its ledger is its
   // own; nothing of it reaches the broker's orders.
   const labStore = createLabStore(labDb);
@@ -191,6 +193,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     drawingSets,
     requiredIndicators: (kind) => requiredIndicatorsOf(prefs.get('chart'), kind),
     waveReference: () => waveReference,
+    fundamentalGuide: () => fundamentalGuide,
     news,
     // Alpaca's news are the US stocks', by the contract's currency (followed, or as a scan found it): a European ticker
     // is often a US company's too (AIR is Airbus in Paris, AAR Corp. in New York). Checked before any request.

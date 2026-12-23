@@ -9,7 +9,7 @@ import { createDesk, type Desk } from '../desk.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
 import { API, MCP_PATH } from '../../../shared/api.ts';
 import { addDays } from '../../../shared/time.ts';
-import type { AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
+import { ElliottStyle, type AnalysisRequest, type ChartAnalysis } from '../../../shared/schemas.ts';
 import { ANALYSIS_ROUTE_MISSING, analysisMessage, registerAnalysisRoutes } from './analysis-routes.ts';
 import { quarterSeries } from '../fundamentals/eulerpool.ts';
 import { DESK_CLOCK } from '../mcp/common.ts';
@@ -94,9 +94,13 @@ describe('chart analyses', () => {
     const asked = desk.analyses.create({ ...request, kind: 'fundamental', question: '' }, SIMULATED_NOW);
     expect(analysisMessage(asked)).toContain('Analyse fondamentale demandée');
     const client = await connected();
-    type Pack = { request: { requiredIndicators: { name: string }[] }; fundamentals: { currency: string; today: { close: number; pe: number; ps: number; fcfYieldPct: number }; quarters: { grossMarginPct: number }[] } };
+    type Pack = { request: { guide: string; requiredIndicators: { name: string }[] }; fundamentals: { currency: string; today: { close: number; pe: number; ps: number; fcfYieldPct: number }; quarters: { grossMarginPct: number }[] } };
     const pack = json<Pack>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } }));
     expect(pack.request.requiredIndicators.map((i) => i.name)).toEqual(['PS', 'GM']);
+    // How to judge a business comes with such a request, and with no other.
+    expect(pack.request.guide).toMatch(/^# A fundamental analysis[\s\S]*ruleOf40/);
+    const standard = desk.analyses.create({ ...request, question: '' }, SIMULATED_NOW);
+    expect(json<object>(await client.callTool({ name: 'get_analysis_request', arguments: { id: standard.id } }))).not.toHaveProperty('guide');
     expect(pack.fundamentals.today).toEqual({ close: 50, pe: 12.5, ps: 1.25, fcfYieldPct: 8, evEbitda: 6.25 });
     expect(pack.fundamentals.quarters.at(-1)!.grossMarginPct).toBe(70);
     // Its indicators are the template's, whatever the analyst named.
@@ -265,7 +269,11 @@ describe('chart analyses', () => {
     desk.prefs.set('chart', { templates: [{ id: 't1', name: 'Elliott Wave', favorite: false, indicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }] }] }, SIMULATED_NOW);
     expect(json<{ requiredIndicators: unknown; subwavePeriod: string }>(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }))).toMatchObject({ requiredIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }], subwavePeriod: '4h' });
     // The reference the analyst holds every count to, and the template's indicators as the only ones readable.
-    expect((await client.callTool({ name: 'get_wave_reference', arguments: {} })).content).toMatchObject([{ type: 'text', text: expect.stringMatching(/## 4\. Impulse[\s\S]*## 7\. Diagonal/) }]);
+    const [reference] = (await client.callTool({ name: 'get_wave_reference', arguments: {} })).content as { text: string }[];
+    expect(reference!.text).toMatch(/## 4\. Impulse[\s\S]*## 18\. Counting method[\s\S]*## 21\. Drawing/);
+    // The styles it gives are ones the desk draws.
+    const styles = [...reference!.text.matchAll(/`(\{ degree: [^`]+\})`/g)].map(([, style]) => JSON.parse(style!.replace(/(\w+):/g, '"$1":')) as unknown);
+    expect(styles.map((style) => ElliottStyle.safeParse(style).success)).toEqual([true, true]);
     // The news tab's headlines: on a desk without Alpaca's keys, a feed off, never « no news ».
     expect(json<{ error: string }>(await client.callTool({ name: 'get_news', arguments: { symbols: ['AIR'], hours: 24 } })).error).toMatch(/Le fil de news est éteint : pas de clé Alpaca/);
     expect(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'MA', params: [50] }] } })).toMatchObject({ isError: true });
