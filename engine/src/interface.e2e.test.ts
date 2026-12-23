@@ -1112,6 +1112,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const buy = phone.getByRole('button', { name: 'Achat', exact: true });
     await buy.waitFor();
     await phone.waitForTimeout(SETTLE_MS);
+    // iOS 26 blurs the top of an installed page unless what it finds there, 4 px down at the middle, is held in place, as
+    // wide as the screen and of one solid colour. It keeps the bar it found for as long as it is rendered, under the ticket too.
+    const held = () =>
+      phone.evaluate(() => {
+        let each = document.elementFromPoint(innerWidth / 2, 4);
+        while (each && !['fixed', 'sticky'].includes(getComputedStyle(each).position)) each = each.parentElement;
+        if (!each) return null;
+        const { width, height } = each.getBoundingClientRect();
+        const { backgroundColor, backdropFilter } = getComputedStyle(each);
+        return { tag: each.tagName, wide: width === innerWidth, tall: height > 10 && height < innerHeight / 2, solid: backgroundColor.startsWith('rgb('), glass: backdropFilter !== 'none' };
+      });
+    expect(await held()).toEqual({ tag: 'HEADER', wide: true, tall: true, solid: true, glass: false });
     // Nothing floats over the candles: the buttons stand under the canvas.
     const chart = (await phone.locator('main canvas').first().boundingBox())!;
     for (const name of ['Achat', 'Vente', 'Parler à Hermes', 'Plein écran']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
@@ -1148,6 +1160,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await ticket.waitFor();
     await phone.waitForTimeout(SETTLE_MS);
     expect(await ticket.boundingBox()).toEqual({ x: 0, y: 0, ...devices['iPhone 14'].viewport });
+    expect(await phone.getByRole('banner').first().evaluate((each) => each.checkVisibility({ visibilityProperty: true }))).toBe(true);
     expect(await ticket.getByLabel('Ordre avec stop et objectif (outil sur le graphique)').isChecked()).toBe(true);
     const stop = ticket.getByRole('textbox', { name: 'Stop', exact: true });
     const posed = await stop.inputValue();
