@@ -9,11 +9,13 @@ import { DRAWINGS_DESCRIPTION, DrawingInput, parseDrawings } from './analysis-to
 import { READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
 
 const MAX_DRAWINGS = 12;
+// At once on a stock, of those he makes to show what he says.
+const MAX_SPOKEN = 4;
 const MAX_ERASED = 50;
 const REMOVES = { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false };
 
-// What Hermes draws and poses on the chart outside an analysis, as the trader asks him by voice: a few lines or levels
-// on a stock, a price alert. The drawings land in the account's journal as the trader's own; the alerts in the lists',
+// What Hermes draws and poses on the chart outside an analysis, as the trader asks him or to show what he says: a few
+// lines or levels on a stock, a price alert. The drawings land in the account's journal as the trader's own; the alerts in the lists',
 // common to both accounts. Nothing here reaches orders.
 export type ChartDesk = {
   drawings: ReturnType<typeof createDrawingStore>;
@@ -34,15 +36,24 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
   server.registerTool(
     'draw_on_chart',
     {
-      description: `Draws on a stock's chart, outside an analysis, what the trader asks for: a level (horizontalStraightLine, or priceLine with its price written), a line between two points (segment, rayLine, straightLine), a zone (rect), an annotation (simpleAnnotation: text placed on the chart; a written note goes to record_coaching_note). The drawings show at once and stay as the trader's own: moved or removed on the chart, or by erase_drawings. ${DRAWINGS_DESCRIPTION}`,
-      inputSchema: { symbol: Ticker, drawings: z.array(DrawingInput).min(1).max(MAX_DRAWINGS) },
+      description: `Draws on a stock's chart, outside an analysis, what the trader asks for, or, with illustrates, what you name in your answer: a level (horizontalStraightLine, or priceLine with its price written), a line between two points (segment, rayLine, straightLine), a zone (rect), an annotation (simpleAnnotation: text placed on the chart; a written note goes to record_coaching_note). The drawings show at once and stay as the trader's own: moved or removed on the chart, or by erase_drawings; those that illustrate leave when you draw the next ones. ${DRAWINGS_DESCRIPTION}`,
+      inputSchema: {
+        symbol: Ticker,
+        drawings: z.array(DrawingInput).min(1).max(MAX_DRAWINGS),
+        illustrates: z
+          .boolean()
+          .optional()
+          .describe(`true for what you draw unasked, to show what you say: ${MAX_SPOKEN} at most, in place of the last ones you drew that way on the stock. Left out for what the trader asks for, which stays.`),
+      },
       annotations: WRITE_ONCE,
     },
-    async ({ symbol, drawings }) => {
+    async ({ symbol, drawings, illustrates = false }) => {
+      if (illustrates && drawings.length > MAX_SPOKEN) return refusal(t('{max} tracés au plus pour illustrer une réponse.', { max: MAX_SPOKEN }));
       const built = parseDrawings(drawings, symbol);
       if ('error' in built) return refusal(built.error);
       const at = desk.now();
-      for (const drawing of built.drawings) desk.drawings.save(drawing, at);
+      if (illustrates) desk.drawings.clearSpoken(symbol);
+      for (const drawing of built.drawings) desk.drawings.save(drawing, at, illustrates);
       desk.onDrawings(symbol);
       const count = built.drawings.length;
       desk.told?.(count === 1 ? t('Un tracé sur {symbol}.', { symbol }) : t('{count} tracés sur {symbol}.', { count, symbol }));

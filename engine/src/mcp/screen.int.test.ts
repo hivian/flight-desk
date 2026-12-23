@@ -65,6 +65,8 @@ describe('the screen Hermes reads', () => {
     desk.analyses.record(last.id, { answer: 'Récente.', bias: 'haussier', chosenIndicators: [], drawingIds: ['last-level'], plan: null }, SIMULATED_NOW - DAY_MS);
     desk.drawings.save(drawing('older-level', 180), SIMULATED_NOW);
     desk.drawings.save(drawing('last-level', 185), SIMULATED_NOW);
+    // One he drew as he spoke.
+    desk.drawings.save(drawing('spoken', 188), SIMULATED_NOW, true);
     desk.priceAlerts.add({ symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' }, 210, 190, SIMULATED_NOW, '1D');
 
     const screen = await desk.screen({ ...view, shownAnalysis: last.id });
@@ -76,14 +78,14 @@ describe('the screen Hermes reads', () => {
     expect(screen.bars.rows.length).toBeGreaterThanOrEqual(30 + 100);
     expect(screen.indicators.items.map((item) => [item.name, 'params' in item ? item.params : null])).toEqual([['RSI', [14, 14]], ['MA', [20, 50]]]);
     for (const item of screen.indicators.items) for (const line of Object.values(item.lines ?? {})) expect(line).toHaveLength(screen.bars.rows.length);
-    // On screen: the trader's two and the level of the analysis the page shows; two hidden.
+    // On screen: the trader's two, the level of the analysis the page shows and the one spoken of; two hidden.
     expect(screen.drawings).toMatchObject({ available: true, hidden: 2 });
     if (!screen.drawings.available) return;
-    expect(screen.drawings.items.map((d) => [d.id, d.author])).toEqual([['mine', 'trader'], ['from-set', 'trader'], ['last-level', 'hermes']]);
+    expect(screen.drawings.items.map((d) => [d.id, d.author])).toEqual([['mine', 'trader'], ['from-set', 'trader'], ['last-level', 'hermes'], ['spoken', 'hermes']]);
     expect(screen.drawings.items[1]).toMatchObject({ set: 'Elliott haussier · AAPL' });
     // The analysis picked on the page shows its levels instead.
     const picked = await desk.screen({ ...view, shownAnalysis: older.id });
-    expect(picked.drawings.available && picked.drawings.items.map((d) => d.id)).toEqual(['mine', 'from-set', 'older-level']);
+    expect(picked.drawings.available && picked.drawings.items.map((d) => d.id)).toEqual(['mine', 'from-set', 'older-level', 'spoken']);
     expect(screen.position).toMatchObject({ available: true, account: 'paper', held: { symbol: 'AAPL', qty: 20, avgCost: 182.4 } });
     expect(screen.position.available && screen.position.orders.map((o) => o.id)).toEqual(['SIM-AAPL-STOP', 'SIM-AAPL-TARGET']);
     expect(screen.alerts).toMatchObject({ available: true, items: [{ price: 210, direction: 'above', closeUnit: '1D' }] });
