@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { Period } from '../../../shared/schemas.ts';
-import { byLength } from '../../../shared/periods.ts';
-import { Dialog, Menu, StarIcon } from '../ui.tsx';
-import { OWN_UNITS, parsePeriod, periodFamilies, periodShort, periodTitle, typedExamples } from './periods.ts';
+import { byLength, isPreset, presetUnder } from '../../../shared/periods.ts';
+import { Cross, Dialog, Menu, StarIcon } from '../ui.tsx';
+import { parsePeriod, periodFamilies, periodShort, periodTitle, typedExamples } from './periods.ts';
 import { t } from '../../../shared/i18n.ts';
 
 const MENU_ID = 'period-menu';
@@ -18,12 +18,18 @@ type Props = {
 
 // TradingView's interval control: the favourite units in the bar, every unit in the menu, a star to pin one.
 export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }: Props) {
+  const [asking, setAsking] = useState(false);
   // The unit on screen stays in the bar even when it is not a favourite.
   const pinned = [...new Set([...favorites, period])].sort(byLength);
   const first = pinned.slice(0, fits);
   const shown = first.includes(period) ? first : [...first.slice(0, -1), period];
   const toggleFavorite = (p: Period) =>
     onFavorites(favorites.includes(p) ? favorites.filter((f) => f !== p) : [...favorites, p].sort(byLength));
+  // The trader's own interval, gone from the menu and the bar; the chart leaves it for the desk's nearest one under it.
+  const remove = (own: Period) => {
+    if (own === period) onChange(presetUnder(own));
+    onFavorites(favorites.filter((f) => f !== own));
+  };
 
   return (
     <div className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
@@ -58,6 +64,15 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
         }
       >
         <div className="grid w-60 gap-1 py-1">
+          <button
+            type="button"
+            popoverTarget={MENU_ID}
+            popoverTargetAction="hide"
+            onClick={() => setAsking(true)}
+            className="touch border-b border-rule px-2 pt-1 pb-2 text-left text-ink-2 hover:bg-raised hover:text-ink"
+          >
+            {t('Autre…')}
+          </button>
           {periodFamilies([...favorites, period]).map((family) => (
             <div key={family.label} role="group" aria-label={family.label}>
               <p className="px-2 pt-1.5 pb-1 text-2xs text-muted">{family.label}</p>
@@ -74,72 +89,52 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
                     >
                       {periodTitle(p)}
                     </button>
-                    <button
-                      type="button"
-                      aria-pressed={favorite}
-                      aria-label={favorite ? t('Retirer {period} de la barre', { period: periodTitle(p) }) : t('Épingler {period} dans la barre', { period: periodTitle(p) })}
-                      title={favorite ? t('Retirer de la barre') : t('Épingler dans la barre')}
-                      onClick={() => toggleFavorite(p)}
-                      className={`touch grid place-items-center px-2 py-1.5 ${favorite ? 'text-warning' : 'text-muted hover:text-ink'}`}
-                    >
-                      <StarIcon filled={favorite} />
-                    </button>
+                    {isPreset(p) ? (
+                      <button
+                        type="button"
+                        aria-pressed={favorite}
+                        aria-label={favorite ? t('Retirer {period} de la barre', { period: periodTitle(p) }) : t('Épingler {period} dans la barre', { period: periodTitle(p) })}
+                        title={favorite ? t('Retirer de la barre') : t('Épingler dans la barre')}
+                        onClick={() => toggleFavorite(p)}
+                        className={`touch grid place-items-center px-2 py-1.5 ${favorite ? 'text-warning' : 'text-muted hover:text-ink'}`}
+                      >
+                        <StarIcon filled={favorite} />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={t('Retirer {period} de la liste', { period: periodTitle(p) })}
+                        title={t('Retirer de la liste')}
+                        onClick={() => remove(p)}
+                        className="touch grid place-items-center px-2 py-1.5 text-muted hover:text-ink"
+                      >
+                        <Cross />
+                      </button>
+                    )}
                   </div>
                 );
               })}
             </div>
           ))}
-          <OwnPeriod
-            onChoose={(own) => {
-              onChange(own);
-              if (!favorites.includes(own)) toggleFavorite(own);
-              document.getElementById(MENU_ID)?.hidePopover();
-            }}
-          />
           <p className="px-2 text-2xs text-muted max-desk:hidden">{t('Astuce : tape 5, 45 ou J sur le graphique.')}</p>
         </div>
       </Menu>
+      <PeriodPrompt
+        typed={asking ? '' : null}
+        onChange={(chosen) => {
+          onChange(chosen);
+          if (!favorites.includes(chosen)) toggleFavorite(chosen);
+        }}
+        onClose={() => setAsking(false)}
+      />
     </div>
   );
 }
 
-// The trader's own interval, a count and its unit: shown on the chart, and pinned in the bar.
-function OwnPeriod({ onChoose }: { onChoose: (period: Period) => void }) {
-  const [count, setCount] = useState('');
-  const [unit, setUnit] = useState<(typeof OWN_UNITS)[number]['unit']>('m');
-  const period = /^\d+$/.test(count) ? parsePeriod(`${count}${unit}`) : null;
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!period) return;
-        onChoose(period);
-        setCount('');
-      }}
-      className="mt-1 border-t border-rule px-2 pt-2 pb-1"
-    >
-      <p className="pb-1.5 text-2xs text-muted">{t('Ajouter ton unité de temps')}</p>
-      <div className="flex items-center gap-1.5">
-        <input aria-label={t('Durée d’une bougie')} inputMode="numeric" placeholder="45" value={count} onChange={(event) => setCount(event.target.value)} className="field w-14 px-2 py-0.5 text-right tabular-nums" />
-        <select aria-label={t('Unité de la durée')} value={unit} onChange={(event) => setUnit(event.target.value as typeof unit)} className="field min-w-0 flex-1 px-2 py-0.5">
-          {OWN_UNITS.map((each) => (
-            <option key={each.unit} value={each.unit}>
-              {each.label}
-            </option>
-          ))}
-        </select>
-        <button type="submit" disabled={!period} className="touch h-7 rounded-control border border-edge px-2 text-ink-2 hover:bg-raised hover:text-ink disabled:opacity-50">
-          {t('OK')}
-        </button>
-      </div>
-    </form>
-  );
-}
-
-// Opened by typing a digit on the chart: Entrée applies what was typed when it names a unit.
+// Any interval, typed: opened by a digit on the chart or from the menu. Entrée applies it once it names a unit.
 export function PeriodPrompt({ typed, onChange, onClose }: { typed: string | null; onChange: (period: Period) => void; onClose: () => void }) {
   return (
-    <Dialog open={typed !== null} label={t("Changer d'unité de temps")} onClose={onClose} className="mt-[30vh] w-64">
+    <Dialog open={typed !== null} label={t("Changer d'unité de temps")} onClose={onClose} className="mt-[30vh] w-80">
       {typed !== null && <Prompt typed={typed} onChange={onChange} onClose={onClose} />}
     </Dialog>
   );
@@ -156,22 +151,27 @@ function Prompt({ typed, onChange, onClose }: { typed: string; onChange: (period
         onChange(period);
         onClose();
       }}
-      className="grid gap-1 px-4 py-3"
+      className="flex items-center gap-3 px-4 py-3"
     >
-      <label htmlFor="period-prompt" className="text-2xs text-muted">
-        {t('Unité de temps')}
-      </label>
       <input
-        id="period-prompt"
         autoFocus
+        aria-label={t('Unité de temps')}
+        placeholder={typedExamples()}
         value={text}
         onChange={(event) => setText(event.target.value)}
         spellCheck={false}
-        className="bg-transparent text-[22px] leading-8 font-bold text-ink focus:outline-none"
+        className="min-w-0 flex-1 bg-transparent text-[22px] leading-8 font-bold text-ink placeholder:text-sm placeholder:font-normal placeholder:text-muted focus:outline-none"
       />
-      <p className={`text-2xs ${period ? 'text-set' : 'text-muted'}`}>
-        {period ? t("{period} : Entrée pour l'appliquer", { period: periodTitle(period) }) : typedExamples()}
-      </p>
+      {period ? (
+        <>
+          <span className="text-ink-2">{periodTitle(period)}</span>
+          <button type="submit" aria-label={t('Appliquer')} className="touch rounded-control border border-rule px-1.5 text-2xs text-muted hover:bg-raised hover:text-ink">
+            ↵
+          </button>
+        </>
+      ) : (
+        text.trim() !== '' && <span className="text-2xs text-muted">{t('Unité de temps non valable')}</span>
+      )}
     </form>
   );
 }
