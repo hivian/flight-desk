@@ -158,6 +158,24 @@ describe('ticket views', () => {
     expect(screen.queryAllByRole('checkbox')).toEqual([]);
   });
 
+  it('says in a few words what a stop alone loses or keeps, on the shares it takes', () => {
+    const said = (props: Partial<Parameters<typeof SimpleOrder>[0]>, shares = '30') => {
+      simple({ stopAlone: true, ...props });
+      fireEvent.change(screen.getByLabelText('Actions'), { target: { value: shares } });
+      const line = screen.getByRole('status').textContent!.replace(/\s/g, ' ');
+      cleanup();
+      return line;
+    };
+    // Bought at 150.
+    expect(said({ price: 149 })).toBe('Perte au stop : 30 €');
+    expect(said({ price: 151 }, '10')).toBe('Gain au stop : 10 €');
+    // Sold short at 150, bought back higher.
+    expect(said({ account: account(-30), side: 'LONG', price: 155 })).toBe('Perte au stop : 150 €');
+    // What the position cost not known: no figure rather than a wrong one.
+    const { positions, ...rest } = account(30);
+    expect(said({ account: { ...rest, positions: positions.map((each) => ({ ...each, avgCost: Number.NaN })) } })).toBe('');
+  });
+
   it('asks for the summary before an order that opens a position, and shows what its stop and target commit', async () => {
     const { submission: sent } = simple({ account: account(0), side: 'LONG', orderType: 'LMT', price: 150, legs: { stop: 147, target: 160 } });
     fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '20' } });

@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { LEVEL_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
-import { fxRate, snapToTick, type TickRule } from '../../../shared/risk.ts';
+import { fxRate, positionPnl, snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { actionOf } from '../../../shared/orders.ts';
 import { accountChoice, cryptoTicker, isCryptoSymbol, lotOf, type OrderType, Side, type Account, type Instrument, type LimitConfig, hasExtendedHours, type Tif, type TrailUnit } from '../../../shared/schemas.ts';
-import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, parseDecimal } from '../format.ts';
+import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, parseDecimal, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { Dialog, Section, Segmented } from '../ui.tsx';
 import { Line, PositionSize } from './ExposureLines.tsx';
@@ -85,7 +85,8 @@ export function SimpleOrder(props: Props) {
   const { mode } = account;
   const choice = accountChoice(account);
   const action = actionOf(side);
-  const held = account.positions.find((p) => p.symbol === instrument.symbol)?.qty ?? 0;
+  const holding = account.positions.find((p) => p.symbol === instrument.symbol);
+  const held = holding?.qty ?? 0;
   const market = orderType === 'MKT';
   // A limit or a stop limit, and its target leg: a plain stop never (triggered in the pre-market, it waits for the open).
   // Only a US stock has extended hours: elsewhere the box is not shown at all.
@@ -145,6 +146,8 @@ export function SimpleOrder(props: Props) {
           : target === null
             ? t('Ouvre une position sans stop attaché.')
             : t('Ouvre une position sans stop attaché, objectif à {target}.', { target: priceText(target) });
+  // What the shares of a stop alone lose or keep, sold at its price: not a number while what they cost is unknown.
+  const atStop = holding && price !== null && qty !== null ? positionPnl({ ...holding, qty: Math.sign(held) * qty }, price, account.fxToBase).amount : Number.NaN;
 
   async function send() {
     if ((!market && price === null) || qty === null) return;
@@ -242,7 +245,16 @@ export function SimpleOrder(props: Props) {
       <div className={SEND_FOOT}>
         <SendBar
           blocker={blocker}
-          ready={`${effect} ${MODE_COPY[choice].account}.`}
+          // A stop alone: its button says the order already, the line over it what it costs.
+          ready={
+            stopAlone
+              ? Number.isFinite(atStop) && (
+                  <>
+                    {atStop < 0 ? t('Perte au stop :') : t('Gain au stop :')} <span className={signClass(atStop)}>{money(Math.abs(atStop))}</span>
+                  </>
+                )
+              : `${effect} ${MODE_COPY[choice].account}.`
+          }
           label={label}
           mode={mode}
           submission={submission}

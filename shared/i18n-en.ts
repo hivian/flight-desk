@@ -166,6 +166,8 @@ export const EN: Record<string, string | Plural> = {
   '({own}{pct} du capital, sur marge)': '({own}{pct} of equity, on margin)',
   '({own}{pct} du capital)': '({own}{pct} of equity)',
   'Risque au stop': 'Risk at stop',
+  'Perte au stop :': 'Loss at stop:',
+  'Gain au stop :': 'Gain at stop:',
   '({pct} du capital)': '({pct} of equity)',
   'Gain à l\'objectif': 'Reward at target',
   'Confirmation de l\'ordre': 'Order confirmation',
@@ -245,8 +247,6 @@ export const EN: Record<string, string | Plural> = {
   '{name}, {exchange}, en {currency}': '{name}, {exchange}, in {currency}',
   'Résultats {when}': 'Earnings {when}',
   'Dernier prix': 'Last price',
-  'En position : {qty} actions': 'Position: {qty} shares',
-  'À découvert : {qty} actions': 'Short: {qty} shares',
   'En envoyant, tu acceptes de perdre {amount} si {symbol} touche {stop}.': 'By sending, you accept to lose {amount} if {symbol} hits {stop}.',
 
   // Chart: menu, loading, note, closing, plan settings, tool rail
