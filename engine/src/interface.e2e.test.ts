@@ -353,11 +353,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     };
     expect(await lineAtStop()).toBe(false);
     await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    // A new order: at the market, and no size before one is picked.
+    // A new order: at the market, sized by half a percent of the capital.
     const send = page.getByRole('button', { name: /^Acheter / });
-    expect(await send.textContent()).toMatch(/^Acheter [A-Z]+ au marché$/);
-    expect(await send.isDisabled()).toBe(true);
-    await page.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).click();
+    expect(await send.textContent()).toMatch(/^Acheter \d+ [A-Z]+ au marché$/);
+    expect(await page.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).isChecked()).toBe(true);
     await send.click();
     const confirm = page.getByRole('button', { name: "Confirmer l'envoi" });
     await confirm.waitFor();
@@ -1413,6 +1412,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await tabs.isVisible()).toBe(false);
     expect(await phone.getByRole('banner').first().evaluate((each) => each.checkVisibility({ visibilityProperty: true }))).toBe(true);
     expect(await ticket.getByLabel('Ordre avec stop et objectif').isChecked()).toBe(true);
+    expect(await ticket.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).isChecked()).toBe(true);
     const stop = ticket.getByRole('textbox', { name: 'Stop', exact: true });
     const posed = await stop.inputValue();
     // Its three levels in reach without a scroll, and the stop's line on the chart going down with its price.
@@ -1431,7 +1431,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await covered(stop)).toBe(false);
     await phone.setViewportSize({ width, height });
 
-    // Nothing is sent before the whole order was seen and sized. A finger up on the window makes it taller, over the chart
+    // Sized by the half percent from the start, and nothing sent before the whole order was seen. A finger up on the window makes it taller, over the chart
     // up to the bar at the top; what is left scrolls; a finger down gives the chart back.
     const send = ticket.getByRole('button', { name: /^Acheter / });
     const order = ticket.locator('[data-read-through]');
@@ -1452,11 +1452,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const [bar, opened] = [(await phone.getByRole('banner').first().boundingBox())!, (await ticket.boundingBox())!];
     expect(opened.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
     expect(opened.y + opened.height).toBe(window.y + window.height);
-    expect(await ticket.getByRole('textbox', { name: 'Quantité' }).inputValue()).toBe('');
+    expect(Number(await ticket.getByRole('textbox', { name: 'Quantité' }).inputValue())).toBeGreaterThan(0);
     await order.evaluate((each) => each.scrollTo(0, each.scrollHeight));
-    await ticket.getByText('Choisis un risque ou un nombre d’actions.').waitFor();
-    expect(await send.isDisabled()).toBe(true);
-    await ticket.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).tap();
     await expect.poll(() => send.isEnabled()).toBe(true);
     await order.evaluate((each) => each.scrollTo(0, 0));
     await pull(120);
@@ -1678,7 +1675,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(() => page.getByText('Plan sélectionné', { exact: false }).count()).toBe(0);
     // The stop moved keeps the position's size: the risk it makes changes, not the number of shares.
     const sendLabel = async () => (await page.getByRole('button', { name: /^Acheter / }).textContent()) ?? '';
-    await order.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).click();
+    expect(await order.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).isChecked()).toBe(true);
     await expect.poll(sendLabel).toMatch(/^Acheter \d/);
     const sizedFirst = await sendLabel();
     const stopField = order.getByRole('textbox', { name: /^Stop/ });

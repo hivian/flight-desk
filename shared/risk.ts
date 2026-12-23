@@ -37,7 +37,7 @@ export type PlanDistance = { stopPct: number; targetPct: number };
 export const RISK_PRESETS = [0.25, 0.5, 1] as const;
 export const DEFAULT_RISK_PCT: number = RISK_PRESETS[1];
 export const RISK_BAR = { max: 100, warned: 2, fine: 0.25, coarse: 0.5 };
-// A new order's: none chosen yet, no size before the trader picks a risk or types a number of shares.
+// The bar at its start: no size, until the trader picks a risk or types a number of shares.
 export const NO_RISK = 0;
 export const unsized = ({ riskPct, shares }: Pick<Sizing, 'riskPct' | 'shares'>) => riskPct === NO_RISK && shares === undefined;
 const TICK_TOLERANCE = 1e-6;
