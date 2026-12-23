@@ -507,7 +507,7 @@ export function App() {
             drawing: { templates: _toolTemplates, ...drawing },
             ...chart
           } = prefs;
-          layouts.save({ name, chart: { ...chart, drawing }, page: { aside: layout.aside, asideWidth: layout.asideWidth, watchlist: layout.watchlist, symbol: layout.symbol } });
+          layouts.save({ name, chart: { ...chart, drawing }, page: { aside: layout.aside, asideWidth: layout.asideWidth, watchlist: layout.watchlist, symbol: instrument.symbol } });
         },
         onApply: (saved: Layout) => {
           setPrefs((current) => {
