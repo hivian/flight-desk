@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Flight Desk: free, open-source TradingView alternative for Interactive Brokers (IBKR)</title>
-<meta name="description" content="An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.">
+<meta name="description" content="Open-source trading desk for Interactive Brokers. Talk the trade through with Hermes, an AI coach on your chart, and see what you risk and what you pay.">
 <link rel="canonical" href="https://hivian.github.io/flight-desk/">
 <link rel="icon" href="media/logo.svg" type="image/svg+xml">
 <meta name="theme-color" content="#2b3137">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Flight Desk">
 <meta property="og:title" content="Flight Desk: open-source trading desk for Interactive Brokers (IBKR)">
-<meta property="og:description" content="An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.">
+<meta property="og:description" content="Open-source trading desk for Interactive Brokers. Talk the trade through with Hermes, an AI coach on your chart, and see what you risk and what you pay.">
 <meta property="og:url" content="https://hivian.github.io/flight-desk/">
 <meta property="og:image" content="https://hivian.github.io/flight-desk/media/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -19,9 +19,9 @@
 <meta property="og:image:alt" content="Flight Desk, the open-source trading desk for Interactive Brokers">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Flight Desk: open-source trading desk for Interactive Brokers (IBKR)">
-<meta name="twitter:description" content="An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.">
+<meta name="twitter:description" content="Open-source trading desk for Interactive Brokers. Talk the trade through with Hermes, an AI coach on your chart, and see what you risk and what you pay.">
 <meta name="twitter:image" content="https://hivian.github.io/flight-desk/media/social-preview.png">
-<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Flight Desk", "url": "https://hivian.github.io/flight-desk/", "description": "An open-source trading desk for Interactive Brokers, built around discipline: talk a trade through with Hermes, an AI coach (Claude) who sees your chart and pushes back, size it from your risk, and keep every decision in an insert-only journal. Free and self-hosted.", "applicationCategory": "FinanceApplication", "operatingSystem": "macOS, Windows, Linux, Docker", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "codeRepository": "https://github.com/hivian/flight-desk", "image": "https://hivian.github.io/flight-desk/media/social-preview.png", "screenshot": "https://hivian.github.io/flight-desk/media/plan-and-ticket.webp", "inLanguage": ["en", "fr"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Flight Desk free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is open source under the GNU AGPL-3.0 licence. You run it on your own machine; the only costs are your IBKR market data and, if you use Hermes, your own AI model usage."}}, {"@type": "Question", "name": "Is it an alternative to TradingView?", "acceptedAnswer": {"@type": "Answer", "text": "For Interactive Brokers traders, yes, and free: charts at any interval from 1 minute to 1 year, about twenty indicators, real drawing tools, price alerts and orders placed from the chart. Prices come from your IBKR market data rather than a feed of its own, so it shows about 100 live quotes at once, and it has no social network. Flight Desk is not affiliated with TradingView."}}, {"@type": "Question", "name": "Do I need an Interactive Brokers account?", "acceptedAnswer": {"@type": "Answer", "text": "Not to try it: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. To trade, you need an IBKR account; Flight Desk connects to it through IB Gateway, on your paper account first."}}, {"@type": "Question", "name": "Does it trade automatically?", "acceptedAnswer": {"@type": "Answer", "text": "No. An order reaches IBKR only after you confirm its summary. Hermes, the AI assistant, can prepare an order in the ticket when you ask him by voice, but has no tool to send, change or cancel one on your account."}}, {"@type": "Question", "name": "Where is my data?", "acceptedAnswer": {"@type": "Answer", "text": "On your machine, in SQLite databases you can back up with one command. Nothing is sent to a Flight Desk server: there is none. Hermes sends what it reads to the AI model you configure, and a discreet mode keeps amounts and quantities out of it."}}, {"@type": "Question", "name": "Which AI model does Hermes use?", "acceptedAnswer": {"@type": "Answer", "text": "Claude by default, with your own Anthropic API key: Opus for chart analyses, Sonnet for the voice at the desk, Haiku for quick answers. That is what Hermes is tuned on. You can also pick OpenAI, OpenRouter, a model on your own machine or any other provider Hermes Agent supports. Hermes is optional; the desk works without it."}}, {"@type": "Question", "name": "What does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Anywhere Docker runs: macOS, Windows or Linux. One compose file runs the desk, the two IB Gateways and Hermes, and you open it from any browser. On a Linux machine that stays on (a mini-PC is plenty), setup.sh can also install the engine as a service."}}, {"@type": "Question", "name": "Is it affiliated with Interactive Brokers?", "acceptedAnswer": {"@type": "Answer", "text": "No. Flight Desk is an independent project, not affiliated with, endorsed by or sponsored by Interactive Brokers."}}]}]</script>
+<script type="application/ld+json">[{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Flight Desk", "url": "https://hivian.github.io/flight-desk/", "description": "Open-source trading desk for Interactive Brokers. Talk the trade through with Hermes, an AI coach on your chart, and see what you risk and what you pay.", "applicationCategory": "FinanceApplication", "operatingSystem": "macOS, Windows, Linux, Docker", "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true, "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}, "codeRepository": "https://github.com/hivian/flight-desk", "image": "https://hivian.github.io/flight-desk/media/social-preview.png", "screenshot": "https://hivian.github.io/flight-desk/media/plan-and-ticket.webp", "inLanguage": ["en", "fr"]}, {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is Flight Desk free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. It is open source under the GNU AGPL-3.0 licence. You run it on your own machine; the only costs are your IBKR market data and, if you use Hermes, your own AI model usage."}}, {"@type": "Question", "name": "Is it an alternative to TradingView?", "acceptedAnswer": {"@type": "Answer", "text": "To plan, place and review trades on an Interactive Brokers account, yes, and free: charts from 1 minute to 1 year, about twenty indicators, drawing tools, price alerts, orders placed from the chart and a journal kept for you. It is narrower than TradingView: prices come from your IBKR market data, about 100 live quotes at once, alerts run on your own machine, and there is no scripting language or social network. Flight Desk is not affiliated with TradingView."}}, {"@type": "Question", "name": "Do I need an Interactive Brokers account?", "acceptedAnswer": {"@type": "Answer", "text": "Not to try it: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. To trade, you need an IBKR account; Flight Desk connects to it through IB Gateway, on your paper account first."}}, {"@type": "Question", "name": "Does it trade automatically?", "acceptedAnswer": {"@type": "Answer", "text": "No. An order reaches IBKR only after you confirm its summary. Hermes, the AI assistant, can prepare an order in the ticket when you ask him by voice, but has no tool to send, change or cancel one on your account."}}, {"@type": "Question", "name": "Where is my data?", "acceptedAnswer": {"@type": "Answer", "text": "On your machine, in databases you can back up with one command. There is no Flight Desk server. Hermes sends what he reads to the AI model you choose, and a setting keeps amounts and quantities out of it."}}, {"@type": "Question", "name": "Which AI model does Hermes use?", "acceptedAnswer": {"@type": "Answer", "text": "Claude by default, with your own Anthropic API key: Opus for chart analyses, Sonnet for the voice at the desk, Haiku for quick answers. That is what Hermes is tuned on. You can also pick OpenAI, OpenRouter, a model on your own machine or any other provider Hermes Agent supports. Hermes is optional; the desk works without it."}}, {"@type": "Question", "name": "What does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Anywhere Docker runs: macOS, Windows or Linux. One compose file runs the desk, the two IB Gateways and Hermes, and you open it from any browser. On a Linux machine that stays on (a mini-PC is plenty), setup.sh can also install the engine as a service."}}, {"@type": "Question", "name": "Is it affiliated with Interactive Brokers?", "acceptedAnswer": {"@type": "Answer", "text": "No. Flight Desk is an independent project, not affiliated with, endorsed by or sponsored by Interactive Brokers."}}]}]</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=B612+Mono:wght@400;700&family=Saira+Stencil+One&display=swap">
@@ -273,7 +273,7 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 </span>
         <h1>FLIGHT DESK</h1>
       </div>
-      <p class="lede"><strong>The trading desk that talks back.</strong> You know your rules; holding them with money on the line is the hard part. Say what you are about to do: Hermes, an AI coach who sees the same chart, tells you when it sounds like fear, or like the urge to win a loss back. Then the desk sizes the trade from your risk, checks it against your limits and keeps a record of what you decided. Open source, self-hosted, for Interactive Brokers.</p>
+      <p class="lede"><strong>The trading desk that talks back.</strong> You know your rules; holding them with money on the line is the hard part. Say what you are about to do, and Hermes, an AI coach who sees the same chart, tells you when it sounds like fear, or like the urge to win a loss back. The desk then puts your money in plain sight: what you risk before the click, what you pay, where your account stands. Open source and self-hosted, for Interactive Brokers.</p>
       <p class="cta"><a href="#try" class="button primary">Try it in two minutes</a> <a href="https://github.com/hivian/flight-desk" class="button">Source on GitHub</a></p>
     </div>
     <ul class="annunciators" aria-label="What the desk does">
@@ -298,18 +298,18 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
 
   <section id="why" aria-labelledby="why-title">
     <h2 id="why-title">Plan the flight. Fly the plan.</h2>
-    <p class="intro">Most platforms make it easy to click Buy. Flight Desk puts someone who can disagree with you in front of the button, then the plan, the risk and the record of your decisions.</p>
+    <p class="intro">Most platforms make it easy to click Buy. Flight Desk helps you answer four questions before you do.</p>
     <div class="placards">
-      <div class="placard"><h3>Hear the other side</h3><p>Tell Hermes why you want in. He sees your chart, your drawings and your position, and answers aloud with what the chart has not shown yet.</p></div>
-      <div class="placard"><h3>Plan on the chart</h3><p>Drag the entry, the stop and the target: the loss you accept moves with them. Set your risk, and the number of shares follows.</p></div>
-      <div class="placard"><h3>See the stake first</h3><p>Before any order that opens a position: the loss at the stop, the gain at the target, the money committed, the limits it breaks.</p></div>
-      <div class="placard"><h3>Review decisions, not only results</h3><p>Every order is frozen in an insert-only journal with the limits measured at that moment. Fills become trades with net P&amp;L and R.</p></div>
+      <div class="placard"><h3>Why do I want this trade?</h3><p>Say it aloud. Hermes sees your chart, your position and the mistakes you have tagged, and tells you what speaks against it.</p></div>
+      <div class="placard"><h3>What do I lose if I am wrong?</h3><p>The loss at the stop, the gain at the target and every limit the trade breaks, shown before you send it.</p></div>
+      <div class="placard"><h3>Where do I stand?</h3><p>Net value, cash, what you have borrowed, and how much margin is left before IBKR sells positions for you, all on one page.</p></div>
+      <div class="placard"><h3>What am I paying?</h3><p>Commissions trade by trade, the interest on your margin loan, and dividends and IBKR fees kept apart from what your trades made.</p></div>
     </div>
   </section>
 
   <section id="highlights" aria-labelledby="highlights-title">
-    <h2 id="highlights-title">What sets it apart</h2>
-    <p class="intro">Built for one trader's own account, then opened up. These are the parts you will not find in a broker's platform.</p>
+    <h2 id="highlights-title">A clear layer over your IBKR account</h2>
+    <p class="intro">Interactive Brokers keeps your money and gives you the markets. The desk puts it all in order, and gives you someone to talk to. It was built for one trader's own account, then opened to everyone.</p>
     <div class="features">
       <article class="feature" id="voice">
         <figure class="feature-shot">
@@ -324,15 +324,15 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
           <figcaption class="radio-note">An exchange like this one. Hermes hears you, sees the chart on your screen and answers aloud.</figcaption>
         </figure>
         <div>
-          <span class="eyebrow">Live voice · Cmd+E</span>
+          <span class="eyebrow">Live voice</span>
           <h3>Say it aloud before you trade it</h3>
-          <p>Press Cmd+E (Ctrl+E on Linux and Windows) and say what you see, or how you feel about the market. Hermes reads the same chart you do (the bars on screen, your indicators, your position) and you: he names the bias you may not see (the fear of missing out, the urge to win a loss back), pushes back when you are about to rush, and answers aloud within seconds, sentence by sentence, like a trader sitting beside you.</p>
+          <p>Press Cmd+E (Ctrl+E on Linux and Windows) and say what you see, or how you feel about the market. Hermes has the same bars, indicators and position in front of him. He names the bias you may not see, pushes back when you are about to rush, and answers aloud within seconds.</p>
           <ul>
-            <li>Take your time: talk as long as you need, pauses included, and press Cmd+E again to hand him the word. Press it while he talks and he stops at once to hear you out; Escape ends the conversation.</li>
-            <li>Ask him to bring up a stock or a watchlist, add an indicator, draw a level, set an alert, run a full analysis or prepare an order: it happens on screen, and the order waits for your click.</li>
-            <li>He knows your record too: your rules, his weekly reviews, the mistakes you tagged, the orders sent past your limits. Before a trade he gives the one objection that record or the chart holds, once, and never argues against an exit or a stop.</li>
-            <li>English or French; speech recognition and voice run on your own machine (any Wyoming server).</li>
-            <li>Worth keeping? Tell him to note it: his answer goes to your journal, and stays at the top of his window on that stock. Nothing is written down otherwise.</li>
+            <li>Take your time, pauses included: press Cmd+E again when you are done. Press it while he talks and he stops to listen.</li>
+            <li>Ask him to open a stock, draw a level, set an alert or prepare an order. It happens on screen, and the order waits for your click.</li>
+            <li>He knows your rules, the mistakes you tagged and the orders you sent past your limits. He raises his objection once, and never argues against an exit or a stop.</li>
+            <li>English or French. Speech recognition and his voice run on your own machine.</li>
+            <li>Ask him to keep an answer, and it becomes a note in your journal.</li>
           </ul>
         </div>
       </article>
@@ -341,11 +341,11 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
         <div>
           <span class="eyebrow">Coaching</span>
           <h3>A month to watch yourself trade</h3>
-          <p>Turn on the observation month: no limit blocks an order, every breach is noted with the decision you made. At the end Hermes writes a psychological and technical report, and proposes the limits and rules that fit how you really trade.</p>
+          <p>For a month, no limit blocks an order, not even the day lock: the desk notes every breach with the decision you made. At the end Hermes writes a report on your psychology and your technique, and proposes the limits and rules that fit how you really trade.</p>
           <ul>
-            <li>A verdict from Hermes on each closed trade, with the mistakes from your list he sees in it, and a weekly review.</li>
-            <li>His journal, one page of everything he writes for you, in sections: the daily signal, a note per stock (shown in his window on its chart), the weekly and observation month reviews, the notes of your conversations at the desk. Its button counts the notes you have not read, on the computer and the phone alike, and a note shows on screen as it arrives.</li>
-            <li>Risk limits and the day lock keep a change log, beside your process rules, setups and mistakes. The month blocks nothing, the day lock included.</li>
+            <li>A verdict on each closed trade, with the mistakes he sees in it, and a review every week.</li>
+            <li>A journal of everything he writes for you: the daily signal, a note per stock, the reviews, the answers you asked him to keep.</li>
+            <li>Every change to your limits is logged.</li>
           </ul>
         </div>
       </article>
@@ -354,11 +354,11 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
         <div>
           <span class="eyebrow">Risk first</span>
           <h3>The plan before the button</h3>
-          <p>Drag the entry, the stop and the target on the chart: the loss you accept moves with them. Set the risk as a share of your account, and the number of shares follows. Before any order that opens a position you see the loss at the stop, the gain at the target, the money committed and every limit it breaks.</p>
+          <p>Drag the entry, the stop and the target: the loss you accept moves with them. Set your risk as a share of your account, and the number of shares follows. Before an order that opens a position leaves, you see the loss at the stop, the gain at the target, the money committed and every limit it breaks.</p>
           <ul>
-            <li>The risk on a bar, half a percent of your account to start with, by quarters of a percent up to 2%, and a warning past it. Type the shares instead, and the bar shows the risk they make.</li>
+            <li>The risk is set on a bar: half a percent of your account to start with, and a warning past 2%. Type the number of shares instead, and the bar follows.</li>
             <li>Bracket, market, stop, limit, stop-limit and trailing-stop orders, day or good-till-cancelled, extended hours, partial exits.</li>
-            <li>Five checks before each order: trade risk, position size, day loss, trades per day, margin cushion. A breach is a warning recorded with the order, never a silent block.</li>
+            <li>Five checks before each order: trade risk, position size, day loss, trades per day, margin cushion. A breach is a warning, recorded with the order.</li>
             <li>No order reaches IBKR without your confirmation, and none is sent twice.</li>
           </ul>
         </div>
@@ -366,13 +366,14 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
       <article class="feature" id="journal">
         <button type="button" class="zoom bezel feature-shot" data-src="media/performance.webp" aria-label="Enlarge: The performance view: net result, win rate, profit factor and drawdown"><img src="media/performance.webp" alt="The performance view: net result, win rate, profit factor and drawdown" loading="lazy" width="1600" height="1000"></button>
         <div>
-          <span class="eyebrow">Journal</span>
+          <span class="eyebrow">Journal and performance</span>
           <h3>Your record, as IBKR keeps it</h3>
-          <p>Every fill, from the desk, TWS or your phone, grouped into trades with net P&amp;L and R. Every order frozen in an insert-only journal with the limits measured at that moment, so you review why you traded, not only what came out of it.</p>
+          <p>Every fill, from the desk, TWS or your phone, becomes part of a trade with its net P&amp;L and its R. Every order you send from the desk is frozen with the limits measured at that moment, so you can go back to why you traded.</p>
           <ul>
-            <li>TWR and IRR by fiscal year, win rate, profit factor, expectancy, drawdown, a P&amp;L calendar.</li>
-            <li>A setup from your own list on each trade, picked or added in the ticket, or set afterwards for a trade placed elsewhere, and the mistakes you tag once it closes.</li>
-            <li>A shareable picture for each closed trade.</li>
+            <li>What you pay: commissions by trade and by period, margin interest, IBKR fees.</li>
+            <li>Return by fiscal year (TWR and IRR), win rate, profit factor, expectancy, drawdown, and a P&amp;L calendar.</li>
+            <li>Results by setup, and what each mistake you tag costs you in R.</li>
+            <li>A picture to share for each closed trade.</li>
           </ul>
         </div>
       </article>
@@ -381,30 +382,29 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
         <div>
           <span class="eyebrow">AI analyst</span>
           <h3>An analyst that draws on your chart</h3>
-          <p>Ask Hermes, on Claude, for a reading of the chart in front of you: standard or Elliott wave, on two timeframes, or fundamental with an Eulerpool key. He answers with a verdict, the levels that matter and two scenarios, drawn as drawing sets you can show or hide.</p>
+          <p>Ask Hermes to read the chart in front of you: standard or Elliott wave, on two timeframes, or the company's fundamentals with a free Eulerpool key. He gives a verdict, the levels that matter and two scenarios, drawn on your chart for you to show or hide.</p>
           <ul>
-            <li>A reading to test against yours: he says what speaks against it, and what would prove it wrong.</li>
+            <li>He says what speaks against his reading, and what would prove it wrong.</li>
             <li>His trade plan loads into the ticket in one click.</li>
-            <li>Every swing call is scored five and twenty sessions later, right or wrong, every plan on whether its target or its stop came first: you see his track record.</li>
+            <li>His swing calls are scored five and twenty sessions later, his plans on which came first, the target or the stop. You see how often he was right.</li>
           </ul>
         </div>
       </article>
     </div>
     <ul class="extras">
-      <li><strong>Discreet mode</strong>One click hides every amount: share your screen or stream without showing your account.</li>
-      <li><strong>Alerts that find you</strong>Price alerts set with a right click, on a touch or on a bar's close (the daily one at the regular session's close); margin, day loss and earnings alerts on screen with a sound, and on your phone, by Discord or by email, kind by kind.</li>
-      <li><strong>Stocks and Bitcoin</strong>Stocks and ETFs priced in euros, dollars, pounds, Swiss francs, Canadian and Australian dollars, Nordic kroner, yen or Hong Kong dollars, by ticker, name or ISIN, board lots, Bitcoin in the same ticket, extended hours on the chart; metals, futures and indices on the chart only.</li>
-      <li><strong>News tab</strong>The headlines that move markets, from Alpaca (Benzinga), with a free key.</li>
-      <li><strong>Morning mantra</strong>Your own lines, read once a day before the chart. Off until you write them.</li>
-      <li><strong>Any interval</strong>From one minute to a year, or your own, 45 minutes, 6 hours or 3 days: add it to the intervals' menu and it stays in the bar.</li>
-      <li><strong>Twenty indicators, real drawing tools</strong>Anchored VWAP, volume profile, relative strength, Elliott waves, Fibonacci, pitchforks, an object tree.</li>
-      <li><strong>English or French</strong>The whole desk, its alerts and Hermes' analyses, in either language.</li>
+      <li><strong>Hide the amounts</strong>One click on the eye hides every amount, to share your screen without showing your account.</li>
+      <li><strong>Alerts that find you</strong>On a price, your margin, the day's loss or an earnings date. On screen, on your phone, on Discord or by email: you choose for each kind.</li>
+      <li><strong>Stocks, ETFs and Bitcoin</strong>In eleven currencies, found by ticker, name or ISIN. Metals, futures and indices on the chart only.</li>
+      <li><strong>News</strong>Headlines on your stocks and on the market, from Alpaca (Benzinga), with a free key.</li>
+      <li><strong>Any interval</strong>From one minute to a year, or your own: 45 minutes, 6 hours, 3 days.</li>
+      <li><strong>Twenty indicators, real drawing tools</strong>Anchored VWAP, volume profile, relative strength, Elliott waves, Fibonacci, pitchforks.</li>
+      <li><strong>English or French</strong>The desk, its alerts and Hermes, in either language.</li>
     </ul>
   </section>
 
   <section id="phone" aria-labelledby="phone-title">
     <h2 id="phone-title">In your pocket</h2>
-    <p class="intro">On a phone the desk is laid out for one thumb: five pages at the foot of the screen, sheets that pull down to close. Add it to the home screen and it opens like an app, with its notifications: orders filled, price alerts, Hermes’ notes. It reaches the desk on your own machine through your private network. <a href="https://github.com/hivian/flight-desk/blob/main/docs/OPERATIONS.md#from-your-phone">How to set it up</a>.</p>
+    <p class="intro">The desk laid out for one thumb: five pages at the foot of the screen, sheets that pull down to close. Add it to your home screen and it opens like an app, with notifications for filled orders, price alerts and Hermes’ notes. It reaches the desk on your own machine through your private network. <a href="https://github.com/hivian/flight-desk/blob/main/docs/OPERATIONS.md#from-your-phone">How to set it up</a>.</p>
     <ul class="shots phones">
       <li><figure><button type="button" class="zoom bezel" data-src="media/phone-now.webp" aria-label="Enlarge: Now, on a phone"><img src="media/phone-now.webp" alt="Now, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>Now</strong><span>The day’s result, what is left before your daily loss limit, and what asks for a look: a position without a stop, a level about to be reached.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/phone-chart.webp" aria-label="Enlarge: The chart, on a phone"><img src="media/phone-chart.webp" alt="The chart, on a phone" loading="lazy" width="780" height="1688"></button><figcaption><strong>The chart</strong><span>One finger drags it, two zoom, one laid on it reads the candle, a double tap gives it the whole screen.</span></figcaption></figure></li>
@@ -426,23 +426,19 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
     <h2 id="gallery-title">The screens</h2>
     <p class="intro">The demo desk: a simulated account, on demo prices. Click a screen to enlarge it.</p>
     <ul class="shots">
-      <li><figure><button type="button" class="zoom bezel" data-src="media/chart.webp" aria-label="Enlarge: The chart"><img src="media/chart.webp" alt="The chart" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The chart</strong><span>Moving averages, Bollinger bands, RSI and volume; open positions at the top of the list. Search by ticker, name or ISIN; pre-market, after-hours and overnight prices drawn live.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/scanner.webp" aria-label="Enlarge: The scanner"><img src="media/scanner.webp" alt="The scanner" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The scanner</strong><span>The day’s movers in the watchlist’s place. On an IBKR account, IBKR’s scanner: top gainers and losers, most traded, unusual volume, near a one-year high or low, in the US, Paris, Xetra or Hong Kong; on the Simulation, the US gainers, losers and most traded. A click opens the chart, + adds the stock to the list.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/plan-and-ticket.webp" aria-label="Enlarge: The plan and the ticket"><img src="media/plan-and-ticket.webp" alt="The plan and the ticket" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The plan and the ticket</strong><span>Entry, stop and target placed on the chart; the risk set on a bar, the number of shares worked out from it.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/order-summary.webp" aria-label="Enlarge: The summary"><img src="media/order-summary.webp" alt="The summary" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The summary</strong><span>Before every order that opens a position: loss at the stop, gain at the target, money committed, any limit broken. A stop, a target or an exit leaves on click.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/trailing-stop.webp" aria-label="Enlarge: Trailing stop, day or good-till-cancelled"><img src="media/trailing-stop.webp" alt="Trailing stop, day or good-till-cancelled" loading="lazy" width="1600" height="1000"></button><figcaption><strong>Trailing stop, day or good-till-cancelled</strong><span>The entry works for the day or until cancelled; the stop can trail the price by an amount or a percent, starting where the risk is measured.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/oscillators.webp" aria-label="Enlarge: The oscillators"><img src="media/oscillators.webp" alt="The oscillators" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The oscillators</strong><span>RSI and stochastic, the band between thresholds shaded, a palette taken from Airbus flight displays.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/chart.webp" aria-label="Enlarge: The chart"><img src="media/chart.webp" alt="The chart" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The chart</strong><span>Pre-market, after-hours and overnight prices drawn live. Your open positions stay at the top of the list.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/scanner.webp" aria-label="Enlarge: The scanner"><img src="media/scanner.webp" alt="The scanner" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The scanner</strong><span>The day’s gainers, losers and most traded, unusual volume, stocks near a one-year high or low, in the US, Paris, Xetra or Hong Kong. The Simulation covers the US gainers, losers and most traded.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/order-summary.webp" aria-label="Enlarge: The summary"><img src="media/order-summary.webp" alt="The summary" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The summary</strong><span>What an order that opens a position shows before it leaves. A stop, a target or an exit goes in one click.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/trailing-stop.webp" aria-label="Enlarge: Trailing stop, day or good-till-cancelled"><img src="media/trailing-stop.webp" alt="Trailing stop, day or good-till-cancelled" loading="lazy" width="1600" height="1000"></button><figcaption><strong>Trailing stop, day or good-till-cancelled</strong><span>The stop follows the price by an amount or a percentage.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/oscillators.webp" aria-label="Enlarge: The oscillators"><img src="media/oscillators.webp" alt="The oscillators" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The oscillators</strong><span>RSI and stochastic, in colours taken from Airbus flight displays.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/volume-profile.webp" aria-label="Enlarge: The volume profile"><img src="media/volume-profile.webp" alt="The volume profile" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The volume profile</strong><span>Volume traded at each price over the period shown; the most traded level in gold.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/performance.webp" aria-label="Enlarge: The performance"><img src="media/performance.webp" alt="The performance" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The performance</strong><span>The account today, its holdings and margin; then, over the period you pick, net result, win rate, profit factor, expectancy, drawdown, Sharpe ratio, result by stock.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/setups.webp" aria-label="Enlarge: By setup"><img src="media/setups.webp" alt="By setup" loading="lazy" width="1600" height="1000"></button><figcaption><strong>By setup</strong><span>Each trade tagged with its setup and the mistakes it shows: win rate, expectancy and net result by setup, then what each mistake cost in R.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/trades.webp" aria-label="Enlarge: The trades"><img src="media/trades.webp" alt="The trades" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The trades</strong><span>Every trade IBKR records, placed here or elsewhere: net P&amp;L, fees, R; open trades first, with their running P&amp;L.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/setups.webp" aria-label="Enlarge: By setup"><img src="media/setups.webp" alt="By setup" loading="lazy" width="1600" height="1000"></button><figcaption><strong>By setup</strong><span>Win rate, expectancy and net result by setup, then what each mistake cost in R.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/trades.webp" aria-label="Enlarge: The trades"><img src="media/trades.webp" alt="The trades" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The trades</strong><span>Every trade IBKR records, placed here or elsewhere, with its net P&amp;L, its fees and its R.</span></figcaption></figure></li>
       <li><figure><button type="button" class="zoom bezel" data-src="media/calendar.webp" aria-label="Enlarge: The calendar"><img src="media/calendar.webp" alt="The calendar" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The calendar</strong><span>Net result by closing day, with weekly and monthly totals.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/object-tree.webp" aria-label="Enlarge: The object tree"><img src="media/object-tree.webp" alt="The object tree" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The object tree</strong><span>Each drawing named, hidden, locked or removed one by one; drawing sets saved under a name, one applied at a time. Hermes’ two scenarios arrive there by themselves.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/ai-analysis.webp" aria-label="Enlarge: The Elliott analyst"><img src="media/ai-analysis.webp" alt="The Elliott analyst" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The Elliott analyst</strong><span>Hermes, on Claude, reads the chart on two units and two price scales: the verdict, three points, the levels, two scenarios as drawing sets. A plan loads into the ticket in one click; below, his record: how often his calls were right.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/price-alert.webp" aria-label="Enlarge: Price alerts"><img src="media/price-alert.webp" alt="Price alerts" loading="lazy" width="1600" height="1000"></button><figcaption><strong>Price alerts</strong><span>Set with a right click, moved with the mouse; on a touch or on the close of a bar, from 5 minutes to a day, once or on every cross. When it fires it reaches the page and Hermes.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/observation-month.webp" aria-label="Enlarge: The observation month"><img src="media/observation-month.webp" alt="The observation month" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The observation month</strong><span>Limits measured without blocking orders; a report and proposed limits from Hermes at the end.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/day-lock.webp" aria-label="Enlarge: The day lock (optional)"><img src="media/day-lock.webp" alt="The day lock (optional)" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The day lock (optional)</strong><span>Off until you turn it on in Rules. Once the day’s loss or its number of trades reaches your limit, the ticket holds every new entry until midnight; exits, stops and cancels still go.</span></figcaption></figure></li>
-      <li><figure><button type="button" class="zoom bezel" data-src="media/mantra.webp" aria-label="Enlarge: The morning mantra (optional)"><img src="media/mantra.webp" alt="The morning mantra (optional)" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The morning mantra (optional)</strong><span>Off until you write it: your own lines, a quote or your rules, read at the first opening of the day before the chart.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/object-tree.webp" aria-label="Enlarge: The object tree"><img src="media/object-tree.webp" alt="The object tree" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The object tree</strong><span>Name, hide, lock or delete each drawing, and save sets of drawings to bring back later. Hermes’ scenarios arrive there too.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/price-alert.webp" aria-label="Enlarge: Price alerts"><img src="media/price-alert.webp" alt="Price alerts" loading="lazy" width="1600" height="1000"></button><figcaption><strong>Price alerts</strong><span>Set with a right click, moved with the mouse. On a touch, or on the close of a bar from 5 minutes to a day.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/day-lock.webp" aria-label="Enlarge: The day lock (optional)"><img src="media/day-lock.webp" alt="The day lock (optional)" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The day lock (optional)</strong><span>Off until you turn it on. Once you reach the day’s loss or number of trades you set, the ticket refuses new entries until midnight. Exits, stops and cancels still go.</span></figcaption></figure></li>
+      <li><figure><button type="button" class="zoom bezel" data-src="media/mantra.webp" aria-label="Enlarge: The morning mantra (optional)"><img src="media/mantra.webp" alt="The morning mantra (optional)" loading="lazy" width="1600" height="1000"></button><figcaption><strong>The morning mantra (optional)</strong><span>Off until you write it: your rules or a quote, shown the first time you open the desk each day.</span></figcaption></figure></li>
     </ul>
   </section>
 
@@ -459,11 +455,10 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
       <div class="flow-link up" style="grid-area: reads"><svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><path d="M9 7h46M9 7l7-5M9 7l7 5M55 7l-7-5M55 7l-7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>reads the desk, advises</span></div>
       <div class="flow-box hermes" style="grid-area: hermes"><strong>Hermes</strong><span>AI analyst and coach. Never sends an order</span></div>
       <div class="flow-link" style="grid-area: asks"><svg viewBox="0 0 64 14" width="64" height="14" aria-hidden="true"><path d="M9 7h46M9 7l7-5M9 7l7 5M55 7l-7-5M55 7l-7 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>your own key</span></div>
-      <div class="flow-box" style="grid-area: model"><strong>Claude</strong><span>The model behind Hermes</span></div>
+      <div class="flow-box" style="grid-area: model"><strong>Your AI model</strong><span>Claude, unless you pick another</span></div>
     </div>
     <ul class="extras">
       <li><strong>The way to IBKR</strong>Two IB Gateways in Docker, one for paper, one for live. You approve the live login on IBKR Mobile.</li>
-      <li><strong>No IBKR account</strong>The Simulation takes its prices from a free Alpaca account and trades play money.</li>
       <li><strong>The voice</strong>Two speech servers on your machine hear you and answer. Optional.</li>
       <li><strong>Messages</strong>Notifications on your phone, mail or Discord. Each one optional.</li>
     </ul>
@@ -472,8 +467,8 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
   <section aria-labelledby="rules-title">
     <h2 id="rules-title">Principles</h2>
     <div class="placards">
-      <div class="placard warning"><h3>Capital protection</h3><p>No stop on the wrong side of the price, no order that would flip a position under its own stop, an emergency stop in one click. These checks stay on during the observation month.</p></div>
-      <div class="placard"><h3>No automatic order</h3><p>An order reaches IBKR only after your confirmation. Hermes reads and advises; it has no tool to place an order on your account.</p></div>
+      <div class="placard warning"><h3>Capital protection</h3><p>The desk refuses a stop on the wrong side of the price, and an order that would flip a position under its own stop. These checks stay on during the observation month. An emergency stop is one click away.</p></div>
+      <div class="placard"><h3>No automatic order</h3><p>An order reaches IBKR only after you confirm it. Hermes reads and advises; he has no tool to place one on your account.</p></div>
       <div class="placard"><h3>Local by design</h3><p>The desk and the IBKR gateways listen on your machine only, behind the desk password. Paper and live accounts live in separate databases, and the live gateway stores no credentials.</p></div>
     </div>
   </section>
@@ -482,10 +477,10 @@ button.feature-shot { cursor: zoom-in; width: 100%; font: inherit; }
     <h2 id="faq-title">Questions</h2>
     <div class="faq">
       <details><summary>Is Flight Desk free?</summary><p>Yes. It is open source under the GNU AGPL-3.0 licence. You run it on your own machine; the only costs are your IBKR market data and, if you use Hermes, your own AI model usage.</p></details>
-      <details><summary>Is it an alternative to TradingView?</summary><p>To plan, place and review trades on an Interactive Brokers account, yes, and free: charts at any interval from 1 minute to 1 year, about twenty indicators, real drawing tools, price alerts and orders placed from the chart, with the risk measured before each one and the journal kept for you. Not for its breadth: prices come from your IBKR market data rather than a feed of its own, so it shows about 100 live quotes at once; its alerts run on your machine, not on a server; it has no phone app, no scripting language and no social network. Flight Desk is not affiliated with TradingView.</p></details>
+      <details><summary>Is it an alternative to TradingView?</summary><p>To plan, place and review trades on an Interactive Brokers account, yes, and free: charts from 1 minute to 1 year, about twenty indicators, drawing tools, price alerts, orders placed from the chart and a journal kept for you. It is narrower than TradingView: prices come from your IBKR market data, about 100 live quotes at once, alerts run on your own machine, and there is no scripting language or social network. Flight Desk is not affiliated with TradingView.</p></details>
       <details><summary>Do I need an Interactive Brokers account?</summary><p>Not to try it: the Simulation trades play money on real US stock prices, delayed 15 minutes, with a free Alpaca account. To trade, you need an IBKR account; Flight Desk connects to it through IB Gateway, on your paper account first.</p></details>
       <details><summary>Does it trade automatically?</summary><p>No. An order reaches IBKR only after you confirm its summary. Hermes, the AI assistant, can prepare an order in the ticket when you ask him by voice, but has no tool to send, change or cancel one on your account.</p></details>
-      <details><summary>Where is my data?</summary><p>On your machine, in SQLite databases you can back up with one command. Nothing is sent to a Flight Desk server: there is none. Hermes sends what it reads to the AI model you configure, and a discreet mode keeps amounts and quantities out of it.</p></details>
+      <details><summary>Where is my data?</summary><p>On your machine, in databases you can back up with one command. There is no Flight Desk server. Hermes sends what he reads to the AI model you choose, and a setting keeps amounts and quantities out of it.</p></details>
       <details><summary>Which AI model does Hermes use?</summary><p>Claude by default, with your own Anthropic API key: Opus for chart analyses, Sonnet for the voice at the desk, Haiku for quick answers. That is what Hermes is tuned on. You can also pick OpenAI, OpenRouter, a model on your own machine or any other provider Hermes Agent supports. Hermes is optional; the desk works without it.</p></details>
       <details><summary>What does it run on?</summary><p>Anywhere Docker runs: macOS, Windows or Linux. One compose file runs the desk, the two IB Gateways and Hermes, and you open it from any browser. On a Linux machine that stays on (a mini-PC is plenty), setup.sh can also install the engine as a service.</p></details>
       <details><summary>Is it affiliated with Interactive Brokers?</summary><p>No. Flight Desk is an independent project, not affiliated with, endorsed by or sponsored by Interactive Brokers.</p></details>
