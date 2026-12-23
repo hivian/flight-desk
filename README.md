@@ -9,6 +9,7 @@ Then the desk sizes the trade from your risk and keeps a record of what you deci
   <a href="https://github.com/hivian/flight-desk/releases"><img src="https://img.shields.io/github/v/release/hivian/flight-desk?sort=semver" alt="Latest release"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/licence-AGPL--3.0-blue" alt="Licence AGPL-3.0"></a>
   <a href="https://github.com/hivian/flight-desk/pkgs/container/flight-desk"><img src="https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white" alt="Docker image"></a>
+  <a href="https://ko-fi.com/nosco"><img src="https://img.shields.io/badge/tip-Ko--fi-FF5E5B?logo=kofi&logoColor=white" alt="Leave a tip on Ko-fi"></a>
 </p>
 
 <p align="center">
