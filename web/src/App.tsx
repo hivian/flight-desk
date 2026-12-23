@@ -60,7 +60,7 @@ import { useDrawingSets } from './chart/use-drawing-sets.ts';
 import { msg, t, translated } from '../../shared/i18n.ts';
 import { useIncognito } from './incognito.ts';
 import { useHermesPrefs } from './settings/hermes-prefs.ts';
-import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
+import { usePageCommands, useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import { useFullScreenKey } from './shell/use-full-screen-key.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
 import { isIndicatorName, shownIndicators, type IndicatorName } from './chart/indicator-catalog.ts';
@@ -244,6 +244,7 @@ export function App() {
     (command) => deskCommand.current(command),
     voiceEnd,
   );
+  usePageCommands((command) => deskCommand.current(command));
   useVoiceKeys(voice, voiceAllowed);
   useFullScreenKey(full && voice.state === 'off', () => setFull(false));
   // A notification touched, on this device: what it is about brought up, carried out below.

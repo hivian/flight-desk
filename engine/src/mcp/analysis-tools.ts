@@ -794,7 +794,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
   server.registerTool(
     'get_screen',
     {
-      description: `During a voice conversation at the desk (Cmd+E), ${SCREEN_DESCRIPTION} The system message gives a summary of it; read this for the rest. Refused when no page talks with you: an analysis reads its screen in get_analysis_request.`,
+      description: `During a conversation at the desk, ${SCREEN_DESCRIPTION} The system message gives a summary of it; read this for the rest. Refused when no page talks with you: an analysis reads its screen in get_analysis_request.`,
       annotations: READ_ONLY,
     },
     async () => {

@@ -103,7 +103,7 @@ export function createAnalysisStore(db: Db) {
     get,
     forSymbol: (symbol: string) => bySymbol.all(symbol, KEPT_PER_STOCK).map(analysisOf),
     // Answered once: a second answer to the same request is refused (null).
-    record: (id: string, answered: { answer: string; bias: AnalysisBias; chosenIndicators: AnalysisIndicator[]; drawingIds: string[]; plan: AnalysisPlan | null }, answeredAt: number) =>
+    record: (id: string, answered: { answer: string; bias: AnalysisBias | null; chosenIndicators: AnalysisIndicator[]; drawingIds: string[]; plan: AnalysisPlan | null }, answeredAt: number) =>
       answer.run({
         id,
         answer: answered.answer,

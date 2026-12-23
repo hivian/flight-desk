@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
 import { msg, t } from '../../../shared/i18n.ts';
-import { ChartView } from '../../../shared/schemas.ts';
+import { ChartView, PageId } from '../../../shared/schemas.ts';
 import { parsed } from '../http.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
 import type { DeskVoice } from './desk-voice.ts';
@@ -14,7 +14,7 @@ export type VoiceConfig = { stt: WyomingAddress; tts: WyomingAddress; hermes: He
 // What the page sends with the trader's words: the conversation, and the chart on screen as JSON (ChartView).
 const VIEW_MAX = 4000;
 const TurnQuery = z.object({
-  session: z.string().min(8).max(64),
+  session: PageId,
   view: z
     .string()
     .max(VIEW_MAX)
@@ -36,7 +36,7 @@ const HERMES_SILENT = msg('Hermes ne répond pas de vive voix : {error}');
 
 // One turn of the conversation: the trader's words (PCM, 16 bits mono at 16 kHz) in, Hermes' voice out as it is made
 // (PCM, 16 bits mono, at the rate of the `x-audio-rate` header). Nothing heard, or nothing answered: 204.
-export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, now, deskVoice = null }: { voice: VoiceConfig | null; screen: (view: ChartView, maxRows?: number) => Promise<Screen>; now: () => number; deskVoice?: DeskVoice | null }): void {
+export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, record, now, deskVoice = null }: { voice: VoiceConfig | null; screen: (view: ChartView, maxRows?: number) => Promise<Screen>; record: (symbol: string) => string; now: () => number; deskVoice?: DeskVoice | null }): void {
   const conversations = createConversations(now);
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_SPEECH_BYTES }, (_request, body, done) => done(null, body));
 
@@ -72,7 +72,7 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, now, 
     // The words shown on the page as heard; what Hermes does on the desk until he has answered reaches that page.
     deskVoice?.begin(query.session, said, query.view);
     // Every part of the screen read or said unreadable: it never fails as a whole.
-    const messages = conversations.messages(query.session, screenContext(await shown), said);
+    const messages = conversations.messages(query.session, `${screenContext(await shown)}\n${record(query.view.symbol)}`, said);
 
     // The first sound sets the rate and starts the answer; until then a failure is still an HTTP error.
     let started = false;

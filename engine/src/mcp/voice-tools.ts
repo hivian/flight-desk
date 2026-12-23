@@ -41,7 +41,7 @@ const PAGE_LABEL = translated<Record<Page, string>>({
 const ORDER_TYPES = { limit: 'LMT', stop: 'STP', market: 'MKT' } as const satisfies Record<string, OrderType>;
 const SIDES = { buy: 'LONG', sell: 'SHORT' } as const satisfies Record<string, Side>;
 
-const NOT_TALKING = msg("Ces outils ne servent qu'en conversation vocale au poste (Cmd+E) : aucune page ne parle avec toi en ce moment.");
+const NOT_TALKING = msg("Ces outils ne servent que pendant une conversation au poste : aucune page ne parle avec toi en ce moment.");
 const NOT_FOLLOWED = msg("{symbol} n'est pas suivie par le poste : ajoute-la d'abord à une watchlist.");
 // Said with every order prepared: the ticket is on screen, nothing has left.
 const PREPARED = msg("Rien n'est envoyé : le ticket est ouvert sur le poste, le trader le vérifie et l'envoie lui-même.");
@@ -69,7 +69,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
     'show_on_desk',
     {
       description:
-        `During a voice conversation at the desk, brings to the trader's screen what they ask: a stock the desk follows (its chart), a unit of time, a page (${OPEN_PAGES.join(', ')}) or a watchlist by its name. Several at once in one call: « open Nvidia in 15 minutes » is symbol and period.`,
+        `During a conversation at the desk, brings to the trader's screen what they ask: a stock the desk follows (its chart), a unit of time, a page (${OPEN_PAGES.join(', ')}) or a watchlist by its name. Several at once in one call: « open Nvidia in 15 minutes » is symbol and period.`,
       inputSchema: {
         symbol: Ticker.optional(),
         period: Period.optional(),
@@ -93,7 +93,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
   server.registerTool(
     'set_indicators',
     {
-      description: `During a voice conversation, adds indicators to the trader's chart or takes them off, by the chart's names: ${Object.entries(VOICE_INDICATORS)
+      description: `During a conversation at the desk, adds indicators to the trader's chart or takes them off, by the chart's names: ${Object.entries(VOICE_INDICATORS)
         .map(([name, said]) => `${name} (${said})`)
         .join(', ')}.`,
       inputSchema: { add: z.array(VoiceIndicator).max(8).default([]), remove: z.array(VoiceIndicator).max(8).default([]) },
@@ -110,7 +110,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
     'prepare_order',
     {
       description:
-        "During a voice conversation, PREPARES an order in the desk's ticket, never sends it: the trader checks it and sends it with a click. With a stop and a target, a trade drawn on the chart and sized by the risk (riskPct, % of the account; the desk's default otherwise) or by the shares named; without them, an order alone that needs its shares. The answer gives the size and the risk to say aloud; then tell the trader the ticket is ready for them to check and send.",
+        "During a conversation at the desk, PREPARES an order in the desk's ticket, never sends it: the trader checks it and sends it with a click. With a stop and a target, a trade drawn on the chart and sized by the risk (riskPct, % of the account; the desk's default otherwise) or by the shares named; without them, an order alone that needs its shares. The answer gives the size and the risk to say aloud; then tell the trader the ticket is ready for them to check and send.",
       inputSchema: {
         symbol: Ticker,
         side: z.enum(['buy', 'sell']).describe('sell opens a short; to close a position use prepare_exit.'),
@@ -164,7 +164,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
   server.registerTool(
     'prepare_exit',
     {
-      description: 'During a voice conversation, PREPARES the exit of a position held, whole or in part (fraction: 0.5 for half), at the market or at a limit price, in the ticket: the trader sends it.',
+      description: 'During a conversation at the desk, PREPARES the exit of a position held, whole or in part (fraction: 0.5 for half), at the market or at a limit price, in the ticket: the trader sends it.',
       inputSchema: {
         symbol: Ticker,
         fraction: z.number().gt(0).max(1).optional(),
@@ -215,7 +215,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
   server.registerTool(
     'prepare_order_change',
     {
-      description: "During a voice conversation, PREPARES a new price for one of the desk's working orders (a stop raised, a target moved), by its id or by its stock and level: the ticket shows it, the trader applies it.",
+      description: "During a conversation at the desk, PREPARES a new price for one of the desk's working orders (a stop raised, a target moved), by its id or by its stock and level: the ticket shows it, the trader applies it.",
       inputSchema: { ...which, price: z.number().positive() },
       annotations: ON_SCREEN,
     },
@@ -234,7 +234,7 @@ export function registerVoiceTools(server: McpServer, desk: VoiceDesk): void {
   server.registerTool(
     'prepare_cancel',
     {
-      description: "During a voice conversation, asks the trader on screen to confirm the cancel of one of the desk's working orders, by its id or by its stock and level. Cancelling an entry cancels its stop and target too.",
+      description: "During a conversation at the desk, asks the trader on screen to confirm the cancel of one of the desk's working orders, by its id or by its stock and level. Cancelling an entry cancels its stop and target too.",
       inputSchema: which,
       annotations: ON_SCREEN,
     },

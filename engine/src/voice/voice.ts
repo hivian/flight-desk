@@ -144,7 +144,7 @@ const told = (items: readonly Headline[]) => items.map((n) => `${DESK_CLOCK.form
 // Items Alpaca gave that the headlines do not hold: a headline may be among the unreadable ones.
 const leftOut = ({ leftOut: out }: { leftOut?: { noise: number; unreadable: number } }) => (out ? ` (${out.noise} left out as noise, ${out.unreadable} unreadable.)` : '');
 
-export function screenContext(screen: Screen): string {
+export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoken'): string {
   const { symbol, period, session, visible, bars, indicators, drawings, position, alerts, news } = screen;
   const unseen = (what: string, part: { reason: string }) => `${what}: not available (${part.reason}). You do not see them: say so if it matters, never guess them.`;
   const rows = bars.available ? bars.rows : [];
@@ -155,8 +155,8 @@ export function screenContext(screen: Screen): string {
   const valuesAt = (line: readonly unknown[]) => (last === undefined ? [] : line.slice(Math.max(0, last + 1 - LAST_VALUES), last + 1));
   // Written for Hermes alone, in English as his prompts are; the language he answers in is the desk's, always named.
   return [
-    `Spoken conversation at the desk, in front of the chart: ${symbol} on ${period}, ${session === 'extended' ? 'extended hours (pre-market, after-hours and night included)' : 'regular hours'}${visible ? `, range in view from ${visible.from} to ${visible.to}` : ''} (${deskTimeZone} time).`,
-    language() === 'en' ? 'The trader speaks English: answer in spoken English.' : 'The trader speaks French: answer in spoken French, with tu.',
+    `${how === 'spoken' ? 'Spoken' : 'Written'} conversation at the desk, in front of the chart: ${symbol} on ${period}, ${session === 'extended' ? 'extended hours (pre-market, after-hours and night included)' : 'regular hours'}${visible ? `, range in view from ${visible.from} to ${visible.to}` : ''} (${deskTimeZone} time).`,
+    language() === 'en' ? `The trader ${how === 'spoken' ? 'speaks English: answer in spoken' : 'writes in English: answer in written'} English.` : `The trader ${how === 'spoken' ? 'speaks French: answer in spoken' : 'writes in French: answer in written'} French, with tu.`,
     !indicators.available
       ? unseen('Indicators', indicators)
       : indicators.items.length === 0

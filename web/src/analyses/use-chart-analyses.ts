@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
 import { deleteJson, errorText, getJson, listen, postJson } from '../api.ts';
+import { PAGE_ID } from '../voice/use-voice.ts';
 
 // Hermes' analyses of the stock on screen: asked from the page, answered later through the engine's stream.
 export function useChartAnalyses(symbol: string | null, onAnswered: (analysis: ChartAnalysis) => void) {
@@ -43,7 +44,7 @@ export function useChartAnalyses(symbol: string | null, onAnswered: (analysis: C
       setAsking(true);
       setError(null);
       try {
-        const created = await postJson<ChartAnalysis>(API.analyses, request);
+        const created = await postJson<ChartAnalysis>(API.analyses, { ...request, page: PAGE_ID });
         setList((current) => [created, ...(current ?? [])]);
       } catch (failure) {
         setError(errorText(failure));

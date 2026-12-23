@@ -1,4 +1,7 @@
 import type { DeskVoice } from './voice/desk-voice.ts';
+import type { HermesVoice } from './voice/voice.ts';
+import { createWrittenReply } from './analysis/written-reply.ts';
+import { traderRecord } from './coaching/trader-record.ts';
 import { createAccountHistory, type FetchText } from './account-history/account-history.ts';
 import { createAnalysisStore } from './analysis/analysis-store.ts';
 import { requiredIndicatorsOf } from './analysis/required-indicators.ts';
@@ -89,13 +92,15 @@ type DeskOptions = {
   alpacaDaily?: () => AlpacaDaily | null;
   // The page talking with Hermes (Cmd+E): what he does on the desk reaches its screen; none in the tests.
   voice?: DeskVoice;
+  // The API of Hermes' desk profile, which answers the messages typed to him; without it, the analyst's route does.
+  hermesDesk?: HermesVoice | null;
   // Whether Eulerpool's key is given, for a fundamental analysis; taken as given in the tests.
   fundamentalsReady?: () => boolean;
 };
 
 // The engine's stores over one database, the views every part reads (trades, account), and the MCP listener
 // Hermes connects to, which reads the same views.
-export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, labOn = LAB_ENABLED, companyByIsin = async () => null, alpacaDaily = () => null, voice, fundamentalsReady = () => true }: DeskOptions = {}) {
+export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { liveJournal = null, onMcpError = console.error, warn = console.warn, fetchFlex, lists = db, company = async () => null, fundamentals = async () => null, news = () => ({ state: 'off', problem: null, items: [] }), stockNews = () => null, onAnalysis = () => undefined, onNote, onDrawings = () => undefined, onPriceAlerts = () => undefined, fearGreed = async () => [], lab: labDb = db, labOn = LAB_ENABLED, companyByIsin = async () => null, alpacaDaily = () => null, voice, hermesDesk = null, fundamentalsReady = () => true }: DeskOptions = {}) {
   const watchlists = createWatchlistStore(lists);
   const priceAlerts = createPriceAlertStore(lists);
   // The brokers' statements (Fortuneo, DeGiro), apart from the account.
@@ -209,6 +214,18 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     ask: (request) => askHermes({ analyses, hermes, now, fundamentalsReady }, request),
     told: voice?.did,
   };
+  const journalTags = () => journalTagsOf(prefs.get(JOURNAL_TAGS_PREF));
+  // What the trader sees on a chart, read as Hermes reads it: the voice at the desk tells him from it.
+  const screen = (view: ChartView, maxRows?: number) => readScreen(analysisDesk, view, maxRows);
+  // The trader's record, given to Hermes with each exchange; the exchange goes on without it when it cannot be read.
+  const record = (symbol: string): string => {
+    try {
+      return traderRecord({ trades, account, limits: () => limits.current().limits, ordersSince: store.ordersSince, coaching, rules, mistakes: () => journalTags().mistakes, discreet, now }, symbol);
+    } catch (failure) {
+      warn(`Dossier du trader illisible : ${String(failure)}`);
+      return 'His record: not available. Say so if it matters, never guess it.';
+    }
+  };
   const mcp = createMcpListener({
     desk: {
       trades,
@@ -219,7 +236,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       alertsSince: alertLog.deliveredSince,
       coaching,
       rules,
-      journalTags: () => journalTagsOf(prefs.get(JOURNAL_TAGS_PREF)),
+      journalTags,
       observation: observationState,
       company,
       marketContext: async (symbol) => {
@@ -275,8 +292,9 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     lab,
     labOn,
     mcp,
-    // What the trader sees on a chart, read as Hermes reads it: the voice at the desk tells him from it.
-    screen: (view: ChartView, maxRows?: number) => readScreen(analysisDesk, view, maxRows),
+    screen,
+    record,
+    writtenReply: hermesDesk && createWrittenReply({ hermes: hermesDesk, analyses, screen, record, deskVoice: voice, onAnswer: onAnalysis, now }),
     // The desk's listeners and clocks stopped: the MCP server, the lab's turns in flight.
     close: async () => {
       await mcp.close();
