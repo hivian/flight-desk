@@ -73,7 +73,8 @@ type Props = {
   // The scale switched from the chart's corner or Alt+L, as on TradingView; the style menu keeps it too.
   onPriceScale: (scale: PriceScale) => void;
   // On a phone, what stands under the chart instead of over it: its tools, then Hermes between the buy and the sell.
-  phone: { tools: ReactNode; hermes: ReactNode } | null;
+  // `bare`: neither, the order's window in their place.
+  phone: { tools: ReactNode; hermes: ReactNode; bare: boolean } | null;
   // The trade tool on the chart: shows the ticket's plan.
   planShown: boolean;
   drawingPrefs: DrawingPrefs;
@@ -539,7 +540,7 @@ export function Chart(props: Props) {
           </p>
         )}
       </div>
-      {phone && (
+      {phone && !phone.bare && (
         <div className={`shrink-0 border-t border-rule bg-panel ${props.full ? 'pb-(--foot)' : ''}`}>
           <div className="flex h-12 items-center">
             {/* The bar that names the stock is out of the way then. */}

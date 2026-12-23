@@ -1212,7 +1212,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await context.close();
   });
 
-  it('works the chart and an order with a thumb: a candle read, an alert at the height lifted from, the ticket over the whole screen, sent by a slide', async () => {
+  it('works the chart and an order with a thumb: a candle read, an alert at the height lifted from, the ticket under the chart its stop moves on, sent by a slide', async () => {
     const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
     await mantraRead(context);
     const phone = await context.newPage();
@@ -1271,24 +1271,35 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await reading.waitFor({ state: 'hidden' });
     await expect.poll(async () => ((await (await fetch(`${url}/api/price-alerts`)).json()) as { price: number }[]).map((each) => each.price)).toEqual([price]);
 
-    // Bought: the ticket takes the whole screen, its stop and its target posed from the last price.
+    // Bought: the ticket takes the foot of the screen, the chart above it, its stop and its target posed from the last price.
     await buy.tap();
     const ticket = phone.getByRole('dialog', { name: 'Ordre', exact: true });
     await ticket.waitFor();
     await phone.waitForTimeout(SETTLE_MS);
-    expect(await ticket.boundingBox()).toEqual({ x: 0, y: 0, ...devices['iPhone 14'].viewport });
+    const [window, candles] = [(await ticket.boundingBox())!, (await phone.locator('main canvas').first().boundingBox())!];
+    expect([window.x, window.width, window.y + window.height]).toEqual([0, devices['iPhone 14'].viewport.width, devices['iPhone 14'].viewport.height]);
+    expect(candles.height).toBeGreaterThan(150);
+    expect(candles.y + candles.height).toBeLessThanOrEqual(window.y);
+    expect(await tabs.isVisible()).toBe(false);
     expect(await phone.getByRole('banner').first().evaluate((each) => each.checkVisibility({ visibilityProperty: true }))).toBe(true);
-    expect(await ticket.getByLabel('Ordre avec stop et objectif (outil sur le graphique)').isChecked()).toBe(true);
+    expect(await ticket.getByLabel('Ordre avec stop et objectif').isChecked()).toBe(true);
     const stop = ticket.getByRole('textbox', { name: 'Stop', exact: true });
     const posed = await stop.inputValue();
+    // Its three levels in reach without a scroll, and the stop's line on the chart going down with its price.
+    for (const level of ['Entrée', 'Stop', 'Objectif']) expect(await covered(ticket.getByRole('textbox', { name: level, exact: true })), level).toBe(false);
+    const drawn = await phone.locator('main').screenshot();
     await ticket.getByRole('button', { name: 'Stop : plus bas' }).tap();
     const lowered = await stop.inputValue();
     expect(Number(lowered.replace(',', '.'))).toBeLessThan(Number(posed.replace(',', '.')));
-    // Looked at on the chart, then come back to: the plan is as it was left.
-    await ticket.getByRole('button', { name: 'Voir sur le graphique' }).tap();
-    await ticket.waitFor({ state: 'hidden' });
-    await buy.tap();
-    expect(await stop.inputValue()).toBe(lowered);
+    await phone.waitForTimeout(SETTLE_MS);
+    expect(drawn.equals(await phone.locator('main').screenshot())).toBe(false);
+
+    // The page cut short by Android's keyboard: the send button no longer covers the price being typed.
+    const { width, height } = devices['iPhone 14'].viewport;
+    await phone.setViewportSize({ width, height: Math.round(height / 2) });
+    await stop.scrollIntoViewIfNeeded();
+    expect(await covered(stop)).toBe(false);
+    await phone.setViewportSize({ width, height });
 
     // The summary, then the slide: cut short, nothing leaves.
     await ticket.getByRole('button', { name: /^Acheter / }).tap();
