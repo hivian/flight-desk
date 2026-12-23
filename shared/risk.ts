@@ -32,11 +32,11 @@ export type PlanIssue = 'MISSING_PRICE' | 'NON_POSITIVE_PRICE' | 'STOP_WRONG_SID
 export type Sizing = { riskPct: number; nav: number; fxToBase: number; shares?: number; lot?: number };
 export type PlanDistance = { stopPct: number; targetPct: number };
 
-// The risks offered at a click, in % of the capital, the middle one by default, and the bar that sets any other,
-// a warning past what is commonly held too much for one trade.
+// The risks offered at a click, in % of the capital, the middle one by default, and the bar that sets any other: by
+// `fine` notches up to what is commonly held too much for one trade, then by `coarse` ones, under a warning.
 export const RISK_PRESETS = [0.25, 0.5, 1] as const;
 export const DEFAULT_RISK_PCT: number = RISK_PRESETS[1];
-export const RISK_BAR = { max: 100, step: 0.5, warned: 2 };
+export const RISK_BAR = { max: 100, warned: 2, fine: 0.25, coarse: 0.5 };
 // A new order's: none chosen yet, no size before the trader picks a risk or types a number of shares.
 export const NO_RISK = 0;
 export const unsized = ({ riskPct, shares }: Pick<Sizing, 'riskPct' | 'shares'>) => riskPct === NO_RISK && shares === undefined;

@@ -211,6 +211,43 @@
 }
 
 @layer components {
+  /* The bar that sets a risk, drawn by the desk: the browsers' own lights up under the mouse. Filled up to its thumb
+     (--at, in hundredths of its length). Each engine reads its own names alone, hence the rules twice. */
+  .risk-bar {
+    --bar: linear-gradient(to right, var(--color-set) calc(var(--at) * 1%), var(--color-track) 0);
+    appearance: none;
+    height: 16px;
+    background: none;
+    cursor: pointer;
+  }
+  .risk-bar::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--bar);
+    box-shadow: 0 0 0 1px var(--color-rule-strong);
+  }
+  .risk-bar::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: var(--bar);
+    box-shadow: 0 0 0 1px var(--color-rule-strong);
+  }
+  .risk-bar::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--color-set);
+  }
+  .risk-bar::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-set);
+  }
+
   /* Figures in B612, the Airbus cockpit face: digits of one width, aligned in every column, and the decimal comma and
      the colon kept tight (a monospaced face gives them a whole cell: « 187, 37 »). */
   .tabular-nums {
