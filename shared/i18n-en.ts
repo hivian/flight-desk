@@ -1256,6 +1256,12 @@ export const EN: Record<string, string | Plural> = {
   // Engine: HTTP, session, settings, MCP listener
   'Requête invalide.': 'Invalid request.',
   'Ordre introuvable parmi ceux du poste : {id}': 'Order not found among the desk’s: {id}',
+  'Contrat introuvable ou dans une devise que le poste ne trade pas : {name}': 'Contract not found, or in a currency the desk does not trade: {name}',
+  'Valeur non suivie : {symbol}': 'Stock not followed: {symbol}',
+  'Symbole inconnu : {symbol}.': 'Unknown symbol: {symbol}.',
+  'Liste introuvable.': 'List not found.',
+  'Section introuvable.': 'Section not found.',
+  'Recherche impossible : {error}': 'Search failed: {error}',
   'Eulerpool a répondu {status}.': 'Eulerpool answered {status}.',
   'Hermes a répondu {status}.': 'Hermes answered {status}.',
   'Alpaca a répondu {status}.': 'Alpaca answered {status}.',

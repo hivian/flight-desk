@@ -98,7 +98,7 @@ export function orderResponse(result: PlaceOrderResult, side: Side, simulated = 
     case 'invalid':
       switch (result.issue) {
         case 'UNKNOWN_SYMBOL':
-          return { error: `Symbole inconnu : ${result.symbol}.` };
+          return { error: t('Symbole inconnu : {symbol}.', { symbol: result.symbol }) };
         case 'CHART_ONLY':
           return { error: chartOnlyMessage(result.symbol) };
         case 'OFF_TICK':

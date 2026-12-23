@@ -15,8 +15,8 @@ import { t } from '../../../shared/i18n.ts';
 // The lists and their routes; returns the quotes' feed, every quote at once then those changed, for the page's live stream.
 export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchlists, priceAlerts, quotes, scanner }: { gateway: BrokerGateway; watchlists: WatchlistStore; priceAlerts: PriceAlertStore; quotes: QuoteFeed; scanner: Scanner }): LiveFeed {
   const state = (): WatchlistsState => ({ watchlists: watchlists.all(), instruments: gateway.instruments() });
-  const missingList = (reply: FastifyReply) => reply.code(404).send({ error: 'Liste introuvable.' } satisfies ApiErrorBody);
-  const missingSection = (reply: FastifyReply) => reply.code(404).send({ error: 'Section introuvable.' } satisfies ApiErrorBody);
+  const missingList = (reply: FastifyReply) => reply.code(404).send({ error: t('Liste introuvable.') } satisfies ApiErrorBody);
+  const missingSection = (reply: FastifyReply) => reply.code(404).send({ error: t('Section introuvable.') } satisfies ApiErrorBody);
   const release = (symbol: string) => releaseIfUnused(gateway, (s) => watchlists.listed(s) || priceAlerts.waitingOn(s), symbol);
 
   app.get(API.symbols, async (request, reply) => {
@@ -26,7 +26,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
       return await gateway.searchSymbols(query.q);
     } catch (failure) {
       request.log.warn(failure);
-      return reply.code(503).send({ error: `Recherche impossible : ${messageOf(failure)}` });
+      return reply.code(503).send({ error: t('Recherche impossible : {error}', { error: messageOf(failure) }) });
     }
   });
 
