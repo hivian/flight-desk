@@ -52,8 +52,10 @@ type Props = {
   // The shares named by voice, at their moment: typed in for the trader to check.
   // None on a new order: the one before goes.
   presetQty?: { qty: number | null; at: number } | null;
-  // Given, the price comes first, and this last, under the order's own options.
-  rest?: ReactNode;
+  // A stop for the position held, asked for from its line: its price, its kind and its shares, no other option.
+  stopAlone?: boolean;
+  // The stock's working orders, under it.
+  working?: ReactNode;
 };
 
 // An order alone, without the trade tool: a stop or a target added to a position afterwards, an exit in part, or an
@@ -61,7 +63,7 @@ type Props = {
 // quantity by default. Its prices show as dashed lines on the chart, dragged there as well as typed here; at the market
 // the order itself has none.
 export function SimpleOrder(props: Props) {
-  const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null, rest = null } = props;
+  const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null, stopAlone = false, working = null } = props;
   const [typedQty, setTypedQty] = useState<number | null>(presetQty?.qty ?? null);
   // Prepared from elsewhere (by voice, from « Maintenant »): its price and its size in view, on a phone too, where they are
   // under the fold and the price of a stop is left to the trader.
@@ -88,7 +90,8 @@ export function SimpleOrder(props: Props) {
   // A limit or a stop limit, and its target leg: a plain stop never (triggered in the pre-market, it waits for the open).
   // Only a US stock has extended hours: elsewhere the box is not shown at all.
   const extendedMarket = hasExtendedHours(instrument);
-  const extended = outsideRth && extendedMarket && (orderType === 'LMT' || orderType === 'STPLMT');
+  // Ticked for another order, and out of sight on a stop alone: it does not leave with it.
+  const extended = !stopAlone && outsideRth && extendedMarket && (orderType === 'LMT' || orderType === 'STPLMT');
   // A cryptocurrency: in fractions of a coin, bought at the market for an amount, no stop order nor legs (IBKR's rules).
   const crypto = isCryptoSymbol(instrument.symbol);
   const unit = crypto ? (cryptoTicker(instrument.symbol) ?? instrument.symbol) : t('actions');
@@ -96,16 +99,19 @@ export function SimpleOrder(props: Props) {
   // Against a position held, its whole quantity by default; bought for an amount, what it is worth at the last price.
   const qty = byAmount ? (amount !== null && lastPrice ? amount / lastPrice : null) : (typedQty ?? (held !== 0 && held > 0 === (action === 'SELL') ? Math.abs(held) : null));
   const priceText = (value: number) => formatPrice(value, tickOf);
-  const typeOptions = crypto ? typeOptionsOf().filter((o) => o.value !== 'STP' && o.value !== 'STPLMT') : typeOptionsOf();
+  const isStop = (type: OrderType) => type === 'STP' || type === 'STPLMT';
+  const typeOptions = typeOptionsOf().filter(({ value }) => (stopAlone ? isStop(value) : !crypto || !isStop(value)));
   // A stop limit's limit: typed, else half a percent past the stop on the side the order fills.
   const stopLimit = orderType === 'STPLMT';
   const limitPrice = stopLimit ? (typedLimit ?? (price === null ? null : snapToTick(price * (1 + ((action === 'SELL' ? -1 : 1) * STOP_LIMIT_GAP_PCT) / 100), tickOf))) : null;
   const { closes, stop, target, ...readiness } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice, limitConfig });
-  const blocker = props.frozen ?? readiness.blocker;
+  // More than the position holds is no stop for it: the rest would open one the other way.
+  const beyond = stopAlone && !closes && qty !== null ? t('Ta position n’est que de {held} {unit}.', { held: formatQty(Math.abs(held)), unit }) : null;
+  const blocker = props.frozen ?? beyond ?? readiness.blocker;
   // The time in force is an entry's to choose: an exit stays until cancelled, one at the market goes for the day.
   const offersTif = !closes && !market && !crypto;
   // A stop on the position held may trail, at its distance from the last price now.
-  const trailable = closes && orderType === 'STP';
+  const trailable = !stopAlone && closes && orderType === 'STP';
   const trail = trailable && trailUnit !== null && price !== null && lastPrice !== null ? trailFrom(lastPrice, price, trailUnit, tickOf) : null;
   const typeWord = trail ? t('stop suiveur') : ORDER_TYPE_COPY[orderType].word;
   // The price it fills at, the last one at the market: what its stop and target stand from.
@@ -153,28 +159,31 @@ export function SimpleOrder(props: Props) {
     onLegChange('target', null);
   }
 
-  const options = (
-    <div className="grid gap-2">
-      <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
-      <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />
-      {offersTif && <TifChoice value={tif} onChange={setTif} />}
-      {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
-      {trailable && <TrailBox unit={trailUnit} trail={trail} tickOf={tickOf} onChange={setTrailUnit} />}
-    </div>
-  );
+  const typeChoice = <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />;
 
   return (
     <>
-      <fieldset disabled={submission.busy} className="contents">
-        <Section title={rest ? null : t('Ordre simple')}>
-          {!rest && options}
-          <div ref={figures} className={`grid gap-1.5 ${rest ? '' : 'mt-3'}`}>
+      {/* A stop alone is shorter than its window: the send button's line is the only one under it. */}
+      <fieldset disabled={submission.busy} className={`contents ${stopAlone ? '[&>section]:border-b-0' : ''}`}>
+        <Section title={stopAlone ? null : t('Ordre simple')}>
+          {!stopAlone && (
+            <div className="grid gap-2">
+              <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
+              {typeChoice}
+              {offersTif && <TifChoice value={tif} onChange={setTif} />}
+              {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
+              {trailable && <TrailBox unit={trailUnit} trail={trail} tickOf={tickOf} onChange={setTrailUnit} />}
+            </div>
+          )}
+          <div ref={figures} className={`grid gap-1.5 ${stopAlone ? '' : 'mt-3'}`}>
             {!market && (
               <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onStep={price === null ? undefined : (direction) => onPriceChange(stepPrice(price, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
                 if (parsed !== null) onPriceChange(snapToTick(parsed, tickOf));
               }} />
             )}
+            {/* Over the limit it brings: it stays under the finger. */}
+            {stopAlone && typeChoice}
             {stopLimit && (
               <NumberField label={t('Limite')} value={limitPrice === null ? '' : priceText(limitPrice)} onStep={limitPrice === null ? undefined : (direction) => setTypedLimit(stepPrice(limitPrice, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
@@ -191,7 +200,7 @@ export function SimpleOrder(props: Props) {
             )}
             {byAmount && qty !== null && <p className="text-right text-2xs text-ink-2">{t('≈ {qty} {unit} au dernier cours', { qty: formatQty(Math.round(qty * 1e8) / 1e8), unit })}</p>}
           </div>
-          {!closes && !crypto && (
+          {!closes && !crypto && !stopAlone && (
             <div className="mt-3 grid gap-1.5">
               {(['stop', 'target'] as const).map((leg) => {
                 const level = legs[leg];
@@ -220,16 +229,16 @@ export function SimpleOrder(props: Props) {
               )}
             </div>
           )}
-          {position !== null && (
+          {position !== null && !stopAlone && (
             <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
               <PositionSize notional={position} pct={(position / account.nav) * 100} currency={account.baseCurrency} local={{ currency: instrument.currency, fxToBase: fx }} />
             </dl>
           )}
-          <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>
+          {/* On a stop alone, over the send button is enough. */}
+          {!stopAlone && <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>}
         </Section>
-        {rest && <Section title={null}>{options}</Section>}
       </fieldset>
-      {rest}
+      {working}
       <div className={SEND_FOOT}>
         <SendBar
           blocker={blocker}
@@ -239,7 +248,7 @@ export function SimpleOrder(props: Props) {
           submission={submission}
           // An exit, a stop or a target against the position held leaves at the click: the summary is for what opens one.
           onReview={() => (closes ? void send() : setReviewing(true))}
-          slide={phone && closes}
+          slide={phone && (closes || stopAlone)}
         />
         <Dialog open={reviewing && blocker === null && !submission.busy} label={t("Confirmation de l'ordre")} onClose={() => setReviewing(false)} className={RECAP_WINDOW}>
           <Confirmation mode={choice} onConfirm={() => void send()} onBack={() => setReviewing(false)}>

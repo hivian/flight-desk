@@ -276,7 +276,8 @@ export function Chart(props: Props) {
   const ordered = useRef(false);
   const levels = useEffectEvent(() => (plan && props.planShown ? [plan.entry, plan.stop, plan.target] : []));
   useEffect(() => {
-    if (!chart || !dataset || (!ordering && !ordered.current)) return;
+    // Its own candles in: around the last price of the stock before, they would be out of the axis.
+    if (!chart || dataset !== `${instrument.symbol}|${props.period}` || (!ordering && !ordered.current)) return;
     ordered.current = ordering;
     if (ordering) return showOrder(chart, props.priceScale, levels());
     setPriceScale(chart, props.priceScale);

@@ -61,8 +61,8 @@ type Props = {
   onPlanOrderTypeChange: (orderType: OrderType) => void;
   // Asked by voice through Hermes, each at its moment: the order alone's shares, a working order's cancel to confirm.
   presetQty?: { qty: number | null; at: number } | null;
-  // The rest of the order set by what opened the window (a stop for a position): its price first, the rest under it.
-  priceFirst?: boolean;
+  // A stop for the position held, asked for from its line: its price, its kind and its shares, no other option.
+  stopAlone?: boolean;
   cancelAsked?: { orderId: string; at: number } | null;
 };
 
@@ -71,7 +71,7 @@ type Props = {
 export function Ticket(props: Props) {
   const report = nextEarnings(props.company, new Date().toISOString().slice(0, 10));
   const soon = report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS ? t('Résultats {when}', { when: report.text }) : null;
-  const { instrument, lastPrice, account, sizing, limitConfig, plan, submission, priceFirst = false } = props;
+  const { instrument, lastPrice, account, sizing, limitConfig, plan, submission, stopAlone = false } = props;
   const orderType = props.planOrderType;
   const setOrderType = props.onPlanOrderTypeChange;
   const [review, setReview] = useState<Review | null>(null);
@@ -113,23 +113,7 @@ export function Ticket(props: Props) {
   const held = account.positions.find((p) => p.symbol === instrument.symbol)?.qty ?? 0;
   const priceText = (price: number) => formatPrice(price, tickOf);
 
-  // What comes over the order alone: its working orders, and the trade tool.
-  const rest = (
-    <>
-      <PendingOrders key={instrument.symbol} orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />
-
-      {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
-          A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
-      {!crypto && (
-        <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
-          <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
-          <span>
-            {t('Ordre avec stop et objectif')} <span className="max-desk:hidden">{t('(outil sur le graphique)')}</span>
-          </span>
-        </label>
-      )}
-    </>
-  );
+  const working = <PendingOrders key={instrument.symbol} orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />;
 
   const openReview = () => {
     if (!plan || !exposure || blocker) return;
@@ -174,7 +158,7 @@ export function Ticket(props: Props) {
   return (
     <div className="flex min-h-full flex-col">
       {/* On a phone the top bar names the stock and the window's title gives its price: only what they do not say is kept. */}
-      <header className={`flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3 max-desk:py-2 ${priceFirst || (held === 0 && !soon) ? 'max-desk:hidden' : ''}`}>
+      <header className={`flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3 max-desk:py-2 ${stopAlone || (held === 0 && !soon) ? 'max-desk:hidden' : ''}`}>
         <div className="min-w-0">
           <p className="text-figure font-bold max-desk:hidden">{instrument.symbol}</p>
           <p className="truncate text-2xs text-muted">
@@ -199,11 +183,23 @@ export function Ticket(props: Props) {
         </div>
       </header>
 
-      {!priceFirst && rest}
+      {!stopAlone && working}
+
+      {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
+          A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
+      {!crypto && !stopAlone && (
+        <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
+          <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
+          <span>
+            {t('Ordre avec stop et objectif')} <span className="max-desk:hidden">{t('(outil sur le graphique)')}</span>
+          </span>
+        </label>
+      )}
 
       {crypto || !props.planShown ? (
         <SimpleOrder
-          rest={priceFirst ? rest : null}
+          stopAlone={stopAlone}
+          working={stopAlone && working}
           instrument={instrument}
           account={account}
           limitConfig={limitConfig}
