@@ -123,11 +123,11 @@ describe('a turn of the spoken conversation', () => {
 
   it('says which part failed: the ears, Hermes, or the voice not set; a view it cannot read is refused', async () => {
     const deaf = await (await desk({ ears: false })).turn();
-    expect(deaf.statusCode).toBe(502);
+    expect(deaf.statusCode).toBe(503);
     expect(deaf.json().error).toMatch(/reconnaissance vocale ne répond pas : .*a coupé la connexion/);
     const down = await desk({ words: ['Où est le support ?', 'Tu m’entends ?'], hermesStatus: 500 });
     const refused = await down.turn();
-    expect(refused.statusCode).toBe(502);
+    expect(refused.statusCode).toBe(503);
     expect(refused.json().error).toMatch(/Hermes ne répond pas de vive voix : Hermes a répondu 500/);
     // Asked again, the words Hermes never answered are not in the conversation.
     await down.turn();

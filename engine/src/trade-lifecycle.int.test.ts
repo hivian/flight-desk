@@ -270,7 +270,7 @@ describe('when things go wrong', () => {
     const order = OrderRequest.parse(airbusOrder({ ...TTE, qty: 120 }));
     const post = () => server.inject({ method: 'POST', url: API.orders, payload: order });
 
-    expect((await post()).statusCode).toBe(502);
+    expect((await post()).statusCode).toBe(503);
     expect(failing.account().orders.filter((o) => o.symbol === 'TTE')).toEqual([]);
     expect((await post()).statusCode).toBe(200);
     expect((await post()).json<OrderPlaced>().replayed).toBe(true);

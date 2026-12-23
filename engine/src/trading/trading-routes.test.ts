@@ -74,6 +74,6 @@ describe('order outcomes as the page reads them', () => {
       if (said) expect(body!.error).toMatch(said);
       else expect(body).toBeUndefined();
     }
-    expect(CHANGE_STATUS).toEqual({ done: 204, unknown_order: 404, not_owned: 403, off_tick: 400, refused: 409, broker_error: 502 });
+    expect(CHANGE_STATUS).toEqual({ done: 204, unknown_order: 404, not_owned: 403, off_tick: 400, refused: 409, broker_error: 503 });
   });
 });

@@ -284,13 +284,13 @@ describe('an IBKR account in euros, on margin', () => {
 });
 
 describe('POST /api/orders when things go wrong', () => {
-  it('answers 502 with resend guidance when the broker fails, then places the resent order once', async () => {
+  it('answers 503 with resend guidance when the broker fails, then places the resent order once', async () => {
     const broker = new ScriptedBroker({ failures: 1 });
     const server = serverOn(broker, db);
     const order = airbusOrder();
 
     const failed = await post(order, server);
-    expect(failed.statusCode).toBe(502);
+    expect(failed.statusCode).toBe(503);
     expect(failed.json().error).toBe(
       "Le courtier n'a pas confirmé l'ordre (connexion perdue). Il est peut-être parti : renvoie le même ordre, il ne sera pas doublé.",
     );
@@ -455,7 +455,7 @@ describe('changing pending orders', () => {
     await post(airbusOrder(), server);
 
     const refused = await cancel('SIM-1-AIR-entry', server);
-    expect(refused.statusCode).toBe(502);
+    expect(refused.statusCode).toBe(503);
     expect(changes()).toEqual([
       { id: 'SIM-1-AIR-entry', change: 'cancel', price: null, error: '10148 OrderId 3 that needs to be cancelled cannot be cancelled' },
     ]);

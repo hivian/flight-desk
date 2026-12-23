@@ -66,6 +66,13 @@ describe('the voice bar', () => {
     expect([talk.mock.calls.length, close.mock.calls.length]).toEqual([1, 1]);
   });
 
+  it('tells a failed turn over the bar, which goes on saying what Hermes does and what the key does', () => {
+    render(<VoiceBar voice={voiceWith({ state: 'waiting', error: 'Hermes ne répond pas.', heard: 'où est le support' })} />);
+    expect(screen.getByRole('alert').textContent).toBe('Hermes ne répond pas.');
+    expect(screen.getByRole('status').textContent).toBe('Hermes attendParlerCtrl+E×');
+    expect(screen.getByLabelText('Ce que Hermes a entendu')).toBeTruthy();
+  });
+
   it('shows neither words nor cards before Hermes has heard anything, and nothing at all once closed', () => {
     const { rerender, container } = render(<VoiceBar voice={voiceWith({})} />);
     expect(screen.queryByLabelText('Ce que Hermes a entendu')).toBeNull();

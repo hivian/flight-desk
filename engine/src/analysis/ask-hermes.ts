@@ -1,5 +1,6 @@
 import { msg, t } from '../../../shared/i18n.ts';
 import type { AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
+import { BEHIND_FAILED } from '../http.ts';
 import { hermesNotifier } from '../monitor/hermes.ts';
 import type { RouteTarget } from '../settings/hermes-settings.ts';
 import type { AnalysisStore } from './analysis-store.ts';
@@ -17,7 +18,7 @@ export const analysisMessage = ({ id, symbol, period, kind, question }: ChartAna
 
 // fundamentalsReady: whether Eulerpool's key is given; a desk without the reader (the tests) takes it as given.
 type AskDeps = { analyses: AnalysisStore; hermes: { analysisTarget: () => RouteTarget | null }; now: () => number; fundamentalsReady?: () => boolean };
-export type Asked = { analysis: ChartAnalysis } | { error: string; status: 409 | 502 };
+export type Asked = { analysis: ChartAnalysis } | { error: string; status: 409 | typeof BEHIND_FAILED };
 
 // An analysis asked of Hermes, from the desk's buttons or from his own voice: kept as pending, then sent to his
 // analysis route, signed. Not received, never answered: the request is not kept to wait for nothing.
@@ -31,7 +32,7 @@ export async function askHermes({ analyses, hermes, now, fundamentalsReady = () 
     await hermesNotifier(target, now)({ key: `analysis:${analysis.id}`, message: analysisMessage(analysis) });
   } catch (failure) {
     analyses.remove(analysis.id);
-    return { error: t('Hermes n’a pas reçu la demande : {error}', { error: failure instanceof Error ? failure.message : String(failure) }), status: 502 };
+    return { error: t('Hermes n’a pas reçu la demande : {error}', { error: failure instanceof Error ? failure.message : String(failure) }), status: BEHIND_FAILED };
   }
   return { analysis };
 }

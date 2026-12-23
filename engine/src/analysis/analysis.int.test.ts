@@ -344,7 +344,7 @@ describe('chart analyses', () => {
       expect(received[0]!.headers['x-webhook-signature-v2']).toMatch(/^[0-9a-f]{64}$/);
 
       target = { ...target, url: `http://${HOST}:${port}/down` };
-      expect((await app.inject({ method: 'POST', url: API.analyses, payload: request })).statusCode).toBe(502);
+      expect((await app.inject({ method: 'POST', url: API.analyses, payload: request })).statusCode).toBe(503);
       expect((await app.inject(`${API.analyses}?symbol=AIR`)).json<ChartAnalysis[]>().map((a) => a.id)).toEqual([analysis.id]);
 
       const drawing = { id: '9b1e2f30-7c4d-4e5f-8a6b-1c2d3e4f5a6b', symbol: 'AIR', tool: 'horizontalStraightLine' as const, points: [{ timestamp: SIMULATED_NOW, value: 140 }], text: null };

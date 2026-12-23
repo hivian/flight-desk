@@ -6,6 +6,10 @@ import { msg, t } from '../../shared/i18n.ts';
 
 export const INVALID_REQUEST = msg('Requête invalide.');
 
+// The desk answered, something behind it did not: the broker, Hermes, a mail server. Neither 502 nor 504, which Cloudflare
+// answers with a page of its own: the trader would read a number in place of the reason.
+export const BEHIND_FAILED = 503;
+
 // A request's body or query read through its schema; a refused one is answered 400 with the first issue, and null comes
 // back: the route then returns the reply as is.
 export function parsed<T extends z.ZodType>(schema: T, value: unknown, reply: FastifyReply): z.output<T> | null {

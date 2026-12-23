@@ -2,7 +2,7 @@ import { recordOf } from '../../../shared/analysis-record.ts';
 import type { FastifyInstance } from 'fastify';
 import { AnalysisRequest, DrawingsQuery, PageId } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
-import { parsed } from '../http.ts';
+import { BEHIND_FAILED, parsed } from '../http.ts';
 import type { createDrawingStore } from '../drawings/drawing-store.ts';
 import { askHermes } from './ask-hermes.ts';
 import type { AnalysisStore } from './analysis-store.ts';
@@ -52,7 +52,7 @@ export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawing
     }
     const asked = await askHermes({ analyses, hermes, now, fundamentalsReady }, body);
     if ('error' in asked) {
-      if (asked.status === 502) request.log.warn(asked.error);
+      if (asked.status === BEHIND_FAILED) request.log.warn(asked.error);
       return reply.code(asked.status).send({ error: asked.error });
     }
     return reply.code(201).send(asked.analysis);

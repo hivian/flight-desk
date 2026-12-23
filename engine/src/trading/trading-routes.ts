@@ -6,7 +6,7 @@ import { AnyOrderRequest, LimitChange, lotMessage, ObservationStart, OrderChange
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { QuoteFeed } from '../broker/quote-feed.ts';
 import type { Desk } from '../desk.ts';
-import { parsed, type LiveFeed } from '../http.ts';
+import { BEHIND_FAILED, parsed, type LiveFeed } from '../http.ts';
 import { cancelOrder, changeOrderPrice, changeOrderQty, closePosition, mergeOrders, type OrderChangeResult } from './order-changes.ts';
 import { placeOrder, type PlaceOrderResult } from './place-order.ts';
 import { placeSimpleOrder } from './place-simple.ts';
@@ -26,11 +26,11 @@ export const STATUS: Record<PlaceOrderResult['kind'], number> = {
   locked: 409,
   placed: 200,
   refused: 409,
-  broker_error: 502,
+  broker_error: BEHIND_FAILED,
   exit_refused: 409,
-  exit_unconfirmed: 502,
-  pair_failed: 502,
-  rest_failed: 502,
+  exit_unconfirmed: BEHIND_FAILED,
+  pair_failed: BEHIND_FAILED,
+  rest_failed: BEHIND_FAILED,
 };
 
 // simulated: the order went to the Simulation, not to IBKR; its refusals say so.
@@ -127,7 +127,7 @@ export const CHANGE_STATUS: Record<OrderChangeResult['kind'], number> = {
   not_owned: 403,
   off_tick: 400,
   refused: 409,
-  broker_error: 502,
+  broker_error: BEHIND_FAILED,
 };
 
 export function changeError(result: OrderChangeResult): ApiErrorBody | undefined {
