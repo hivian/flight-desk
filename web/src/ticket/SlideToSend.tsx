@@ -51,8 +51,9 @@ export function SlideToSend({ label, waiting = null, disabled, danger, onSend }:
   return (
     <div ref={track} className={`relative h-14 overflow-hidden rounded-control border bg-field select-none ${disabled ? 'border-rule' : 'border-edge'}`}>
       <span className="absolute inset-y-0 right-2 left-[64px] grid content-center text-center leading-tight" style={{ opacity: 1 - at }}>
-        {label && <span className={`line-clamp-2 font-bold ${disabled ? 'text-muted' : 'text-ink'}`}>{label}</span>}
-        <span className={label ? 'text-2xs text-muted' : `text-base font-bold ${disabled ? 'text-muted' : 'text-ink'}`}>{hint}</span>
+        {/* Tight, for two lines and the hint to fit: squeezed, the second one lost its commas' tails and 140,30 read 140.30. */}
+        {label && <span className={`line-clamp-2 pb-0.5 leading-[1.1] font-bold ${disabled ? 'text-muted' : 'text-ink'}`}>{label}</span>}
+        <span className={label ? 'text-2xs leading-none text-muted' : `text-base font-bold ${disabled ? 'text-muted' : 'text-ink'}`}>{hint}</span>
       </span>
       <div
         role="slider"

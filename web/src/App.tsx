@@ -603,9 +603,10 @@ export function App() {
     limits: { label: t('Règles'), content: () => <LimitsView config={limitConfig} onChanged={replaceLimits} currency={baseCurrency} /> },
   };
   const other = view === 'chart' ? null : views[view];
+  // The window holds the stop alone while there is a position for it to close.
+  const stopAlone = stopFor === instrument.symbol && !planShown && closesPosition(heldOfShown, actionOf(simple.side));
   // What stands over a phone's tabs, for what floats at the foot of the screen to sit above it: the ticket's send button,
   // or the chart's two rows, one on the whole screen.
-  const stopFirst = stopFor === instrument.symbol && !planShown;
   const dock = !phone || view !== 'chart' ? 0 : orderOpen ? SEND_DOCK : shownFront !== null ? 0 : full ? FULL_DOCK : CHART_DOCK;
 
   return (
@@ -862,7 +863,7 @@ export function App() {
                 <circle cx="2" cy="2" r="1" /><circle cx="2" cy="5" r="1" /><circle cx="2" cy="8" r="1" />
                 <circle cx="6" cy="2" r="1" /><circle cx="6" cy="5" r="1" /><circle cx="6" cy="8" r="1" />
               </svg>
-              {stopFirst && simple.orderType === 'STP' ? t('Préparer un stop') : t('Ordre')}
+              {stopAlone ? t('Préparer un stop') : t('Ordre')}
             </h2>
             {/* Pulled open, the window covers the chart and its price axis. */}
             {phone && lastPrice !== null && (
@@ -921,7 +922,7 @@ export function App() {
                 simple.setSide(side);
                 plan.flip(side, tickOf);
               }}
-              priceFirst={stopFirst}
+              stopAlone={stopAlone}
               presetQty={voiceQty?.symbol === instrument.symbol ? voiceQty : null}
               cancelAsked={cancelAsked}
             />

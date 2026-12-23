@@ -232,6 +232,7 @@ export const EN: Record<string, string | Plural> = {
   'Ouvre une position, stop à {stop}.': 'Opens a position, stop at {stop}.',
   'Ouvre une position, stop à {stop}, objectif à {target}.': 'Opens a position, stop at {stop}, target at {target}.',
   'Ouvre une position sans stop attaché.': 'Opens a position without an attached stop.',
+  'Ta position n’est que de {held} {unit}.': 'Your position is only {held} {unit}.',
   'Ouvre une position sans stop attaché, objectif à {target}.': 'Opens a position without an attached stop, target at {target}.',
   'Ordre simple': 'Single order',
   'Montant ({currency})': 'Amount ({currency})',

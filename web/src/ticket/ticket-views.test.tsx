@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.ts';
+import type { Account, Instrument, OrderType, WorkingOrder } from '../../../shared/schemas.ts';
 import { DEFAULT_LIMIT_CONFIG, NO_RISK, sizePlan, tickRule } from '../../../shared/risk.ts';
 import { PendingOrders } from './PendingOrders.tsx';
 import { SimpleOrder } from './SimpleOrder.tsx';
@@ -112,6 +112,50 @@ describe('ticket views', () => {
     expect(vi.mocked(sent.send).mock.calls[0]![0]).toMatchObject({ kind: 'simple', mode: 'paper', symbol: 'AIR', action: 'SELL', orderType: 'STP', price: 149, qty: 30, stop: null, target: null });
     expect(onConfirmed).toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: "Confirmation de l'ordre" })?.hasAttribute('open') ?? false).toBe(false);
+  });
+
+  it('keeps a stop alone to its price, its kind and its shares, and sends nothing ticked on the order before it', async () => {
+    const MSFT = { ...AIR, symbol: 'MSFT', currency: 'USD', exchange: 'NASDAQ' } as Instrument;
+    const holding = { ...account(30), positions: [{ symbol: 'MSFT', currency: 'USD', qty: 30, avgCost: 150, marketPrice: 152, tracked: true }] } as unknown as Account;
+    const sent = submission();
+    function Window({ stopAlone }: { stopAlone: boolean }) {
+      const [orderType, setOrderType] = useState<OrderType>('STP');
+      return (
+        <SimpleOrder
+          instrument={MSFT} account={holding} limitConfig={DEFAULT_LIMIT_CONFIG} lastPrice={152} tickOf={tickOf} side="SHORT" onSideChange={vi.fn()} orderType={orderType} onOrderTypeChange={setOrderType}
+          price={149} onPriceChange={vi.fn()} legs={{ stop: null, target: null }} onLegChange={vi.fn()} submission={sent} onConfirmed={vi.fn()} stopAlone={stopAlone} working={stopAlone && <p>En attente</p>}
+        />
+      );
+    }
+    const { rerender } = render(<Window stopAlone={false} />);
+    const pick = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Stop suiveur/ }));
+    pick('Stop limite');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hors séance' }));
+    pick('Stop');
+
+    rerender(<Window stopAlone />);
+    const kinds = () => screen.getAllByRole('radio').map((radio) => radio.textContent);
+    const fields = () => screen.getAllByRole('textbox').map((field) => (field as HTMLInputElement).labels![0]!.textContent);
+    expect([kinds(), fields(), screen.queryAllByRole('checkbox')]).toEqual([['Stop', 'Stop limite'], ['Prix', 'Actions'], []]);
+    expect(screen.getByText('En attente')).toBeTruthy();
+    const leave = async () => {
+      vi.mocked(sent.send).mockClear();
+      fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 MSFT/ }));
+      await waitFor(() => expect(sent.send).toHaveBeenCalledTimes(1));
+      return vi.mocked(sent.send).mock.calls[0]![0];
+    };
+    const stop = await leave();
+    expect(stop).toMatchObject({ orderType: 'STP', action: 'SELL', price: 149, qty: 30, outsideRth: false });
+    expect(stop).not.toHaveProperty('trail');
+    pick('Stop limite');
+    expect(fields()).toEqual(['Prix', 'Limite', 'Actions']);
+    expect(await leave()).toMatchObject({ orderType: 'STPLMT', price: 149, limitPrice: 148.26, outsideRth: false });
+    // More shares than held: held back, and never offered a stop and a target of its own.
+    fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '40' } });
+    expect(screen.getByRole('status').textContent).toBe('Ta position n’est que de 30 actions.');
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Vendre/ }).disabled).toBe(true);
+    expect(screen.queryAllByRole('checkbox')).toEqual([]);
   });
 
   it('asks for the summary before an order that opens a position, and shows what its stop and target commit', async () => {

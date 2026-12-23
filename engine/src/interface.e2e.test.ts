@@ -1491,34 +1491,54 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await context.close();
   });
 
-  it('prepares a stop on a phone from its price, the shares without one typed in, the rest of the order under it', async () => {
+  it('prepares a stop on a phone with its price, its kind and its shares alone, in view without a scroll over its own candles', async () => {
     const broker = new ScriptedBroker({ now: Date.now });
     const account = broker.account.bind(broker);
-    const held = account().positions[0]!;
+    // Not the stock the chart opens on: the window comes up while its candles are still those of the one before.
+    const held = account().positions.find((each) => each.symbol === 'AIR')!;
     broker.account = () => ({ ...account(), orders: account().orders.filter((each) => each.symbol !== held.symbol) });
     const desk = await serveDesk(openDatabase(':memory:'), broker, WEB_ROOT);
     const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
     await mantraRead(context);
+    // Every price the chart writes, a frame's passing ones too.
+    await context.addInitScript(() => {
+      const written: string[] = Object.assign(window, { written: [] }).written;
+      const write = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (...text) {
+        written.push(text[0]);
+        write.apply(this, text);
+      };
+    });
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     await phone.goto(desk.url);
-    await phone.getByRole('button', { name: 'Préparer un stop' }).first().tap();
+    await phone.getByRole('button', { name: 'Préparer un stop' }).tap();
     const ticket = phone.getByRole('dialog', { name: 'Ordre', exact: true });
-    const price = ticket.getByRole('textbox', { name: 'Prix', exact: true });
-    await price.waitFor();
     await ticket.getByRole('heading', { name: 'Préparer un stop' }).waitFor();
-    const top = async (locator: Locator) => (await locator.boundingBox())!.y;
-    const rows = [price, ticket.getByRole('textbox', { name: 'Actions' }), ticket.getByRole('radiogroup', { name: 'Sens' }), ticket.getByRole('radiogroup', { name: "Type d'ordre" }), ticket.getByLabel('Ordre avec stop et objectif')];
-    const heights = await Promise.all(rows.map(top));
+    await phone.waitForTimeout(SETTLE_MS);
+    const price = ticket.getByRole('textbox', { name: 'Prix', exact: true });
+    const shares = ticket.getByRole('textbox', { name: 'Actions' });
+    const kind = ticket.getByRole('radiogroup', { name: "Type d'ordre" });
+    const heights = await Promise.all([price, kind, shares].map(async (each) => (await each.boundingBox())!.y));
     expect(heights).toEqual([...heights].sort((a, b) => a - b));
-    expect(await rows[1]!.inputValue()).toBe(String(Math.abs(held.qty)));
+    expect(await ticket.getByRole('radio').allTextContents()).toEqual(['Stop', 'Stop limite']);
     expect(await ticket.getByRole('radio', { name: 'Stop', exact: true }).isChecked()).toBe(true);
-    // Its price is the trader's to give: at the last one it would go off at once.
+    expect(await ticket.getByRole('checkbox').count()).toBe(0);
+    expect(await shares.inputValue()).toBe(String(held.qty));
+    // Its price is the trader's to give: at the last one it would go off at once. The limit of a stop limit comes in view too.
     await price.fill(String(Math.round(held.marketPrice * 0.9)));
-    const thumb = ticket.getByRole('slider');
-    expect(await thumb.getAttribute('aria-disabled')).toBe('true');
-    await ticket.locator('[data-read-through]').evaluate((each) => each.scrollTo(0, each.scrollHeight));
-    await expect.poll(() => thumb.getAttribute('aria-disabled')).toBe('false');
+    await ticket.getByRole('radio', { name: 'Stop limite' }).tap();
+    await ticket.getByRole('textbox', { name: 'Limite' }).waitFor();
+    expect(await ticket.locator('[data-read-through]').evaluate((each) => each.scrollHeight - each.clientHeight)).toBe(0);
+    expect(await ticket.getByRole('slider').getAttribute('aria-disabled')).toBe('false');
+    // The longest name an order takes: its two lines whole over the hint, a cut one reads 140.30 for 140,30.
+    const name = ticket.getByText(/^Vendre .* stop limite à /);
+    expect(await name.evaluate((each) => each.scrollHeight - each.clientHeight)).toBe(0);
+
+    // Apple under 195, then Airbus under 155: the axis never spread around the one with the candles of the other.
+    const axis = await phone.evaluate(() => (window as unknown as { written: string[] }).written.filter((text) => /^\d+,\d\d$/.test(text)).map((text) => Number(text.replace(',', '.'))));
+    expect(axis).toContain(held.avgCost);
+    expect(Math.max(...axis)).toBeLessThan(200);
     await context.close();
     await desk.app.close();
   });
