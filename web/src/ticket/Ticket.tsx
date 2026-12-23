@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { chartOnlyMessage, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { NO_RISK, tickRule, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { DEFAULT_RISK_PCT, tickRule, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours, type Tif, type Trail, type TrailUnit } from '../../../shared/schemas.ts';
 import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
 import { formatCount, formatMoney, formatPrice } from '../format.ts';
@@ -168,7 +168,7 @@ export function Ticket(props: Props) {
     if (!placed) return;
     setSetup(null);
     // The next order is sized anew.
-    props.onRiskPctChange(NO_RISK);
+    props.onRiskPctChange(DEFAULT_RISK_PCT);
   }
 
   return (

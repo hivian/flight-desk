@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
-import { measuredPlan, NO_RISK, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
+import { DEFAULT_RISK_PCT, measuredPlan, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
 import { byLength, isPreset } from '../../shared/periods.ts';
 import { chartOnly, DEFAULT_CURRENCY, isCryptoSymbol, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis, type CoachingNote, type Period, type NoticeTarget } from '../../shared/schemas.ts';
 import { actionOf, closesPosition } from '../../shared/orders.ts';
@@ -113,7 +113,7 @@ export function App() {
   const ticketDrewPlan = useRef(false);
   const analysisBridge = useRef<AnalysisBridge | null>(null);
   const [quote, setQuote] = useState<{ symbol: string; price: number } | null>(null);
-  const [riskPct, setRiskPct] = useState(NO_RISK);
+  const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
   // The plan's order type, one for the chart's box and the ticket.
   const [planOrderType, setPlanOrderType] = useState<OrderType>('MKT');
   const [view, setShownView] = useState<View>('chart');
@@ -359,9 +359,9 @@ export function App() {
     setRiskPct(pct);
     plan.edit((current) => (current?.shares === undefined ? current : { ...current, shares: undefined }));
   };
-  // A trade just posed: at the market, its size left to the trader, nothing of the one before.
+  // A trade just posed: at the market, on the default risk, nothing of the one before.
   const newTrade = () => {
-    sizeByRisk(NO_RISK);
+    sizeByRisk(DEFAULT_RISK_PCT);
     setPlanOrderType('MKT');
   };
   const sizeByShares = (qty: number) => plan.edit((current) => current && { ...current, shares: qty });
@@ -392,7 +392,7 @@ export function App() {
     if (phone && unknown === null) setTicketOpen(false);
     openHermes(true);
   };
-  const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }, risk = NO_RISK) => {
+  const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }, risk = DEFAULT_RISK_PCT) => {
     setRiskPct(risk);
     // At the entry he gives, which is rarely the price of the moment.
     setPlanOrderType('LMT');
