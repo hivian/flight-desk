@@ -48,8 +48,9 @@ export function NoteEntry({ note, onSymbol, fresh = false }: { note: CoachingNot
         {fresh && <span className="rounded-full bg-rule px-2 font-bold text-ink">{t('Nouveau')}</span>}
         {note.symbol &&
           (onSymbol ? (
-            <button type="button" onClick={() => onSymbol(note.symbol!)} title={t('Ouvrir le graphique de {symbol}', { symbol: note.symbol })} className="touch rounded-control border border-rule px-1.5 font-bold text-ink-2 hover:text-ink">
-              {note.symbol}
+            <button type="button" onClick={() => onSymbol(note.symbol!)} title={t('Ouvrir le graphique de {symbol}', { symbol: note.symbol })} className="touch flex items-center font-bold text-ink-2 hover:text-ink max-desk:-my-2.5">
+              {/* The frame hugs the ticker: a finger's 44 px stay around it, unseen, and push nothing away. */}
+              <span className="rounded-control border border-rule px-1.5">{note.symbol}</span>
             </button>
           ) : (
             <span className="font-bold text-ink-2">{note.symbol}</span>

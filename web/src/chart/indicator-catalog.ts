@@ -144,7 +144,7 @@ export const CATALOG = translated({
     pane: 'price',
     params: [{ label: msg('Bougies de chaque côté'), min: 1, max: 10, step: 1 }],
     defaults: [2],
-    lines: [msg('Hauts'), msg('Bas')],
+    lines: [msg('Plus hauts'), msg('Plus bas')],
     colors: [ROLE.signal, ROLE.band],
     dots: true,
   },
