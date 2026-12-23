@@ -875,7 +875,7 @@ export function App() {
               <Cross />
             </button>
           </div>
-          <div data-read-through className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${phone && !pulled ? 'touch-none' : ''}`}>
+          <div data-read-through className={`relative min-h-0 flex-1 overflow-y-auto overscroll-contain ${phone && !pulled ? 'touch-none' : ''}`}>
             <Ticket
               key={instrument.symbol}
               instrument={instrument}
