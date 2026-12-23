@@ -539,9 +539,9 @@
       var(--shadow-pop),
       0 0 26px color-mix(in oklab, var(--lamp-lit) 55%, transparent);
   }
-  /* What he is doing: paler than the lamp, which is left to the sound and to the next step. */
+  /* What he is doing, in the glass's ink: the lamp is left to the sound and to the next step. */
   .hermes-voice-state {
-    color: color-mix(in oklab, var(--lamp) 22%, white);
+    color: var(--lamp-ink);
   }
   /* The key's next step, lit; cutting Hermes off, quieter: he is at work. */
   .hermes-voice-step {
