@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
-import { distancePct, RISK_PRESETS, unsized, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
+import { distancePct, RISK_BAR, RISK_PRESETS, unsized, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
 import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal, trailText } from '../format.ts';
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
@@ -147,8 +147,17 @@ export function OutsideRthBox({ checked, market, onChange }: { checked: boolean;
   );
 }
 
+const { max: MOST_RISK, step: NOTCH, warned: WARNED_RISK } = RISK_BAR;
+// The bar's scale, in hundredths of its length: its first half holds what a trade usually risks, the second all the rest.
+const placeOf = (risk: number) => (risk <= WARNED_RISK ? (risk / WARNED_RISK) * 50 : 50 + ((risk - WARNED_RISK) / (MOST_RISK - WARNED_RISK)) * 50);
+const riskAt = (place: number) => (place <= 50 ? (place / 50) * WARNED_RISK : WARNED_RISK + ((place - 50) / 50) * (MOST_RISK - WARNED_RISK));
+const ARROWS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
+
+// Sized by the risk, a preset or a notch of the bar, or by the number of shares typed: the bar then stands at the risk they
+// make, between two notches if need be.
 export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange, onSharesChange }: SizeProps) {
   const byShares = sizing.shares !== undefined;
+  const risk = byShares ? (exposure?.riskPct ?? 0) : sizing.riskPct;
   return (
     <Section title={t('Taille')} aside={<span className="text-2xs text-muted">{byShares ? t('en nombre d’actions ; un risque la recalcule') : t('risque en % du capital')}</span>}>
       <Segmented
@@ -158,11 +167,42 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
         onChange={onRiskPctChange}
         size="sm"
       />
+      <div className="mt-2 flex items-center gap-3">
+        <input
+          type="range"
+          aria-label={t('Risque')}
+          aria-valuetext={formatPct(risk, 2)}
+          min={0}
+          max={100}
+          step="any"
+          value={placeOf(risk)}
+          onChange={(event) => onRiskPctChange(Math.round(riskAt(event.target.valueAsNumber) / NOTCH) * NOTCH)}
+          onKeyDown={(event) => {
+            const way = ARROWS[event.key];
+            if (way === undefined) return;
+            event.preventDefault();
+            const next = way > 0 ? Math.floor(risk / NOTCH) + 1 : Math.ceil(risk / NOTCH) - 1;
+            onRiskPctChange(Math.min(MOST_RISK, Math.max(0, next * NOTCH)));
+          }}
+          className="touch min-w-0 flex-1 touch-pan-y"
+        />
+        <output className="w-16 text-right font-bold tabular-nums">{formatPct(risk, 2)}</output>
+      </div>
+      <div aria-hidden className="mr-19 flex justify-between text-2xs text-muted">
+        {[0, 50, 100].map((place) => (
+          <span key={place}>{formatPct(riskAt(place), 0)}</span>
+        ))}
+      </div>
+      {risk > WARNED_RISK && (
+        <p className="mt-2 flex items-center gap-1.5 text-2xs text-warning">
+          <WarningIcon /> {t('Plus de {pct} du capital risqué sur un seul trade.', { pct: formatPct(WARNED_RISK, 0) })}
+        </p>
+      )}
       {exposure && (
         <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
           <dt className="sr-only">{t('Quantité')}</dt>
           <dd className="col-span-2 flex items-baseline gap-2 text-figure font-bold">
-            <SharesField shares={unsized(sizing) ? null : exposure.qty} onCommit={onSharesChange} /> {t('actions')}
+            <SharesField shares={unsized(sizing) ? null : exposure.qty} onType={onSharesChange} /> {t('actions')}
           </dd>
           {!unsized(sizing) && <ExposureLines exposure={exposure} currency={currency} local={local} />}
         </dl>
@@ -171,28 +211,26 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
   );
 }
 
-// The quantity, typed over: a whole number of shares, at least one; anything else puts the last one back.
-function SharesField({ shares, onCommit }: { shares: number | null; onCommit: (shares: number) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const commit = () => {
-    if (draft === null) return;
-    const parsed = parseDecimal(draft);
-    setDraft(null);
-    if (parsed !== null && Number.isInteger(parsed)) onCommit(parsed);
-  };
+// The quantity, typed over, each whole number of shares taken as it is typed; anything else, the last one is back on leaving.
+function SharesField({ shares, onType }: { shares: number | null; onType: (shares: number) => void }) {
+  // What is being typed, for the shares it stands for: sized another way meanwhile, the field shows the new ones.
+  const [draft, setDraft] = useState<{ text: string; shares: number | null } | null>(null);
   return (
     <input
       aria-label={t('Quantité')}
       inputMode="numeric"
-      value={draft ?? (shares === null ? '' : formatCount(shares))}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={commit}
+      value={draft && draft.shares === shares ? draft.text : shares === null ? '' : formatCount(shares)}
+      onChange={(event) => {
+        const text = event.target.value;
+        const typed = parseDecimal(text);
+        const whole = typed !== null && Number.isInteger(typed);
+        setDraft({ text, shares: whole ? typed : shares });
+        if (whole) onType(typed);
+      }}
+      onBlur={() => setDraft(null)}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') {
-          event.preventDefault();
-          commit();
-        }
-        if (event.key === 'Escape') setDraft(null);
+        if (event.key === 'Enter') event.preventDefault();
+        if (event.key === 'Enter' || event.key === 'Escape') setDraft(null);
       }}
       className="field w-28 px-2 py-0.5 text-right tabular-nums"
     />

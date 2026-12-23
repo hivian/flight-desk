@@ -1684,14 +1684,33 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(() => stopField.inputValue()).toBe((stopBefore - 1).toFixed(2).replace('.', ','));
     expect(await sendLabel()).toBe(sizedFirst);
     const shares = order.getByRole('textbox', { name: 'Quantité' });
+    const bar = order.getByRole('slider', { name: 'Risque' });
+    const barSays = () => bar.getAttribute('aria-valuetext').then((text) => text?.replace(/\s/g, ' '));
+    // The same shares with the stop further: more than the half percent they were sized by.
+    expect(await barSays()).toMatch(/^(0,[5-9]\d?|[1-9]\d*(,\d+)?) %$/);
+    expect(await barSays()).not.toBe('0,5 %');
+    // Seven shares: the size and the bar follow as they are typed.
     await shares.fill('7');
-    await shares.press('Enter');
     await page.getByRole('button', { name: /^Acheter 7 / }).waitFor();
+    expect(await barSays()).toMatch(/^0,0\d %$/);
+    await shares.press('Enter');
     const risk = order.getByRole('radiogroup', { name: 'Risque' });
     expect(await risk.getByRole('radio', { checked: true }).count()).toBe(0);
     // A preset sizes by the risk again.
     await risk.getByRole('radio').first().click();
     await expect.poll(() => page.getByRole('button', { name: /^Acheter 7 / }).count()).toBe(0);
+    expect(await barSays()).toBe('0,25 %');
+    // The bar pressed at its middle, 2 %, then moved from the keyboard, half a percent at a time.
+    const track = (await bar.boundingBox())!;
+    await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
+    await expect.poll(barSays).toBe('2 %');
+    const tooMuch = order.getByText(/du capital risqué sur un seul trade/);
+    expect(await tooMuch.count()).toBe(0);
+    await bar.press('ArrowRight');
+    await tooMuch.waitFor();
+    expect(await barSays()).toBe('2,5 %');
+    await bar.press('ArrowLeft');
+    await expect.poll(barSays).toBe('2 %');
 
     await page.mouse.move(5, 5);
     await page.waitForTimeout(SETTLE_MS);

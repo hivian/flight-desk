@@ -2554,4 +2554,5 @@ export const EN: Record<string, string | Plural> = {
   'objectif {price}': 'target {price}',
   'Annuler l’ordre {symbol}': 'Cancel the {symbol} order',
   'Fais défiler jusqu’en bas': 'Scroll to the end',
+  'Plus de {pct} du capital risqué sur un seul trade.': 'More than {pct} of your capital at risk on a single trade.',
 };

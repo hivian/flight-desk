@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.ts';
-import { DEFAULT_LIMIT_CONFIG, tickRule } from '../../../shared/risk.ts';
+import { DEFAULT_LIMIT_CONFIG, NO_RISK, sizePlan, tickRule } from '../../../shared/risk.ts';
 import { PendingOrders } from './PendingOrders.tsx';
 import { SimpleOrder } from './SimpleOrder.tsx';
-import { SetupChoice, PlanSection } from './TicketSections.tsx';
+import { SetupChoice, PlanSection, SizeSection } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
 
 const tickOf = tickRule({ minTick: 0.02, tickBands: [] } as never);
@@ -34,6 +35,62 @@ describe('ticket views', () => {
     render(<SimpleOrder {...all} />);
     return all;
   };
+
+  it('sizes by a preset or a notch of the bar, stands the bar at the risk of the shares typed, and warns past 2 %', () => {
+    // 5 € a share at risk, on 50 000 €: 100 shares make 1 %.
+    const plan = { side: 'LONG' as const, entry: 100, stop: 95, target: 110 };
+    function Size() {
+      const [size, setSize] = useState<{ riskPct: number; shares?: number }>({ riskPct: NO_RISK });
+      const sizing = { nav: 50_000, fxToBase: 1, ...size };
+      return <SizeSection sizing={sizing} exposure={sizePlan(plan, sizing)} currency="EUR" onRiskPctChange={(riskPct) => setSize({ riskPct })} onSharesChange={(shares) => setSize({ ...size, shares })} />;
+    }
+    render(<Size />);
+    const bar = screen.getByRole<HTMLInputElement>('slider', { name: 'Risque' });
+    const shares = screen.getByLabelText<HTMLInputElement>('Quantité');
+    const checked = () => screen.queryAllByRole('radio', { checked: true }).map((radio) => radio.textContent);
+    const now = () => [bar.getAttribute('aria-valuetext'), shares.value, ...checked()].map((shown) => String(shown).replace(/\s/g, ' '));
+    const place = () => Number(bar.valueAsNumber.toFixed(1));
+    const move = (to: number) => fireEvent.change(bar, { target: { value: String(to) } });
+    const type = (value: string) => fireEvent.change(shares, { target: { value } });
+    const warned = () => screen.queryByText(/^Plus de 2.% du capital risqué sur un seul trade\.$/) !== null;
+    expect([place(), ...now()]).toEqual([0, '0 %', '']);
+    // Up to 2 % on its first half, by half a percent; the rest, up to the whole capital, on the second.
+    move(36);
+    expect([place(), ...now()]).toEqual([37.5, '1,5 %', '150']);
+    move(12);
+    expect([place(), ...now()]).toEqual([12.5, '0,5 %', '50', '0,5 %']);
+    move(50);
+    expect([...now(), warned()]).toEqual(['2 %', '200', false]);
+    move(75);
+    expect([...now(), warned()]).toEqual(['51 %', '5 100', true]);
+    move(100);
+    expect(now()).toEqual(['100 %', '10 000']);
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    expect(now()).toEqual(['100 %', '10 000']);
+    fireEvent.click(screen.getByRole('radio', { name: /^0,25/ }));
+    expect([place(), ...now(), warned()]).toEqual([6.3, '0,25 %', '25', '0,25 %', false]);
+
+    // Typed: the bar follows at once, no Enter needed, between two notches.
+    type('37');
+    expect([place(), ...now()]).toEqual([9.3, '0,37 %', '37']);
+    // Not a whole number: the last one stands, back in the field on leaving it.
+    type('12,5');
+    expect(now()).toEqual(['0,37 %', '12,5']);
+    fireEvent.blur(shares);
+    expect(now()).toEqual(['0,37 %', '37']);
+    // The arrows go to the next notch on their side, and the field still in use shows the shares it makes.
+    type('38');
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    expect(now()).toEqual(['0 %', '']);
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    expect(now()).toEqual(['0 %', '']);
+    type('38');
+    fireEvent.keyDown(bar, { key: 'ArrowRight' });
+    expect(now()).toEqual(['0,5 %', '50', '0,5 %']);
+    // More than the capital: the bar stands at its end, the figure says the risk.
+    type('12000');
+    expect([place(), ...now(), warned()]).toEqual([100, '120 %', '12000', true]);
+  });
 
   it('sends a stop against the position held at the click, without summary, its whole quantity by default', async () => {
     const { submission: sent, onConfirmed } = simple({});
