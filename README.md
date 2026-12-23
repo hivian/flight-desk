@@ -18,14 +18,14 @@ Then the desk sizes the trade from your risk and keeps a record of what you deci
 </p>
 
 <p align="center">
-  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a close above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
-  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (2 min 09)</a> · the demo desk on demo prices, the voice scene replayed</sub>
+  <a href="https://hivian.github.io/flight-desk/#demo"><img src="docs/media/demo.gif" width="860" alt="Talking to the desk: the trader says he is afraid to miss a bounce on NVDA; Hermes names the fear of missing out and asks for a break above a level first; asked for his full analysis, he launches it, and its levels land on the chart and its reading in his window"></a><br>
+  <sub><a href="https://hivian.github.io/flight-desk/#demo">▶ Watch the trailer (1 min 45)</a> · the demo desk on demo prices, the voice scene replayed</sub>
 </p>
 
 Flight Desk is an open-source trading desk for Interactive Brokers, made to work on a trader's discipline. Most
 platforms make it easy to click *Buy*; here you talk the trade through first with Hermes, who names the bias you may
-not see and pushes back when you are about to rush. Then you trade **the way you planned to**: the plan is drawn on
-the chart, the size follows your risk, and you see what is at stake before anything reaches IBKR. It runs on your own
+not see and pushes back when you are about to rush. Then **plan the flight, fly the plan**: the trade is drawn on
+the chart, its size follows your risk, and you see what is at stake before anything reaches IBKR. It runs on your own
 machine, macOS, Windows or Linux, against your own account: no cloud, no telemetry.
 
 ## What it does
@@ -104,5 +104,3 @@ sponsored by Interactive Brokers or TradingView. Try it on the Simulation and a 
 [GNU AGPL-3.0](./LICENSE): you may use, modify and share it; if you run a modified version for others over a network,
 you must share your changes under the same licence. Hermes' voice is Kyutai's [Pocket TTS](https://github.com/kyutai-labs/pocket-tts)
 with the voice `charles`, speaker p254 of the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) (CC BY 4.0).
-The trailer's music is [100 Seconds](https://www.free-stock-music.com/punch-deck-100-seconds.html) by Punch Deck, edited
-([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)).

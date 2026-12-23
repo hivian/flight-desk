@@ -51,7 +51,7 @@ const RSI = { ...line('RSI', [14, 14], ['series-5', 'series-1']), levels: levels
 export const VOLUME_BARS = line('VOLB', [20, 30, 0, 3, 0.25], ['series-4', 'series-1', 'level', 'series-3', 'series-3', 'volume-up', 'volume-down']);
 const KDJ = { ...line('KDJ', [9, 3, 3], ['series-5', 'series-1', 'series-4']), levels: levels([80, 50, 20]) };
 // Narrow, so that it leaves the last candles readable.
-export const PROFILE = line('VRVP', [32, 70, 16], ['profile', 'profile', 'profile-poc']);
+export const PROFILE = line('VRVP', [150, 70, 16], ['profile', 'profile', 'profile-poc']);
 
 // The demo's prices are generated, never Alpaca's: where the desk names their source (the quote tag by the stock, the
 // account's annunciator), the pictures and the film say demo prices instead, so that none passes for a real quote.
