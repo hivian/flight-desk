@@ -1,19 +1,23 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   DEFAULT_BENCHMARK,
   defaultSetting,
   entryOf,
   lineLabels,
+  paneControls,
   LINE_WIDTHS,
   periodList,
   withParams,
   type ColorChoice,
+  type IndicatorName,
   type IndicatorSetting,
   type Level,
   type Param,
 } from '../chart/indicator-catalog.ts';
 import { ColorPicker, swatchStyle } from '../chart/ColorPicker.tsx';
+import { legendIcon, type LegendAction } from '../chart/use-indicators.ts';
 import { formatFixed } from '../format.ts';
+import { usePhone } from '../shell/use-phone.ts';
 import { Cross, Dialog, Menu, Segmented } from '../ui.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
 import { DashButton } from '../chart/DashButton.tsx';
@@ -26,6 +30,10 @@ const USUAL_PERIODS = [20, 50, 100, 200, 9, 10, 21];
 
 type Props = {
   setting: IndicatorSetting | null;
+  // The chart's indicators, in their order: where this one's pane can go among them.
+  panes: readonly IndicatorSetting[];
+  // What the legend's buttons do on the desk; a phone has them here.
+  onAction: (name: IndicatorName, action: LegendAction) => void;
   // The stocks a comparative strength can be read against: those the desk follows.
   benchmarks: readonly { symbol: string; name: string }[];
   onChange: (setting: IndicatorSetting) => void;
@@ -36,7 +44,8 @@ type Props = {
 
 // The chart follows every change at once; cancelling, by its button, Escape or a click beside, puts back what was
 // there when the window opened.
-export function IndicatorSettings({ setting, benchmarks, onChange, onSaveDefault, onClose }: Props) {
+export function IndicatorSettings({ setting, panes, onAction, benchmarks, onChange, onSaveDefault, onClose }: Props) {
+  const phone = usePhone();
   const opened = useRef<IndicatorSetting | null>(null);
   useEffect(() => {
     // Taken once, when the window opens on an indicator.
@@ -48,8 +57,39 @@ export function IndicatorSettings({ setting, benchmarks, onChange, onSaveDefault
   };
   return (
     <Dialog open={setting !== null} label={t("Réglages de l'indicateur")} onClose={cancel} movable className="mt-[12vh] w-[min(460px,calc(100vw-32px))]">
-      {setting && <SettingsPanel key={setting.name} setting={setting} benchmarks={benchmarks} onChange={onChange} onSaveDefault={onSaveDefault} onCancel={cancel} onClose={onClose} />}
+      {setting && <SettingsPanel key={setting.name} actions={phone && <PaneActions setting={setting} panes={panes} onAction={onAction} onClose={onClose} />} setting={setting} benchmarks={benchmarks} onChange={onChange} onSaveDefault={onSaveDefault} onCancel={cancel} onClose={onClose} />}
     </Dialog>
+  );
+}
+
+// On a phone, what the legend's buttons do on the desk, each named: taken off, the indicator's window goes with it.
+function PaneActions({ setting, panes, onAction, onClose }: { setting: IndicatorSetting; panes: Props['panes']; onAction: Props['onAction']; onClose: () => void }) {
+  const state = { visible: setting.visible, collapsed: setting.collapsed ?? false };
+  const { collapse, up, down } = paneControls(panes, setting.name);
+  const button = (action: LegendAction, label: string, disabled = false) => (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={() => {
+        onAction(setting.name, action);
+        if (action === 'remove') onClose();
+      }}
+      className={`grid min-h-15 justify-items-center gap-1 rounded-control border border-rule bg-raised py-2 text-xs disabled:opacity-40 ${action === 'remove' ? 'text-critical-ink' : 'text-ink'}`}
+    >
+      <svg width="20" height="20" viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1">
+        <path d={legendIcon(action, state)} />
+      </svg>
+      {label}
+    </button>
+  );
+  return (
+    <div role="group" aria-label={t('Sur le graphique')} className="grid auto-cols-fr grid-flow-col gap-1.5">
+      {button('visibility', state.visible ? t('Masquer') : t('Afficher'))}
+      {collapse && button('collapse', state.collapsed ? t('Déplier') : t('Replier'))}
+      {collapse && button('up', t('Monter'), !up)}
+      {collapse && button('down', t('Descendre'), !down)}
+      {button('remove', t('Retirer'))}
+    </div>
   );
 }
 
@@ -60,9 +100,9 @@ const parse = (text: string, { min, max, step }: Param) => {
 };
 const shownValue = (value: number) => (Number.isInteger(value) ? String(value) : formatFixed(value, 2).replace(/0$/, ''));
 
-type PanelProps = { setting: IndicatorSetting; benchmarks: Props['benchmarks']; onChange: (s: IndicatorSetting) => void; onSaveDefault: (s: IndicatorSetting) => void; onCancel: () => void; onClose: () => void };
+type PanelProps = { actions: ReactNode; setting: IndicatorSetting; benchmarks: Props['benchmarks']; onChange: (s: IndicatorSetting) => void; onSaveDefault: (s: IndicatorSetting) => void; onCancel: () => void; onClose: () => void };
 
-function SettingsPanel({ setting, benchmarks, onChange, onSaveDefault, onCancel, onClose }: PanelProps) {
+function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, onCancel, onClose }: PanelProps) {
   // The settings last saved as the default, as JSON: said until they change again.
   const [savedDefault, setSavedDefault] = useState<string | null>(null);
   const defaultsMenu = useId();
@@ -134,8 +174,11 @@ function SettingsPanel({ setting, benchmarks, onChange, onSaveDefault, onCancel,
           </span>
           {entry.label}
         </h2>
-        <p className="mt-0.5 text-2xs text-ink-2">{entry.description}</p>
+        {/* Left to the catalogue on a phone: the actions come first there. */}
+        <p className="mt-0.5 text-2xs text-ink-2 max-desk:hidden">{entry.description}</p>
       </header>
+
+      {actions}
 
       {specs.length > 0 && (
         <fieldset className="grid gap-2">
@@ -299,10 +342,12 @@ function SettingsPanel({ setting, benchmarks, onChange, onSaveDefault, onCancel,
         </div>
       )}
 
-      <label className="flex items-center gap-2 text-ink-2">
-        <input type="checkbox" checked={setting.visible} onChange={(event) => onChange({ ...setting, visible: event.target.checked })} className="accent-[var(--color-set)]" />
-        {t('Afficher sur le graphique')}
-      </label>
+      {!actions && (
+        <label className="flex items-center gap-2 text-ink-2">
+          <input type="checkbox" checked={setting.visible} onChange={(event) => onChange({ ...setting, visible: event.target.checked })} className="accent-[var(--color-set)]" />
+          {t('Afficher sur le graphique')}
+        </label>
+      )}
 
       <footer className="flex items-center gap-2 border-t border-rule pt-3">
         {/* TradingView's « Defaults » button: the settings on screen kept as the indicator's own, or the desk's put back. */}

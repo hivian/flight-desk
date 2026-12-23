@@ -13,7 +13,7 @@ import {
 } from 'klinecharts';
 import { NO_VALUE, formatNumberText } from '../format.ts';
 import type { Tokens } from '../tokens.ts';
-import { DEFAULT_BENCHMARK, entryOf, isIndicatorName, ownsPane, paramsText, resolveColor, type IndicatorName, type IndicatorSetting } from './indicator-catalog.ts';
+import { DEFAULT_BENCHMARK, entryOf, isIndicatorName, ownsPane, paneControls, paramsText, resolveColor, type IndicatorName, type IndicatorSetting, type PaneControls } from './indicator-catalog.ts';
 import { drawLevels, HLC_BAND } from './custom-indicators.ts';
 import { fundamentalsFailure } from './fundamentals.ts';
 import { hitsVolumeProfile } from './volume-profile.ts';
@@ -53,6 +53,7 @@ const ICONS: Record<LegendAction, (state: LegendState) => string> = {
   settings: () => 'M1 3.5H11 M1 8.5H11 M4 1.5V5.5 M8 6.5V10.5',
   remove: () => 'M2.5 2.5L9.5 9.5 M9.5 2.5L2.5 9.5',
 };
+export const legendIcon = (action: LegendAction, state: LegendState = { visible: true, collapsed: false }) => ICONS[action](state);
 const LEGEND_ACTIONS = Object.keys(ICONS) as LegendAction[];
 const isLegendAction = (id: string): id is LegendAction => id in ICONS;
 
@@ -104,14 +105,37 @@ const companionId = (name: IndicatorName) => `${name}:companion`;
 // `size` wide, and the glyph is moved into it by shifting its coordinates (the icons use M, L, H, V, C and Z, numbers
 // only, so every number is a coordinate to shift).
 const ICON_INSET = 3;
-const inset = (path: string) => path.replace(/-?\d+(?:\.\d+)?/g, (n) => String(Number(n) + ICON_INSET));
+const placed = (path: string, scale: number, inset: number) => path.replace(/-?\d+(?:\.\d+)?/g, (n) => String(Number(n) * scale + inset));
+
+// On a phone, one button to an indicator, the height of a finger and always there: its window does the rest.
+const FINGER_BOX = 44;
+const FINGER_GLYPH = 20;
+// More settings than this after a name push its figures to a second row on a phone: its window has them.
+const PHONE_PARAMS = 3;
+const FINGER_ROW = 36;
+// klinecharts' own room over and under a legend's row.
+const MOUSE_MARGIN = 4;
+export const legendMargins = (phone: boolean, size: number) => {
+  const margin = phone ? (FINGER_ROW - size) / 2 : MOUSE_MARGIN;
+  return { marginTop: margin, marginBottom: margin };
+};
+const fingerButton = (t: Tokens): TooltipFeatureStyle => ({
+  ...feature('settings', { visible: true, collapsed: false }, t),
+  content: { path: placed(ICONS.settings({ visible: true, collapsed: false }), FINGER_GLYPH / ICON_SIZE, (FINGER_BOX - FINGER_GLYPH) / 2), style: 'stroke', lineWidth: 1.75 },
+  size: FINGER_BOX,
+  color: t.ink,
+  activeBackgroundColor: 'transparent',
+  marginLeft: -6,
+  marginTop: (FINGER_ROW - FINGER_BOX) / 2,
+  marginBottom: (FINGER_ROW - FINGER_BOX) / 2,
+});
 
 function feature(action: LegendAction, state: LegendState, t: Tokens): TooltipFeatureStyle {
   return {
     id: action,
     position: 'middle',
     type: 'path',
-    content: { path: inset(ICONS[action](state)), style: 'stroke', lineWidth: 1.25 },
+    content: { path: placed(ICONS[action](state), 1, ICON_INSET), style: 'stroke', lineWidth: 1.25 },
     size: ICON_SIZE + 2 * ICON_INSET,
     color: t['ink-2'],
     activeColor: t.ink,
@@ -129,11 +153,9 @@ function feature(action: LegendAction, state: LegendState, t: Tokens): TooltipFe
   };
 }
 
-// What a pane of its own adds to the legend: folding it, and moving it among the others.
-type PaneControls = { collapse: boolean; up: boolean; down: boolean };
-const ON_PRICE: PaneControls = { collapse: false, up: false, down: false };
-
-const featuresFor = (pane: string, hovered: string | undefined, setting: IndicatorSetting, controls: PaneControls, t: Tokens) => {
+// `controls` null, a phone: its one button.
+const featuresFor = (pane: string, hovered: string | undefined, setting: IndicatorSetting, controls: PaneControls | null, t: Tokens) => {
+  if (!controls) return [fingerButton(t)];
   const state = { visible: setting.visible, collapsed: setting.collapsed ?? false };
   return pane === hovered
     ? LEGEND_ACTIONS.filter((action) => (action === 'collapse' || action === 'up' || action === 'down' ? controls[action] : true)).map((action) =>
@@ -168,8 +190,8 @@ type TooltipParams = Parameters<NonNullable<IndicatorCreate['createTooltipDataSo
 
 // The legend reads lighter than TradingView's: name and settings, the actions only while the cursor is over the pane;
 // the volume bars alone say their bar's class and ratio, and a fundamental the engine could not give says why.
-function legendOf(setting: IndicatorSetting, moves: PaneControls, t: Tokens, symbol: string) {
-  const params = paramsText(setting);
+function legendOf(setting: IndicatorSetting, moves: PaneControls | null, t: Tokens, symbol: string) {
+  const params = !moves && setting.params.length > PHONE_PARAMS ? '' : paramsText(setting);
   return ({ chart, indicator, crosshair }: TooltipParams): IndicatorTooltipData => {
     const hovered = hoveredPane(chart, crosshair.paneId);
     const result = indicator.result as Record<string, unknown>[];
@@ -181,7 +203,10 @@ function legendOf(setting: IndicatorSetting, moves: PaneControls, t: Tokens, sym
     if (entryOf(setting.name).legend === 'volume-bars') {
       const bar = values as Partial<VolumeBar>;
       const legends = volumeBarsLegend(bar.kind ? (bar as VolumeBar) : undefined, format(bar.volume), t, setting.colors.map((c) => resolveColor(t, c)));
-      return { name: entryOf(setting.name).short, calcParamsText: params ? ` ${params}` : '', legends, features: featuresFor(indicator.paneId, hovered, setting, moves, t) };
+      // A phone's row holds the bar's class alone, behind its colour: the volume is on the axis.
+      const [volume, kind] = legends;
+      const shown = moves || !volume || !kind ? legends : [{ title: volume.title, value: kind.value }];
+      return { name: entryOf(setting.name).short, calcParamsText: params ? ` ${params}` : '', legends: shown, features: featuresFor(indicator.paneId, hovered, setting, moves, t) };
     }
     const failure = entryOf(setting.name).category === 'fundamentals' ? fundamentalsFailure(symbol) : null;
     // No value of the lines: the chart shows them, the figures would only crowd the legend.
@@ -204,7 +229,7 @@ const extendOf = (setting: IndicatorSetting, t: Tokens, symbol: string, period: 
   levels: setting.levels?.map((level) => ({ ...level, color: resolveColor(t, level.color) })),
 });
 
-export const createOf = (setting: IndicatorSetting, moves: PaneControls, t: Tokens, symbol: string, period: Period): IndicatorCreate & { id: string } => ({
+export const createOf = (setting: IndicatorSetting, moves: PaneControls | null, t: Tokens, symbol: string, period: Period): IndicatorCreate & { id: string } => ({
   name: setting.name,
   extendData: extendOf(setting, t, symbol, period),
   id: setting.name,
@@ -227,6 +252,7 @@ export function useIndicators(
   settings: readonly IndicatorSetting[],
   symbol: string,
   period: Period,
+  phone: boolean,
   onAction: (name: IndicatorName, action: LegendAction) => void,
 ) {
   const act = useEffectEvent(onAction);
@@ -249,9 +275,7 @@ export function useIndicators(
     };
     const panes = settings.filter(ownsPane);
     for (const setting of settings) {
-      const at = panes.indexOf(setting);
-      const moves = at < 0 ? ON_PRICE : { collapse: true, up: at > 0, down: at < panes.length - 1 };
-      upsert(createOf(setting, moves, tokens, symbol, period));
+      upsert(createOf(setting, phone ? null : paneControls(settings, setting.name), tokens, symbol, period));
     }
     // The candles' pane keeps order 0; the others follow the list.
     let reordered = false;
@@ -282,7 +306,7 @@ export function useIndicators(
         extendData: extendOf(setting, tokens, symbol, period),
       });
     }
-  }, [chart, tokens, settings, symbol, period]);
+  }, [chart, tokens, settings, symbol, period, phone]);
 
   useEffect(() => {
     const root = chart?.getDom();

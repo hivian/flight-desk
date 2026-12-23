@@ -756,6 +756,14 @@ export const paramsText = (setting: IndicatorSetting) => {
 
 export const ownsPane = (setting: IndicatorSetting) => entryOf(setting.name).pane === 'own';
 
+// What a pane of its own can do among the others: fold, go up, go down. Nothing for an indicator drawn on the prices.
+export type PaneControls = { collapse: boolean; up: boolean; down: boolean };
+export function paneControls(list: readonly IndicatorSetting[], name: IndicatorName): PaneControls {
+  const panes = list.filter(ownsPane);
+  const at = panes.findIndex((setting) => setting.name === name);
+  return at < 0 ? { collapse: false, up: false, down: false } : { collapse: true, up: at > 0, down: at < panes.length - 1 };
+}
+
 // The panes under the price one follow the list's order: moving one swaps it with its neighbour among them.
 export function movePane(list: readonly IndicatorSetting[], name: IndicatorName, step: -1 | 1): IndicatorSetting[] {
   const panes = list.flatMap((setting, index) => (ownsPane(setting) ? [index] : []));
