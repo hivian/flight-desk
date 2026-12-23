@@ -157,7 +157,7 @@ async function openWatchlist(page: Page) {
 // The chart's buy button opens the ticket; the bracket choice poses the plan on the chart, sized by the risk.
 async function posePlan(page: Page) {
   await page.getByRole('button', { name: t('Achat'), exact: true }).click();
-  await page.getByLabel(t('Ordre avec stop et objectif (outil sur le graphique)')).check();
+  await page.getByLabel(t('Ordre avec stop et objectif')).check();
   await page.waitForTimeout(CHART_SETTLE_MS);
 }
 
@@ -226,7 +226,8 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await openRecap(page);
     await shot(page, '03-recapitulatif-avant-envoi');
     await page.getByRole('button', { name: t('Revenir au ticket') }).click();
-    // The same entry until cancelled, its stop trailing by a percent.
+    // The same entry at a limit, until cancelled, its stop trailing by a percent.
+    await page.getByRole('dialog', { name: t('Ordre'), exact: true }).getByRole('radio', { name: t('Limite'), exact: true }).click();
     await page.getByRole('radiogroup', { name: t('Validité') }).getByRole('radio', { name: t('À révocation') }).click();
     await page.getByRole('checkbox', { name: new RegExp(`^${t('Stop suiveur')}`) }).check();
     await page.getByRole('radiogroup', { name: t('Distance du stop suiveur') }).getByRole('radio', { name: t('Écart en %') }).click();

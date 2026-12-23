@@ -41,8 +41,10 @@ export async function phoneStills(browser: Browser, url: string, out: string): P
   await button('Achat').waitFor();
   await shot('chart');
   await button('Achat').tap();
-  await page.getByLabel(t('Ordre avec stop et objectif (outil sur le graphique)')).check();
+  await page.getByLabel(t('Ordre avec stop et objectif')).check();
   await page.getByRole('radiogroup', { name: t('Risque') }).getByRole('radio', { name: formatPct(0.25, 2) }).tap();
+  // The size at the top of the window: the risk's bar and the shares it makes, whole.
+  await page.getByRole('radiogroup', { name: t('Risque') }).evaluate((presets) => presets.closest('section')!.scrollIntoView({ block: 'start' }));
   await shot('ticket');
   await button("Fermer l'ordre").tap();
   // Hermes on the stock he analysed.

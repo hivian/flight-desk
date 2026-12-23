@@ -31,9 +31,9 @@ machine, macOS, Windows or Linux, against your own account: no cloud, no telemet
 
 ## What it does
 
-- **[Talk to your desk](https://hivian.github.io/flight-desk/#voice)**: press Cmd+E (Ctrl+E on Linux and Windows), talk, press it again to send; Hermes sees your chart, names the bias you may not see and works the desk.
+- **[Talk to your desk](https://hivian.github.io/flight-desk/#voice)**: press Cmd+E (Ctrl+E on Linux and Windows), talk, press it again to send; Hermes sees your chart, knows your record, names the bias you may not see and works the desk. Ask him to keep an answer, and it becomes a note in your journal.
 - **[A coach and an observation month](https://hivian.github.io/flight-desk/#coaching)**: a verdict on each trade, a month of limits measured without blocking, then a report.
-- **[The plan is the order](https://hivian.github.io/flight-desk/#plan)**: entry, stop and target on the chart, the size from your risk, the stake and every limit shown before you send.
+- **[The plan is the order](https://hivian.github.io/flight-desk/#plan)**: entry, stop and target on the chart, the size from the risk you set on a bar, the stake and every limit shown before you send.
 - **[Your record, as IBKR keeps it](https://hivian.github.io/flight-desk/#journal)**: an insert-only journal, trades with net P&L and R, performance by fiscal year and by setup.
 - **[An analyst on your chart](https://hivian.github.io/flight-desk/#analyst)**: standard, Elliott wave or fundamental readings, levels and scenarios drawn, every call scored afterwards, right or wrong.
 - **[The desk on your phone](https://hivian.github.io/flight-desk/#phone)**: installed like an app over your private network, laid out for one thumb, with its notifications.

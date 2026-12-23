@@ -12,7 +12,7 @@ par `web/src/tokens.ts`.
 | Rôle | Token | Sombre | Clair | Usage |
 |---|---|---|---|---|
 | Primaire | `primary` / `on-primary` | `#e8e9e4` / `#181c20` | `#0b0e14` / `#f8f9fb` | L'action décisive d'un écran : envoyer, confirmer, enregistrer. Encre pleine, jamais confondue avec un P&L. |
-| Accent, le plan | `set` / `on-set` | `#52d3ea` / `#13161c` | `#0b6a83` / `#ffffff` | Le cyan des valeurs sélectionnées par le pilote : sélection, focus, onglet actif, et tout ce qui touche au plan du trade (ligne d'entrée, outil de position, poignées d'un tracé sélectionné). Jamais pour des données. |
+| Accent, le plan | `set` / `on-set` | `#52d3ea` / `#13161c` | `#0b6a83` / `#ffffff` | Le cyan des valeurs sélectionnées par le pilote : sélection, focus, onglet actif, et tout ce qui touche au plan du trade (ligne d'entrée, outil de position, barre de risque du ticket, poignées d'un tracé sélectionné). Jamais pour des données. |
 | Secondaire | `rule-strong` → `set` au survol | | | Les autres actions : contour, texte `ink-2`. |
 | Gain | `good` / `good-ink` | `#3fae66` / `#6fd496` | `#127a3e` / `#0d6633` | Réservé au gain et à ce qui va bien. |
 | Perte, danger | `critical` / `critical-ink` | `#d94a42` / `#ff8a80` | `#c42b2b` / `#a3201f` | Réservé à la perte, au stop, à l'arrêt d'urgence, au compte réel. |
@@ -56,9 +56,9 @@ de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure 
   `hermes`. Il signe sa bulle (`HermesBubble`, un voyant rond fixe en bas à droite : verre sombre comme les autres
   voyants, lampe or qui luit, halo plus large au survol et fenêtre ouverte, 48 px), le titre de sa fenêtre (`HermesWindow`, déplaçable, qui grandit depuis la bulle), l'entête
   de chaque réponse (« ☤ Hermes » et un filet or à gauche du texte), la conversation vide, et respire pendant l'attente
-  à la place de l'anneau générique. La barre vocale (`VoiceBar.tsx`) est le même voyant couché, sur une ligne : le caducée,
-  remplacé par les barres du son quand quelqu'un parle ; l'état ; la prochaine étape sur un bouton or plein (« Couper »,
-  en sourdine) avec son raccourci à 10 px. Son liseré ne s'allume que micro ouvert.
+  à la place de l'anneau générique. La barre vocale (`VoiceBar.tsx`) est le même voyant couché : l'état au-dessus
+  des barres du son, puis la prochaine étape sur un bouton or plein (« Couper », en sourdine) avec son raccourci à
+  10 px. Son liseré ne s'allume que micro ouvert. Une panne s'écrit au-dessus d'elle, jamais à la place de l'état.
 
 - Logo (`web/src/Brand.tsx`, `web/public/favicon.svg`) : un horizon artificiel dont l'horizon est une courbe de cours qui
   monte, la maquette d'avion jaune cerclée de sombre au-dessus. Couleurs fixes quel que soit le thème, comme un marquage.
