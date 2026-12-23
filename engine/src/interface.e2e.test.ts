@@ -644,6 +644,123 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await saved()).toEqual(['fibExtension', 'fibRetracement']);
   });
 
+  type Drawn = { id: string; tool: string; text: string | null; name?: string; hidden?: boolean; locked?: boolean; dash?: string; points: { value: number }[] };
+  const drawnOn = async (symbol: string) => (await (await fetch(`${url}${API.drawings}?symbol=${symbol}`)).json()) as Drawn[];
+  const armTool = async (group: string, label: string) => {
+    await page.getByRole('button', { name: `${group} : tous les outils` }).click();
+    await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+  };
+
+  it('works a drawing from the object tree, and brings a set of drawings back once they are cleared', async () => {
+    await open();
+    const symbol = await shownSymbol();
+    const [prices] = await panes();
+    await armTool('Lignes', 'Ligne horizontale');
+    await page.mouse.click(prices!.left + prices!.width / 2, prices!.top + prices!.height * 0.4);
+    await expect.poll(async () => (await drawnOn(symbol)).length).toBe(1);
+    await page.getByRole('radio', { name: 'Objets' }).click();
+    const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Trait :/ }) });
+    const only = async () => (await drawnOn(symbol))[0];
+
+    await row.getByRole('button', { name: 'Masquer' }).click();
+    await expect.poll(async () => (await only())?.hidden).toBe(true);
+    await row.getByRole('button', { name: 'Afficher' }).click();
+    await row.getByRole('button', { name: 'Verrouiller' }).click();
+    await row.getByRole('button', { name: /^Trait : / }).click();
+    await row.getByRole('button', { name: 'Renommer' }).click();
+    const naming = page.getByRole('dialog', { name: 'Renommer le tracé' });
+    await naming.getByRole('textbox').fill('Support du mois');
+    await naming.getByRole('button', { name: 'Renommer' }).click();
+    await row.getByText('Support du mois').waitFor();
+    await expect.poll(async () => { const { hidden, locked, dash, name } = (await only())!; return { hidden: hidden ?? false, locked, dash, name }; }).toEqual({ hidden: false, locked: true, dash: 'dashed', name: 'Support du mois' });
+
+    // Saved as a set, taken off, applied again: the same line at the same price.
+    const price = (await only())!.points[0]!.value;
+    await page.getByRole('button', { name: `Enregistrer ceux de ${symbol}…` }).click();
+    const saving = page.getByRole('dialog', { name: `Enregistrer les tracés de ${symbol}` });
+    await saving.getByRole('textbox').fill('Semaine');
+    await saving.getByRole('button', { name: 'Enregistrer' }).click();
+    const set = page.getByRole('listitem').filter({ hasText: 'Semaine' });
+    await set.waitFor();
+    await row.getByRole('button', { name: 'Supprimer' }).click();
+    await page.getByText('Aucun tracé sur ce graphique.').waitFor();
+    await expect.poll(async () => (await drawnOn(symbol)).length).toBe(0);
+    await set.getByRole('button', { name: 'Appliquer' }).click();
+    await expect.poll(async () => (await drawnOn(symbol)).map((d) => [d.tool, d.points[0]!.value])).toEqual([['horizontalStraightLine', price]]);
+    await set.getByRole('button', { name: 'Supprimer' }).click();
+    await page.getByText('Aucun jeu enregistré.').waitFor();
+  });
+
+  it('copies a drawing beside itself with Cmd+C and Cmd+V, and writes a note on the chart', async () => {
+    await open();
+    const symbol = await shownSymbol();
+    const [prices] = await panes();
+    const at = (x: number, y: number) => [prices!.left + prices!.width * x, Math.round(prices!.top + prices!.height * y)] as const;
+    await armTool('Lignes', 'Ligne horizontale');
+    await page.mouse.click(...at(0.5, 0.4));
+    await expect.poll(async () => (await drawnOn(symbol)).length).toBe(1);
+    await page.waitForTimeout(300);
+    await page.mouse.click(...at(0.3, 0.4));
+    await page.keyboard.press('ControlOrMeta+c');
+    await page.keyboard.press('ControlOrMeta+v');
+    await expect.poll(async () => (await drawnOn(symbol)).length).toBe(2);
+    const [first, second] = (await drawnOn(symbol)).map((d) => d.points[0]!.value).sort((a, b) => b - a);
+    expect(second!).toBeLessThan(first!);
+
+    await armTool('Annotations', 'Annotation');
+    await page.mouse.click(...at(0.6, 0.6));
+    const writing = page.getByRole('dialog').filter({ has: page.getByRole('textbox') });
+    await writing.getByRole('textbox').fill('Gap à combler');
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await drawnOn(symbol)).find((d) => d.tool === 'simpleAnnotation')?.text).toBe('Gap à combler');
+  });
+
+  it('saves the screen as a layout and brings it back whole: the stock, the unit and the indicators', async () => {
+    await open([RSI]);
+    const symbol = await shownSymbol();
+    const layouts = page.getByRole('button', { name: 'Mises en page', exact: true });
+    await layouts.click();
+    await page.getByRole('button', { name: 'Enregistrer la mise en page…' }).click();
+    const naming = page.getByRole('dialog', { name: 'Nouvelle mise en page' });
+    await naming.getByRole('textbox').fill('Swing');
+    await naming.getByRole('button', { name: 'Enregistrer' }).click();
+
+    // Another stock, another unit, no indicator.
+    const other = ['MSFT', 'NVDA'].find((s) => s !== symbol)!;
+    await pickStock(other);
+    await expect.poll(shownSymbol).toBe(other);
+    await page.getByRole('radio', { name: '1 heure', exact: true }).click();
+    const [prices] = await panes();
+    await page.mouse.click(prices!.left + prices!.width / 2, prices!.top + prices!.height / 2, { button: 'right' });
+    await page.getByRole('menuitem', { name: /^Retirer tous les indicateurs/ }).click();
+    await expect.poll(() => stored<unknown[]>('indicators')).toEqual([]);
+
+    await layouts.click();
+    await page.getByRole('button', { name: /^Swing/ }).click();
+    await expect.poll(shownSymbol).toBe(symbol);
+    await expect.poll(async () => [await stored<string>('period'), (await stored<{ name: string }[]>('indicators')).map((i) => i.name)]).toEqual(['15m', ['RSI']]);
+    // Taken off the list, the screen as it is.
+    await layouts.click();
+    await page.getByRole('button', { name: 'Supprimer la mise en page Swing' }).click();
+    await page.getByText(/^Aucune\. Enregistre l'écran tel quel/).waitFor();
+    expect(await shownSymbol()).toBe(symbol);
+  });
+
+  it('hides every amount behind the eye of the bar, after a reload too, and leaves the prices to read', async () => {
+    await open();
+    const blurred = () => page.evaluate(() => [...document.querySelectorAll('.money')].filter((each) => each.checkVisibility()).map((each) => getComputedStyle(each).filter));
+    expect((await blurred()).length).toBeGreaterThan(0);
+    expect((await blurred()).every((filter) => filter === 'none')).toBe(true);
+    await page.getByRole('button', { name: 'Masquer les montants' }).click();
+    await expect.poll(async () => (await blurred()).every((filter) => filter.startsWith('blur('))).toBe(true);
+    await page.reload();
+    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await expect.poll(async () => { const all = await blurred(); return all.length > 0 && all.every((filter) => filter.startsWith('blur(')); }).toBe(true);
+    expect(await page.getByRole('button', { name: /^Valeur :/ }).evaluate((node) => getComputedStyle(node).filter)).toBe('none');
+    await page.getByRole('button', { name: 'Afficher les montants' }).click();
+    await expect.poll(async () => (await blurred()).every((filter) => filter === 'none')).toBe(true);
+  });
+
   it('opens the volume profile settings from one of its bars, and draws its POC again once ticked', async () => {
     await open([PROFILE]);
     const [prices] = await panes();
@@ -1627,6 +1744,30 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await pickStock(other);
     await page.reload();
     await page.getByRole('button', { name: new RegExp(`^Valeur : ${other}`) }).waitFor();
+  });
+
+  it('makes a picture of a closed trade, its amount left out until it is ticked, and saves it', async () => {
+    const fill = (execId: string, side: 'BUY' | 'SELL', price: number, minutesAgo: number) => ({
+      execId, permId: minutesAgo, orderRef: null, symbol: 'MSFT', currency: 'USD' as const, side, qty: 10, price, executedAt: Date.now() - minutesAgo * 60_000, fxToBase: 1, commission: 1,
+    });
+    createExecutionStore(db).record([fill('t1', 'BUY', 410, 120), fill('t2', 'SELL', 414, 60)]);
+    await open();
+    await page.getByRole('radio', { name: 'Trades' }).click();
+    await page.getByRole('button', { name: 'Image du trade MSFT' }).click();
+    const card = page.getByRole('dialog', { name: 'Image du trade' });
+    const picture = card.getByRole('img', { name: 'Aperçu de l’image du trade MSFT' });
+    await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    const amount = card.getByRole('checkbox', { name: /^Montrer le résultat en/ });
+    expect(await amount.isChecked()).toBe(false);
+    const without = await picture.getAttribute('src');
+    await amount.check();
+    // Drawn again with it: another image.
+    await expect.poll(() => picture.getAttribute('src')).not.toBe(without);
+    const saved = page.waitForEvent('download');
+    await card.getByRole('button', { name: 'Enregistrer' }).click();
+    const download = await saved;
+    expect(download.suggestedFilename()).toMatch(/MSFT.*\.png$/);
+    expect(readFileSync(await download.path()).subarray(1, 4).toString()).toBe('PNG');
   });
 
   it('marks the trades still open in the trades view, with nothing to unfold under a row', async () => {
