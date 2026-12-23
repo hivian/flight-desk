@@ -28,8 +28,8 @@ function desk({ talking = true, patch = {} }: { talking?: boolean; patch?: Parti
 describe('the voice tools out of a conversation', () => {
   it('refuse every command when no page talks with Hermes', async () => {
     const { call, commands } = desk({ talking: false });
-    expect(await call('show_on_desk', { symbol: 'NVDA' })).toEqual({ error: expect.stringContaining('Cmd+E') });
-    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 })).toEqual({ error: expect.stringContaining('Cmd+E') });
+    expect(await call('show_on_desk', { symbol: 'NVDA' })).toEqual({ error: expect.stringContaining('pendant une conversation au poste') });
+    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 })).toEqual({ error: expect.stringContaining('pendant une conversation au poste') });
     expect(commands()).toEqual([]);
   });
 });

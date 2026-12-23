@@ -17,6 +17,9 @@ export function createCoachingStore(db: Db) {
   const selectNotes = db.prepare<[number], CoachingNote>(
     'SELECT id, kind, body, written_at AS writtenAt, symbol FROM coaching_note ORDER BY written_at DESC, id DESC LIMIT ?',
   );
+  const selectOfKind = db.prepare<[CoachingKind, number], CoachingNote>(
+    'SELECT id, kind, body, written_at AS writtenAt, symbol FROM coaching_note WHERE kind = ? ORDER BY written_at DESC, id DESC LIMIT ?',
+  );
   const countAfter = db.prepare<[number], { n: number }>('SELECT count(*) AS n FROM coaching_note WHERE id > ?');
   const newestId = db.prepare<[], { id: number }>('SELECT coalesce(max(id), 0) AS id FROM coaching_note');
   // The newest note the trader has seen, in this account's journal as its notes are.
@@ -36,6 +39,7 @@ export function createCoachingStore(db: Db) {
     // `symbol`: the stock the note is about, when it is about one.
     recordNote: (kind: CoachingKind, body: string, at: number, symbol: string | null = null): number => Number(insertNote.run(kind, body, at, symbol).lastInsertRowid),
     notes: (limit: number): CoachingNote[] => selectNotes.all(limit),
+    ofKind: (kind: CoachingKind, limit: number): CoachingNote[] => selectOfKind.all(kind, limit),
     read,
     // Read up to the note `id`: never back, as a page left open on an older list would take it, nor past the newest note.
     see(id: number): JournalRead {

@@ -1024,6 +1024,8 @@ export const AnalysisRequest = z.object({
 });
 export type AnalysisRequest = z.infer<typeof AnalysisRequest>;
 export type AnalysisIndicator = AnalysisRequest['indicators'][number];
+// A page of the desk, by the id it gives itself: what Hermes does on the desk as he answers it reaches that page alone.
+export const PageId = z.string().min(8).max(64);
 // What the trader sees on the chart, as the page sends it with each spoken sentence: the stock, its unit, its hours, the
 // bars in view, the indicators shown with their settings, and the analysis whose drawings are on it (null: none).
 export const ChartView = AnalysisRequest.pick({ symbol: true, period: true, session: true, visible: true, indicators: true }).extend({ shownAnalysis: z.string().max(64).nullable().default(null) });

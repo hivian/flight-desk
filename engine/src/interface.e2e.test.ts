@@ -1,5 +1,7 @@
 /// <reference lib="dom" />
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +10,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
 import { openDatabase, type Db } from './db/database.ts';
 import type { buildServer } from './server.ts';
-import { ScriptedBroker, serveDesk, serveSimulation } from './test-fixtures.ts';
+import { ScriptedBroker, serveDesk, serveSimulation, simulationOn } from './test-fixtures.ts';
+import { createDesk } from './desk.ts';
+import { createDeskVoice } from './voice/desk-voice.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { createAnalysisStore } from './analysis/analysis-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
@@ -2084,6 +2088,40 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await page.getByRole('radiogroup', { name: 'Notes montrées' }).getByRole('radio', { checked: true }).innerText()).toMatch(/^Signaux/);
     await page.getByRole('listitem').filter({ hasText: body }).getByText('Nouveau').waitFor();
     await page.getByRole('radio', { name: 'Journal', exact: true }).waitFor();
+  });
+
+  it('answers a message typed to Hermes in his window, and carries out on the page what he does meanwhile', async () => {
+    const pushes = createPushFeed();
+    const deskVoice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
+    const asked: string[] = [];
+    const hermes = createServer((request, response) => {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        asked.push(body);
+        deskVoice.command({ kind: 'show', period: '1h' }, '1h');
+        response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Te voilà en une heure.' } }] })}\n\n`);
+      });
+    });
+    await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = hermes.address() as AddressInfo;
+      const { broker } = await simulationOn(db);
+      await app.close();
+      const desk = createDesk(db, broker, Date.now, { voice: deskVoice, hermesDesk: { url: `http://127.0.0.1:${port}`, key: 'k' }, onAnalysis: (analysis) => pushes.push(STREAM_EVENT.analysis, analysis) });
+      ({ app, url } = await serveDesk(db, broker, WEB_ROOT, { ...desk, pushes: pushes.feed }));
+      await open();
+      await page.getByTitle(/^Demander à Hermes/).first().click();
+      await page.getByLabel('Question à Hermes').fill('Passe en une heure');
+      await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
+      await page.getByText('Te voilà en une heure.').first().waitFor();
+      await expect.poll(async () => JSON.parse((await page.evaluate((key) => localStorage.getItem(key), CHART_PREFS)) ?? '{}').period).toBe('1h');
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toContain('His record on this account');
+    } finally {
+      hermes.closeAllConnections();
+      hermes.close();
+    }
   });
 
   it('poses a price alert from the chart menu, moves it on its line, notes it and sets it on a close in its window, says it reached in amber, and removes it with its button', async () => {

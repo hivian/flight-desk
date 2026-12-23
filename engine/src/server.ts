@@ -358,7 +358,7 @@ export function buildServer({ maxOrderValue = null, fundamentals = null, company
   registerHermesRoutes(app, desk);
   registerAccountHistoryRoutes(app, desk.accountHistory);
   if (desk.labOn) registerLabRoutes(app, desk);
-  registerVoiceRoutes(app, { voice, screen: desk.screen, now: desk.now, deskVoice });
+  registerVoiceRoutes(app, { voice, screen: desk.screen, record: desk.record, now: desk.now, deskVoice });
 
   // One stream a page for the account, the quotes, the news and the bars of the chart on screen: each a stream of its own,
   // a page held four of the six connections a browser keeps to the desk, and a second tab waited for one, stuck on its

@@ -38,6 +38,23 @@ const MAX_CARDS = 4;
 const CARD_MS = { done: 10_000, prepared: 30_000 };
 const PREPARING: ReadonlySet<DeskCommand['kind']> = new Set(['plan', 'order', 'move', 'cancel']);
 
+// The page's own id, sent with a message typed to Hermes: what he does on the desk as he answers comes back to it. Not
+// randomUUID, which a page in plain HTTP does not have.
+export const PAGE_ID = `page-${Date.now()}-${Math.random()}`;
+
+// Hermes' commands while he answers a message typed on this page, carried out as those of a voice turn are.
+export function usePageCommands(onCommand: (command: DeskCommand) => void) {
+  const carryOut = useEffectEvent(onCommand);
+  useEffect(
+    () =>
+      listen<unknown>(STREAM_EVENT.voice, (data) => {
+        const event = VoiceEvent.safeParse(data);
+        if (event.success && event.data.kind === 'command' && event.data.session === PAGE_ID) carryOut(event.data.command);
+      }),
+    [],
+  );
+}
+
 type Live = {
   context: AudioContext;
   stream: MediaStream;

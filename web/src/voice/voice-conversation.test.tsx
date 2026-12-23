@@ -5,7 +5,7 @@ import { API } from '../../../shared/api.ts';
 import type { ChartView } from '../../../shared/schemas.ts';
 import type * as Api from '../api.ts';
 import type { VoiceEnd } from './speech.ts';
-import { useVoice } from './use-voice.ts';
+import { PAGE_ID, usePageCommands, useVoice } from './use-voice.ts';
 
 const streamed = vi.hoisted(() => ({ voice: null as ((data: unknown) => void) | null }));
 vi.mock('../api.ts', async (importOriginal) => ({
@@ -198,5 +198,18 @@ describe('a conversation with Hermes', () => {
     expect(voice().cards.map((c) => c.text)).toEqual(['Ordre préparé']);
     await settle(20_000);
     expect(voice().cards).toEqual([]);
+  });
+});
+
+describe('a message typed to Hermes', () => {
+  it('has what he does on the desk carried out by the page it was typed on, and by no other', () => {
+    const carried = vi.fn();
+    renderHook(() => usePageCommands(carried));
+    const command = { kind: 'show', period: '1h' };
+    act(() => streamed.voice?.({ kind: 'command', session: 'another-page', command, text: '1h' }));
+    act(() => streamed.voice?.({ kind: 'heard', session: PAGE_ID, text: 'Passe en une heure' }));
+    expect(carried).not.toHaveBeenCalled();
+    act(() => streamed.voice?.({ kind: 'command', session: PAGE_ID, command, text: '1h' }));
+    expect(carried).toHaveBeenCalledExactlyOnceWith(command);
   });
 });

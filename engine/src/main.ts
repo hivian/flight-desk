@@ -310,6 +310,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   const deskVoice = createDeskVoice((event) => pushes.push(STREAM_EVENT.voice, event));
   const desk = createDesk(db, gateway, Date.now, {
     voice: deskVoice,
+    hermesDesk: voice.hermes,
     fundamentalsReady: () => dataKeys.eulerpool() !== null,
     liveJournal,
     onMcpError: (failure) => app.log.error(failure, 'Appel MCP de Hermes en échec'),

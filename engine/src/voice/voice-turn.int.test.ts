@@ -75,6 +75,7 @@ async function desk({ words = ['Où est le support ?'], answer = ['Le support ',
   registerVoiceRoutes(app, {
     voice: { stt: stt.address, tts: tts.address, voice: 'charles', hermes: on ? { url: `http://127.0.0.1:${port}/v1`, key: 'la-cle' } : null },
     screen: async () => screen,
+    record: (symbol) => `His record, on ${symbol}`,
     now: Date.now,
     deskVoice: createDeskVoice((event) => told.push(event)),
   });
@@ -98,6 +99,7 @@ describe('a turn of the spoken conversation', () => {
     expect(asked[0]!.key).toBe('Bearer la-cle');
     expect(asked[0]!.messages.map((m) => m.role)).toEqual(['system', 'user']);
     expect(asked[0]!.messages[0]!.content).toMatch(/AIR on 1D/);
+    expect(asked[0]!.messages[0]!.content).toMatch(/His record, on AIR$/);
     // What he cannot see is said, for him not to make it up.
     expect(asked[0]!.messages[0]!.content).toMatch(/Bars: not available \(fermé\)/);
     expect(told).toEqual(expect.arrayContaining([expect.objectContaining({ session: 'page-0001' })]));
