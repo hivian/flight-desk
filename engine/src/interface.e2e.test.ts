@@ -1704,8 +1704,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await risk.getByRole('radio').first().click();
     await expect.poll(() => page.getByRole('button', { name: /^Acheter 7 / }).count()).toBe(0);
     expect(await barSays()).toBe('0,25 %');
-    // The bar pressed at its middle, 2 %, then moved from the keyboard, half a percent at a time.
+    // The bar held from its start, nothing sized yet, and drawn in one go past the middle and back, let go out of it.
     const track = (await bar.boundingBox())!;
+    const [at, row] = [(share: number) => track.x + 8 + (track.width - 16) * share, track.y + track.height / 2];
+    await page.mouse.click(at(0), row);
+    await expect.poll(barSays).toBe('0 %');
+    await page.mouse.down();
+    for (const [share, risk] of [[0.125, '0,5 %'], [0.3125, '1,25 %'], [0.5, '2 %'], [0.75, '7,5 %'], [0.25, '1 %']] as const) {
+      await page.mouse.move(at(share), row, { steps: 8 });
+      await expect.poll(barSays).toBe(risk);
+    }
+    await page.mouse.move(at(0.25), row + 200);
+    await page.mouse.up();
+    // The bar pressed at its middle, 2 %, then moved from the keyboard, a notch at a time.
     await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
     await expect.poll(barSays).toBe('2 %');
     const tooMuch = order.getByText(/du capital risqué sur un seul trade/);

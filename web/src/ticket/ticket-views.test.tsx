@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Account, Instrument, WorkingOrder } from '../../../shared/schemas.ts';
 import { DEFAULT_LIMIT_CONFIG, NO_RISK, sizePlan, tickRule } from '../../../shared/risk.ts';
@@ -54,15 +54,19 @@ describe('ticket views', () => {
     const type = (value: string) => fireEvent.change(shares, { target: { value } });
     const warned = () => screen.queryByText(/^Plus de 2.% du capital risqué sur un seul trade\.$/) !== null;
     expect([place(), ...now()]).toEqual([0, '0 %', '']);
-    // Up to 2 % on its first half, by half a percent; the rest, up to the whole capital, on the second.
+    // Up to 2 % on its first half, by a quarter of a percent; past it by half a percent, ever faster to the whole capital.
     move(36);
     expect([place(), ...now()]).toEqual([37.5, '1,5 %', '150']);
+    move(32);
+    expect([place(), ...now()]).toEqual([31.3, '1,25 %', '125']);
     move(12);
     expect([place(), ...now()]).toEqual([12.5, '0,5 %', '50', '0,5 %']);
     move(50);
     expect([...now(), warned()]).toEqual(['2 %', '200', false]);
+    move(56);
+    expect([place(), ...now(), warned()]).toEqual([57.8, '2,5 %', '250', true]);
     move(75);
-    expect([...now(), warned()]).toEqual(['51 %', '5 100', true]);
+    expect([...now(), warned()]).toEqual(['7,5 %', '750', true]);
     move(100);
     expect(now()).toEqual(['100 %', '10 000']);
     fireEvent.keyDown(bar, { key: 'ArrowRight' });
@@ -81,12 +85,20 @@ describe('ticket views', () => {
     // The arrows go to the next notch on their side, and the field still in use shows the shares it makes.
     type('38');
     fireEvent.keyDown(bar, { key: 'ArrowLeft' });
+    expect(now()).toEqual(['0,25 %', '25', '0,25 %']);
+    fireEvent.keyDown(bar, { key: 'ArrowLeft' });
     expect(now()).toEqual(['0 %', '']);
     fireEvent.keyDown(bar, { key: 'ArrowLeft' });
     expect(now()).toEqual(['0 %', '']);
     type('38');
     fireEvent.keyDown(bar, { key: 'ArrowRight' });
     expect(now()).toEqual(['0,5 %', '50', '0,5 %']);
+    // Held, the thumb follows the hand between two notches, and settles on the one taken once let go, wherever that is.
+    fireEvent.pointerDown(bar);
+    move(34);
+    expect([place(), ...now()]).toEqual([34, '1,25 %', '125']);
+    fireEvent.pointerUp(document.body);
+    expect([place(), ...now()]).toEqual([31.3, '1,25 %', '125']);
     // More than the capital: the bar stands at its end, the figure says the risk.
     type('12000');
     expect([place(), ...now(), warned()]).toEqual([100, '120 %', '12000', true]);
@@ -295,6 +307,35 @@ describe('ticket views', () => {
     expect(screen.getByRole('button', { name: 'Drapeau' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Drapeau' }));
     expect(onChange).toHaveBeenLastCalledWith(null);
+  });
+
+  it('names a new setup from the ticket, kept in the list and picked at once; a name the list holds picks that one, retired or not', async () => {
+    const tags = { setups: [{ id: 'breakout', name: 'Cassure', retired: false }, { id: 'gap', name: 'Gap', retired: true }], mistakes: [] };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(tags), { status: 200, headers: { 'content-type': 'application/json', etag: '"1"' } })));
+    function Choice() {
+      const [setup, setSetup] = useState<string | null>(null);
+      return <SetupChoice value={setup} onChange={setSetup} />;
+    }
+    render(<Choice />);
+    const names = () => within(screen.getByRole('group', { name: 'Setup' })).getAllByRole('button').map((button) => button.textContent);
+    const picked = () => screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent);
+    await waitFor(() => expect(names()).toEqual(['Cassure', '+']));
+    const add = (name: string, key: string) => {
+      fireEvent.click(screen.getByRole('button', { name: 'Nouveau setup' }));
+      const field = screen.getByRole('textbox', { name: 'Nouveau setup' });
+      fireEvent.change(field, { target: { value: name } });
+      fireEvent.keyDown(field, { key });
+    };
+    add('Drapeau', 'Escape');
+    expect(names()).toEqual(['Cassure', '+']);
+    add(' Drapeau ', 'Enter');
+    expect([names(), picked()]).toEqual([['Cassure', 'Drapeau', '+'], ['Drapeau']]);
+    add('gap', 'Enter');
+    expect([names(), picked()]).toEqual([['Cassure', 'Gap', 'Drapeau', '+'], ['Gap']]);
+    // Left empty, the field goes.
+    fireEvent.click(screen.getByRole('button', { name: 'Nouveau setup' }));
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Nouveau setup' }));
+    expect(names()).toEqual(['Cassure', 'Gap', 'Drapeau', '+']);
   });
 
   it("keeps the cancel's confirmation in view when the stock's last order goes, a moment, and on the Simulation names it", async () => {

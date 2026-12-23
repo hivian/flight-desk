@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { distancePct, RISK_BAR, RISK_PRESETS, unsized, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
 import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
@@ -6,6 +6,7 @@ import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal, trailTex
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { Section, Segmented, WarningIcon } from '../ui.tsx';
 import { useRules } from '../use-rules.ts';
+import { MAX_TAGS, TAG_NAME_MAX } from '../../../shared/journal-tags.ts';
 import { useJournalTags } from '../limits/journal-tags.ts';
 import { usePhone } from '../shell/use-phone.ts';
 import { ExposureLines, type LocalCurrency } from './ExposureLines.tsx';
@@ -147,10 +148,22 @@ export function OutsideRthBox({ checked, market, onChange }: { checked: boolean;
   );
 }
 
-const { max: MOST_RISK, step: NOTCH, warned: WARNED_RISK } = RISK_BAR;
-// The bar's scale, in hundredths of its length: its first half holds what a trade usually risks, the second all the rest.
-const placeOf = (risk: number) => (risk <= WARNED_RISK ? (risk / WARNED_RISK) * 50 : 50 + ((risk - WARNED_RISK) / (MOST_RISK - WARNED_RISK)) * 50);
-const riskAt = (place: number) => (place <= 50 ? (place / 50) * WARNED_RISK : WARNED_RISK + ((place - 50) / 50) * (MOST_RISK - WARNED_RISK));
+const { max: MOST_RISK, warned: WARNED_RISK, fine: FINE, coarse: COARSE } = RISK_BAR;
+// The bar's scale, in hundredths of its length: its first half holds what a trade usually risks, evenly; past it the risk
+// climbs ever faster, from the first half's own pace where they meet to the whole capital at the end. CLIMB is what makes
+// it end there: (e^CLIMB - 1) / CLIMB = (MOST_RISK - WARNED_RISK) / WARNED_RISK.
+const CLIMB = 5.62216;
+const placeOf = (risk: number) => (risk <= WARNED_RISK ? (risk / WARNED_RISK) * 50 : 50 + (Math.log1p(((risk - WARNED_RISK) * CLIMB) / WARNED_RISK) / CLIMB) * 50);
+const riskAt = (place: number) => (place <= 50 ? (place / 50) * WARNED_RISK : WARNED_RISK + (Math.expm1(((place - 50) / 50) * CLIMB) * WARNED_RISK) / CLIMB);
+const toNotch = (risk: number) => {
+  const notch = risk <= WARNED_RISK ? FINE : COARSE;
+  return Math.round(risk / notch) * notch;
+};
+// The next notch up, or down, from a risk that may stand between two.
+const nextNotch = (risk: number, way: 1 | -1) => {
+  const notch = risk < WARNED_RISK || (risk === WARNED_RISK && way < 0) ? FINE : COARSE;
+  return Math.min(MOST_RISK, Math.max(0, (way > 0 ? Math.floor(risk / notch) + 1 : Math.ceil(risk / notch) - 1) * notch));
+};
 const ARROWS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 };
 
 // Sized by the risk, a preset or a notch of the bar, or by the number of shares typed: the bar then stands at the risk they
@@ -158,8 +171,12 @@ const ARROWS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -
 export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange, onSharesChange }: SizeProps) {
   const byShares = sizing.shares !== undefined;
   const risk = byShares ? (exposure?.riskPct ?? 0) : sizing.riskPct;
+  // Where the thumb is held: it follows the hand while the risk goes by notches, and settles on one once let go. Moved by
+  // the page in the middle of a drag, the browser would let it go.
+  const [held, setHeld] = useState<number | null>(null);
+  const place = held ?? placeOf(risk);
   return (
-    <Section title={t('Taille')} aside={<span className="text-2xs text-muted">{byShares ? t('en nombre d’actions ; un risque la recalcule') : t('risque en % du capital')}</span>}>
+    <Section title={t('Taille')} aside={<span className="text-2xs text-muted">{t('risque en % du capital')}</span>}>
       <Segmented
         label={t('Risque')}
         options={RISK_PRESETS.map((value) => ({ value, label: formatPct(value, 2) }))}
@@ -167,7 +184,7 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
         onChange={onRiskPctChange}
         size="sm"
       />
-      <div className="mt-2 flex items-center gap-3">
+      <div className="mt-2 grid grid-cols-[1fr_6ch] items-center gap-x-2.5">
         <input
           type="range"
           aria-label={t('Risque')}
@@ -175,23 +192,33 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
           min={0}
           max={100}
           step="any"
-          value={placeOf(risk)}
-          onChange={(event) => onRiskPctChange(Math.round(riskAt(event.target.valueAsNumber) / NOTCH) * NOTCH)}
+          value={place}
+          style={{ '--at': place } as CSSProperties}
+          onPointerDown={() => {
+            setHeld(place);
+            // Wherever it is let go, out of the bar too.
+            window.addEventListener('pointerup', () => setHeld(null), { once: true });
+          }}
+          onPointerCancel={() => setHeld(null)}
+          onChange={(event) => {
+            const at = event.target.valueAsNumber;
+            if (held !== null) setHeld(at);
+            onRiskPctChange(toNotch(riskAt(at)));
+          }}
           onKeyDown={(event) => {
             const way = ARROWS[event.key];
             if (way === undefined) return;
             event.preventDefault();
-            const next = way > 0 ? Math.floor(risk / NOTCH) + 1 : Math.ceil(risk / NOTCH) - 1;
-            onRiskPctChange(Math.min(MOST_RISK, Math.max(0, next * NOTCH)));
+            onRiskPctChange(nextNotch(risk, way));
           }}
-          className="touch min-w-0 flex-1 touch-pan-y"
+          className="risk-bar touch min-w-0 touch-pan-y"
         />
-        <output className="w-16 text-right font-bold tabular-nums">{formatPct(risk, 2)}</output>
-      </div>
-      <div aria-hidden className="mr-19 flex justify-between text-2xs text-muted">
-        {[0, 50, 100].map((place) => (
-          <span key={place}>{formatPct(riskAt(place), 0)}</span>
-        ))}
+        <output className="font-bold whitespace-nowrap tabular-nums">{formatPct(risk, 2)}</output>
+        <div aria-hidden className="grid grid-cols-3 text-2xs text-muted">
+          <span>{formatPct(0, 0)}</span>
+          <span className="text-center">{formatPct(WARNED_RISK, 0)}</span>
+          <span className="text-right">{formatPct(MOST_RISK, 0)}</span>
+        </div>
       </div>
       {risk > WARNED_RISK && (
         <p className="mt-2 flex items-center gap-1.5 text-2xs text-warning">
@@ -238,11 +265,21 @@ function SharesField({ shares, onType }: { shares: number | null; onType: (share
 }
 
 // The adopted rules, under the trade they bear on: what the trader promised to keep.
-// The trade's setup, from the trader's list (Rules): one tap, a second one takes it back, never asked for.
+// The trade's setup, from the trader's list (Rules): one tap, a second one takes it back, never asked for. « + » names a new
+// one, kept in that list and picked at once; a name the list holds already picks that one, taken back if it was retired.
 export function SetupChoice({ value, onChange }: { value: string | null; onChange: (setup: string | null) => void }) {
-  const [{ setups }] = useJournalTags();
+  const [{ setups }, setTags] = useJournalTags();
+  const [name, setName] = useState<string | null>(null);
   const offered = setups.filter((setup) => !setup.retired);
-  if (offered.length === 0) return null;
+  const add = () => {
+    const added = name?.trim();
+    setName(null);
+    if (!added) return;
+    const known = setups.find((setup) => setup.name.toLowerCase() === added.toLowerCase());
+    const id = known?.id ?? crypto.randomUUID();
+    setTags((tags) => ({ ...tags, setups: known ? tags.setups.map((setup) => (setup.id === id ? { ...setup, retired: false } : setup)) : [...tags.setups, { id, name: added, retired: false }] }));
+    onChange(id);
+  };
   return (
     <div role="group" aria-label={t('Setup')} className="flex flex-wrap items-center gap-1.5 border-b border-rule px-4 py-2.5 text-2xs">
       <span className="mr-1 text-muted">{t('Setup')}</span>
@@ -257,6 +294,35 @@ export function SetupChoice({ value, onChange }: { value: string | null; onChang
           {setup.name}
         </button>
       ))}
+      {name !== null ? (
+        <>
+          <input
+            aria-label={t('Nouveau setup')}
+            autoFocus
+            value={name}
+            maxLength={TAG_NAME_MAX}
+            placeholder={t('Gap d’ouverture')}
+            onChange={(event) => setName(event.target.value)}
+            onBlur={() => !name.trim() && setName(null)}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' && event.key !== 'Escape') return;
+              event.preventDefault();
+              if (event.key === 'Enter') add();
+              else setName(null);
+            }}
+            className="field w-36 px-2 py-0.5 text-2xs"
+          />
+          <button type="button" disabled={!name.trim()} onClick={add} className="btn btn-primary btn-sm">
+            {t('Ajouter')}
+          </button>
+        </>
+      ) : (
+        setups.length < MAX_TAGS && (
+          <button type="button" aria-label={t('Nouveau setup')} title={t('Nouveau setup')} onClick={() => setName('')} className="touch rounded-control border border-dashed border-edge px-2 py-0.5 text-ink-2 hover:text-ink">
+            +
+          </button>
+        )
+      )}
     </div>
   );
 }

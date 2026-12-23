@@ -226,33 +226,37 @@ export function Ticket(props: Props) {
         <>
           {/* A continuous future takes a plan for its levels, never an order. */}
           <fieldset disabled={submission.busy} className="contents">
-            {plan ? (
-              <PlanSection
-                plan={plan}
-                orderType={orderType}
-                tickOf={tickOf}
-                onSideChange={props.onSideChange}
-                onOrderTypeChange={setOrderType}
-                onPlanChange={props.onPlanChange}
-                outsideRth={outsideRth}
-                // Only a US stock has extended hours: elsewhere the box is not shown.
-                onOutsideRthChange={hasExtendedHours(instrument) ? setOutsideRth : undefined}
-                tif={tif}
-                onTifChange={setTif}
-                trailUnit={trailUnit}
-                onTrailUnitChange={setTrailUnit}
-              />
-            ) : (
-              chartOnly(instrument.symbol) && (
-                <Section title={t('Plan')}>
-                  <p className="text-2xs text-warning">{chartOnlyMessage(instrument.symbol)}</p>
-                </Section>
-              )
-            )}
-            <SizeSection sizing={sizing} exposure={exposure} currency={currency} local={local} onRiskPctChange={props.onRiskPctChange} onSharesChange={props.onSharesChange} />
-            <SetupChoice value={setup} onChange={setSetup} />
-            <LimitsSection readiness={readiness} cautions={cautions} />
-            <RulesReminder />
+            {/* A box of their own: a section added to a fieldset without one has the browser lay them all out anew, and drop
+                the risk bar in the middle of a drag. */}
+            <div>
+              {plan ? (
+                <PlanSection
+                  plan={plan}
+                  orderType={orderType}
+                  tickOf={tickOf}
+                  onSideChange={props.onSideChange}
+                  onOrderTypeChange={setOrderType}
+                  onPlanChange={props.onPlanChange}
+                  outsideRth={outsideRth}
+                  // Only a US stock has extended hours: elsewhere the box is not shown.
+                  onOutsideRthChange={hasExtendedHours(instrument) ? setOutsideRth : undefined}
+                  tif={tif}
+                  onTifChange={setTif}
+                  trailUnit={trailUnit}
+                  onTrailUnitChange={setTrailUnit}
+                />
+              ) : (
+                chartOnly(instrument.symbol) && (
+                  <Section title={t('Plan')}>
+                    <p className="text-2xs text-warning">{chartOnlyMessage(instrument.symbol)}</p>
+                  </Section>
+                )
+              )}
+              <SizeSection sizing={sizing} exposure={exposure} currency={currency} local={local} onRiskPctChange={props.onRiskPctChange} onSharesChange={props.onSharesChange} />
+              <SetupChoice value={setup} onChange={setSetup} />
+              <LimitsSection readiness={readiness} cautions={cautions} />
+              <RulesReminder />
+            </div>
           </fieldset>
 
           {plan && (

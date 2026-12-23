@@ -202,7 +202,6 @@ export const EN: Record<string, string | Plural> = {
   'Type d\'ordre': 'Order type',
   'estimée': 'estimated',
   Taille: 'Size',
-  'en nombre d’actions ; un risque la recalcule': 'as a number of shares; a risk preset sizes it again',
   'risque en % du capital': 'risk as % of equity',
   'Quantité': 'Quantity',
   'Tes règles': 'Your rules',
