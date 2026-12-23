@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
-import type { AccountChoice, DevicesStatus, FillEvent } from '../../../shared/schemas.ts';
+import type { AccountChoice, DevicesStatus, FillEvent, NoticeKind } from '../../../shared/schemas.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { createPushFeed } from '../http.ts';
@@ -42,9 +42,9 @@ function desk() {
   const app = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, devices });
   const signUp = (payload: object, agent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)') => app.inject({ method: 'POST', url: API.devices, payload, headers: { 'user-agent': agent } });
   const listed = async () => (await app.inject(API.devices)).json<DevicesStatus>();
-  const follow = (mode: AccountChoice) => {
+  const follow = (mode: AccountChoice, wanted: (kind: NoticeKind) => boolean = () => true) => {
     const feed = createPushFeed();
-    devices.follow(feed.feed, mode);
+    devices.follow(feed.feed, mode, wanted);
     return feed.push;
   };
   return { file, sent, service, warn, signUp, listed, follow, app, again: () => createDevices(file).status() };
@@ -115,6 +115,30 @@ describe('the devices that take the desk’s notifications', () => {
     sim(STREAM_EVENT.note, { id: 1, kind: 'signal', body: `## NVDA\n${'x'.repeat(900)}`, writtenAt: 1, symbol: 'NVDA' });
     expect(phone.read(sent[0]!.body)).toMatchObject({ title: 'Réserve de marge basse (Simulation)', body: '12 %, sous ton minimum de 20 %.', open: { page: 'now' } });
     expect(phone.read(sent[2]!.body)).toMatchObject({ title: 'Hermes : Signal du jour sur NVDA', body: 'NVDA', open: { page: 'journal', note: { kind: 'signal', symbol: 'NVDA' } } });
+  });
+
+  it('sends the kinds the trader wants there alone, as he changes his mind', async () => {
+    const { sent, signUp, follow } = desk();
+    const phone = browser('phone');
+    await signUp(phone.input);
+    vi.useFakeTimers();
+    sent.length = 0;
+    const wanted = new Set<NoticeKind>(['account']);
+    const push = follow('live', (kind) => wanted.has(kind));
+    const events = () => {
+      push(STREAM_EVENT.fill, fill());
+      push(STREAM_EVENT.alert, { key: 'day-loss:1', message: '**Perte du jour atteinte**\n3 %.', at: 1 });
+      push(STREAM_EVENT.alert, { key: 'earnings:NVDA:2026-12-24', message: '**NVDA : résultats demain**\n25 actions.', at: 1 });
+      push(STREAM_EVENT.note, { id: 1, kind: 'signal', body: 'NVDA', writtenAt: 1, symbol: 'NVDA' });
+      return vi.advanceTimersByTimeAsync(3_000);
+    };
+    await events();
+    expect(sent.map(({ body }) => phone.read(body).title)).toEqual(['Perte du jour atteinte']);
+    wanted.clear();
+    wanted.add('fill').add('signal');
+    sent.length = 0;
+    await events();
+    expect(sent.map(({ body }) => phone.read(body).title).sort()).toEqual(['Hermes : Signal du jour sur NVDA', 'NVDA : stop exécuté']);
   });
 
   it('forgets a device its service no longer knows, and says any other failure to the log alone', async () => {

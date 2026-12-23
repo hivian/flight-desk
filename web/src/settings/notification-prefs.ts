@@ -1,8 +1,8 @@
 import { NotificationPrefs } from '../../../shared/schemas.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 
-// What the desk sends to Discord and to the phone besides the screen, kept by the engine with the other preferences (the engine reads
-// it when an analysis is recorded), a copy in this browser.
+// What leaves the desk, kept by the engine with the other preferences (it reads it as each thing leaves), a copy in this
+// browser.
 const NOTIFICATIONS_STORAGE_KEY = 'flight-desk:notifications';
 const parse = (stored: unknown): NotificationPrefs => NotificationPrefs.safeParse(stored ?? {}).data ?? NotificationPrefs.parse({});
 function load(): NotificationPrefs {

@@ -5,7 +5,7 @@ import { STREAM_EVENT } from '../../../shared/api.ts';
 import { MODE_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/i18n.ts';
 import { noticeOf, type Notice } from '../../../shared/notices.ts';
-import { DeviceInput, type AccountChoice, type DevicesStatus, type FillEvent } from '../../../shared/schemas.ts';
+import { DeviceInput, type AccountChoice, type DevicesStatus, type FillEvent, type NoticeKind } from '../../../shared/schemas.ts';
 import type { LiveFeed } from '../http.ts';
 import { saveOwnerOnly } from '../settings/data-keys.ts';
 import { createVapidKeys, pushTo } from './web-push.ts';
@@ -48,13 +48,13 @@ export function createDevices(file: string, { fetcher = fetch, now = Date.now, w
   const status = (): DevicesStatus => ({ publicKey: kept().vapid.publicKey, devices: kept().devices.map(({ id, label, addedAt }) => ({ id, label, addedAt })) });
   const remove = (id: string) => keep(kept().devices.filter((device) => device.id !== id));
 
-  async function send(device: DeviceInput & { id: string }, notice: Notice): Promise<void> {
+  async function send(device: DeviceInput & { id: string }, notice: Omit<Notice, 'kind'>): Promise<void> {
     const body = notice.body.length > BODY_MAX ? `${notice.body.slice(0, BODY_MAX - 1)}…` : notice.body;
     const answer = await pushTo(device, JSON.stringify({ ...notice, body }), kept().vapid, now(), fetcher);
     if (GONE.includes(answer)) remove(device.id);
     if (answer >= 300) throw new Error(t('le service de notifications a répondu {status}', { status: answer }));
   }
-  const tell = (notice: Notice) => Promise.all(kept().devices.map((device) => send(device, notice).catch(warn)));
+  const tell = (notice: Omit<Notice, 'kind'>) => Promise.all(kept().devices.map((device) => send(device, notice).catch(warn)));
 
   return {
     status: () => {
@@ -71,8 +71,9 @@ export function createDevices(file: string, { fetcher = fetch, now = Date.now, w
       keep([...kept().devices.filter((other) => other.id !== id), device]);
       return { id };
     },
-    // What an open account says to its pages, told to the devices too; the account is named when it is not the real one.
-    follow(feed: LiveFeed, mode: AccountChoice) {
+    // What an open account says to its pages, told to the devices too, the kinds the trader wants there; the account is
+    // named when it is not the real one.
+    follow(feed: LiveFeed, mode: AccountChoice, wanted: (kind: NoticeKind) => boolean) {
       const ofAccount = (notice: Notice): Notice => (mode === 'live' ? notice : { ...notice, title: `${notice.title} (${MODE_COPY[mode].account})` });
       const gathered = new Map<string, FillEvent[]>();
       return feed((event, data) => {
@@ -86,11 +87,11 @@ export function createDevices(file: string, { fetcher = fetch, now = Date.now, w
           return void setTimeout(() => {
             const notice = noticeOf(event, together(gathered.get(key)!));
             gathered.delete(key);
-            if (notice) void tell(ofAccount(notice));
+            if (notice && wanted(notice.kind)) void tell(ofAccount(notice));
           }, FILL_GATHER_MS);
         }
         const notice = noticeOf(event, data);
-        if (notice) void tell(event === STREAM_EVENT.alert ? ofAccount(notice) : notice);
+        if (notice && wanted(notice.kind)) void tell(event === STREAM_EVENT.alert ? ofAccount(notice) : notice);
       });
     },
   };

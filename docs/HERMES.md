@@ -36,7 +36,7 @@ Its notes go to the desk's Journal page, sorted by kind into sections: Signals, 
 
 Three webhook routes (alerts, observation review, chart analyses; a fourth for the lab, off for now) and one MCP connection are set in the Settings view (the cog icon), without restarting the desk: the alerts' route under Notifications, the rest under Hermes, Link with the desk. `./setup.sh` fills them in for the included instance; the steps below are for doing it by hand or for another Hermes.
 
-1. **Alerts**. The desk shows every alert itself, on screen with a sound (Settings › Notifications), and mails it when an SMTP account is set there. This route adds Discord: `flight-desk` in direct delivery (no model). Enter its address and secret in Settings › Notifications, Alerts on Discord. A test alert button is available. This route also carries the price alerts set on the chart, each sent once when the price reaches it, or, for an alert on a bar's close, when a bar of its unit (5 min to 1 day, the regular session's) closes beyond it.
+1. **Alerts**. The desk shows every alert itself, on screen with a sound (Settings › Notifications), and mails it when an SMTP account is set there. This route adds Discord: `flight-desk` in direct delivery (no model). Enter its address and secret in Settings › Notifications, Alerts on Discord. A test alert button is available. The table at the top of Settings › Notifications says which kinds of news go to Discord, to the phone and by mail; the screen and the journal keep them all. This route also carries the price alerts set on the chart, each sent once when the price reaches it, or, for an alert on a bar's close, when a bar of its unit (5 min to 1 day, the regular session's) closes beyond it.
 2. **MCP**. In Settings, open the connection on the gateway of the Hermes Docker network (`172.30.0.1` for the included instance), port 8652, and generate a token. On the Hermes side, the token goes in `/opt/data/.env` as `FLIGHT_DESK_MCP_TOKEN`, and `config.yaml` declares the server:
    ```yaml
    mcp_servers:
@@ -111,9 +111,8 @@ record reaches him without amounts.
 
 ## Home Assistant (optional)
 
-Two links, both off until you set them:
+Off until you set it:
 
-- **Analyses read aloud.** `HOMEASSISTANT_WEBHOOK_URL` in the desk's `.env`: the address of a Home Assistant automation's webhook (trigger « Webhook », POST). The desk posts each analysis just in, with its symbol, bias and verdict as `message`, for the automation to speak or notify.
 - **Hermes in Assist.** The route `flight-desk-voice` runs on the profile `voice` (Claude Haiku, no reasoning), reached through Hermes' OpenAI-format API (`/p/voice/v1`, key `HERMES_API_KEY`): give that address, model and key to Home Assistant's OpenAI-compatible conversation agent. With `HOMEASSISTANT_TOKEN` (a plain user's long-lived token, not an admin's) in `hermes/.env`, the profile also reaches Home Assistant's MCP server and drives what Assist exposes. Your own wording of that profile goes in `hermes/prompts/profiles/voice.local.md`, never committed.
 
 ## What it costs

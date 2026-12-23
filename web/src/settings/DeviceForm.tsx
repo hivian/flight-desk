@@ -67,7 +67,7 @@ export function DeviceForm() {
       <div>
         <h3 className="font-bold text-ink">{t('Sur cet appareil')}</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t('Ordres exécutés, alertes, notes et réponses de Hermes, même le poste fermé. Toucher une notification ouvre le poste sur ce dont elle parle. Leur contenu est chiffré jusqu’à l’appareil, mais il se lit sur l’écran verrouillé si tes réglages le permettent.')}
+          {t('Même le poste fermé. Toucher une notification ouvre le poste sur ce dont elle parle. Leur contenu est chiffré jusqu’à l’appareil, mais il se lit sur l’écran verrouillé si tes réglages le permettent.')}
         </p>
       </div>
       {why ? (

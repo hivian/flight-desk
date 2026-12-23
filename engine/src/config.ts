@@ -61,7 +61,6 @@ const EngineEnv = z.object({
   ALPACA_MARKET_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
   // Eulerpool's key, for the chart's fundamentals; without it the three indicators draw nothing.
   EULERPOOL_API_KEY: z.preprocess(unsetWhenEmpty, z.string().optional()),
-  HOMEASSISTANT_WEBHOOK_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
   // The spoken conversation with Hermes (Cmd+E): the house's speech servers (Wyoming, host:port) and Hermes' desk
   // profile (Sonnet), with the key of its OpenAI-format API (HERMES_API_KEY of hermes/.env); without the key the voice is off.
   VOICE_STT: address('127.0.0.1:10300'),
@@ -110,8 +109,6 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     alpacaMarketUrl: e.ALPACA_MARKET_URL ?? null,
     eulerpoolKey: e.EULERPOOL_API_KEY ?? null,
     alertRouteToImport: e.HERMES_WEBHOOK_URL && e.HERMES_WEBHOOK_SECRET ? { url: e.HERMES_WEBHOOK_URL, secret: e.HERMES_WEBHOOK_SECRET } : null,
-    // A webhook of a Home Assistant automation, told each analysis just in for the phone to read aloud.
-    homeAssistantWebhook: e.HOMEASSISTANT_WEBHOOK_URL ?? null,
     // Charles: an English voice of Pocket TTS's catalogue, speaking French; the one Home Assistant's assistant uses.
     voice: { stt: e.VOICE_STT, tts: e.VOICE_TTS, hermes: e.HERMES_API_KEY ? { url: e.VOICE_HERMES_URL.replace(/\/$/, ''), key: e.HERMES_API_KEY } : null, voice: e.VOICE_NAME },
     voiceHermesUrl: e.VOICE_HERMES_URL.replace(/\/$/, ''),

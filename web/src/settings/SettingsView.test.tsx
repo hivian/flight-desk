@@ -13,9 +13,11 @@ const NOTIFICATIONS = NotificationPrefs.parse({});
 
 let saved: Record<string, unknown>;
 let sessionRefusal: string | null;
+let mail: unknown;
 beforeEach(() => {
   saved = { hermes: HERMES, notifications: NOTIFICATIONS, mantra: '' };
   sessionRefusal = null;
+  mail = null;
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -24,6 +26,7 @@ beforeEach(() => {
       if (key !== null) return Promise.resolve(key in saved ? json(saved[key]) : json({}, 404));
       if (url === API.session && init?.method === 'DELETE') return Promise.resolve(sessionRefusal ? json({ error: sessionRefusal }, 503) : new Response(null, { status: 204 }));
       if (url === API.session) return Promise.resolve(json({ required: true, open: true }));
+      if (url === API.mailSettings && mail) return Promise.resolve(json(mail));
       // The other cards (the broker's login, the keys, the devices) have their own tests: theirs never answer here.
       return new Promise<Response>(() => undefined);
     }),
@@ -36,7 +39,7 @@ afterEach(() => {
 });
 
 describe('the settings', () => {
-  it('keeps at the engine what Hermes may read, how he is spoken to, and what goes to Discord and the phone', async () => {
+  it('keeps at the engine what Hermes may read, how he is spoken to, and what rings', async () => {
     render(<SettingsView />);
     await screen.findByRole('button', { name: 'Se déconnecter' });
     const flip = (name: RegExp) => fireEvent.click(screen.getByRole('checkbox', { name }));
@@ -45,12 +48,32 @@ describe('the settings', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Au silence' }));
     expect(screen.getByText('Une pause d’une seconde envoie ta phrase, et ta voix coupe Hermes.')).toBeTruthy();
     flip(/^Sonner à chaque alerte/);
-    flip(/sur Discord$/);
-    flip(/sur le téléphone$/);
     await waitFor(() => {
       expect(saved.hermes).toEqual({ ...HERMES, discreet: !HERMES.discreet, voice: !HERMES.voice, voiceEnd: 'silence' });
-      expect(saved.notifications).toEqual({ ...NOTIFICATIONS, alertSound: !NOTIFICATIONS.alertSound, analysisDiscord: !NOTIFICATIONS.analysisDiscord, analysisPhone: !NOTIFICATIONS.analysisPhone });
+      expect(saved.notifications).toEqual({ ...NOTIFICATIONS, alertSound: !NOTIFICATIONS.alertSound });
     });
+  });
+
+  it('chooses what the phone and Discord get, kind by kind, and offers mail once it has an account', async () => {
+    const { unmount } = render(<SettingsView />);
+    await screen.findByRole('button', { name: 'Se déconnecter' });
+    const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+    // As before the choice existed: all on the phone, all Discord can take but the analyses.
+    expect(box('Notes de conversation, Téléphone').checked).toBe(true);
+    expect([box('Signal du jour, Discord').checked, box('Analyses de Hermes, Discord').checked]).toEqual([true, false]);
+    // A fill never went to Discord.
+    expect(screen.queryByRole('checkbox', { name: 'Ordres exécutés, Discord' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Mail' })).toBeNull();
+    fireEvent.click(box('Signal du jour, Téléphone'));
+    fireEvent.click(box('Signal du jour, Discord'));
+    fireEvent.click(box('Analyses de Hermes, Discord'));
+    await waitFor(() => expect(saved.notifications).toEqual({ ...NOTIFICATIONS, phone: NOTIFICATIONS.phone.filter((kind) => kind !== 'signal'), discord: [...NOTIFICATIONS.discord.filter((kind) => kind !== 'signal'), 'analysis'] }));
+    unmount();
+    mail = { configured: true, host: 'smtp.example.org', port: 587, user: 'u', from: 'a@example.org', to: 'a@example.org' };
+    render(<SettingsView />);
+    expect(await screen.findByRole('columnheader', { name: 'Mail' })).toBeTruthy();
+    fireEvent.click(box('Alertes de prix, Mail'));
+    await waitFor(() => expect(saved.notifications).toMatchObject({ mail: ['account', 'events'] }));
   });
 
   it('starts the mantra from the example, keeps the trader’s own words, and reads it again on demand', async () => {

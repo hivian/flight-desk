@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FillEvent } from './schemas.ts';
 import { STREAM_EVENT } from './api.ts';
-import { fillNotice, noticeOf, priceAlertNotice } from './notices.ts';
+import { fillNotice, noticeOf, priceAlertNotice, wants } from './notices.ts';
 
 const fill = (role: FillEvent['role'], action: FillEvent['action'] = 'BUY'): FillEvent => ({ at: 1, symbol: 'AIR', currency: 'EUR', action, qty: 40, price: 152.4, role });
 
@@ -31,6 +31,7 @@ describe('what a trader away from the desk is told', () => {
     expect(open(STREAM_EVENT.alert, { key: 'earnings:NVDA:2027-02-24', message: '**NVDA : résultats demain**', at: 1 })).toEqual({ page: 'chart', symbol: 'NVDA' });
     const analysis = { id: 'a1', symbol: 'NVDA', period: '1D', status: 'done', answer: '# NVDA\n**Haussier** au-dessus de 112.\n## Niveaux\n- 112' };
     expect(noticeOf(STREAM_EVENT.analysis, analysis)).toEqual({
+      kind: 'analysis',
       title: 'Hermes a répondu sur NVDA',
       body: 'Haussier au-dessus de 112.',
       tag: 'analysis:a1',
@@ -40,5 +41,15 @@ describe('what a trader away from the desk is told', () => {
     // What the page follows without it being news.
     expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'pending', answer: null })).toBeNull();
     for (const event of [STREAM_EVENT.quotes, STREAM_EVENT.account, STREAM_EVENT.drawings, STREAM_EVENT.voice]) expect(noticeOf(event, {})).toBeNull();
+  });
+
+  it('goes where the trader ticked its kind, as before the choice existed until he does', () => {
+    // Never set, unreadable, or from when the analyses on Discord were the only choice.
+    for (const pref of [undefined, null, { alertSound: false }, { phone: 'all' }, { analysisDiscord: false, analysisPhone: true }]) {
+      expect([wants(pref, 'phone', 'analysis'), wants(pref, 'discord', 'signal'), wants(pref, 'discord', 'analysis'), wants(pref, 'mail', 'price')]).toEqual([true, true, false, true]);
+    }
+    expect(wants({ analysisDiscord: true }, 'discord', 'analysis')).toBe(true);
+    expect(wants({ analysisDiscord: true, discord: ['price'] }, 'discord', 'analysis')).toBe(false);
+    expect([wants({ phone: [] }, 'phone', 'account'), wants({ phone: [] }, 'discord', 'account')]).toEqual([false, true]);
   });
 });

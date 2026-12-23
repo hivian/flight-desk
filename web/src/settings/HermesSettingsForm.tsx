@@ -196,7 +196,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
       >
         <RouteSection
           title={t('Alertes sur Discord')}
-          intro={t('Positions sans stop, réserve de marge, perte du jour, trade sans décision et fin de séance : le moteur les envoie à une route webhook de Hermes en livraison directe, qui les poste telles quelles sur Discord, sans modèle.')}
+          intro={t('Les alertes et les analyses cochées pour Discord passent par une route webhook de Hermes, qui les poste telles quelles.')}
           check={{ label: t('Envoyer les alertes'), hint: t('Route sans modèle : le texte arrive à la seconde et ne coûte rien.') }}
           placeholder={`${HERMES_WEBHOOKS}/flight-desk`}
           stored={settings.alerts}
