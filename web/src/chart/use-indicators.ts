@@ -74,19 +74,28 @@ const PANES_SHARE = 0.5;
 const PANE_MIN_HEIGHT = 60;
 const paneHeight = (chartHeight: number, panes: number) =>
   Math.max(PANE_MIN_HEIGHT, Math.round(chartHeight * Math.min(PANE_SHARE, PANES_SHARE / panes)));
+// On a phone the candles keep half of the screen, and the panes share what is left: each the height of a finger
+// at least, for its button. A double tap gives one of them the whole screen.
+function phonePaneHeight(chart: KChart, chartHeight: number, panes: number) {
+  const all = chart.getPaneOptions();
+  const folded = (Array.isArray(all) ? all : []).filter((pane) => pane.state === 'minimize').reduce((sum, pane) => sum + (pane.minHeight ?? 0), 0);
+  const axis = chart.getSize('x_axis_pane')?.height ?? 0;
+  const left = chartHeight - axis - folded - panes * chart.getStyles().separator.size - window.innerHeight / 2;
+  return Math.max(FINGER_BOX, Math.min(paneHeight(chartHeight, panes), Math.floor(left / panes)));
+}
 // The panes the heights were last shared between, and the chart's height then: a pane added or removed shares them
 // again; the chart grown or shrunk scales each pane by the same ratio, so a pane dragged to a size keeps its share.
 const lastShared = new WeakMap<KChart, { members: string; chartHeight: number }>();
 
 // A chart made while hidden (the theme changed from the settings) has no height yet: it shares them once shown.
-function shareHeights(chart: KChart, panes: readonly IndicatorName[]) {
+function shareHeights(chart: KChart, panes: readonly IndicatorName[], phone: boolean) {
   const members = [...panes].sort().join();
   const chartHeight = chart.getDom()?.clientHeight ?? 0;
   if (chartHeight === 0) return;
   const last = lastShared.get(chart);
   if (last?.members === members && last.chartHeight === chartHeight) return;
   lastShared.set(chart, { members, chartHeight });
-  if (last?.members === members) {
+  if (last?.members === members && !phone) {
     // The same panes on a chart of another height: each keeps its share of it, never under the floor.
     const ratio = chartHeight / last.chartHeight;
     for (const name of panes) {
@@ -95,8 +104,20 @@ function shareHeights(chart: KChart, panes: readonly IndicatorName[]) {
     }
     return;
   }
-  const height = paneHeight(chartHeight, panes.length);
+  if (panes.length === 0) return;
+  const height = phone ? phonePaneHeight(chart, chartHeight, panes.length) : paneHeight(chartHeight, panes.length);
   for (const name of panes) chart.setPaneOptions({ id: paneOf(name), height });
+}
+// What stands at a height of the chart: an indicator in its own pane, the candles, or nothing to open (the time axis,
+// an order's line, whose double click edits it).
+export function paneAt(chart: KChart, settings: readonly IndicatorSetting[], y: number): IndicatorName | 'candles' | null {
+  const inside = (paneId: string) => {
+    const pane = chart.getSize(paneId);
+    return pane !== null && y >= pane.top && y <= pane.top + pane.height;
+  };
+  const own = settings.find((setting) => ownsPane(setting) && inside(paneOf(setting.name)));
+  if (own) return own.name;
+  return inside(CANDLE_PANE) && !onAccountLine(chart, y - (chart.getSize(CANDLE_PANE)?.top ?? 0)) ? 'candles' : null;
 }
 const companionId = (name: IndicatorName) => `${name}:companion`;
 
@@ -253,6 +274,8 @@ export function useIndicators(
   symbol: string,
   period: Period,
   phone: boolean,
+  // The one with the whole chart to itself, the candles' pane out of the way.
+  alone: IndicatorName | null,
   onAction: (name: IndicatorName, action: LegendAction) => void,
 ) {
   const act = useEffectEvent(onAction);
@@ -293,10 +316,10 @@ export function useIndicators(
     for (const setting of panes) {
       const id = paneOf(setting.name);
       const options = chart.getPaneOptions(id);
-      const state = setting.collapsed ? 'minimize' : 'normal';
+      const state = setting.name === alone ? 'maximize' : setting.collapsed ? 'minimize' : 'normal';
       if (options && !Array.isArray(options) && options.state !== state) chart.setPaneOptions({ id, state });
     }
-    shareHeights(chart, panes.filter((s) => !s.collapsed).map((s) => s.name));
+    shareHeights(chart, panes.filter((s) => !s.collapsed).map((s) => s.name), phone);
     for (const setting of companions) {
       upsert({
         name: VOLUME_BARS_CANDLES,
@@ -306,15 +329,15 @@ export function useIndicators(
         extendData: extendOf(setting, tokens, symbol, period),
       });
     }
-  }, [chart, tokens, settings, symbol, period, phone]);
+  }, [chart, tokens, settings, symbol, period, phone, alone]);
 
   useEffect(() => {
     const root = chart?.getDom();
     if (!chart || !root) return;
-    const observer = new ResizeObserver(() => shareHeights(chart, unfolded ? (unfolded.split(',') as IndicatorName[]) : []));
+    const observer = new ResizeObserver(() => shareHeights(chart, unfolded ? (unfolded.split(',') as IndicatorName[]) : [], phone));
     observer.observe(root);
     return () => observer.disconnect();
-  }, [chart, unfolded]);
+  }, [chart, unfolded, phone]);
 
   useEffect(() => {
     const root = chart?.getDom();
@@ -326,10 +349,10 @@ export function useIndicators(
 
   // A double click opens an indicator's settings, as on TradingView: anywhere in its own pane, or on one of its lines on
   // the price pane, which several indicators share. Not two clicks on a legend button: the button acted twice, and the
-  // first may have laid the panes out again under the second.
+  // first may have laid the panes out again under the second. A phone has its button for that, and `useDoubleTap`.
   useEffect(() => {
     const root = chart?.getDom();
-    if (!chart || !root) return;
+    if (!chart || !root || phone) return;
     const owners = (list: string) => (list ? (list.split(',') as IndicatorName[]) : []);
     const onDoubleClick = (event: MouseEvent) => {
       const box = root.getBoundingClientRect();
@@ -365,7 +388,7 @@ export function useIndicators(
     };
     root.addEventListener('dblclick', onDoubleClick);
     return () => root.removeEventListener('dblclick', onDoubleClick);
-  }, [chart, paneNames, priceNames]);
+  }, [chart, paneNames, priceNames, phone]);
 
   useEffect(() => {
     if (!chart) return;

@@ -62,7 +62,7 @@ import { useHermesPrefs } from './settings/hermes-prefs.ts';
 import { useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import { useFullScreenKey } from './shell/use-full-screen-key.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
-import { isIndicatorName, shownIndicators } from './chart/indicator-catalog.ts';
+import { isIndicatorName, shownIndicators, type IndicatorName } from './chart/indicator-catalog.ts';
 import { VoiceBar, VoiceButton } from './voice/VoiceBar.tsx';
 
 const NO_POSITIONS: never[] = [];
@@ -119,8 +119,8 @@ export function App() {
   // asked for (Hermes' page is his window, open); gone once anything else is brought up. On the desk the chart and the
   // column are always there.
   const [front, setFront] = useState<'now' | 'lists' | null>(unknown === null ? 'now' : null);
-  // The chart alone on the whole screen, its indicators off until it is back in its place.
-  const [fullAsked, setFull] = useState(false);
+  // The candles alone on the whole screen, the indicators off until they are back in their place; or one indicator alone.
+  const [fullAsked, setFull] = useState<boolean | IndicatorName>(false);
   const listsOpen = front === 'lists';
   const nowOpen = phone && view === 'chart' && front === 'now';
   const setView = (next: View) => {
@@ -182,10 +182,14 @@ export function App() {
   const orderOpen = view === 'chart' && (ticketOpen || unknown !== null);
   // The whole screen is given up to what the trader opens, and to a broken link: the desk says it, a bare chart would not.
   const problem = linkProblem(account, engineReachable);
-  const full = fullAsked && view === 'chart' && shownFront === null && !orderOpen && !problem;
+  const full = fullAsked !== false && view === 'chart' && shownFront === null && !orderOpen && !problem;
   // On a phone the order takes the foot of the screen, the chart above it: its lines move as its prices do.
   const beside = phone && orderOpen;
-  const onChart = full || beside ? NO_INDICATORS : indicatorPrefs.indicators;
+  const alone = full && fullAsked !== true ? fullAsked : null;
+  const onChart = useMemo(
+    () => (alone ? indicatorPrefs.indicators.filter((each) => each.name === alone).map((each) => ({ ...each, collapsed: false })) : full || beside ? NO_INDICATORS : indicatorPrefs.indicators),
+    [alone, full, beside, indicatorPrefs.indicators],
+  );
   const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
   // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
   const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
@@ -667,6 +671,7 @@ export function App() {
           planOrderType={planOrderType}
           indicators={onChart}
           full={full}
+          alone={alone}
           onFull={setFull}
           candleStyle={prefs.candleStyle}
           onCandleStyle={(candleStyle) => setPrefs((current) => ({ ...current, candleStyle }))}
