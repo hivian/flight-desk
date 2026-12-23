@@ -9,7 +9,8 @@
    - Neutrals: an avionics panel, gunmetal in the dark theme and steel-grey light in the light one, three surfaces (night
      for the content, panel for the bars around it, raised for fields and selections), two rules, three inks.
    - Identity: the mark (an attitude indicator whose horizon is a price line), the name stencilled like a fuselage
-     marking, annunciators (dark glass lit green, amber, red or cyan, the same in both themes) for the states that matter.
+     marking, annunciators (dark glass lit green, amber, red or cyan, the same in both themes; Hermes' gold one on pale
+     glass by day) for the states that matter.
    - Data: the attitude indicator's ground (copper) and sky (blue), a sea green, the ECAM's white, the loss red for heavy
      falling volume (series-6) and, off the defaults, its yellow; the hues checked for colour-blind separation on
      each theme's chart (scripts of the dataviz method).
@@ -467,52 +468,68 @@
     user-select: none;
   }
 
-  /* Hermes' bubble: an annunciator lit gold, dark glass in both themes as the lamps are, so that it stands off the
-     chart and the column alike; its glow widens once pointed at or while his window is open. The count of his
-     answers to read sits on it in the lamp's gold. */
-  .hermes-bubble {
+  /* Hermes' lamp, on his bubble, his voice's bar and what hangs under it: gold on dark glass by night, his dark gold
+     on a pale one by day, the glow and the lit keys the same gold in both. */
+  .hermes-bubble,
+  .hermes-voice,
+  .hermes-voice-heard,
+  .hermes-voice-card {
     --lamp: #f4c534;
+    --lamp-lit: #f4c534;
+    --lamp-ink: #fff3d6;
     --lamp-glass: #2b2416;
+    --lamp-foot: color-mix(in oklab, var(--lamp-glass) 75%, black);
     --lamp-rim: #7a6230;
+    --lamp-well: rgb(0 0 0 / 0.6);
+  }
+  :root[data-theme="light"] :is(.hermes-bubble, .hermes-voice, .hermes-voice-heard, .hermes-voice-card) {
+    --lamp: var(--color-hermes);
+    --lamp-ink: var(--color-ink);
+    --lamp-glass: #fdf5dc;
+    --lamp-foot: #f3e2b0;
+    --lamp-rim: #b8923a;
+    --lamp-well: rgb(107 79 15 / 0.2);
+  }
+
+  /* His bubble stands off the chart and the column alike; its glow widens once pointed at or while his window is open.
+     The count of his answers to read sits on it in the lamp's gold. */
+  .hermes-bubble {
     border-color: var(--lamp-rim);
-    background: linear-gradient(180deg, var(--lamp-glass), color-mix(in oklab, var(--lamp-glass) 75%, black));
+    background: linear-gradient(180deg, var(--lamp-glass), var(--lamp-foot));
     color: var(--lamp);
     box-shadow:
       var(--shadow-pop),
-      inset 0 1px 3px rgb(0 0 0 / 0.6),
-      0 0 18px color-mix(in oklab, var(--lamp) 35%, transparent);
+      inset 0 1px 3px var(--lamp-well),
+      0 0 18px color-mix(in oklab, var(--lamp-lit) 35%, transparent);
     transition:
       border-color 120ms,
       box-shadow 120ms,
       translate 120ms;
   }
   .hermes-bubble-mark {
-    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--lamp) 70%, transparent));
+    filter: drop-shadow(0 0 5px color-mix(in oklab, var(--lamp-lit) 70%, transparent));
   }
   .hermes-bubble:hover,
   .hermes-bubble[aria-expanded="true"] {
     border-color: var(--lamp);
     box-shadow:
       var(--shadow-pop),
-      inset 0 1px 3px rgb(0 0 0 / 0.6),
-      0 0 26px color-mix(in oklab, var(--lamp) 55%, transparent);
+      inset 0 1px 3px var(--lamp-well),
+      0 0 26px color-mix(in oklab, var(--lamp-lit) 55%, transparent);
   }
   .hermes-bubble-count {
-    background: var(--lamp);
+    background: var(--lamp-lit);
     color: #181c20;
   }
 
   /* Hermes' voice, the bubble's lamp laid at the top of the chart while the trader talks with him. */
   .hermes-voice {
-    --lamp: #f4c534;
-    --lamp-glass: #2b2416;
-    --lamp-rim: #7a6230;
     border-color: var(--lamp-rim);
-    background: linear-gradient(180deg, var(--lamp-glass), color-mix(in oklab, var(--lamp-glass) 75%, black));
+    background: linear-gradient(180deg, var(--lamp-glass), var(--lamp-foot));
     color: var(--lamp);
     box-shadow:
       var(--shadow-pop),
-      0 0 18px color-mix(in oklab, var(--lamp) 35%, transparent);
+      0 0 18px color-mix(in oklab, var(--lamp-lit) 35%, transparent);
   }
 
   /* The microphone open: the lamp full on, as the bubble pointed at. */
@@ -520,19 +537,19 @@
     border-color: var(--lamp);
     box-shadow:
       var(--shadow-pop),
-      0 0 26px color-mix(in oklab, var(--lamp) 55%, transparent);
+      0 0 26px color-mix(in oklab, var(--lamp-lit) 55%, transparent);
   }
-  /* What he is doing: paler than the lamp, which is left to the sound and to the next step. */
+  /* What he is doing, in the glass's ink: the lamp is left to the sound and to the next step. */
   .hermes-voice-state {
-    color: color-mix(in oklab, var(--lamp) 22%, white);
+    color: var(--lamp-ink);
   }
   /* The key's next step, lit; cutting Hermes off, quieter: he is at work. */
   .hermes-voice-step {
-    background: var(--lamp);
+    background: var(--lamp-lit);
     color: #181c20;
   }
   button:hover > .hermes-voice-step {
-    background: color-mix(in oklab, var(--lamp) 85%, white);
+    background: color-mix(in oklab, var(--lamp-lit) 85%, white);
   }
   .hermes-voice-step[data-cut] {
     background: color-mix(in oklab, var(--lamp) 16%, transparent);
@@ -545,25 +562,24 @@
   /* Under the voice's lamp: the words heard, then what Hermes did, each card sliding in. An order prepared stays lit:
      it waits for the trader in the ticket. */
   .hermes-voice-heard {
-    color: var(--lamp, #f4c534);
-    background: color-mix(in oklab, #2b2416 82%, transparent);
+    color: var(--lamp);
+    background: color-mix(in oklab, var(--lamp-glass) 82%, transparent);
     font-style: italic;
   }
   .hermes-voice-card {
-    --lamp: #f4c534;
     border-color: color-mix(in oklab, var(--lamp) 45%, transparent);
-    background: color-mix(in oklab, #2b2416 92%, black);
-    color: color-mix(in oklab, var(--lamp) 80%, white);
+    background: var(--lamp-glass);
+    color: color-mix(in oklab, var(--lamp) 80%, var(--lamp-ink));
     box-shadow: var(--shadow-pop);
     animation: hermes-card-in 260ms ease-out;
   }
   .hermes-voice-card[data-tone='prepared'] {
     border-color: var(--lamp);
-    color: #fff3d6;
+    color: var(--lamp-ink);
     box-shadow:
       var(--shadow-pop),
-      0 0 0 1px color-mix(in oklab, var(--lamp) 50%, transparent),
-      0 0 22px color-mix(in oklab, var(--lamp) 45%, transparent);
+      0 0 0 1px color-mix(in oklab, var(--lamp-lit) 50%, transparent),
+      0 0 22px color-mix(in oklab, var(--lamp-lit) 45%, transparent);
   }
   @keyframes hermes-card-in {
     from {
