@@ -300,7 +300,7 @@ export class SimulatedBroker implements BrokerGateway {
 
   #ownOrder(id: string): WorkingOrder {
     const order = this.#orders.find((o) => o.id === id && o.ownedByDesk);
-    if (!order) throw new Error(`Ordre introuvable : ${id}`);
+    if (!order) throw new Error(t('Ordre introuvable : {id}', { id }));
     return order;
   }
 

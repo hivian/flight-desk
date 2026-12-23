@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
-import type { Bar, Company, Instrument, Period, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
+import { setLanguage } from '../../shared/i18n.ts';
+import type { Bar, Company, Instrument, Period, ScanRow, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
 import { IbkrDouble } from './testing/ibkr-double.ts';
 import { barsLiveFeed } from './broker/market-routes.ts';
 import { openDatabase } from './db/database.ts';
@@ -16,7 +17,8 @@ import { createFundamentalsStore, NO_KEY } from './fundamentals/fundamentals-sto
 import { createCompanyStore } from './fundamentals/company.ts';
 import { createUsIsins } from './fundamentals/us-isins.ts';
 import { fakeSimulation } from './testing/fake-alpaca.ts';
-import { buildServer } from './server.ts';
+import { buildAccountlessServer, buildServer } from './server.ts';
+import { createPrefStore } from './settings/pref-store.ts';
 import { cookieValue, createDeskAuth, SESSION_COOKIE, setDeskPassword } from './settings/desk-auth.ts';
 import { SIMULATED_NOW } from './test-fixtures.ts';
 
@@ -313,6 +315,44 @@ describe('the page and the errors', () => {
   });
 });
 
+describe('the desk with no account open', () => {
+  it('serves its page and keeps its settings, every other route unknown', async () => {
+    const root = tempDir('web-');
+    writeFileSync(join(root, 'index.html'), '<!doctype html><title>Flight Desk</title>');
+    const app = buildAccountlessServer({ prefs: createPrefStore(openDatabase(':memory:')), now: () => SIMULATED_NOW, allowedHosts: new Set(['localhost']), logger: false, webRoot: root });
+    closers.push(() => app.close());
+    expect((await app.inject('/')).body).toMatch(/Flight Desk/);
+    expect((await app.inject({ method: 'PUT', url: `${API.prefs}/chart`, payload: { period: '1D' } })).statusCode).toBeLessThan(300);
+    expect((await app.inject(`${API.prefs}/chart`)).body).toContain('1D');
+    expect((await app.inject(API.instruments)).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: API.orders, payload: {} })).statusCode).toBe(404);
+  });
+});
+
+describe('what the market data source refuses', () => {
+  class Down extends IbkrDouble {
+    override async scan(): Promise<ScanRow[]> {
+      throw new Error('scanner coupé');
+    }
+    marketContext = async (): Promise<never> => {
+      throw new Error('IBKR ne répond pas');
+    };
+  }
+  it('is said by the scanner, the market context and the Fear & Greed Index, which is absent without its source', async () => {
+    const app = serve({ fearGreed: () => Promise.reject(new Error('alternative.me répond 503.')) }, new Down({ now: () => SIMULATED_NOW, tickMs: 0 }));
+    const said = async (url: string) => {
+      const answer = await app.inject(url);
+      return [answer.statusCode, answer.json().error];
+    };
+    expect(await said(`${API.scanner}?scan=TOP_PERC_GAIN&market=US`)).toEqual([503, 'scanner coupé']);
+    expect(await said(`${API.marketContext}?symbol=AIR`)).toEqual([503, 'IBKR ne répond pas']);
+    expect(await said(API.fearGreed)).toEqual([503, 'alternative.me répond 503.']);
+    expect((await serve().inject(API.fearGreed)).statusCode).toBe(404);
+    const points = [{ time: 0, value: 30 }];
+    expect((await serve({ fearGreed: async () => points }).inject(API.fearGreed)).json()).toEqual(points);
+  });
+});
+
 describe('watchlists, when something is missing or fails', () => {
   class Unreliable extends IbkrDouble {
     override async searchSymbols(): Promise<SymbolMatch[]> {
@@ -365,5 +405,35 @@ describe('watchlists, when something is missing or fails', () => {
     expect(deleted.watchlists.map((l) => l.name)).toEqual(['Seconde']);
     // TTE in no list any more, nor held: no longer followed.
     expect(deleted.instruments.some((i) => i.symbol === 'TTE')).toBe(false);
+  });
+
+  it('follows a stock a scan found, and says which it cannot: one the broker refuses, one no scan found', async () => {
+    class Scanned extends Unreliable {
+      override async scan(): Promise<ScanRow[]> {
+        return ['TTE', 'MC'].map((symbol, i) => ({ rank: i + 1, symbol, name: symbol, currency: 'EUR', exchange: 'Euronext' }));
+      }
+    }
+    const app = serve({}, new Scanned({ now: () => SIMULATED_NOW, tickMs: 0 }));
+    const follow = async (symbol: string) => app.inject({ method: 'POST', url: `${API.scanner}/follow`, payload: { symbol } });
+    expect((await app.inject(`${API.scanner}?scan=MOST_ACTIVE&market=PARIS`)).json()).toHaveLength(2);
+    const followed = await follow('TTE');
+    expect(followed.json<WatchlistsState>().instruments.map((i) => i.symbol)).toContain('TTE');
+    const refused = await follow('MC');
+    expect([refused.statusCode, refused.json().error]).toEqual([502, 'Contrat introuvable']);
+    expect((await follow('ZZZ')).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: `${API.scanner}/follow`, payload: {} })).statusCode).toBe(400);
+  });
+
+  it('refuses in the language the desk is set to', async () => {
+    const { app } = await setUp();
+    setLanguage('en');
+    try {
+      const said = async (url: string, method: 'GET' | 'DELETE') => (await app.inject({ method, url })).json().error;
+      expect(await said(`${API.symbols}?q=AIR`, 'GET')).toBe('Search failed: IBKR ne répond pas');
+      expect(await said(`${API.watchlists}/nope`, 'DELETE')).toBe('List not found.');
+      expect(await said(`${API.watchlists}/nope/sections/nope`, 'DELETE')).toBe('Section not found.');
+    } finally {
+      setLanguage('fr');
+    }
   });
 });

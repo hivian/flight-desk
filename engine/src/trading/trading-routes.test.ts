@@ -27,6 +27,16 @@ const outcomes: [PlaceOrderResult, RegExp][] = [
   [{ kind: 'refused', reason: 'marge', journalError: 'disque plein' }, /disque plein/],
   [{ kind: 'broker_error', reason: 'timeout', journalError: null }, /n'a pas confirmé l'ordre \(timeout\).*ne sera pas doublé/],
   [{ kind: 'broker_error', reason: 'timeout', journalError: 'disque plein' }, /disque plein/],
+  [{ kind: 'invalid', issue: 'ODD_LOT', symbol: '1810.HKD', lot: 200 }, /200/],
+  [{ kind: 'invalid', issue: 'CRYPTO_ORDER_TYPE' }, /cryptomonnaie/i],
+  [{ kind: 'invalid', issue: 'CRYPTO_LEGS' }, /cryptomonnaie/i],
+  [{ kind: 'invalid', issue: 'CRYPTO_AMOUNT' }, /montant/i],
+  [{ kind: 'exit_refused', reason: 'Aucune position AIR à clôturer.' }, /^Aucune position AIR à clôturer\.$/],
+  [{ kind: 'exit_unconfirmed', reason: 'timeout' }, /Clôture non confirmée \(timeout\) : vérifie la position/],
+  // The trader must know which it is: his stop is back, or the position has none.
+  [{ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 149, restored: true }, /Le stop seul a été reposé à 149/i],
+  [{ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 149, restored: false }, /sans protection, repose un stop/],
+  [{ kind: 'rest_failed', reason: 'marge', what: 'stop', price: 149, qty: 20 }, /20 actions restantes \(marge\) : repose-le à 149/],
 ];
 
 describe('order outcomes as the page reads them', () => {
@@ -41,6 +51,13 @@ describe('order outcomes as the page reads them', () => {
     expect(STATUS.placed).toBe(200);
     // A refusal before IBKR says the order did not leave: the page offers no resend.
     expect(orderResponse({ kind: 'refused', reason: 'x', journalError: null }, 'LONG')).toMatchObject({ notPlaced: true });
+  });
+
+  it('names the Simulation in its own refusals, and offers no resend where one would place a second order', () => {
+    expect((orderResponse({ kind: 'refused', reason: 'marge', journalError: null }, 'LONG', true) as { error: string }).error).toMatch(/^La Simulation a refusé l'ordre \(marge\)/);
+    // The pair is at the broker, only its rest is not: sent again, the order would be placed twice.
+    expect(orderResponse({ kind: 'rest_failed', reason: 'x', what: 'stop', price: 149, qty: 20 }, 'LONG')).toMatchObject({ notPlaced: false });
+    expect(orderResponse({ kind: 'exit_unconfirmed', reason: 'x' }, 'LONG')).not.toHaveProperty('notPlaced');
   });
 
   it('says each outcome of a change, nothing when it is done', () => {

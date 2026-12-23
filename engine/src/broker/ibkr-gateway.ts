@@ -212,6 +212,9 @@ const ENTRY_TYPE: Record<OrderType, IbkrOrderType> = {
 // trailingPercent).
 const stopFields = (price: number, trail?: Trail): Pick<Order, 'orderType' | 'auxPrice' | 'trailStopPrice' | 'trailingPercent'> =>
   trail ? { orderType: IbkrOrderType.TRAIL, trailStopPrice: price, ...(trail.unit === 'amount' ? { auxPrice: trail.value } : { trailingPercent: trail.value }) } : { orderType: IbkrOrderType.STP, auxPrice: price };
+// An order of the desk no longer listed at IBKR: told by its type, its message being in the desk's language.
+class OrderGone extends Error {}
+
 const isStopOrder = (o: OpenOrder) => isStopType(String(o.order.orderType));
 
 // contract: the bars' and the orders'; quoteContract: the quotes'. They differ for a continuous future, whose chain has
@@ -319,7 +322,7 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
   const [detail] = root ? standardContracts(details) : crypto ? [details.find((d) => d.contract.exchange === query.primaryExch) ?? details[0]] : details;
   const found = detail?.contract;
   if (!detail || !found?.conId || !found.symbol || !found.currency || (!foreign && !isCurrency(found.currency))) {
-    throw new Error(`Contrat introuvable ou dans une devise que le poste ne trade pas : ${query.symbol ?? query.conId}`);
+    throw new Error(t('Contrat introuvable ou dans une devise que le poste ne trade pas : {name}', { name: String(query.symbol ?? query.conId) }));
   }
   const exchange = (root || index || crypto ? found.exchange : metal ? SMART_ROUTING : found.primaryExch) ?? query.primaryExch ?? SMART_ROUTING;
   const routed = detail.validExchanges?.split(',').includes(SMART_ROUTING) ?? true;
@@ -897,7 +900,7 @@ export class IbkrGateway implements BrokerGateway {
 
   async #placeBracket(order: BracketOrder): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(order.symbol);
-    if (!tracked) throw new Error(`Valeur non suivie : ${order.symbol}`);
+    if (!tracked) throw new Error(t('Valeur non suivie : {symbol}', { symbol: order.symbol }));
     const existing = this.#placed.get(order.ref) ?? (await this.#whileConnected(() => this.#findPlaced(order.ref), BROKER_ANSWER_MS));
     if (existing) return existing;
 
@@ -969,7 +972,7 @@ export class IbkrGateway implements BrokerGateway {
   // stop, however big. A stop on more shares than the target is two orders, the pair's and one alone for the rest.
   async #placeExitPair(order: ExitPair): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(order.symbol);
-    if (!tracked) throw new Error(`Valeur non suivie : ${order.symbol}`);
+    if (!tracked) throw new Error(t('Valeur non suivie : {symbol}', { symbol: order.symbol }));
     const existing = this.#placed.get(order.ref) ?? (await this.#whileConnected(() => this.#findPlaced(order.ref), BROKER_ANSWER_MS));
     if (existing) return existing;
 
@@ -1001,7 +1004,7 @@ export class IbkrGateway implements BrokerGateway {
 
   async #placeSingle(order: SingleOrder): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(order.symbol);
-    if (!tracked) throw new Error(`Valeur non suivie : ${order.symbol}`);
+    if (!tracked) throw new Error(t('Valeur non suivie : {symbol}', { symbol: order.symbol }));
     const existing = this.#placed.get(order.ref) ?? (await this.#whileConnected(() => this.#findPlaced(order.ref), BROKER_ANSWER_MS));
     if (existing) return existing;
 
@@ -1116,7 +1119,7 @@ export class IbkrGateway implements BrokerGateway {
 
   async #closePosition(symbol: string): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(symbol);
-    if (!tracked) throw new OrderRefused(`Valeur non suivie : ${symbol}`);
+    if (!tracked) throw new OrderRefused(t('Valeur non suivie : {symbol}', { symbol }));
     const { conId } = tracked.contract;
     const held = () => this.#positions.find((p) => p.contract.conId === conId)?.pos ?? 0;
     if (held() === 0) throw new OrderRefused(t('Aucune position {symbol} à clôturer.', { symbol }));
@@ -1132,7 +1135,7 @@ export class IbkrGateway implements BrokerGateway {
       } catch (failure) {
         const message = messageOf(failure);
         // Gone already (cancelled with its OCA sibling): nothing left to cancel.
-        if (message.startsWith('Ordre introuvable')) continue;
+        if (failure instanceof OrderGone) continue;
         if (message === t('Ordre exécuté avant son annulation.')) {
           filledMeanwhile = true;
           continue;
@@ -1252,7 +1255,7 @@ export class IbkrGateway implements BrokerGateway {
   async #ownOpenOrder(id: string): Promise<OpenOrder> {
     await this.#refreshOrders();
     const found = this.#openOrders.find((o) => String(o.order.permId || o.orderId) === id && o.order.clientId === this.#clientId);
-    if (!found) throw new Error(t('Ordre introuvable parmi ceux du poste : {id}', { id }));
+    if (!found) throw new OrderGone(t('Ordre introuvable parmi ceux du poste : {id}', { id }));
     return found;
   }
 
