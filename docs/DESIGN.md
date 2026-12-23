@@ -127,14 +127,15 @@ Une couleur par rôle, la même dans tous les indicateurs (`ROLE` dans `web/src/
 | Prix de référence | bleu ciel `series-3` | VWAP |
 | Mouvement haussier, baissier | sarcelle, bleu ciel | +DI, −DI |
 | Niveaux | gris `level`, pointillés 3/3, zone entre les deux extrêmes à 8 % de la ligne principale | RSI et KDJ 70/30 et 80/20, CCI ±100, %R −20/−80, ADX 25, zéro du MACD, du ROC et de l'AO |
-| Profil de volume | barres en encre `series-5`, POC en cuivre | volume profile |
+| Profil de volume | un seul bleu `profile`, les vendeurs plus légers, POC en or `profile-poc` | volume profile |
+| Ouvertures | jour en encre `ink-2`, semaine en bleu `open-week`, mois en violet `open-month`, année en blanc `series-5` | DO WO MO YO, et celles d'avant en pointillé |
 
 Moyennes mobiles (simples et exponentielles) : la couleur suit l'horizon, jamais le rang. Jusqu'à 21 bougies cuivre,
 jusqu'à 60 sarcelle, jusqu'à 120 bleu ciel, au-delà blanc ; deux moyennes du même horizon ne partagent jamais une teinte.
 Le jaune (`series-2`) n'est donné par défaut à aucune ligne : il reste au choix du trader.
 
 Traits de 1,5 px par défaut (réglables 1 à 3). Fond d'une zone (bande du RSI, canal de Bollinger) à 8 % de la couleur
-de ses bords ; bandes de Fibonacci à 6 %. Histogrammes du MACD et de l'EWO dans les encres du gain et de la perte,
-pleins quand la barre s'éloigne de zéro, creux quand elle y revient (pas estompés : l'étiquette de l'axe garde la couleur
-pleine) ; AO dans les gris du volume. Barres de volume : gris au quotidien, sarcelle et cuivre pour le volume fort,
+de ses bords ; bandes de Fibonacci à 6 %. Histogrammes du MACD, de l'EWO et de l'AO dans les encres du gain et de la perte : la
+barre qui s'éloigne de zéro en pleine couleur, celle qui y revient estompée à 65 %, jamais creuse (l'étiquette de l'axe garde
+la couleur pleine) ; de même pour le volume faible. Barres de volume : gris au quotidien, sarcelle et cuivre pour le volume fort,
 blanc pour le churn. Fibonacci : couleurs de TradingView, réglables.

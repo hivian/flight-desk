@@ -7,8 +7,9 @@ import type { AnalysisIndicator, DrawingDash } from '../../../shared/schemas.ts'
 
 // In the order lines take them: yellow comes last, the interface's own colours (the plan's cyan, ink) stay off the chart.
 export const SERIES_COLORS = ['series-1', 'series-4', 'series-3', 'series-5', 'series-2', 'series-6', 'ink-2'] as const satisfies readonly ColorToken[];
-// The colours that follow the theme: the series the trader picks from, the volume bars' greys, the levels' grey.
-const THEMED_COLORS = [...SERIES_COLORS, 'volume-up', 'volume-down', 'level'] as const satisfies readonly ColorToken[];
+// The colours that follow the theme: the series the trader picks from, the volume bars' greys, the levels' grey, the
+// volume profile's and the period opens' own.
+const THEMED_COLORS = [...SERIES_COLORS, 'volume-up', 'volume-down', 'level', 'profile', 'profile-poc', 'open-week', 'open-month'] as const satisfies readonly ColorToken[];
 export type ThemedColor = (typeof THEMED_COLORS)[number];
 // A validated hue of the theme, or one the trader picked freely.
 export type ColorChoice = ThemedColor | `#${string}`;
@@ -132,7 +133,7 @@ export const CATALOG = translated({
     params: [],
     defaults: [],
     lines: [msg('Jour'), msg('Semaine'), msg('Mois'), msg('Année'), msg('Jour précédent'), msg('Semaine précédente'), msg('Mois précédent'), msg('Année précédente')],
-    colors: ['ink-2', 'series-3', 'series-4', 'series-5', 'ink-2', 'series-3', 'series-4', 'series-5'],
+    colors: ['ink-2', 'open-week', 'open-month', 'series-5', 'ink-2', 'open-week', 'open-month', 'series-5'],
     hiddenByDefault: [4, 5, 6, 7],
   },
   FRACTALS: {
@@ -143,7 +144,7 @@ export const CATALOG = translated({
     pane: 'price',
     params: [{ label: msg('Bougies de chaque côté'), min: 1, max: 10, step: 1 }],
     defaults: [2],
-    lines: [msg('Hauts'), msg('Bas')],
+    lines: [msg('Plus hauts'), msg('Plus bas')],
     colors: [ROLE.signal, ROLE.band],
     dots: true,
   },
@@ -488,6 +489,7 @@ export const CATALOG = translated({
     params: [period(msg('Rapide')), period(msg('Lente'))],
     defaults: [5, 34],
     lines: [],
+    signBars: true,
     // Two decimals, as the other oscillators: klinecharts' four crowd its scale.
     precision: 2,
     levels: ZERO,
@@ -572,8 +574,8 @@ export const CATALOG = translated({
     defaults: [24, 70, 30],
     hitTest: 'volume-profile',
     lines: [msg('Acheteurs'), msg('Vendeurs'), 'POC'],
-    // The profile in the main lines' ink, its sellers drawn lighter; the POC in the signals' copper.
-    colors: [ROLE.main, ROLE.main, ROLE.signal],
+    // One blue, its sellers drawn lighter; the point of control in gold.
+    colors: ['profile', 'profile', 'profile-poc'],
     bars: true,
   },
   VOLB: {

@@ -70,13 +70,12 @@ const contrast = (a: number[], b: number[]) => {
 const HISTOGRAM = [[0.9, 1.2], [1.2, 0.9], [-0.9, -1.2], [-1.2, -0.9], [1, 0], [0, 0]] as const;
 const VOLUME = ['high', 'low', 'churn', 'normal'].flatMap((kind) => [true, false].map((up) => ({ kind, up, volume: 1000, relative: 1 })));
 const lastBars = () => HISTOGRAM.flatMap(([before, now]) => VOLUME.map((bar) => ({ bar, before, now })));
-// The bars of klinecharts' VOL, coloured by the candle's direction, and of AO, rising or falling, in the bars' up, down
-// or neutral colour (index.esm.js).
-const BUILT_IN_BARS: Partial<Record<IndicatorName, ('upColor' | 'downColor' | 'noChangeColor')[]>> = { VOL: ['upColor', 'downColor', 'noChangeColor'], AO: ['upColor', 'downColor'] };
+// The bars of klinecharts' VOL, coloured by the candle's direction (index.esm.js).
+const BUILT_IN_BARS: Partial<Record<IndicatorName, ('upColor' | 'downColor' | 'noChangeColor')[]>> = { VOL: ['upColor', 'downColor', 'noChangeColor'] };
 
 type Tag = { figure: string; color: string };
 // The indicator as the chart holds it, at each state its last bar can take: its figures (klinecharts keeps the
-// templates of its own indicators private: a line per colour, and the bars of VOL and AO), its styles and extendData
+// templates of its own indicators private: a line per colour, and the bars of VOL), its styles and extendData
 // as the desk sets them, its two last results.
 function indicatorsOf(name: IndicatorName, setting: IndicatorSetting, t: Tokens) {
   const create = createOf(setting, { collapse: true, up: false, down: false }, t, 'AIR', '1D');

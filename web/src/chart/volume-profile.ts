@@ -24,6 +24,12 @@ export function profileOn(chart: ProfileChart, indicator: ProfileIndicator, pane
   return { profile, widths, pocShown: shown(2) };
 }
 
+const ROW_GAP = 1;
+
+// How tall a row is drawn in the room its prices take, in pixels: a gap between the rows only where they can spare it.
+// On thin rows that gap, or a floor of one pixel that made them overlap, drew stripes across the profile.
+export const rowHeight = (room: number) => (room > 3 * ROW_GAP ? room - ROW_GAP : room);
+
 // Whether a double click at this x and price lands on the volume profile: one of its bars, or its POC's row.
 export function hitsVolumeProfile(chart: ProfileChart, indicator: ProfileIndicator, x: number, price: number, paneWidth: number): boolean {
   const drawn = profileOn(chart, indicator, paneWidth);

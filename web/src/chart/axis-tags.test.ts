@@ -186,6 +186,13 @@ describe('the axis tags overlay', () => {
     expect(tags(list).every((f) => f.attrs.x === TAG_TICK)).toBe(true);
   });
 
+  it('shortens a big number to one decimal, so it holds in the axis', () => {
+    const volume = (value: number) => tags(figures({ indicators: [indicator({ shouldFormatBigNumber: true, precision: 0, figures: [{ key: 'a', type: 'line' }], result: [{ a: value }] })] }, [], 'volume')).map((f) => f.attrs.text);
+    expect(volume(145_441_000)).toEqual(['145,4M']);
+    expect(volume(35_082_000_000)).toEqual(['35,1B']);
+    expect(volume(560_000_000)).toEqual(['560M']);
+  });
+
   it('keeps two values on one pixel in their order, the higher above', () => {
     // klinecharts rounds each height to the pixel: 149,90 and 150,00 both on 200, the lower one listed first.
     const rounding = { ...yAxis(), convertToPixel: (value: number) => Math.round((200 - value) * 4) };

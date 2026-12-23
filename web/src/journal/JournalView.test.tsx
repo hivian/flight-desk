@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { STREAM_EVENT } from '../../../shared/api.ts';
@@ -96,7 +96,7 @@ describe('the journal', () => {
     await screen.findByText('Semaine propre.');
     const fresh = () => screen.getAllByRole('listitem').map((li) => within(li).queryByText('Nouveau') !== null);
     expect(fresh()).toEqual([true, true, false, false, false, false]);
-    expect(onRead).toHaveBeenLastCalledWith(7);
+    await waitFor(() => expect(onRead).toHaveBeenLastCalledWith(7));
     // Read now, by this page: the marks stay until the journal is left.
     rerender(<Journal read={ALL_READ} onRead={onRead} />);
     expect(fresh()).toEqual([true, true, false, false, false, false]);
