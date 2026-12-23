@@ -29,6 +29,10 @@ const COLOR_TOKENS = [
   'series-6',
   'volume-up',
   'volume-down',
+  'profile',
+  'profile-poc',
+  'open-week',
+  'open-month',
 ] as const;
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
@@ -57,6 +61,11 @@ export function readTokens(): Tokens {
 }
 
 export const cssVar = (name: ColorToken) => `var(--color-${name})`;
+
+// A histogram's bar: full while it gains strength, dimmed as it loses it. Its border, never drawn, keeps the full colour
+// for the value's tag on the axis (axis-tags.ts), where a dimmed one sank.
+const FADED_BAR = 0.65;
+export const barStyle = (color: string, faded: boolean) => ({ color: faded && color.startsWith('#') ? withAlpha(color, FADED_BAR) : color, borderColor: color });
 
 export function withAlpha(hex: string, alpha: number): string {
   const value = Number.parseInt(hex.slice(1), 16);

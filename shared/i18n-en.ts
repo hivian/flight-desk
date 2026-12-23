@@ -1061,6 +1061,7 @@ export const EN: Record<string, string | Plural> = {
 
   // Performance: account, calendar, curves, years, notes, statements
   faible: 'weak',
+  fort: 'strong',
   'à surveiller': 'to watch',
   confortable: 'comfortable',
   'Avant liquidation': 'Before liquidation',
@@ -2002,6 +2003,10 @@ export const EN: Record<string, string | Plural> = {
   'gris de hausse': 'up grey',
   'gris de baisse': 'down grey',
   'gris des niveaux': 'level grey',
+  'bleu du profil': 'profile blue',
+  'or du POC': 'POC gold',
+  'bleu de la semaine': 'week blue',
+  'violet du mois': 'month violet',
   'aucune': 'none',
   '{label} : {color}': '{label}: {color}',
   'autre couleur': 'other colour',

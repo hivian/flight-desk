@@ -1,6 +1,6 @@
 import type { Chart, KLineData } from 'klinecharts';
 import { describe, expect, it } from 'vitest';
-import { hitsVolumeProfile } from './volume-profile.ts';
+import { hitsVolumeProfile, rowHeight } from './volume-profile.ts';
 
 // Rows of 1 from 10 to 14 over these candles: 100 bought and 100 sold at 11, the POC; 100 bought at 10; 50 at 13.
 const candles: KLineData[] = [
@@ -30,5 +30,13 @@ describe('hitsVolumeProfile', () => {
 
   it('misses outside the prices traded', () => {
     expect(hitsVolumeProfile(chart, indicator(), 990, 20, PANE)).toBe(false);
+  });
+});
+
+describe('rowHeight', () => {
+  it('parts tall rows by a pixel, and lets thin ones touch without overlapping', () => {
+    expect(rowHeight(12)).toBe(11);
+    expect(rowHeight(1.4)).toBe(1.4);
+    expect(rowHeight(0.7)).toBe(0.7);
   });
 });

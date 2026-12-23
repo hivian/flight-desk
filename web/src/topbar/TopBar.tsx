@@ -104,7 +104,7 @@ export function TopBar(props: Props) {
         <Wordmark className="hidden text-[17px] min-[1760px]:inline" />
       </span>
       {/* On a phone (under the desk breakpoint) the bar is one row, the stock and its price; the account's under it. */}
-      <div className={chartView ? `contents max-desk:flex max-desk:min-w-0 max-desk:flex-1 max-desk:items-center max-desk:gap-1 max-desk:overflow-hidden ${phoneChart ? 'max-desk:[&>:first-child]:hidden' : ''}` : 'hidden'}>
+      <div className={chartView ? 'contents max-desk:flex max-desk:min-w-0 max-desk:flex-1 max-desk:items-center max-desk:gap-1 max-desk:overflow-hidden max-desk:[&>:first-child]:hidden' : 'hidden'}>
         <Divider />
         <button
           type="button"
@@ -112,12 +112,13 @@ export function TopBar(props: Props) {
           onClick={() => props.onSearch('')}
           aria-label={t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: instrument.symbol, name: instrument.name })}
           title={`${t('Changer de valeur (ou tape son nom sur le graphique)')}${sectorLine ? `\n${sectorLine}` : ''}`}
-          className="touch flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink max-desk:overflow-hidden"
+          // On a phone the frame is not the finger's 44 px: an icon as the bar's others, or a frame around the ticker alone.
+          className="touch flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink max-desk:justify-center max-desk:overflow-hidden max-desk:border-0 max-desk:bg-transparent max-desk:px-0 max-desk:text-ink-2"
         >
           <span className={phoneChart ? 'max-desk:hidden' : 'contents'}>
             <SearchIcon size={14} />
           </span>
-          <span className={`text-[15px] font-bold tracking-wide text-ink max-desk:truncate ${phoneChart ? '' : 'max-desk:hidden'}`}>{instrument.symbol}</span>
+          <span className={`text-[15px] font-bold tracking-wide text-ink max-desk:truncate max-desk:rounded-[4px] max-desk:border max-desk:border-rule max-desk:bg-night max-desk:px-2.5 max-desk:py-1 ${phoneChart ? '' : 'max-desk:hidden'}`}>{instrument.symbol}</span>
           {/* Under 1680 px the name gives way, so the bar keeps to one row, and above it is the first cut short; the ticker and
               the title still name the stock. */}
           <span className="hidden max-w-32 truncate text-2xs text-ink-2 min-[1680px]:inline">{instrument.name}</span>

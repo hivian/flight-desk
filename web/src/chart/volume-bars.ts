@@ -1,8 +1,9 @@
 import { registerIndicator, type KLineData, type TooltipLegend } from 'klinecharts';
 import { formatFixed } from '../format.ts';
-import type { Tokens } from '../tokens.ts';
+import { barStyle, type Tokens } from '../tokens.ts';
 import { CATALOG, type IndicatorName } from './indicator-catalog.ts';
 import { readExtend } from './indicator-extend.ts';
+import { msg, translated } from '../../../shared/i18n.ts';
 import { classifyVolume, volumeSlot, type VolumeBar, type VolumeBarsSettings, type VolumeKind } from '../../../shared/volume-classes.ts';
 
 // Its name in the catalog; the companion paints the candles.
@@ -10,7 +11,7 @@ const VOLUME_BARS = 'VOLB' satisfies IndicatorName;
 export const VOLUME_BARS_CANDLES = 'VOLB_CANDLES';
 
 type Palette = readonly string[];
-const KIND_LABEL: Record<VolumeKind, string> = { high: 'fort', low: 'faible', churn: 'churn', normal: 'normal' };
+const KIND_LABEL = translated<Record<VolumeKind, string>>({ high: msg('fort'), low: msg('faible'), churn: 'churn', normal: 'normal' });
 const BAR_MARK = '■ ';
 
 const volumeBarColor = (bar: VolumeBar, palette: Palette, t: Tokens): string => palette[volumeSlot(bar)] ?? t.muted;
@@ -53,8 +54,8 @@ export function registerVolumeBars(t: Tokens): void {
           if (collapsed) return { color: 'transparent' };
           const bar = data.current;
           const color = bar ? volumeBarColor(bar, colors, t) : t['candle-down'];
-          // Low volume is drawn hollow, so it never rests on its grey alone; its colour still fills the value's tag on the axis.
-          return bar?.kind === 'low' ? { style: 'stroke', color, borderColor: color, borderSize: 1 } : { color };
+          // Low volume dimmed: its bar is short, its grey steps back from the ordinary bars'.
+          return barStyle(color, bar?.kind === 'low');
         },
       },
     ],

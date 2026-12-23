@@ -16,7 +16,7 @@ export type VolumeBarsSettings = {
 };
 
 // The chart's own hues, so the bars read with the rest of it: high volume in teal (series-4) when rising and red
-// (series-6) when falling, churn in sky blue, low volume in the levels' grey (drawn hollow), ordinary bars in the market
+// (series-6) when falling, churn in sky blue, low volume in the levels' grey (dimmed), ordinary bars in the market
 // greys of the theme. All are theme tokens, set for each theme. In the order of VOLUME_SLOTS.
 export const VOLUME_SLOTS = ['Fort, hausse', 'Fort, baisse', 'Faible', 'Churn, hausse', 'Churn, baisse', 'Normal, hausse', 'Normal, baisse'] as const;
 export const VOLUME_PALETTE = ['series-4', 'series-6', 'level', 'series-3', 'series-3', 'volume-up', 'volume-down'] as const;

@@ -6,8 +6,8 @@ import { getJson } from '../api.ts';
 import { barsQuery, toKLine } from './bar-feed.ts';
 import { CATALOG } from './indicator-catalog.ts';
 import { isLineHidden, readExtend } from './indicator-extend.ts';
-import { withAlpha, type Tokens } from '../tokens.ts';
-import { profileOn } from './volume-profile.ts';
+import { barStyle, withAlpha, type Tokens } from '../tokens.ts';
+import { profileOn, rowHeight } from './volume-profile.ts';
 import { fundamentalsOf, quarterAt } from './fundamentals.ts';
 import { fearGreedPoints } from './fear-greed.ts';
 import { fearGreedAt } from '../../../shared/fear-greed.ts';
@@ -55,10 +55,9 @@ const DIAMOND = { half: 6, gap: 5 };
 const PROFILE_WASH = { valueArea: 0.5, outside: 0.2 };
 // Sellers in a lighter shade of their colour: one profile, its split still readable.
 const SELLERS_SHADE = 0.55;
-const PROFILE_ROW_GAP = 1;
 
-// The daily bars behind the ADR of an intraday chart, once per stock and day: the broker's; without them, the ADR is
-// worked out from the chart's own bars.
+// The daily bars behind the ADR and the period opens of an intraday chart, once per stock and day: the broker's; without
+// them, the ADR is worked out from the chart's own bars.
 // ponytail: kept for the page's life, a new day needs a reload.
 const dailyBars = new Map<string, Promise<KLineData[]>>();
 function dailyOf(symbol: string): Promise<KLineData[]> {
@@ -305,15 +304,14 @@ function previousQuarterValue(result: FundamentalPoint[], i: number): number | n
   return result[j]?.v ?? null;
 }
 
-// A histogram bar in its sign's colour (use-indicators.ts): solid while it grows away from zero, hollow as it shrinks
-// back. Hollow rather than faded: the value's tag on the axis takes the bar's colour, and a faded one sank into the axis.
+// A histogram bar in its sign's colour (use-indicators.ts): full while it grows away from zero, dimmed as it shrinks back.
 function signBar<K extends string>(key: K): IndicatorFigureStylesCallback<Partial<Record<K, number>>> {
   return ({ data, indicator, defaultStyles }) => {
     const now = data.current?.[key] ?? 0;
     const before = data.prev?.[key] ?? 0;
     const bars = { ...defaultStyles!.bars[0]!, ...indicator.styles?.bars?.[0] };
     const color = now > 0 ? bars.upColor : now < 0 ? bars.downColor : bars.noChangeColor;
-    return { style: Math.abs(now) >= Math.abs(before) ? 'fill' : 'stroke', color, borderColor: color };
+    return barStyle(color, Math.abs(now) < Math.abs(before));
   };
 }
 
@@ -505,8 +503,8 @@ export function registerCustomIndicators(t: Tokens): void {
     draw: (params) => drawLevels(params, { levels: [], color: t['ink-2'] }),
   });
 
-  // Replaces klinecharts' MACD with TradingView's: its histogram is MACD less signal, not twice that, solid while it
-  // grows away from zero and hollow as it shrinks back (signBar), in the sign's inks rather than klinecharts' greys.
+  // Replaces klinecharts' MACD with TradingView's: its histogram is MACD less signal, not twice that, full while it
+  // grows away from zero and dimmed as it shrinks back (signBar), in the sign's inks rather than klinecharts' greys.
   registerIndicator<{ dif?: number; dea?: number; macd?: number }, number>({
     name: 'MACD',
     shortName: 'MACD',
@@ -528,7 +526,20 @@ export function registerCustomIndicators(t: Tokens): void {
     },
   });
 
-  // The Elliott Wave Oscillator: a histogram in the sign's colours, solid while the bar grows away from zero, hollow as
+  // Replaces klinecharts' Awesome Oscillator, for the same bars as the MACD's: the EWO's formula, on the median price.
+  registerIndicator<{ ao?: number }, number>({
+    name: 'AO',
+    shortName: 'AO',
+    calcParams: [...CATALOG.AO.defaults],
+    precision: 2,
+    figures: [{ key: 'ao', title: 'AO : ', type: 'bar', baseValue: 0, styles: signBar('ao') }],
+    calc: (dataList, indicator) => {
+      const [fast, slow] = indicator.calcParams as [number, number];
+      return elliottWaveOscillator(dataList.map((bar) => ({ ...bar, close: (bar.high + bar.low) / 2 })), fast, slow).map(({ ewo }) => (ewo === undefined ? {} : { ao: ewo }));
+    },
+  });
+
+  // The Elliott Wave Oscillator: a histogram in the sign's colours, full while the bar grows away from zero, dimmed as
   // it shrinks back, as the MACD's.
   registerIndicator<{ ewo?: number; upper?: number; lower?: number }, number>({
     name: 'EWO',
@@ -638,13 +649,13 @@ export function registerCustomIndicators(t: Tokens): void {
         if (boughtWidth + soldWidth === 0) return;
         const top = yAxis.convertToPixel(profile.low + (r + 1) * profile.step);
         const bottom = yAxis.convertToPixel(profile.low + r * profile.step);
-        const height = Math.max(1, bottom - top - PROFILE_ROW_GAP);
+        const height = rowHeight(bottom - top);
         const inArea = r >= profile.valueArea[0] && r <= profile.valueArea[1];
         const alpha = inArea ? PROFILE_WASH.valueArea : PROFILE_WASH.outside;
         const left = bounding.width - boughtWidth - soldWidth;
         if (pocShown && r === profile.poc) {
           ctx.fillStyle = poc;
-          ctx.fillRect(left, top, boughtWidth + soldWidth, height);
+          ctx.fillRect(left, top, boughtWidth + soldWidth, Math.max(1, height));
           return;
         }
         ctx.fillStyle = withAlpha(buying, alpha);
@@ -736,7 +747,10 @@ export function registerCustomIndicators(t: Tokens): void {
     series: 'price',
     precision: 2,
     figures: [],
-    calc: (dataList) => periodOpens(dataList),
+    calc: async (dataList, indicator) => {
+      const { symbol, period } = readExtend(indicator);
+      return periodOpens(dataList, DAILY_OR_LONGER.has(period) ? [] : await dailyOf(symbol).catch(() => []));
+    },
     draw: ({ ctx, chart, indicator, bounding, xAxis, yAxis }) => {
       const { from, to } = chart.getVisibleRange();
       const half = chart.getBarSpace().halfGapBar;
@@ -750,7 +764,9 @@ export function registerCustomIndicators(t: Tokens): void {
       // bar, one line over the other) read side by side instead of one over the other.
       const placed: { y: number; left: number }[] = [];
       OPEN_KEYS.forEach((key, index) => {
-        const changes = (i: number) => i === 0 || result[i]?.[key] !== result[i - 1]?.[key];
+        // The open before goes with the current one: known a period later, it says less of how long the period lasts.
+        const period = OPEN_PERIODS[index % OPEN_PERIODS.length]!;
+        const changes = (i: number) => i === 0 || result[i]?.[period] !== result[i - 1]?.[period];
         let groups = 0;
         for (let i = from; i < to; i++) if (changes(i)) groups++;
         const value = result[last]?.[key];

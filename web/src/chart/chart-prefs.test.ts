@@ -72,6 +72,20 @@ describe('loadChartPrefs', () => {
     expect(profile?.colors).toEqual(['series-4', 'series-4', '#111111']);
   });
 
+  it('gives the profile and the opens of version 14 their new colours, the four opens of an older layout too, a colour the trader picked stays', () => {
+    const opens = ['ink-2', 'series-3', 'series-4', 'series-5'];
+    const of = (name: string, params: number[], colors: string[]) => {
+      stored({ version: 14, indicators: [{ name, params, colors, width: 1.5, visible: true }] });
+      return loadChartPrefs().indicators[0]?.colors;
+    };
+    const newOpens = ['ink-2', 'open-week', 'open-month', 'series-5'];
+    expect(of('VRVP', [150, 70, 30], ['series-5', 'series-5', 'series-1'])).toEqual(['profile', 'profile', 'profile-poc']);
+    expect(of('VRVP', [150, 70, 30], ['series-5', 'series-5', '#111111'])).toEqual(['series-5', 'series-5', '#111111']);
+    expect(of('DWMYO', [], [...opens, ...opens])).toEqual([...newOpens, ...newOpens]);
+    expect(of('DWMYO', [], opens)).toEqual([...newOpens, ...newOpens]);
+    expect(of('DWMYO', [], ['ink-2', 'series-3', '#111111', 'series-5'])?.slice(0, 4)).toEqual(['ink-2', 'series-3', '#111111', 'series-5']);
+  });
+
   it('moves the churn bars of version 10 off the white, a colour the trader picked stays', () => {
     stored({
       version: 10,
