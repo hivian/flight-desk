@@ -97,7 +97,8 @@ export function TopBar(props: Props) {
   const phoneChart = chartView && (front === null || front === 'hermes');
 
   return (
-    <header className="panel-metal relative col-span-full flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-rule bg-panel px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
+    // Held in place on a phone, of one flat colour: iOS 26 blurs the top of an installed page that has no such bar.
+    <header className="panel-metal relative col-span-full max-desk:sticky max-desk:top-0 max-desk:bg-none flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-rule bg-panel px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
       {/* The mark always, but over a phone's chart, where the price takes its room; its name once the bar has room for it. */}
       <span className={`mr-1 flex items-center gap-2 ${phoneChart ? 'max-desk:hidden' : ''}`} title="Flight Desk">
         <Logo size={26} />
