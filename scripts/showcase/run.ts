@@ -8,7 +8,6 @@ import { architecturePicture, DEMO_PASSWORD, launch, stills, toMp4 } from './cap
 import { showcaseEngine } from './engine.ts';
 import { phoneStills } from './phone.ts';
 import { voiceFilm } from './voice.ts';
-import { FLEX_SYNC_HOURS } from '../../shared/schemas.ts';
 import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
 
 // npm run showcase [dossier] : a throwaway demo engine (the tests' broker, seeded trades) and web server, the pictures and
@@ -89,13 +88,12 @@ try {
     const talk = await voiceFilm(browser, OUT);
     // The voice film, its end card kept: the showcase page plays it, the README's loop is cut from it.
     const video = basename(toMp4(talk.file, talk.start));
-    // A page of your own, if there is one: it leaves to the run its film's name, the engine's Flex pace and the app's logo.
+    // A page of your own, if there is one: it leaves to the run its film's name and the app's logo.
     const own = join(import.meta.dirname, 'page.local.html');
     if (existsSync(own)) {
       const index = join(OUT, 'index.html');
       const page = readFileSync(own, 'utf8')
         .replaceAll('{{film}}', video)
-        .replaceAll('{{flexHours}}', String(FLEX_SYNC_HOURS))
         .replaceAll('{{logo}}', readFileSync(join(ROOT, 'web/public/logo.svg'), 'utf8'));
       writeFileSync(index, pageOf(page));
       await architecturePicture(browser, index, join(OUT, '00-architecture.png'));

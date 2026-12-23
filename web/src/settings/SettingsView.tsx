@@ -14,7 +14,7 @@ import { Segmented, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
 import { DataSourcesForm } from './DataSourcesForm.tsx';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
-import { DATA_SETTINGS_BLOCK } from '../shell/open-settings.ts';
+import { DATA_SETTINGS_BLOCK, IBKR_SETTINGS_BLOCK } from '../shell/open-settings.ts';
 import { HermesSettingsForm, useHermesSettings } from './HermesSettingsForm.tsx';
 import { MailForm } from './MailForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from './StackForms.tsx';
@@ -30,7 +30,7 @@ const LANGUAGE_OPTIONS = LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAME
 // In the order of a desk set up: itself, its broker, its AI, what it tells, the optional sources.
 const BLOCKS = translated([
   { id: 'settings-desk', label: msg('Le poste') },
-  { id: 'settings-ibkr', label: msg('Compte IBKR') },
+  { id: IBKR_SETTINGS_BLOCK, label: msg('Compte IBKR') },
   { id: 'settings-hermes', label: msg('Hermes') },
   { id: 'settings-notifications', label: msg('Notifications') },
   { id: DATA_SETTINGS_BLOCK, label: msg('Données') },
@@ -72,7 +72,7 @@ export function SettingsView() {
             <MantraSection />
             <SessionSection />
           </Block>
-          <Block id="settings-ibkr" title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
+          <Block id={IBKR_SETTINGS_BLOCK} title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
             <IbkrLoginCard stack={stack} />
             <FlexSettingsForm />
           </Block>

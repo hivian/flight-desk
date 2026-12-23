@@ -40,7 +40,7 @@ describe('readAnswer', () => {
   it('reads the reference of a request, a statement still in progress, and a refusal', () => {
     expect(readAnswer(SENT)).toEqual({ status: 'ok', reference: '1234567890' });
     expect(readAnswer(PENDING)).toEqual({ status: 'pending' });
-    expect(readAnswer(EXPIRED)).toEqual({ status: 'failed', message: 'Token has expired.' });
+    expect(readAnswer(EXPIRED)).toEqual({ status: 'failed', code: '1012', message: 'Token has expired.' });
   });
 });
 
@@ -56,8 +56,13 @@ describe('readStatement', () => {
     expect(unknown).toEqual(['Something New']);
   });
 
+  it('counts a cash move once when the query gives it in detail and in sum', () => {
+    const both = STATEMENT.replace('</CashTransactions>', '<CashTransaction currency="EUR" fxRateToBase="1" reportDate="20261105" amount="900" type="Deposits/Withdrawals" levelOfDetail="SUMMARY" /></CashTransactions>');
+    expect(readStatement(both)).toEqual(readStatement(STATEMENT));
+  });
+
   it('names the missing section and the unreadable date format', () => {
-    expect(() => readStatement('<FlexQueryResponse></FlexQueryResponse>')).toThrow(/Equity Summary in Base/);
+    expect(() => readStatement('<FlexQueryResponse></FlexQueryResponse>')).toThrow(/Net Asset Value/);
     expect(() => readStatement(STATEMENT.replaceAll('reportDate="20261104"', 'reportDate="11/04/2026"'))).toThrow(/yyyyMMdd/);
   });
 });

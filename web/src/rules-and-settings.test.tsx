@@ -256,12 +256,16 @@ describe('rules and settings', () => {
       return json({ configured, queryId: configured ? '123456' : null, lastSync: configured ? Date.UTC(2026, 10, 13, 8) : null, error: null, since: null });
     });
     render(<FlexSettingsForm />);
+    // How to create the query, unfolded until one is set.
+    const help = () => screen.getByText('Comment faire').closest('details')!.open;
+    await waitFor(() => expect(help()).toBe(true));
     fireEvent.change(await screen.findByLabelText('Identifiant de la requête'), { target: { value: '123456' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et relever' }));
     await screen.findByText('Donne le jeton du Flex Web Service.');
     fireEvent.change(screen.getByLabelText('Jeton du Flex Web Service'), { target: { value: 'a'.repeat(24) } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et relever' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Relever maintenant' })).toHaveProperty('disabled', false));
+    expect(help()).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Relever maintenant' }));
     await waitFor(() => expect(asked).toContain(`POST ${API.flexSync}`));
   });
