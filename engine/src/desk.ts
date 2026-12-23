@@ -8,6 +8,7 @@ import { requiredIndicatorsOf } from './analysis/required-indicators.ts';
 import { askHermes } from './analysis/ask-hermes.ts';
 import { readFileSync } from 'node:fs';
 import type { ObservationState } from '../../shared/schemas.ts';
+import { wants } from '../../shared/notices.ts';
 import { rebased } from '../../shared/risk.ts';
 import type { BrokerGateway } from './broker/gateway.ts';
 import { createScanner } from './broker/scanner.ts';
@@ -251,6 +252,8 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       discreet,
       told: voice?.did,
       onNote,
+      // The observation month's review comes by a route, which posts whatever he answers; a conversation's note is posted nowhere.
+      noteToDiscord: (kind) => kind === 'review' || kind === 'conversation' || wants(prefs.get('notifications'), 'discord', kind),
       now,
     },
     analysis: analysisDesk,

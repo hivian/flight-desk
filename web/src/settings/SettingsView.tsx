@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { API } from '../../../shared/api.ts';
-import type { SessionState } from '../../../shared/schemas.ts';
+import { NOTICE_KINDS, NOTICE_PLACES, type MailStatus, type NoticeKind, type NoticePlace, type SessionState } from '../../../shared/schemas.ts';
 import { DeviceForm, signOff } from './DeviceForm.tsx';
 import { useNotificationPrefs } from './notification-prefs.ts';
 import { useHermesPrefs } from './hermes-prefs.ts';
@@ -48,7 +48,7 @@ export function SettingsView() {
         <ViewHeader title={t('Réglages')}>{t('Le poste et ce navigateur, la liaison avec Hermes, les sources de données, et l’historique du compte chez IBKR.')}</ViewHeader>
         <AnchorNav anchors={BLOCKS} scroller={scroller} />
         <div className="grid divide-y divide-rule-strong">
-          <Block id="settings-desk" title={t('Le poste')} lead={t('Son apparence, sa langue, le mantra lu chaque matin, et la session de ce navigateur.')}>
+          <Block id="settings-desk" title={t('Le poste')} lead={t('Son apparence, sa langue et le mantra lu chaque matin.')}>
             <div className="grid gap-4 desk:grid-cols-2">
               <section className="grid content-start gap-3 rounded-control border border-rule p-4">
                 <div>
@@ -70,7 +70,6 @@ export function SettingsView() {
               </section>
             </div>
             <MantraSection />
-            <SessionSection />
           </Block>
           <Block id={IBKR_SETTINGS_BLOCK} title={t('Compte IBKR')} lead={t('Ce que le poste relève d’IBKR en dehors de la passerelle.')}>
             <IbkrLoginCard stack={stack} />
@@ -94,18 +93,19 @@ export function SettingsView() {
               </div>
             </details>
           </Block>
-          <Block id="settings-notifications" title={t('Notifications')} lead={t('Les notifications de cet appareil, les alertes à l’écran et leur son, et ce qui part aussi sur Discord et par mail.')}>
+          <Block id="settings-notifications" title={t('Notifications')} lead={t('Ce que le poste te dit, et où : à l’écran, sur ton téléphone, sur Discord, par mail.')}>
             <div className="grid gap-4 desk:grid-cols-2">
+              <NoticesSection />
               <DeviceForm />
               <AlertsSection />
               <MailForm />
               <HermesSettingsForm part="alerts" hermes={hermes} />
-              <NotificationsSection />
             </div>
           </Block>
           <Block id={DATA_SETTINGS_BLOCK} title={t('Données')} lead={t('Les sources facultatives : chaque clé, gratuite, ajoute une fonction au poste. Gardées sur cette machine, jamais réaffichées.')}>
             <DataSourcesForm />
           </Block>
+          <SessionSection />
         </div>
       </div>
     </div>
@@ -113,16 +113,14 @@ export function SettingsView() {
 }
 
 // The alerts of the account's watch (margin, day loss, a stock's report or dividend) and the price alerts reached: always
-// on screen, with a sound unless unticked; to Discord when Hermes' alert route is on, by mail when an account is set.
+// on screen, with a sound unless unticked.
 function AlertsSection() {
   const [prefs, setPrefs] = useNotificationPrefs();
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
         <h3 className="font-bold text-ink">{t('Alertes à l’écran')}</h3>
-        <p className="mt-1 text-2xs text-muted">
-          {t('Réserve de marge basse, perte du jour atteinte, résultats ou dividende d’une valeur détenue, alerte de prix atteinte : chacune s’affiche en haut à droite jusqu’à ce que tu la fermes. Page en arrière-plan, elle arrive aussi dans les notifications du système si le navigateur les permet. Sur Discord avec la route des alertes de Hermes, par mail avec un compte ci-contre.')}
-        </p>
+        <p className="mt-1 text-2xs text-muted">{t('Elles restent en haut à droite jusqu’à ce que tu les fermes. Page en arrière-plan, elles arrivent aussi dans les notifications du système si le navigateur les permet.')}</p>
       </div>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.alertSound} onChange={(event) => setPrefs((current) => ({ ...current, alertSound: event.target.checked }))} />
@@ -133,27 +131,65 @@ function AlertsSection() {
   );
 }
 
-// The results of the analyses asked, sent to Discord through Hermes' alert route when ticked, whatever the stock; the
-// banner on screen comes anyway.
-function NotificationsSection() {
+const KIND_COPY = translated<Record<NoticeKind, string>>({
+  fill: msg('Ordres exécutés'),
+  account: msg('Réserve de marge, perte du jour'),
+  events: msg('Résultats et dividendes'),
+  price: msg('Alertes de prix'),
+  analysis: msg('Analyses de Hermes'),
+  signal: msg('Signal du jour'),
+  weekly: msg('Revue de la semaine'),
+  note: msg('Notes par valeur'),
+  conversation: msg('Notes de conversation'),
+});
+const PLACE_COPY = translated<Record<NoticePlace, string>>({ phone: msg('Téléphone'), discord: 'Discord', mail: msg('Mail') });
+
+// What leaves the desk, kind by kind and place by place; nothing ticked, it stays on screen and in the journal.
+// ponytail: the mail's column comes once its account is set, at the next opening of the page.
+function NoticesSection() {
   const [prefs, setPrefs] = useNotificationPrefs();
+  const { data: mail } = useEngineData<MailStatus>(API.mailSettings);
+  const places: NoticePlace[] = mail?.configured ? ['phone', 'discord', 'mail'] : ['phone', 'discord'];
+  const flip = (place: NoticePlace, kind: NoticeKind) =>
+    setPrefs((current) => ({ ...current, [place]: current[place].includes(kind) ? current[place].filter((each) => each !== kind) : [...current[place], kind] }));
   return (
-    <section className="grid content-start gap-3 rounded-control border border-rule p-4">
+    <section className="grid content-start gap-3 rounded-control border border-rule p-4 desk:col-span-2">
       <div>
-        <h3 className="font-bold text-ink">{t('Résultats d’analyse')}</h3>
-        <p className="mt-1 text-2xs text-muted">
-          {t('Le bandeau à l’écran vient toujours. Coché, le verdict, l’essentiel et les niveaux de chaque analyse partent aussi sur Discord par la route des alertes de Hermes, dès qu’elle est enregistrée.')}
-        </p>
+        <h3 className="font-bold text-ink">{t('Ce que tu reçois')}</h3>
+        <p className="mt-1 text-2xs text-muted">{t('L’écran et le journal gardent toujours tout. Coche ce qui part aussi ailleurs.')}</p>
       </div>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={prefs.analysisDiscord} onChange={(event) => setPrefs((current) => ({ ...current, analysisDiscord: event.target.checked }))} />
-        {t('Envoyer les résultats d’analyse sur Discord')}
-      </label>
-      <p className="text-2xs text-muted">{t('Coché, le téléphone lit à voix haute le verdict de chaque analyse, par Home Assistant, quand le moteur en connaît le webhook.')}</p>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={prefs.analysisPhone} onChange={(event) => setPrefs((current) => ({ ...current, analysisPhone: event.target.checked }))} />
-        {t('Lire les résultats d’analyse sur le téléphone')}
-      </label>
+      <table className="w-full max-w-prose">
+        <thead className="text-2xs text-ink-2">
+          <tr>
+            <td />
+            {places.map((place) => (
+              <th key={place} scope="col" className="w-18 pb-1 font-normal">
+                {PLACE_COPY[place]}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-rule border-t border-rule">
+          {NOTICE_KINDS.map((kind) => (
+            <tr key={kind}>
+              <th scope="row" className="py-1.5 text-left font-normal">
+                {KIND_COPY[kind]}
+              </th>
+              {places.map((place) => (
+                <td key={place} className="text-center text-muted">
+                  {(NOTICE_PLACES[kind] as readonly NoticePlace[]).includes(place) ? (
+                    <label className="grid place-items-center">
+                      <input type="checkbox" aria-label={`${KIND_COPY[kind]}, ${PLACE_COPY[place]}`} checked={prefs[place].includes(kind)} onChange={() => flip(place, kind)} />
+                    </label>
+                  ) : (
+                    '—'
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }
@@ -188,12 +224,7 @@ function VoiceSection() {
   ] as const;
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-      <div>
-        <h3 className="font-bold text-ink">{t('Conversation vocale')}</h3>
-        <p className="mt-1 text-2xs text-muted">
-          {t('{key}, sur n’importe quelle page, ouvre le micro et Hermes t’écoute ; {key} encore envoie ce que tu as dit, ou le coupe quand il parle ; Échap ferme la conversation. Il regarde le graphique avec toi, répond à voix haute et agit sur le poste. Décoché, le raccourci revient au navigateur.', { key: VOICE_KEY })}
-        </p>
-      </div>
+      <h3 className="font-bold text-ink">{t('Conversation vocale')}</h3>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.voice} onChange={(event) => setPrefs((current) => ({ ...current, voice: event.target.checked }))} />
         {t('Parler à Hermes avec {key}', { key: VOICE_KEY })}
@@ -215,11 +246,7 @@ function SessionSection() {
   const [error, setError] = useState<string | null>(null);
   if (!session.data?.required) return null;
   return (
-    <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-      <div>
-        <h3 className="font-bold text-ink">{t('Session')}</h3>
-        <p className="mt-1 text-2xs text-muted">{t('Ouverte avec le mot de passe du poste. Fermée, le poste le demande à nouveau dans ce navigateur, qui ne reçoit plus ses notifications.')}</p>
-      </div>
+    <Block id="settings-session" title={t('Session')} lead={t('Ouverte avec le mot de passe du poste. Fermée, le poste le demande à nouveau dans ce navigateur, qui ne reçoit plus ses notifications.')}>
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => signOff().catch(() => undefined).then(closeSession).catch((failure: unknown) => setError(errorText(failure)))} className="btn btn-secondary">
           {t('Se déconnecter')}
@@ -230,7 +257,7 @@ function SessionSection() {
           </p>
         )}
       </div>
-    </section>
+    </Block>
   );
 }
 

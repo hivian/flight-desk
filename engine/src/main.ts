@@ -6,7 +6,8 @@ import { messageOf } from '../../shared/errors.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
-import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert } from '../../shared/schemas.ts';
+import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace } from '../../shared/schemas.ts';
+import { alertKind, wants } from '../../shared/notices.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { z } from 'zod';
@@ -38,8 +39,7 @@ import { clock } from './monitor/alerts.ts';
 import { scoreAnalyses } from './analysis/analysis-scoring.ts';
 import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, stuckRestart } from './broker/gateway-watchdog.ts';
 import { hermesNotifier } from './monitor/hermes.ts';
-import { analysisBrief, analysisToDiscord, analysisToPhone } from './analysis/analysis-notice.ts';
-import { homeAssistantNotifier } from './monitor/home-assistant.ts';
+import { analysisBrief } from './analysis/analysis-notice.ts';
 import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.ts';
 import { createDevices } from './monitor/devices.ts';
 import { mailNotifier } from './monitor/mail.ts';
@@ -336,15 +336,15 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     onNote: (note) => pushes.push(STREAM_EVENT.note, note),
     onAnalysis: (analysis) => {
       pushes.push(STREAM_EVENT.analysis, analysis);
-      // The phone reads it aloud, through Home Assistant, when a webhook of its automations is set and the trader left it on.
-      if (config.homeAssistantWebhook && analysis.status !== 'pending' && analysisToPhone(desk.prefs.get('notifications'))) void homeAssistantNotifier(config.homeAssistantWebhook)(analysis).catch((failure: unknown) => app.log.warn(failure, 'Analyse non annoncée à Home Assistant'));
       const target = desk.hermes.alertTarget();
-      if (analysis.status !== 'done' || !target || !analysisToDiscord(desk.prefs.get('notifications'))) return;
+      if (analysis.status !== 'done' || !target || !wanted('discord', 'analysis')) return;
       deliver([{ key: `analysis-done:${analysis.id}`, message: analysisBrief(analysis) }], hermesNotifier(target), desk.alertLog, Date.now(), ONCE).catch((failure: unknown) =>
         app.log.warn(failure, 'Résultat d’analyse non envoyé à Hermes'),
       );
     },
   });
+  // What the trader takes away from the pages (Réglages › Notifications), read as each one leaves.
+  const wanted = (place: NoticePlace, kind: NoticeKind) => wants(desk.prefs.get('notifications'), place, kind);
   const { executions, account, limits, alertLog, hermes, mcp, accountHistory, observation } = desk;
   if (desk.labOn) {
     // The lab's runs left playing or mid-turn at the last stop go on.
@@ -355,7 +355,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // Each fill read is told to the pages at once, with what it did: the entry, the stop or the target of an order; each
   // price alert reached too.
   const pushes = createPushFeed();
-  devices.follow(pushes.feed, mode);
+  devices.follow(pushes.feed, mode, (kind) => wanted('phone', kind));
   const roles = createRoleMemory();
   gateway.onAccount(roles.remember);
   const app = buildServer({
@@ -448,8 +448,8 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       const mailAccount = mail.account();
       return [
         { prefix: CHANNEL_PREFIX.page, notify: async (alert) => pushes.push(STREAM_EVENT.alert, { ...alert, at: Date.now() } satisfies DeskAlert) },
-        ...(target ? [{ prefix: CHANNEL_PREFIX.hermes, notify: hermesNotifier(target) }] : []),
-        ...(mailAccount ? [{ prefix: CHANNEL_PREFIX.mail, notify: mailNotifier(mailAccount) }] : []),
+        ...(target ? [{ prefix: CHANNEL_PREFIX.hermes, notify: hermesNotifier(target), wanted: ({ key }: { key: string }) => wanted('discord', alertKind({ key })) }] : []),
+        ...(mailAccount ? [{ prefix: CHANNEL_PREFIX.mail, notify: mailNotifier(mailAccount), wanted: ({ key }: { key: string }) => wanted('mail', alertKind({ key })) }] : []),
       ];
     },
     log: alertLog,
@@ -480,12 +480,12 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   void every('broker', PRICE_ALERT_SEND_MS, 'Alerte de prix non envoyée à Hermes', () => {
     const target = hermes.alertTarget();
     const at = Date.now();
-    return target ? tellPriceAlerts(desk.priceAlerts, hermesNotifier(target), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
+    return target && wanted('discord', 'price') ? tellPriceAlerts(desk.priceAlerts, hermesNotifier(target), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
   void every('broker', PRICE_ALERT_SEND_MS, 'Alerte de prix non envoyée par mail', () => {
     const mailAccount = mail.account();
     const at = Date.now();
-    return mailAccount ? mailPriceAlerts(desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
+    return mailAccount && wanted('mail', 'price') ? mailPriceAlerts(desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
 
   // The account's value day by day, once the Flex query is set in the Réglages view.

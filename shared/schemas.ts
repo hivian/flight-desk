@@ -500,11 +500,37 @@ export const CompanyQuery = z.object({ symbol: Ticker });
 
 // A preference's key: the chart's settings, the layouts.
 export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => t('Clé de préférence invalide.') });
-// What the desk sends to Discord besides the screen (preference `notifications`): whether an analysis' result goes
-// through Hermes' alert route once recorded, whatever the stock. The page keeps it, the engine reads it.
-// analysisPhone: the verdict read aloud on the phone through Home Assistant (HOMEASSISTANT_WEBHOOK_URL), on until unticked.
-// alertSound: the alerts on screen ring, on until unticked.
-export const NotificationPrefs = z.object({ analysisDiscord: z.boolean().default(false), analysisPhone: z.boolean().default(true), alertSound: z.boolean().default(true) });
+// What the desk tells away from its pages, by kind, and where each kind can go: `phone`, the signed-up devices;
+// `discord`, Hermes' alert route or his scheduled jobs; `mail`. The screen and the journal always have it all.
+export const NOTICE_PLACES = {
+  fill: ['phone'],
+  account: ['phone', 'discord', 'mail'],
+  events: ['phone', 'discord', 'mail'],
+  price: ['phone', 'discord', 'mail'],
+  analysis: ['phone', 'discord'],
+  signal: ['phone', 'discord'],
+  weekly: ['phone', 'discord'],
+  note: ['phone', 'discord'],
+  conversation: ['phone'],
+} as const satisfies Record<string, readonly ('phone' | 'discord' | 'mail')[]>;
+export type NoticeKind = keyof typeof NOTICE_PLACES;
+export type NoticePlace = 'phone' | 'discord' | 'mail';
+export const NOTICE_KINDS = Object.keys(NOTICE_PLACES) as NoticeKind[];
+const kindsTo = (place: NoticePlace) => NOTICE_KINDS.filter((kind) => (NOTICE_PLACES[kind] as readonly NoticePlace[]).includes(place));
+const Kinds = z.array(z.enum(NOTICE_KINDS));
+// The trader's choice (preference `notifications`; the page keeps it, the engine reads it): the kinds each place gets, all
+// it can until unticked, but the analyses on Discord. alertSound: the alerts on screen ring.
+const DISCORD_AT_FIRST = kindsTo('discord').filter((kind) => kind !== 'analysis');
+export const NotificationPrefs = z.preprocess(
+  // analysisDiscord: the only choice there was before 24 Dec. 2026.
+  (stored) => (stored && typeof stored === 'object' && 'analysisDiscord' in stored && stored.analysisDiscord === true ? { discord: kindsTo('discord'), ...stored } : stored),
+  z.object({
+    alertSound: z.boolean().default(true),
+    phone: Kinds.default(kindsTo('phone')),
+    discord: Kinds.default(DISCORD_AT_FIRST),
+    mail: Kinds.default(kindsTo('mail')),
+  }),
+);
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 // A browser that takes the desk's notifications, as its push service names it. Only the makers' push services: the
 // engine writes to that address.

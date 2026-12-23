@@ -90,6 +90,19 @@ describe('monitor', () => {
     expect(log.deliveredSince(0).map((a) => a.message)).toHaveLength(1);
   });
 
+  it('leaves out of a channel the alerts the trader does not take there, sent once he does', async () => {
+    const log = createAlertLog(openDatabase(':memory:'));
+    let taken = false;
+    const monitor = createMonitor({
+      read: () => ({ account: account({ marginCushion: 0.18 }), limits: DEFAULT_LIMIT_CONFIG.limits }),
+      channels: () => [{ prefix: CHANNEL_PREFIX.page, notify: async () => undefined }, { prefix: CHANNEL_PREFIX.hermes, notify: async () => undefined, wanted: () => taken }],
+      log,
+      now: () => TUESDAY,
+    });
+    expect((await monitor()).map((a) => a.key)).toEqual(['margin-low']);
+    taken = true;
+    expect((await monitor()).map((a) => a.key)).toEqual(['hermes:margin-low']);
+  });
 });
 
 describe('hermesNotifier', () => {

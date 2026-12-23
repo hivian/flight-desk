@@ -1,4 +1,4 @@
-import { NotificationPrefs, type AnalysisBias, type ChartAnalysis } from '../../../shared/schemas.ts';
+import type { AnalysisBias, ChartAnalysis } from '../../../shared/schemas.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { titled } from '../monitor/alerts.ts';
 
@@ -8,11 +8,6 @@ const BRIEF_MAX = 1800;
 // The sections of the answer's fixed form sent along: « En bref » and « Niveaux »; the scenarios and the detail stay on
 // the desk.
 const SECTIONS_SENT = 2;
-
-// Whether analysis results go to Discord, from the preference the page keeps; not while it is unreadable.
-export const analysisToDiscord = (pref: unknown): boolean => NotificationPrefs.safeParse(pref ?? {}).data?.analysisDiscord ?? false;
-// Whether the phone reads them aloud through Home Assistant; on while the preference is unreadable, as before it existed.
-export const analysisToPhone = (pref: unknown): boolean => NotificationPrefs.safeParse(pref ?? {}).data?.analysisPhone ?? true;
 
 // Hermes' analysis as a Discord message: its title with the bias, the verdict line, the first sections of its answer.
 export function analysisBrief({ symbol, period, bias, answer }: ChartAnalysis): string {

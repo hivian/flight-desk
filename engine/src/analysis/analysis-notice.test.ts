@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChartAnalysis } from '../../../shared/schemas.ts';
-import { analysisBrief, analysisToDiscord, analysisToPhone } from './analysis-notice.ts';
+import { analysisBrief } from './analysis-notice.ts';
 
 const analysis: ChartAnalysis = {
   id: 'a1',
@@ -23,19 +23,6 @@ const analysis: ChartAnalysis = {
 };
 
 describe('analysis notice', () => {
-  it('reads whether to tell Discord from the preference, not from garbage', () => {
-    expect(analysisToDiscord({ analysisDiscord: true })).toBe(true);
-    expect(analysisToDiscord({ analysisDiscord: false })).toBe(false);
-    expect(analysisToDiscord(undefined)).toBe(false);
-    expect(analysisToDiscord({ analysisDiscord: ['NVDA'] })).toBe(false);
-  });
-
-  it('reads the analyses aloud on the phone until the trader unticks it', () => {
-    expect(analysisToPhone(undefined)).toBe(true);
-    expect(analysisToPhone({ analysisDiscord: true })).toBe(true);
-    expect(analysisToPhone({ analysisPhone: false })).toBe(false);
-  });
-
   it('briefs the analysis for Discord: title with the bias, the verdict, « En bref » and « Niveaux » only, cut under 2 000 characters', () => {
     const brief = analysisBrief(analysis);
     expect(brief.split('\n')).toEqual([

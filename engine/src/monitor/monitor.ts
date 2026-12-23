@@ -12,8 +12,8 @@ const DAY_FORMAT = new Intl.DateTimeFormat('fr-FR', { timeZone: deskTimeZone, da
 
 // Where an alert goes: the page always, Hermes' alert route (Discord) and mail when set. Each keeps its own record in
 // the alert log, its keys under its prefix (the page's bare, as the alerts the trader received): one down is tried
-// again without sending again on the others.
-export type Channel = { prefix: string; notify: Notify };
+// again without sending again on the others. `wanted`: whether the trader takes this alert there, always when left out.
+export type Channel = { prefix: string; notify: Notify; wanted?: (alert: Alert) => boolean };
 export const CHANNEL_PREFIX = { page: '', hermes: 'hermes:', mail: 'mail:' } as const;
 export const onChannel = (prefix: string, { key, message }: Alert): Alert => ({ key: `${prefix}${key}`, message });
 
@@ -36,7 +36,7 @@ export function createMonitor({ read, channels, log, now }: MonitorDeps) {
     };
     const due = activeAlerts(snapshot);
     const sent: Alert[] = [];
-    for (const { prefix, notify } of channels()) sent.push(...(await deliver(due.map((alert) => onChannel(prefix, alert)), notify, log, at, REMIND_AFTER_MS)));
+    for (const { prefix, notify, wanted = () => true } of channels()) sent.push(...(await deliver(due.filter(wanted).map((alert) => onChannel(prefix, alert)), notify, log, at, REMIND_AFTER_MS)));
     return sent;
   };
 }

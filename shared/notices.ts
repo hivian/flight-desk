@@ -2,7 +2,7 @@ import { STREAM_EVENT } from './api.ts';
 import { CLOSE_UNIT_COPY, NOTE_LABEL } from './copy.ts';
 import { formatCount, formatUnitPrice } from './format.ts';
 import { t } from './i18n.ts';
-import type { ChartAnalysis, CoachingNote, DeskAlert, FillEvent, NoticeTarget, PriceAlert } from './schemas.ts';
+import { NotificationPrefs, type ChartAnalysis, type CoachingKind, type CoachingNote, type DeskAlert, type FillEvent, type NoticeKind, type NoticePlace, type NoticeTarget, type PriceAlert } from './schemas.ts';
 
 // What the desk tells the trader as it happens, worded once: on the page (AlertStack, the foot notice) and in the
 // notifications of their devices (engine/src/monitor/devices.ts).
@@ -28,8 +28,14 @@ export function priceAlertNotice({ symbol, currency, price, closeUnit, triggered
 }
 export const priceAlertTitle = ({ symbol }: PriceAlert) => t('Alerte de prix : {symbol}', { symbol });
 
+// Whether the trader takes this kind there (Réglages › Notifications); as at first while the preference is unreadable.
+export const wants = (pref: unknown, place: NoticePlace, kind: NoticeKind): boolean => (NotificationPrefs.safeParse(pref ?? {}).data ?? NotificationPrefs.parse({}))[place].includes(kind);
+
 // The account at risk now; the rest (a report tomorrow, a dividend) is to know, about the stock its key names.
 export const isCritical = ({ key }: Pick<DeskAlert, 'key'>) => key === 'margin-low' || key.startsWith('day-loss:');
+export const alertKind = (alert: Pick<DeskAlert, 'key'>): NoticeKind => (isCritical(alert) ? 'account' : 'events');
+// The observation month's review goes with the week's.
+export const noteKind = (kind: CoachingKind): NoticeKind => (kind === 'review' ? 'weekly' : kind);
 // An alert's first line, bold for Discord, is its title.
 export function alertNotice({ message }: Pick<DeskAlert, 'message'>) {
   const [title = '', ...rest] = message.split('\n').map((line) => line.replaceAll('**', ''));
@@ -47,31 +53,32 @@ export function noteNotice(note: CoachingNote) {
 export const verdictOf = (answer: string | null) => firstLine((answer ?? '').split('\n').filter((line) => !line.startsWith('#')).join('\n'));
 
 // A notification of the system: `tag`, the one it takes the place of; `open`, what the desk shows when it is touched.
-export type Notice = { title: string; body: string; tag: string; open: NoticeTarget };
+export type Notice = { kind: NoticeKind; title: string; body: string; tag: string; open: NoticeTarget };
 // What a trader away from the desk is told, out of all it says to its pages; the rest (quotes, drawings…) is null.
 export function noticeOf(event: string, data: unknown): Notice | null {
   switch (event) {
     case STREAM_EVENT.fill: {
       const fill = data as FillEvent;
-      return { title: t('{symbol} : {what}', fillTitle(fill)), body: t('{qty} actions à {price}.', fillFigures(fill)), tag: `fill:${fill.symbol}:${fill.at}`, open: { page: 'trades', symbol: fill.symbol } };
+      return { kind: 'fill', title: t('{symbol} : {what}', fillTitle(fill)), body: t('{qty} actions à {price}.', fillFigures(fill)), tag: `fill:${fill.symbol}:${fill.at}`, open: { page: 'trades', symbol: fill.symbol } };
     }
     case STREAM_EVENT.alert: {
       const alert = data as DeskAlert;
-      return { ...alertNotice(alert), tag: alert.key, open: isCritical(alert) ? { page: 'now' } : { page: 'chart', symbol: alert.key.split(':')[1] } };
+      return { kind: alertKind(alert), ...alertNotice(alert), tag: alert.key, open: isCritical(alert) ? { page: 'now' } : { page: 'chart', symbol: alert.key.split(':')[1] } };
     }
     case STREAM_EVENT.priceAlert: {
       const alert = data as PriceAlert;
-      return { title: priceAlertTitle(alert), body: priceAlertNotice(alert).text, tag: `price:${alert.id}`, open: { page: 'chart', symbol: alert.symbol } };
+      return { kind: 'price', title: priceAlertTitle(alert), body: priceAlertNotice(alert).text, tag: `price:${alert.id}`, open: { page: 'chart', symbol: alert.symbol } };
     }
     case STREAM_EVENT.note: {
       const note = data as CoachingNote;
       // One a kind: Sunday's notes, one a stock, come one after another.
-      return { ...noteNotice(note), tag: `note:${note.kind}`, open: { page: 'journal', note: { kind: note.kind, symbol: note.symbol } } };
+      return { kind: noteKind(note.kind), ...noteNotice(note), tag: `note:${note.kind}`, open: { page: 'journal', note: { kind: note.kind, symbol: note.symbol } } };
     }
     case STREAM_EVENT.analysis: {
       const { id, symbol, period, status, answer } = data as ChartAnalysis;
       if (status === 'pending') return null;
       return {
+        kind: 'analysis',
         title: status === 'failed' ? t('Analyse de {symbol} abandonnée', { symbol }) : t('Hermes a répondu sur {symbol}', { symbol }),
         body: status === 'failed' ? (answer ?? '') : verdictOf(answer),
         tag: `analysis:${id}`,
