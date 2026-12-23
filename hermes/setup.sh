@@ -141,7 +141,9 @@ ensure_profile() {
   # tool_call) cost three model calls of an analysis's nine (28 Nov. 2026). Cached with the prefix after the first run.
   hermes -p "$name" config set tools.tool_search.enabled off >/dev/null
   [ -n "$model" ] && hermes -p "$name" config set model.default "$model" >/dev/null
-  # The reasoning effort of its runs (none … xhigh, max, ultra), when the route file sets one.
+  # The reasoning effort of its runs (none … xhigh, max, ultra), when the route file sets one. `none` goes in as false:
+  # Hermes stores the word as an empty setting, and then reasons at its default (23 Dec. 2026).
+  [ "$reasoning" = none ] && reasoning=false
   [ -n "$reasoning" ] && hermes -p "$name" config set agent.reasoning_effort "$reasoning" --force >/dev/null
   # The profile's own voice: prompts/profiles/<name>.md as its SOUL.md, the identity Hermes puts first in its system prompt
   # (there is no config key for it: `agent.system_prompt` is saved and never read, 6 Dec. 2026). Written again at each run.
