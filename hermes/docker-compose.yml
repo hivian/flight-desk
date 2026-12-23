@@ -25,6 +25,9 @@ services:
       - "127.0.0.1:${HERMES_API_PORT:-8642}:8642"
     networks:
       - flight-desk
+    # A model server on this machine (Ollama, LM Studio), by the name Docker Desktop gives it.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     restart: unless-stopped
     # No privilege it does not need: no new privileges, every kernel capability dropped but the five its start takes
     # (s6 owns its files and switches to the PUID user), a cap on its processes.
