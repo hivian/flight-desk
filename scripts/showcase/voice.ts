@@ -168,6 +168,7 @@ export async function voiceFilm(
     drawingSets: desk.drawingSets,
     requiredIndicators: () => [],
     waveReference: () => '',
+    fundamentalGuide: () => '',
     bars: (symbol, period) => broker.bars(symbol, period),
     chartSession: () => 'regular',
     fundamentals: async () => null,

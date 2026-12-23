@@ -163,8 +163,11 @@ export type AnalysisDesk = {
   // The indicators an Elliott or a fundamental analysis reads and carries (the chart's template of that name, Elliott by
   // default), with their settings; with an Elliott template, no other indicator is read nor recorded.
   requiredIndicators: (kind?: TemplateKind) => RequiredIndicator[];
-  // The Elliott wave rules and guidelines the analyst holds every count to (the skill's reference, as Markdown).
+  // How the analyst counts, draws and writes an Elliott analysis, with the rules every count is held to (the skill's
+  // reference, as Markdown).
   waveReference: () => string;
+  // How it reads and writes a fundamental one, given with such a request alone (Markdown too).
+  fundamentalGuide: () => string;
   // A page of bars of a stock the desk follows, the latest or the one before `to`, in the hours asked; none for another.
   bars: (symbol: string, period: Period, to?: number, session?: ChartSession) => Promise<Bar[]>;
   // The hours the chart shows now (its RTH / ETH toggle): what a bar tool reads when not told.
@@ -236,7 +239,7 @@ export const DrawingInput = z.object({
     .record(z.string(), z.unknown())
     .optional()
     .describe(
-      'An Elliott wave: { degree (grandSupercycle … subminuette), color, width, line }; an anchoredVwap: { bands: [1, 2] } for its standard-deviation bands; a rect: { extend: none | right | left | both, text, textAlign: left | center | right, textBaseline: top | middle | bottom }; a line (segment, rayLine, straightLine, arrow, horizontal and vertical lines): { text, textAlign: left | center | right, textPosition: above | below }, its label.',
+      'An Elliott wave, all four: { degree (grandSupercycle … subminuette), color (a theme colour, series-1, or a hex), width, line (true, or false for the turns alone) }; an anchoredVwap: { bands: [1, 2] } for its standard-deviation bands; a rect: { extend: none | right | left | both, text, textAlign: left | center | right, textBaseline: top | middle | bottom }; a line (segment, rayLine, straightLine, arrow, horizontal and vertical lines): { text, textAlign: left | center | right, textPosition: above | below }, its label.',
     ),
   pane: z.string().optional().describe('The pane of an indicator to draw on it, pane_<name in lowercase> (pane_rsi); left out, the price chart.'),
 });
@@ -445,7 +448,8 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     const conversation = desk.analyses.conversation(analysis.symbol, requestedAt).map((a) => ({ at: a.requestedAt, period: a.period, question: a.question, bias: a.bias, answer: a.answer }));
     // A standard analysis reads the chart's own indicators; an Elliott or a fundamental one, its template's.
     const requiredIndicators = analysis.kind === 'elliott' || analysis.kind === 'fundamental' ? desk.requiredIndicators(analysis.kind) : [];
-    return { ...rest, at: requestedAt, language: language(), subwavePeriod: SUBWAVE_PERIOD[presetUnder(analysis.period)], requiredIndicators, ...(visible ? { since: visible.from, until: visible.to } : {}), conversation };
+    const guide = analysis.kind === 'fundamental' ? { guide: desk.fundamentalGuide() } : {};
+    return { ...rest, at: requestedAt, language: language(), subwavePeriod: SUBWAVE_PERIOD[presetUnder(analysis.period)], requiredIndicators, ...guide, ...(visible ? { since: visible.from, until: visible.to } : {}), conversation };
   }
 
   // The swings of some bars at the three degrees, or at the thresholds asked.
@@ -504,7 +508,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_analysis_request',
     {
       description:
-        "A chart analysis the trader asked for, with the chart as it was on screen: its kind (standard: the chart as the trader sees it is the whole brief, its indicators, drawings, unit and bars in view; elliott: the template's indicators, the counting protocol, the two scenarios; fundamental: the business and its price, read through the trader's Fonda template and the pack's `fundamentals`; chat: a message typed in the conversation, to answer in a few plain lines, no framed analysis), the stock, the unit of time (period) and the unit under it for the sub-waves (subwavePeriod: read its bars and swings on every analysis), the hours the chart showed (session: regular, or extended with the pre-market, the after-hours and the night; the pack and the bar tools read them), the bars in view (since, until), the indicators shown with their settings, the indicators the analysis must read and carry (requiredIndicators: the desk's Elliott Wave template on an Elliott analysis, its Fonda template on a fundamental one, with their settings), the question if any, the language the trader reads the desk in (language: fr or en, answer in it); and the conversation on this stock so far, the exchanges before it (question, answer, bias), the oldest first, empty when the trader started afresh; and `screen`, read now in the request's hours: " +
+        "A chart analysis the trader asked for, with the chart as it was on screen: its kind (standard: the chart as the trader sees it is the whole brief, its indicators, drawings, unit and bars in view; elliott: the template's indicators, the count and its two scenarios as get_wave_reference says; fundamental: the business and its price, read through the trader's Fonda template and the pack's `fundamentals`, as its `guide` says; chat: a message typed in the conversation, to answer in a few plain lines, no framed analysis), the stock, the unit of time (period) and the unit under it for the sub-waves of a count (subwavePeriod), the hours the chart showed (session: regular, or extended with the pre-market, the after-hours and the night; the pack and the bar tools read them), the bars in view (since, until), the indicators shown with their settings, the indicators the analysis must read and carry (requiredIndicators: the desk's Elliott Wave template on an Elliott analysis, its Fonda template on a fundamental one, with their settings), the question if any, the language the trader reads the desk in (language: fr or en, answer in it); and the conversation on this stock so far, the exchanges before it (question, answer, bias), the oldest first, empty when the trader started afresh; and `screen`, read now in the request's hours: " +
         SCREEN_DESCRIPTION +
         ' Answer it with record_chart_analysis.',
       inputSchema: { id: z.string() },
@@ -630,7 +634,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
   server.registerTool(
     'get_wave_reference',
     {
-      description: 'The Elliott wave rules and guidelines every count is held to (Markdown): impulse, diagonal, zigzag, flat, triangle, double and triple patterns, and how a count is used in an analysis. Read it at the start of every analysis.',
+      description: 'How to count, draw and write an Elliott analysis on the desk, with the wave rules and guidelines every count is held to (Markdown): impulse, diagonal, zigzag, flat, triangle, double and triple patterns. Read it before you count: at the start of an Elliott analysis, and of a standard one when a count is on the chart or asked.',
       annotations: READ_ONLY,
     },
     async () => ({ content: [{ type: 'text' as const, text: desk.waveReference() }] }),
