@@ -15,6 +15,10 @@ secret() { [ -s "$HERMES_SECRETS/$1" ] && tr -d '\n' <"$HERMES_SECRETS/$1" || tr
 if [ -n "${HERMES_SECRETS:-}" ]; then
   in_container=true
   ANTHROPIC_API_KEY=$(secret anthropic_api_key)
+  HERMES_PROVIDER=$(secret model_provider)
+  HERMES_PROVIDER_KEY=$(secret model_key)
+  HERMES_PROVIDER_URL=$(secret model_url)
+  HERMES_MODEL=$(secret model_name)
   FLIGHT_DESK_MCP_TOKEN=$(secret mcp_token)
   HERMES_API_KEY=$(secret hermes_api_key)
   DISCORD_BOT_TOKEN=$(secret discord_bot_token)
@@ -32,6 +36,13 @@ else
   set +a
 fi
 port="${HERMES_WEBHOOK_PORT:-8645}"
+# What Hermes runs on: Anthropic, each task on its own Claude model, unless HERMES_PROVIDER names another provider of
+# Hermes' own; every task then runs on HERMES_MODEL (HERMES_MODEL_<PROFILE> for one of its own).
+provider="${HERMES_PROVIDER:-anthropic}"
+if [ "$provider" != anthropic ] && [ -z "${HERMES_MODEL:-}" ]; then
+  echo "HERMES_PROVIDER is $provider: give the model too, HERMES_MODEL, as $provider names it." >&2
+  exit 1
+fi
 
 # ./data belongs to Hermes' own account (PUID), not to the trader's: what lands in it goes through a throwaway
 # container of the same image, as root, then is handed to that account. The configuration is seeded on the first
@@ -76,6 +87,61 @@ for _ in $(seq 1 20); do
 done
 fi
 
+# A variable of a profile's own secret store (profiles/<name>/.env; no name: the main one's), replaced if there. exec
+# runs as root: the file stays Hermes', owner and mode as its folder has them. Under Docker Compose this is Hermes'
+# account already, with nothing to hand over.
+profile_env() {
+  in_hermes -c 'f=/opt/data/${1:+profiles/$1/}.env; o=$(stat -c %u:%g "$(dirname "$f")"); grep -v "^$2=" "$f" > "$f.next" 2>/dev/null; printf "%s=%s\n" "$2" "$3" >> "$f.next"; mv "$f.next" "$f"; [ "$(id -u)" != 0 ] || chown "$o" "$f"; chmod 600 "$f"' sh "$1" "$2" "$3"
+}
+
+# The variable the provider's key goes in, as Hermes knows it; empty: no key, an account to sign in with. A provider
+# Hermes does not know stops here.
+provider_key_var() {
+  case "$provider" in
+    anthropic) echo ANTHROPIC_API_KEY ;;
+    openrouter) echo OPENROUTER_API_KEY ;;
+    custom) echo HERMES_PROVIDER_KEY ;;
+    *) in_hermes -c '/opt/hermes/.venv/bin/python -c "
+import sys
+from hermes_cli.auth import PROVIDER_REGISTRY
+known = PROVIDER_REGISTRY.get(sys.argv[1])
+sys.exit(1) if known is None else print(*known.api_key_env_vars[:1])" "$1"' sh "$provider" ;;
+  esac
+}
+key_var=$(provider_key_var) || { echo "Hermes knows no provider « $provider » (HERMES_PROVIDER): hermes model lists them." >&2; exit 1; }
+default_model=$(sed -n 's/^  default: "\(.*\)"$/\1/p' config.yaml)
+helper_model=$(sed -n 's/^    model: //p' config.yaml | head -1)
+restart=false
+# The provider set on a profile (its name; empty: the main one), with its key, its address and Hermes' helper models
+# (compression, review): the same provider's, its main model unless it is Anthropic. Nothing to do on the provider it has.
+use_provider() {
+  local name="$1" at=() task
+  [ -n "$name" ] && at=(-p "$name")
+  if [ -n "$key_var" ] && [ "$key_var" != ANTHROPIC_API_KEY ]; then profile_env "$name" "$key_var" "${HERMES_PROVIDER_KEY:-}"; fi
+  if [ "$(hermes "${at[@]}" config get model.provider 2>/dev/null || true)" = "$provider" ]; then
+    [ "$provider" = anthropic ] && return
+    [ "$(hermes "${at[@]}" config get model.base_url 2>/dev/null || true)" = "${HERMES_PROVIDER_URL:-}" ] && return
+  fi
+  restart=true
+  hermes "${at[@]}" config set model.provider "$provider" >/dev/null
+  if [ -n "${HERMES_PROVIDER_URL:-}" ] && [ "$provider" != anthropic ]; then
+    hermes "${at[@]}" config set model.base_url "$HERMES_PROVIDER_URL" >/dev/null
+  else
+    hermes "${at[@]}" config unset model.base_url >/dev/null 2>&1 || true
+  fi
+  if [ "$provider" = custom ]; then
+    hermes "${at[@]}" config set model.api_key '${HERMES_PROVIDER_KEY}' >/dev/null
+  else
+    hermes "${at[@]}" config unset model.api_key >/dev/null 2>&1 || true
+  fi
+  for task in compression background_review; do
+    hermes "${at[@]}" config set "auxiliary.$task.provider" "$([ "$provider" = anthropic ] && echo anthropic || echo auto)" >/dev/null
+    hermes "${at[@]}" config set "auxiliary.$task.model" "$([ "$provider" = anthropic ] && echo "$helper_model")" >/dev/null
+  done
+  [ -z "$name" ] && [ "$provider" = anthropic ] && [ -z "${HERMES_MODEL:-}" ] && hermes config set model.default "$default_model" >/dev/null
+  echo "Model provider${name:+ of profile $name}: $provider."
+}
+
 # A prompt file: `key: value` header lines, a blank line, the text. `header FILE KEY` and `body FILE`.
 header() { awk -v key="$2" 'NF == 0 { exit } index($0, key ":") == 1 { sub("^" key ": *", ""); print; exit }' "$1"; }
 body() { awk 'found { print; next } NF == 0 { found = 1 }' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }
@@ -92,32 +158,31 @@ target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHAN
 # to the container's interfaces, so the Home Assistant container reaches it over the flight-desk network, and the engine
 # on the host's loopback (127.0.0.1:8642, published there alone; a profile's key is required).
 hermes config set platforms.api_server.extra.host 0.0.0.0 >/dev/null
+use_provider ""
 # The main profile's model (scheduled jobs, coaching, the lab), config.yaml's Opus unless HERMES_MODEL says otherwise.
 [ -n "${HERMES_MODEL:-}" ] && hermes config set model.default "$HERMES_MODEL" >/dev/null
-# The gateway reads its platforms at start: restarted when Discord is turned on or off.
+# The gateway reads its platforms and its keys at start: restarted when Discord is turned on or off, or the provider set.
 if [ "$(hermes config get platforms.discord.enabled 2>/dev/null | tr 'A-Z' 'a-z')" != "$discord" ]; then
   hermes config set platforms.discord.enabled "$discord" >/dev/null
-  if ! $in_container; then
-    docker compose restart hermes >/dev/null
-    for _ in $(seq 1 20); do
-      if hermes cron status >/dev/null 2>&1; then break; fi
-      sleep 3
-    done
-  fi
+  restart=true
   echo "Discord: $($discord && echo on || echo "off (DISCORD_BOT_TOKEN and DISCORD_HOME_CHANNEL of .env: fill them in, then run this again)")."
 fi
+if $restart && ! $in_container; then
+  docker compose restart hermes >/dev/null
+  for _ in $(seq 1 20); do
+    if hermes cron status >/dev/null 2>&1; then break; fi
+    sleep 3
+  done
+fi
 profiles=$(hermes profile list 2>/dev/null || true)
-# A variable of a profile's own secret store (profiles/<name>/.env), replaced if there. exec runs as root: the file
-# stays the profile's, owner and mode as the profile folder has them.
-profile_env() {
-  in_hermes -c 'f=/opt/data/profiles/$1/.env; o=$(stat -c %u:%g "$(dirname "$f")"); grep -v "^$2=" "$f" > "$f.next" 2>/dev/null; printf "%s=%s\n" "$2" "$3" >> "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"; chmod 600 "$f"' sh "$1" "$2" "$3"
-}
 
 ensure_profile() {
   local name="$1" model="$2" reasoning="$3" api_key_env="$4" homeassistant="$5"
   # Your own model or effort for a profile, the route file untouched: HERMES_MODEL_<PROFILE> and
-  # HERMES_REASONING_<PROFILE> in .env (HERMES_MODEL_ANALYST=claude-sonnet-5-5 makes the analyses cheaper).
+  # HERMES_REASONING_<PROFILE> in .env (HERMES_MODEL_ANALYST=claude-sonnet-5-5 makes the analyses cheaper). The route
+  # files name Claude models: on another provider, HERMES_MODEL stands for them.
   local own_model="HERMES_MODEL_${name^^}" own_reasoning="HERMES_REASONING_${name^^}"
+  [ "$provider" != anthropic ] && model="$HERMES_MODEL"
   model="${!own_model:-$model}"
   reasoning="${!own_reasoning:-$reasoning}"
   if ! grep -qE "(^|[^a-z])$name([^a-z]|\$)" <<<"$profiles"; then
@@ -129,6 +194,7 @@ ensure_profile() {
   for var in ANTHROPIC_API_KEY ANTHROPIC_TOKEN FLIGHT_DESK_MCP_URL FLIGHT_DESK_MCP_TOKEN; do
     [ -n "${!var:-}" ] && profile_env "$name" "$var" "${!var}"
   done
+  use_provider "$name"
   # Its own MCP connection to the desk, under its own name: adopting the main profile's shared one does not survive
   # the engine's restart for the profile (the analyst ran without a single desk tool, 1 Dec. 2026); its own reconnects.
   if [ "$(hermes -p "$name" config get mcp_servers.flight-desk.url 2>/dev/null)" != "" ]; then
@@ -288,6 +354,11 @@ for file in prompts/jobs/*.md; do
     hermes cron create "$schedule" --name "$name" --deliver "$deliver" ${skill:+--skill "$skill"} ${monitor:+--monitor-script "$monitor"} "$prompt" | grep -E "Next run" | sed "s#^ *#  $name: created from $file, #"
   fi
 done
+
+if [ -z "$key_var" ]; then
+  echo
+  echo "$provider signs in with your account, once: $($in_container && echo "docker compose exec hermes" || echo "docker exec -it flight-desk-hermes") hermes auth add $provider"
+fi
 
 # Under Docker Compose the desk takes its MCP address, token and routes itself.
 if ! $in_container; then

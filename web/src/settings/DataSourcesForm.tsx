@@ -86,6 +86,7 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
 const newsState = ({ state, problem }: DataSourcesStatus['news']) =>
   state === 'live' ? null : problem ? t('Hors ligne : {problem}', { problem }) : t('Connexion au flux…');
 
+type Field = { name: string; label: string; shown?: boolean; asTyped?: boolean; optional?: boolean; options?: { value: string; label: string; hint?: ReactNode }[] };
 type SourceProps = {
   title: string;
   adds: string;
@@ -95,8 +96,9 @@ type SourceProps = {
   configured: boolean;
   // A word on its state beyond set or not (the news stream offline); null when nothing to add.
   state: string | null;
-  // Shown as typed, not hidden (a login); kept as typed, not trimmed (a password).
-  fields: { name: string; label: string; shown?: boolean; asTyped?: boolean }[];
+  // Shown as typed, not hidden (a login); kept as typed, not trimmed (a password); one of `options`, the first unless
+  // chosen. A function: the fields depend on what is chosen in them.
+  fields: Field[] | ((values: Record<string, string>) => Field[]);
   changeLabel?: string;
   onSave: (values: Record<string, string>) => Promise<unknown>;
   // Absent: what is kept cannot be taken off, only changed.
@@ -105,8 +107,9 @@ type SourceProps = {
 };
 
 // One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
-export function Source({ title, adds, free, where, whereLabel, configured, state, fields, changeLabel, onSave, onRemove, onFail }: SourceProps) {
+export function Source({ title, adds, free, where, whereLabel, configured, state, fields: fieldsOf, changeLabel, onSave, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
+  const fields = typeof fieldsOf === 'function' ? fieldsOf(values) : fieldsOf;
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -132,7 +135,7 @@ export function Source({ title, adds, free, where, whereLabel, configured, state
       className="grid content-start gap-3 rounded-control border border-rule p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        run(() => onSave(Object.fromEntries(fields.map(({ name, asTyped }) => [name, asTyped ? (values[name] ?? '') : (values[name] ?? '').trim()]))));
+        run(() => onSave(Object.fromEntries(fields.map(({ name, asTyped, options }) => [name, asTyped ? (values[name] ?? '') : (values[name] ?? options?.[0]?.value ?? '').trim()]))));
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -152,20 +155,31 @@ export function Source({ title, adds, free, where, whereLabel, configured, state
       )}
       {asking && (
         <fieldset disabled={busy} className="grid gap-2">
-          {fields.map(({ name, label, shown }) => (
+          {fields.map(({ name, label, shown, optional, options }) => (
             <label key={name} className="grid gap-1">
               <span className="text-2xs text-ink-2">{label}</span>
-              <input
-                type={shown ? 'text' : 'password'}
-                autoComplete="off"
-                spellCheck={false}
-                required
-                value={values[name] ?? ''}
-                onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
-                className="field px-2 py-1.5 font-mono text-xs"
-              />
+              {options ? (
+                <select value={values[name] ?? options[0]?.value} onChange={(event) => setValues({ [name]: event.target.value })} className="touch field w-full px-2 py-1.5">
+                  {options.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type={shown ? 'text' : 'password'}
+                  autoComplete="off"
+                  spellCheck={false}
+                  required={!optional}
+                  value={values[name] ?? ''}
+                  onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
+                  className="field px-2 py-1.5 font-mono text-xs"
+                />
+              )}
             </label>
           ))}
+          {fields.map(({ name, options }) => options?.find((option) => option.value === (values[name] ?? options[0]?.value))?.hint)}
         </fieldset>
       )}
       {problem && (

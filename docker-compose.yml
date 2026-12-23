@@ -1,9 +1,10 @@
 # Flight Desk whole with Docker alone, on any machine Docker runs on (Linux, macOS, Windows): the desk, IB Gateway's two
 # containers (paper and live), Hermes and the run that sets it up, and, with the profile `voice`, the voice at the desk.
 #   docker compose up -d        then open http://localhost:8650 (the first start builds the desk, a few minutes)
-# The page creates the desk's account, then takes the paper account's IBKR login and the model's key (Anthropic) and
-# applies them; the live account opens from its menu, in IB Gateway's window. Nothing else to fill in: the desk makes
-# the secrets the containers share (the gateway window's password, Hermes' tokens) in the `secrets` volume.
+# The page creates the desk's account, then takes the paper account's IBKR login and the model's key (Anthropic's or
+# another provider's) and applies them; the live account opens from its menu, in IB Gateway's window. Nothing else to
+# fill in: the desk makes the secrets the containers share (the gateway window's password, Hermes' tokens) in the
+# `secrets` volume.
 # An .env beside this file is optional: DESK_PORT, TZ (the desk's time zone, Europe/Paris by default), the data keys
 # (Alpaca, Eulerpool), and COMPOSE_PROFILES=voice (with VOICE_LANGUAGE=en or fr, and VOICE_NAME a Pocket TTS voice,
 # charles by default) for the voice at the desk, about 4 GB of memory more.
@@ -60,6 +61,9 @@ x-hermes-env: &hermes-env
 
 x-hermes: &hermes
   image: nousresearch/hermes-agent:latest
+  # A model server on this machine (Ollama, LM Studio), by the name Docker Desktop gives it.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
   # No privilege it does not need, as in hermes/docker-compose.yml.
   security_opt:
     - no-new-privileges:true

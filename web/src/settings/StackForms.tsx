@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/i18n.ts';
+import { ANTHROPIC, MODEL_PROVIDERS, modelProvider } from '../../../shared/model-providers.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
 import { errorText, getJson, putJson } from '../api.ts';
 import { Source } from './DataSourcesForm.tsx';
@@ -50,10 +51,34 @@ export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
   );
 }
 
-// Hermes' model key and, if wanted, its Discord: applied by running its setup again, then restarting it.
+const signIn = (provider: string) => `docker compose exec hermes hermes auth add ${provider}`;
+// What the chosen provider asks for: on Anthropic a key alone, each task keeping its own Claude model.
+function modelFields(values: Record<string, string>) {
+  const chosen = modelProvider(values.provider ?? ANTHROPIC)!;
+  const options = MODEL_PROVIDERS.map(({ id, name, key, where }) => {
+    let hint;
+    if (where) {
+      hint = (
+        <a key={id} href={where} target="_blank" rel="noreferrer" className="text-2xs text-set underline">
+          {t('Créer une clé')}
+        </a>
+      );
+    } else if (key === 'none') hint = <p key={id} className="text-2xs text-muted">{t('Sans clé : tu te connectes avec ton compte, par une commande affichée une fois enregistré.')}</p>;
+    return { value: id, label: name, hint };
+  });
+  return [
+    { name: 'provider', label: t('Fournisseur'), options },
+    ...(chosen.id === ANTHROPIC ? [] : [{ name: 'model', label: t('Modèle, tel que le fournisseur l’écrit'), shown: true }]),
+    ...(chosen.address ? [{ name: 'url', label: t('Adresse du serveur (http://host.docker.internal:11434/v1 pour Ollama)'), shown: true }] : []),
+    ...(chosen.key === 'none' ? [] : [{ name: 'key', label: chosen.key === 'optional' ? t('Clé d’API (si le serveur en demande une)') : t('Clé d’API'), optional: chosen.key === 'optional' }]),
+  ];
+}
+
+// Hermes' model and, if wanted, its Discord: applied by running its setup again, then restarting it.
 export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
   const { hermes } = status;
+  const using = hermes.provider === null ? undefined : modelProvider(hermes.provider);
   let state: string | null = null;
   if (hermes.state === 'applying') state = t('Hermes les prend… quelques minutes');
   else if (hermes.state === 'failed') state = t('Échec');
@@ -61,13 +86,14 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
     <div className="grid gap-3">
       <div className="grid gap-4 desk:grid-cols-2">
         <Source
-          title={t('Clé Anthropic')}
-          adds={t('Le modèle de Hermes, Claude, payé à l’usage sur ton compte Anthropic. Hermes la prend en quelques minutes : sa configuration tourne à nouveau, puis il redémarre.')}
-          where="https://console.anthropic.com/settings/keys"
+          title={t('Modèle de Hermes')}
+          adds={t('L’IA derrière Hermes, payée à l’usage chez le fournisseur de ton choix. Hermes est réglé et essayé sur Claude, le choix par défaut. Le changement prend quelques minutes : sa configuration tourne à nouveau, puis il redémarre.')}
+          free={using && [using.name, hermes.model].filter(Boolean).join(' · ')}
           configured={hermes.configured}
           state={state}
-          fields={[{ name: 'key', label: t('Clé d’API') }]}
-          onSave={(values) => send(API.stackHermes, { anthropicKey: values.key! })}
+          fields={modelFields}
+          changeLabel={t('Changer')}
+          onSave={({ provider, model, key, url }) => send(API.stackHermes, { model: { provider: provider!, model: model || undefined, key: key || undefined, url: url || undefined } })}
           onFail={ignore}
         />
         <Source
@@ -88,6 +114,12 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
           onFail={ignore}
         />
       </div>
+      {using?.key === 'none' && hermes.state === 'ready' && (
+        <p className="text-2xs text-ink-2">
+          {t('Hermes se connecte avec ton compte {provider} : lance cette commande une fois, sur la machine du poste, et suis ce qu’elle affiche.', { provider: using.name })}
+          <code className="mt-1 block font-mono text-ink">{signIn(using.id)}</code>
+        </p>
+      )}
       {hermes.state === 'failed' && hermes.error && (
         <p role="alert" className="text-2xs text-critical-ink">
           {hermes.error}

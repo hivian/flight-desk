@@ -22,6 +22,27 @@ The container has no access to the rest of the machine. It only sees its own dat
 
 The prompts folder is described in [`hermes/prompts/README.md`](../hermes/prompts/README.md).
 
+## Another model
+
+Hermes runs on Claude by default, each task on its own model, and that is what it is tuned and tried on. It can run on any provider Hermes Agent supports: OpenAI with a key, OpenAI Codex with your ChatGPT account, OpenRouter, DeepSeek, xAI, or a model on your own machine. The analyses, the drawings and the prepared orders all go through the desk's tools, so pick a model that calls tools well and takes a long context; a small local model will miss some.
+
+- **Under Docker Compose**: Settings › Hermes › Hermes' model, or the first steps. Pick the provider, type the model as that provider writes it, give its key.
+- **With `./setup.sh`**: it asks for the provider. By hand, in `hermes/.env`, then run `hermes/setup.sh`:
+
+| Variable | What it holds |
+|---|---|
+| `HERMES_PROVIDER` | the provider's id: `openai-api`, `openai-codex`, `openrouter`, `deepseek`, `xai`, `custom`… (`docker exec -it flight-desk-hermes hermes model` lists them all) |
+| `HERMES_MODEL` | the model, for every task |
+| `HERMES_PROVIDER_KEY` | its API key; empty for an account you sign in with |
+| `HERMES_PROVIDER_URL` | the server's address, for `custom`: any server with an OpenAI-format API |
+| `HERMES_MODEL_ANALYST`, `_DESK`, `_VOICE` | a model of its own for one task |
+
+**Ollama on the same machine**: provider `custom`, address `http://host.docker.internal:11434/v1`. Ollama has to listen on more than the loopback (`OLLAMA_HOST=0.0.0.0`), and your firewall to keep that port off the network.
+
+**An account to sign in with** (`openai-codex`, `nous`, `xai-oauth`, `minimax-oauth`): once saved, sign in once with the command the page or the script prints, `hermes auth add <provider>` in Hermes' container.
+
+To go back to Claude, choose Anthropic in the page, or empty `HERMES_PROVIDER` and `HERMES_MODEL`, then run `hermes/setup.sh`.
+
 ## Discord
 
 To reach Hermes from your phone. In the [Discord developer portal](https://discord.com/developers/applications), create an application, then in **Bot**: reset and copy the token, and turn on **Message Content Intent**. In **OAuth2 › URL Generator**, tick `bot`, then the permissions to view channels, send messages and read their history, open the URL and add the bot to your server. In Discord's settings, **Advanced › Developer Mode** on: a right click then copies your user ID and the channel's. These three, the token, your ID and the channel's, go in the desk's page (Settings › Hermes) under Docker Compose, or in `hermes/.env` otherwise. One bot token serves one Hermes at a time.
@@ -117,7 +138,7 @@ Off until you set it:
 
 ## What it costs
 
-The desk is free; Hermes is billed by Anthropic to your key, per token. What spends, and on which model:
+The desk is free; Hermes is billed by your model provider, per token. What spends, and on which model when that is Anthropic, the default ([another one](#another-model) runs everything on the model you name):
 
 | Part | When | Model (default) |
 |---|---|---|
@@ -138,5 +159,5 @@ To spend less, in `hermes/.env`, then run `hermes/setup.sh` again:
 - `HERMES_MODEL_ANALYST=claude-sonnet-5-5`, `HERMES_REASONING_ANALYST=medium`: a cheaper model or effort for a route's profile (`ANALYST`, `DESK`, `VOICE`, `TRADER`).
 - `HERMES_MODEL=claude-sonnet-5-5`: the main profile's model.
 
-To cap the bill whatever happens, set a monthly spend limit on the key's workspace in the [Claude Console](https://console.anthropic.com) (Settings › Limits); its Usage page shows what each day cost.
+To cap the bill whatever happens, set a spend limit at your provider. At Anthropic, a monthly one on the key's workspace in the [Claude Console](https://console.anthropic.com) (Settings › Limits); its Usage page shows what each day cost.
 

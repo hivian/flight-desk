@@ -482,7 +482,7 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
   );
 }
 
-// Hermes, the AI assistant: its own container on the machine, with the trader's Anthropic key; the desk says whether he
+// Hermes, the AI assistant: its own container on the machine, with the model provider the trader chose; the desk says whether he
 // is there and where to start, or takes his keys when Docker Compose runs it all.
 function HermesCard() {
   const stack = useStack();
@@ -495,11 +495,11 @@ function HermesCard() {
         <h3 className="font-bold text-ink">{t('Hermes, l’assistant IA')}</h3>
         <span className={`rounded-full border px-2 py-0.5 text-2xs ${linked ? 'border-good/50 text-good-ink' : 'border-rule text-muted'}`}>{linked ? t('Relié') : t('Pas encore relié')}</span>
       </div>
-      <p className="text-2xs text-ink-2">{t('Il lit le graphique, analyse, prépare tes ordres à la voix et te coache. Il tourne sur ta machine avec ta propre clé Anthropic, payée à l’usage.')}</p>
+      <p className="text-2xs text-ink-2">{t('Il lit le graphique, analyse, prépare tes ordres à la voix et te coache. Il tourne sur ta machine avec le modèle de ton choix, payé à l’usage : Claude, OpenAI, OpenRouter, un modèle local…')}</p>
       {stack.status && <HermesKeysCards stack={stack} />}
       {!linked && !stack.status && (
         <p className="text-2xs text-muted">
-          {t('Pour le relier : ./setup.sh sur la machine du poste, ta clé Anthropic à la main.')}{' '}
+          {t('Pour le relier : ./setup.sh sur la machine du poste, la clé de ton fournisseur d’IA à la main.')}{' '}
           <a href="https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md" target="_blank" rel="noreferrer" className="text-set underline">
             {t('Le guide de Hermes')}
           </a>

@@ -78,7 +78,7 @@ export function SettingsView() {
           <Block
             id="settings-hermes"
             title={t('Hermes')}
-            lead={stack.status ? t('L’assistant IA : sa lecture du poste, les analyses du graphique et le bilan d’observation. Le poste relie lui-même l’instance de Docker Compose : ta clé Anthropic suffit.') : t('L’assistant IA : sa lecture du poste, les analyses du graphique et le bilan d’observation. Pour l’instance du projet, ./setup.sh remplit tout.')}
+            lead={stack.status ? t('L’assistant IA : sa lecture du poste, les analyses du graphique et le bilan d’observation. Le poste relie lui-même l’instance de Docker Compose : la clé de ton fournisseur d’IA suffit.') : t('L’assistant IA : sa lecture du poste, les analyses du graphique et le bilan d’observation. Pour l’instance du projet, ./setup.sh remplit tout.')}
           >
             <HermesKeysCards stack={stack} />
             <div className="grid gap-4 desk:grid-cols-2">

@@ -5,6 +5,7 @@ import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { join } from 'node:path';
 import { messageOf } from '../../../shared/errors.ts';
 import { t } from '../../../shared/i18n.ts';
+import { ANTHROPIC } from '../../../shared/model-providers.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
 import type { DockerApi } from '../broker/docker-api.ts';
 import type { createHermesSettings } from './hermes-settings.ts';
@@ -21,6 +22,11 @@ const FILE = {
   mcpToken: 'mcp_token',
   hermesApiKey: 'hermes_api_key',
   anthropicKey: 'anthropic_api_key',
+  // Another provider than Anthropic, its model, its key and its server's address, as it asks for them.
+  modelProvider: 'model_provider',
+  modelName: 'model_name',
+  modelKey: 'model_key',
+  modelUrl: 'model_url',
   discordToken: 'discord_bot_token',
   discordUsers: 'discord_allowed_users',
   discordChannel: 'discord_home_channel',
@@ -137,9 +143,10 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
       return true;
     },
     status(): StackStatus {
+      const provider = read(dir, FILE.modelProvider) ?? (read(dir, FILE.anthropicKey) === null ? null : ANTHROPIC);
       return {
         ibkr: { configured: read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null, login: read(dir, FILE.ibkrLogin) },
-        hermes: { configured: read(dir, FILE.anthropicKey) !== null, discord: read(dir, FILE.discordToken) !== null, ...hermes },
+        hermes: { configured: provider !== null, provider, model: read(dir, FILE.modelName), discord: read(dir, FILE.discordToken) !== null, ...hermes },
       };
     },
     // The paper gateway waits for its login, then logs in with it: restarted, it takes a new one.
@@ -150,7 +157,15 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {
-      if (change.anthropicKey !== undefined) write(dir, FILE.anthropicKey, change.anthropicKey);
+      if (change.model) {
+        const { provider, model = '', key = '', url = '' } = change.model;
+        const other = provider !== ANTHROPIC;
+        if (!other) write(dir, FILE.anthropicKey, key);
+        write(dir, FILE.modelProvider, other ? provider : '');
+        write(dir, FILE.modelName, other ? model : '');
+        write(dir, FILE.modelKey, other ? key : '');
+        write(dir, FILE.modelUrl, other ? url : '');
+      }
       if (change.discord !== undefined) {
         write(dir, FILE.discordToken, change.discord?.token ?? '');
         write(dir, FILE.discordUsers, change.discord?.users.replace(/\s+/g, '') ?? '');
