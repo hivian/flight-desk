@@ -3,7 +3,7 @@ import { chartOnlyMessage, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/co
 import { DEFAULT_RISK_PCT, tickRule, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours, type Tif, type Trail, type TrailUnit } from '../../../shared/schemas.ts';
 import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
-import { formatCount, formatMoney, formatPrice } from '../format.ts';
+import { formatMoney, formatPrice } from '../format.ts';
 import { Section } from '../ui.tsx';
 import { OrderRecap } from './OrderRecap.tsx';
 import { PendingOrders } from './PendingOrders.tsx';
@@ -174,12 +174,7 @@ export function Ticket(props: Props) {
           <p className="text-figure tabular-nums max-desk:hidden" aria-label={t('Dernier prix')}>
             {lastPrice === null ? '—' : priceText(lastPrice)}
           </p>
-          {/* What is held, where every order of the window is read against it. */}
-          {held !== 0 && (
-            <p className={`text-2xs tabular-nums ${held > 0 ? 'text-good-ink' : 'text-critical-ink'}`}>
-              {held > 0 ? t('En position : {qty} actions', { qty: formatCount(held) }) : t('À découvert : {qty} actions', { qty: formatCount(-held) })}
-            </p>
-          )}
+          {held !== 0 && <p className="text-2xs text-good-ink">{t('En position')}</p>}
         </div>
       </header>
 
