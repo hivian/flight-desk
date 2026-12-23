@@ -311,12 +311,12 @@ async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: P
   return { name, params: params ?? 'défaut', ...(against ? { benchmark: against } : {}), lines, ...gap, ...(values.summary ? { summary: values.summary } : {}) };
 }
 
-// The drawings on a stock's chart with their author: the trader's, or Hermes' in an analysis of the conversation, and
+// The drawings on a stock's chart with their author: the trader's, or Hermes' in an analysis or as he spoke, and
 // the set of the object tree each came from. `hidden`: not on screen, hidden in the object tree, or left by an analysis
 // the page does not show (it shows one at a time: the one picked, `shownAnalysis`, else the last answered).
 function drawingsOf(desk: AnalysisDesk, symbol: string, shownAnalysis?: string | null) {
   const analyses = desk.analyses.forSymbol(symbol);
-  const yours = new Set(analyses.flatMap((a) => a.drawingIds));
+  const yours = new Set([...analyses.flatMap((a) => a.drawingIds), ...desk.drawings.spokenOn(symbol)]);
   const answered = analyses.filter((a) => a.status === 'done');
   const shown = shownAnalysis === undefined ? (answered[0]?.id ?? null) : shownAnalysis;
   const offScreen = new Set(answered.filter((a) => a.id !== shown).flatMap((a) => a.drawingIds));

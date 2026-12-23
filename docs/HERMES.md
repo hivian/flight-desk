@@ -93,6 +93,10 @@ and `prepare_order`, `prepare_exit`, `prepare_order_change`, `prepare_cancel`. T
 order, its new price or its cancel leaves when you confirm it. Each act shows as a card under the voice bar, on the page
 that talks and no other; out of a conversation the tools refuse.
 
+He also draws by himself what his answer rests on, a level, a zone, a divergence on its indicator: four drawings at most
+on a stock, each answer's in place of the last ones. Move one and it is yours: it stays. What you ask him to draw stays
+too.
+
 ## Writing to Hermes, and what he knows of you
 
 A message typed in Hermes' window is answered by the same Hermes as the voice (the `desk` profile), with the same chart

@@ -2041,6 +2041,7 @@ export const EN: Record<string, string | Plural> = {
   '{kind} de {symbol} en {period} demandée : la réponse arrivera dans la fenêtre de Hermes.': '{kind} of {symbol} on {period} asked: the answer will come in Hermes\' window.',
   'Un tracé sur {symbol}.': 'A drawing on {symbol}.',
   '{count} tracés sur {symbol}.': '{count} drawings on {symbol}.',
+  '{max} tracés au plus pour illustrer une réponse.': '{max} drawings at most to illustrate an answer.',
   'Alerte posée sur {symbol} à {price}.': 'Alert set on {symbol} at {price}.',
   'Alerte à la clôture {unit} posée sur {symbol} à {price}.': 'Alert on the {unit} close set on {symbol} at {price}.',
   'Ces outils ne servent que pendant une conversation au poste : aucune page ne parle avec toi en ce moment.': 'These tools only work during a conversation at the desk: no page is talking with you right now.',
