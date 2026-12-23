@@ -68,6 +68,7 @@ type Props = {
 // to confirm before it leaves.
 export function Ticket(props: Props) {
   const report = nextEarnings(props.company, new Date().toISOString().slice(0, 10));
+  const soon = report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS ? t('Résultats {when}', { when: report.text }) : null;
   const { instrument, lastPrice, account, sizing, limitConfig, plan, submission } = props;
   const orderType = props.planOrderType;
   const setOrderType = props.onPlanOrderTypeChange;
@@ -149,17 +150,21 @@ export function Ticket(props: Props) {
 
   return (
     <div className="flex min-h-full flex-col">
-      <header className="flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3">
+      {/* A phone's top bar already names the stock and its price: only what it does not say is kept there. */}
+      <header className={`flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3 max-desk:py-2 ${held === 0 && !soon ? 'max-desk:hidden' : ''}`}>
         <div className="min-w-0">
-          <p className="text-figure font-bold">{instrument.symbol}</p>
+          <p className="text-figure font-bold max-desk:hidden">{instrument.symbol}</p>
           <p className="truncate text-2xs text-muted">
-            {t('{name}, {exchange}, en {currency}', { name: instrument.name, exchange: instrument.exchange, currency: instrument.currency })}
-            {props.company?.sector ? ` · ${props.company.sector}` : ''}
-            {report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS && <span className="text-warning"> · {t('Résultats {when}', { when: report.text })}</span>}
+            <span className="max-desk:hidden">
+              {t('{name}, {exchange}, en {currency}', { name: instrument.name, exchange: instrument.exchange, currency: instrument.currency })}
+              {props.company?.sector ? ` · ${props.company.sector}` : ''}
+              {soon && ' · '}
+            </span>
+            {soon && <span className="text-warning">{soon}</span>}
           </p>
         </div>
         <div className="text-right">
-          <p className="text-figure tabular-nums" aria-label={t('Dernier prix')}>
+          <p className="text-figure tabular-nums max-desk:hidden" aria-label={t('Dernier prix')}>
             {lastPrice === null ? '—' : priceText(lastPrice)}
           </p>
           {/* What is held, where every order of the window is read against it. */}
@@ -178,7 +183,9 @@ export function Ticket(props: Props) {
       {!crypto && (
         <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
           <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
-          {t('Ordre avec stop et objectif (outil sur le graphique)')}
+          <span>
+            {t('Ordre avec stop et objectif')} <span className="max-desk:hidden">{t('(outil sur le graphique)')}</span>
+          </span>
         </label>
       )}
 

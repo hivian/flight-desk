@@ -21,7 +21,7 @@ export const sideOptions = () => Side.options.map((side) => ({ value: side, labe
 const orderTypeOptions = () => (['MKT', 'STP', 'LMT'] as const satisfies readonly OrderType[]).map((type) => ({ value: type, label: ORDER_TYPE_COPY[type].label, title: ORDER_TYPE_COPY[type].title }));
 const primaryButton = 'btn btn-primary w-full py-3';
 // The ticket's foot, the send button on it: over a phone's home indicator.
-export const SEND_FOOT = 'sticky bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom,0px))]';
+export const SEND_FOOT = 'sticky [@media(max-height:520px)]:static bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom,0px))]';
 
 // The order in a few words, on the send button and atop its summary: « Acheter 40 AIR ».
 export const orderHeadline = (side: Side, qty: number, symbol: string) => `${SIDE_COPY[side].verb} ${formatCount(qty)} ${symbol}`;
@@ -55,14 +55,18 @@ export function PlanSection(props: {
   );
   // What the folded options hold, said without opening them.
   const chosen = [orderType !== 'MKT' && TIF_COPY[props.tif].label, props.outsideRth && orderType === 'LMT' && t('Hors séance'), props.trailUnit && t(TRAILING_STOP)].filter(Boolean).join(' · ');
+  const choices = (
+    <div className="grid gap-2">
+      <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
+      <Segmented label={t("Type d'ordre")} options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
+      {!phone && options}
+    </div>
+  );
   return (
-    <Section title={t('Plan')}>
-      <div className="grid gap-2">
-        <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
-        <Segmented label={t("Type d'ordre")} options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
-        {!phone && options}
-      </div>
-      <div className="mt-3 grid gap-1.5">
+    <Section title={phone ? null : t('Plan')}>
+      {/* On a phone the prices come first, under the chart they are read on: the side was picked by its button. */}
+      {!phone && choices}
+      <div className="grid gap-1.5 not-first:mt-3 max-desk:mb-3">
         {LEVELS_TOP_DOWN[plan.side].map((level) => (
           <PriceField
             key={level}
@@ -74,7 +78,8 @@ export function PlanSection(props: {
           />
         ))}
       </div>
-      {/* On a phone the prices and the size come first: the rest folds under them. */}
+      {phone && choices}
+      {/* What is changed less often folds under them. */}
       {phone && (
         <details className="mt-2">
           <summary className="touch flex cursor-pointer items-center gap-2 text-ink-2 [&::-webkit-details-marker]:hidden">

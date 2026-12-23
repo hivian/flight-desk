@@ -79,13 +79,15 @@ export function ViewHeader({ title, children }: { title: string; children: React
   );
 }
 
-export function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export function Section({ title, aside, children }: { title: string | null; aside?: ReactNode; children: ReactNode }) {
   return (
     <section className="border-b border-rule px-4 py-3.5">
-      <div className="mb-2.5 flex items-baseline justify-between gap-3">
-        <h2 className="font-bold text-ink">{title}</h2>
-        {aside}
-      </div>
+      {title && (
+        <div className="mb-2.5 flex items-baseline justify-between gap-3">
+          <h2 className="font-bold text-ink">{title}</h2>
+          {aside}
+        </div>
+      )}
       {children}
     </section>
   );

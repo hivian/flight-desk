@@ -37,7 +37,7 @@ import { OPEN_SETTINGS } from './shell/open-settings.ts';
 import type { View } from './shell/views.ts';
 import { TradesView } from './trades/TradesView.tsx';
 import { BOOK, inBook, ViewNav, type Front } from './shell/ViewNav.tsx';
-import { Cross, Dialog, Segmented, toolClass } from './ui.tsx';
+import { Cross, Dialog, Segmented } from './ui.tsx';
 import { linkProblem, useAccount, useEngineData, useEngineSetup } from './use-engine.ts';
 import { useQuotes, useWatchlists } from './watchlist/use-watchlists.ts';
 import { WatchlistPanel } from './watchlist/WatchlistPanel.tsx';
@@ -170,6 +170,7 @@ export function App() {
       if (phone) setPhonePlan(null);
     }
     if (status.kind === 'rejected') {
+      setFront(null);
       if (phone) openHermes(false);
       setTicketOpen(true);
     }
@@ -182,7 +183,9 @@ export function App() {
   // The whole screen is given up to what the trader opens, and to a broken link: the desk says it, a bare chart would not.
   const problem = linkProblem(account, engineReachable);
   const full = fullAsked && view === 'chart' && shownFront === null && !orderOpen && !problem;
-  const onChart = full ? NO_INDICATORS : indicatorPrefs.indicators;
+  // On a phone the order takes the foot of the screen, the chart above it: its lines move as its prices do.
+  const beside = phone && orderOpen;
+  const onChart = full || beside ? NO_INDICATORS : indicatorPrefs.indicators;
   const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
   // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
   const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
@@ -289,14 +292,14 @@ export function App() {
     if (plan.plan) plan.flip(side, tickOf);
     else if (lastPrice !== null) plan.create(side, lastPrice, visiblePrices.current(), tickOf);
   };
-  // One thing at a time on a phone: the ticket takes the whole screen, Hermes' window gone from it.
+  // On a phone the ticket stands under the chart it is read on: what was in the chart's place goes.
   const openTicket = () => {
+    setFront(null);
     if (phone && hermesOpen) openHermes(false);
     setTicketOpen(true);
   };
   // The side set, the plan turned or posed when the tool is on: through the chart's undoable path. On a phone an entry
-  // opens with its stop and its target, sized by the risk, posed from the last price (or as left on the chart to be
-  // looked at); against the position held, the order goes alone.
+  // opens with its stop and its target, sized by the risk, posed from the last price; against the position held, the order goes alone.
   const openOrder = (side: Side) => {
     simple.setSide(side);
     if (phone) {
@@ -575,8 +578,8 @@ export function App() {
   return (
     <div
       data-incognito={incognito || undefined}
-      style={{ '--aside': `${layout.asideWidth}px`, '--dock': `${dock}px`, ...(full && { '--foot': 'env(safe-area-inset-bottom, 0px)' }) } as CSSProperties}
-      className="grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-dvh max-desk:grid-cols-1 max-desk:grid-rows-[auto_minmax(0,1fr)_auto]"
+      style={{ '--aside': `${layout.asideWidth}px`, '--dock': `${dock}px`, ...((full || beside) && { '--foot': 'env(safe-area-inset-bottom, 0px)' }) } as CSSProperties}
+      className={`grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-dvh max-desk:grid-cols-1 max-desk:grid-rows-[auto_minmax(0,1fr)_auto] ${beside ? '[&>nav]:hidden' : ''}`}
     >
       <OnboardingSteps limitConfig={limitConfig} onLimitsChanged={replaceLimits} />
       {/* On the live account a red line runs along the top of every view. */}
@@ -669,7 +672,7 @@ export function App() {
           onCandleStyle={(candleStyle) => setPrefs((current) => ({ ...current, candleStyle }))}
           priceScale={prefs.priceScale}
           onPriceScale={(priceScale) => setPrefs((current) => ({ ...current, priceScale }))}
-          phone={phone ? { tools, hermes: voiceAllowed && <VoiceButton voice={voice} place="bar" /> } : null}
+          phone={phone ? { tools, hermes: voiceAllowed && <VoiceButton voice={voice} place="bar" />, bare: beside } : null}
           planShown={planShown}
           drawingPrefs={prefs.drawing}
           onDrawingPrefs={(drawing) => setPrefs((current) => ({ ...current, drawing }))}
@@ -802,8 +805,8 @@ export function App() {
       </HermesWindow>
 
       {/* The order, a window over the chart opened by its buy and sell buttons, on the older candles and moved where it
-          hides nothing; not modal, the chart stays live under it. On a phone it takes the whole screen, its plan looked at
-          on the chart and come back to. Closed, it keeps what was typed. An order whose fate is unknown keeps it open. */}
+          hides nothing; not modal, the chart stays live under it. On a phone it stands under the chart, in the place of the
+          tabs. Closed, it keeps what was typed. An order whose fate is unknown keeps it open. */}
       <Dialog
         open={orderOpen}
         modal={false}
@@ -814,9 +817,9 @@ export function App() {
         onClose={() => setTicketOpen(false)}
         // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
         // Its bar is a handle: it is moved where wanted.
-        className={`z-40 ${phone ? 'top-0! m-0! h-dvh max-h-none w-full max-w-none rounded-none! border-0!' : 'top-0! right-auto! left-28! mx-0! mt-24 w-[min(380px,calc(100vw-32px))]'} ${voiceGlow ? 'voice-prepared' : ''}`}
+        className={`z-40 ${phone ? 'relative! row-start-3 m-0! h-[min(440px,62dvh)] max-h-none w-full max-w-none rounded-none! border-x-0! border-b-0! shadow-none!' : 'top-0! right-auto! left-28! mx-0! mt-24 w-[min(380px,calc(100vw-32px))]'} ${voiceGlow ? 'voice-prepared' : ''}`}
       >
-        <div className={`flex flex-col ${phone ? 'h-full pt-[env(safe-area-inset-top,0px)]' : 'max-h-[calc(100dvh-112px-var(--foot))]'}`}>
+        <div className={`flex flex-col ${phone ? 'h-full' : 'max-h-[calc(100dvh-112px-var(--foot))]'}`}>
           {/* Its title bar, where it is caught to be moved, out of the scroll. */}
           <div data-handle className="flex shrink-0 items-center justify-between border-b border-rule py-1 pr-1.5 pl-4">
             <h2 className="flex items-center gap-2 text-2xs text-muted max-desk:text-base max-desk:font-bold max-desk:text-ink">
@@ -827,11 +830,6 @@ export function App() {
               </svg>
               {t('Ordre')}
             </h2>
-            {phone && planShown && unknown === null && (
-              <button type="button" onClick={() => setTicketOpen(false)} className={`${toolClass} ml-auto text-ink-2`}>
-                {t('Voir sur le graphique')}
-              </button>
-            )}
             <button
               type="button"
               aria-label={t("Fermer l'ordre")}
