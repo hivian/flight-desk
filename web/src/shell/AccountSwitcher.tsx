@@ -6,6 +6,7 @@ import { ApiError, errorText, getJson, postJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from './open-settings.ts';
 import { Annunciator } from './Brand.tsx';
+import { usePhone } from './use-phone.ts';
 import { GatewayScreen } from './GatewayScreen.tsx';
 import { Cross, Dialog, Menu } from '../ui.tsx';
 import { msg, t } from '../../../shared/i18n.ts';
@@ -41,6 +42,7 @@ function feedTitle(feed: MarketFeed): string {
 // one click; the live one opens its login window when IBKR has not let the trader in yet. The Simulation runs on the
 // real US prices of Alpaca: without its keys, its entry leads to them. Mode null: no account open.
 export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice | null; connected: boolean; feed?: MarketFeed | undefined }) {
+  const phone = usePhone();
   const [state, setState] = useState<SwitchState>({ kind: 'idle' });
   const alpacaKeys = useDataSources()?.news.configured ?? false;
   // The live gateway waits for its IBKR login: its window comes up here, as a broker's login on TradingView.
@@ -155,7 +157,7 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
             lamp={changing || !connected || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
             title={mode === null ? t('Aucun compte ouvert : choisis-en un dans ce menu.') : !connected ? t('{account} : aucune session IBKR. Reconnecte-le depuis ce menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
-            {changing ? t('Changement…') : mode === null ? t('Aucun compte') : connected ? MODE_COPY[mode].account : t('Déconnecté')}
+            {changing ? t('Changement…') : mode === null ? t('Aucun compte') : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : t('Déconnecté')}
             {/* The delay is told once, by the stock's quote tag; the account says only a cut stream. */}
             {!changing && feed && feed.state !== 'live' && <span className="font-normal normal-case opacity-80">{t('flux coupé')}</span>}
           </Annunciator>

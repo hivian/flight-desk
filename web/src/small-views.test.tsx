@@ -23,7 +23,7 @@ describe('small views', () => {
     expect(onView).toHaveBeenCalledWith('limits');
   });
 
-  it('gives a phone « Maintenant », the lists or Hermes in the chart’s place, and the pages read less often behind « Plus »', () => {
+  it('gives a phone « Maintenant », the lists or Hermes in the chart’s place, and the pages read less often behind the gear', () => {
     const onView = vi.fn();
     const onFront = vi.fn();
     const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={onView} front="now" onFront={onFront} />);
@@ -40,7 +40,8 @@ describe('small views', () => {
     screen.getByRole('radio', { name: 'Hermes, Hermes analyse le graphique…' });
     cleanup();
     render(<MoreViews view="chart" onView={onView} />);
-    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['Plus', 'Règles', 'Réglages']);
+    screen.getByRole('button', { name: 'Règles et réglages' });
+    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['', 'Règles', 'Réglages']);
     fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
     expect(onView).toHaveBeenCalledExactlyOnceWith('settings');
   });
