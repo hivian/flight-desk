@@ -20,6 +20,18 @@ describe('the crypto Fear & Greed Index', () => {
     expect(get).toHaveBeenCalledTimes(2);
   });
 
+  it('asks alternative.me itself, and says what it answered when it refuses', async () => {
+    const site = vi.fn(async () => Response.json(answer([86_400, 30])));
+    vi.stubGlobal('fetch', site);
+    try {
+      expect(await createFearGreed()()).toEqual([{ time: DAY, value: 30 }]);
+      vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
+      await expect(createFearGreed()()).rejects.toThrow('alternative.me répond 503.');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('refuses an answer it cannot read, with nothing held', async () => {
     await expect(createFearGreed(async () => ({ data: [{ value: 'x', timestamp: '1' }] }))()).rejects.toThrow();
   });

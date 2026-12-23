@@ -51,6 +51,34 @@ describe('chart analyses', () => {
     await client.close();
   });
 
+  it('gives Hermes the headlines of the stocks he names, his own record, and refuses fundamentals it has not', async () => {
+    const hoursAgo = (hours: number) => new Date(SIMULATED_NOW - hours * 3_600_000).toISOString();
+    const item = (id: number, symbols: string[], hours: number) => ({ id, headline: `News ${id}`, summary: '', url: `https://news.test/${id}`, symbols, createdAt: hoursAgo(hours), category: 'markets' as const });
+    let state: 'live' | 'offline' = 'live';
+    const news = () => ({ state, problem: state === 'offline' ? 'flux coupé' : null, items: [item(3, ['MSFT'], 1), item(2, ['AAPL', 'MSFT'], 2), item(1, ['AAPL'], 60)] });
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { news });
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const client = await connected();
+    const call = async (name: string, args: object) => json<Record<string, unknown>>(await client.callTool({ name, arguments: { ...args } }));
+    expect(await call('get_news', { symbols: ['AAPL'], hours: 24 })).toMatchObject({ count: 1, items: [{ headline: 'News 2', symbols: ['AAPL', 'MSFT'], url: 'https://news.test/2' }] });
+    expect(await call('get_news', { limit: 2 })).toMatchObject({ count: 2, items: [{ headline: 'News 3' }, { headline: 'News 2' }] });
+    // Cut from its source, the tab still holds what it had: given with why.
+    state = 'offline';
+    expect(await call('get_news', { symbols: ['AAPL'] })).toMatchObject({ count: 2, feed: 'offline', problem: 'flux coupé' });
+
+    // One bearish call, right by 10 % at five sessions, its twentieth not come: listed, no rate read from one call.
+    const asked = desk.analyses.create({ ...request, question: '' }, SIMULATED_NOW - 9 * 86_400_000);
+    desk.analyses.record(asked.id, { answer: 'Baissier.', chosenIndicators: [], drawingIds: [], plan: null, bias: 'baissier' }, SIMULATED_NOW - 9 * 86_400_000);
+    desk.analyses.score(asked.id, { closeAt: 100, close5: 90, close20: null, planHit: null });
+    const record = await call('get_analysis_record', {});
+    expect(record.recent).toEqual([expect.objectContaining({ symbol: 'AIR', bias: 'baissier', move5Pct: 10, move20Pct: null, plan: null })]);
+    expect(record.horizons).toMatchObject([{ calls: 1, right: null }, { calls: 0, right: null }]);
+
+    expect((await call('get_fundamentals', { symbol: 'AIR' })).error).toBe('Pas de fondamentaux pour AIR.');
+    await client.close();
+  });
+
   it('gives a fundamental analysis its quarters and the ratios at the close, and records the Fonda template', async () => {
     // Four quarters of 1 000 of revenue, 100 of free cash flow and 1 of EPS, 100 shares: at a close of 50, a P/S of 1,25.
     const periods = ['2025-03-31', '2025-06-30', '2025-09-30', '2025-12-31'];

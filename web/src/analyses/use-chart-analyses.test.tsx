@@ -35,4 +35,43 @@ describe('useChartAnalyses', () => {
     expect(result.current.list?.map((a) => a.id)).toEqual(['b', 'a']);
     expect(onAnswered).toHaveBeenCalledTimes(2);
   });
+
+  it('asks, removes one and clears the conversation, its drawings taken off the chart; a refusal is said and nothing is lost', async () => {
+    let refuse = false;
+    const asked: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method) asked.push(`${init.method} ${url}`);
+        if (refuse) return new Response(JSON.stringify({ error: 'Hermes ne répond pas.' }), { status: 502, headers: { 'content-type': 'application/json' } });
+        if (init?.method === 'POST') return json({ ...analysis('new', 'NVDA'), status: 'pending' });
+        return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json([{ ...analysis('a', 'NVDA'), drawingIds: ['d1'] }, { ...analysis('b', 'NVDA'), drawingIds: ['d2', 'd3'] }]);
+      }),
+    );
+    const { result } = renderHook(() => useChartAnalyses('NVDA', vi.fn()));
+    await waitFor(() => expect(result.current.list).toHaveLength(2));
+    const ids = () => result.current.list?.map((a) => a.id);
+    const taken = vi.fn();
+    refuse = true;
+    const question = { symbol: 'NVDA', period: '15m', kind: 'chat', question: 'Tendance ?', indicators: [], visible: null } as unknown as Parameters<typeof result.current.ask>[0];
+    await act(() => result.current.ask(question));
+    await act(() => result.current.remove(result.current.list![0]!, taken));
+    await act(() => result.current.clear(taken));
+    expect(result.current.error).toBe('Hermes ne répond pas.');
+    expect(result.current.asking).toBe(false);
+    expect(ids()).toEqual(['a', 'b']);
+    expect(taken).not.toHaveBeenCalled();
+
+    refuse = false;
+    await act(() => result.current.ask(question));
+    expect(ids()).toEqual(['new', 'a', 'b']);
+    expect(result.current.error).toBeNull();
+    await act(() => result.current.remove(result.current.list![1]!, taken));
+    expect(ids()).toEqual(['new', 'b']);
+    expect(taken).toHaveBeenLastCalledWith(['d1']);
+    await act(() => result.current.clear(taken));
+    expect(ids()).toEqual([]);
+    expect(taken).toHaveBeenLastCalledWith(['d2', 'd3']);
+    expect(asked.slice(-2)).toEqual(['DELETE /api/analyses/a', 'DELETE /api/analyses?symbol=NVDA']);
+  });
 });

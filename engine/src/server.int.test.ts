@@ -811,4 +811,22 @@ describe('the month of observation', () => {
     await liveApp.close();
     expect((await app.inject({ method: 'POST', url: API.observation, payload: { days: 30 } })).statusCode).toBe(200);
   });
+
+  it('ends when the trader stops it, and refuses a length that is none', async () => {
+    const running = async () => (await app.inject(API.observation)).json();
+    expect((await app.inject({ method: 'POST', url: API.observation, payload: { days: 0 } })).statusCode).toBe(400);
+    await app.inject({ method: 'POST', url: API.observation, payload: { days: 30 } });
+    const started = await running();
+    expect((await app.inject({ method: 'DELETE', url: API.observation })).statusCode).toBeLessThan(300);
+    expect(await running()).not.toEqual(started);
+  });
+});
+
+describe('two stops made one', () => {
+  it('refuses a merge that names no order, or one that is gone', async () => {
+    const merge = (id: string, payload: object) => app.inject({ method: 'POST', url: `${API.orders}/${id}/merge`, payload });
+    expect((await merge('gone', {})).statusCode).toBe(400);
+    const missing = await merge('gone', { into: 'gone-too' });
+    expect([missing.statusCode, missing.json().error]).toEqual([404, 'Ordre introuvable : il vient peut-être d\'être exécuté ou annulé.']);
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SimpleOrderRequest } from '../../../shared/schemas.ts';
+import { OrderRefused } from '../broker/gateway.ts';
 import { openDatabase } from '../db/database.ts';
 import { ScriptedBroker } from '../test-fixtures.ts';
 import { createDecisionStore } from './decision-store.ts';
@@ -82,6 +83,49 @@ describe('placeSimpleOrder', () => {
     expect(await placeSimpleOrder(deps, tte({ orderType: 'MKT', price: null, qty: 10 }))).toMatchObject({ kind: 'placed', brokerOrderId: expect.stringContaining('CLOSE-TTE') });
     expect(mine()).toEqual([]);
     expect(broker.account().positions.find((p) => p.symbol === 'TTE')).toBeUndefined();
+  });
+
+  it('puts the lone stop back when its pair is refused, and says when it could not, or when the rest is missing', async () => {
+    const target = () => stopOfShort({ orderType: 'LMT', price: 80, qty: 10 });
+    const withStop = async () => {
+      const { broker, deps } = setUp();
+      expect(await placeSimpleOrder(deps, stopOfShort())).toMatchObject({ kind: 'placed' });
+      const mine = () => broker.account().orders.filter((o) => o.symbol === 'SAN' && o.ownedByDesk).map((o) => [o.role, o.price, o.qty]);
+      return { broker, deps, mine };
+    };
+    const refuse = async () => {
+      throw new OrderRefused('marge');
+    };
+    // The stop was cancelled to join the pair: the pair refused, it stands again as it was.
+    const back = await withStop();
+    back.broker.placeExitPair = refuse;
+    expect(await placeSimpleOrder(back.deps, target())).toEqual({ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 96, restored: true });
+    expect(back.mine()).toEqual([['stop', 96, 30]]);
+    // Refused too: the position has no stop left, and it is said.
+    const bare = await withStop();
+    bare.broker.placeExitPair = refuse;
+    bare.broker.placeSingle = refuse;
+    expect(await placeSimpleOrder(bare.deps, target())).toMatchObject({ kind: 'pair_failed', restored: false });
+    expect(bare.mine()).toEqual([]);
+    // The pair placed, the stop on the twenty others refused: how many shares have none, and at what price.
+    const short = await withStop();
+    short.broker.placeSingle = refuse;
+    expect(await placeSimpleOrder(short.deps, target())).toEqual({ kind: 'rest_failed', reason: 'marge', what: 'stop', price: 96, qty: 20 });
+    expect(short.mine()).toEqual([['target', 80, 10], ['stop', 96, 10]]);
+  });
+
+  it('cuts a pair to what a partial exit at the market leaves, and drops the stop alone beside it', async () => {
+    const broker = new ScriptedBroker({ fills: true });
+    const { deps: base } = setUp();
+    const deps = { ...base, gateway: broker };
+    expect(await placeSimpleOrder(deps, stopOfShort())).toMatchObject({ kind: 'placed' });
+    expect(await placeSimpleOrder(deps, stopOfShort({ orderType: 'LMT', price: 80, qty: 20 }))).toMatchObject({ kind: 'placed' });
+    const mine = () => broker.account().orders.filter((o) => o.symbol === 'SAN' && o.ownedByDesk).map((o) => [o.role, o.qty]);
+    expect(mine()).toEqual([['target', 20], ['stop', 20], ['stop', 10]]);
+    // Fifteen of the thirty bought back: the pair covers the fifteen left, nothing beyond them.
+    expect(await placeSimpleOrder(deps, stopOfShort({ orderType: 'MKT', price: null, qty: 15 }))).toMatchObject({ kind: 'placed' });
+    expect(broker.account().positions.find((p) => p.symbol === 'SAN')?.qty).toBe(-15);
+    expect(mine()).toEqual([['target', 15], ['stop', 15]]);
   });
 
   it('keeps a trailing stop trailing when a target pairs with it, and holds the time in force asked to an entry', async () => {
