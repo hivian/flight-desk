@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TradeSummary } from './schemas.ts';
-import { accountStats, bySymbol, closedTrades, performanceOf, sharpe, splitWindow, statsOf, yearlyReturns } from './performance.ts';
+import { accountStats, bySymbol, closedTrades, performanceOf, sharpe, splitWindow, statsOf, versusBenchmark, yearlyReturns } from './performance.ts';
 
 const DAY = 86_400_000;
 const MONDAY = Date.UTC(2026, 10, 2, 15);
@@ -189,5 +189,33 @@ describe('performanceOf', () => {
       ['moved-stop', 2, -1.5],
       ['fomo', 2, -0.5],
     ]);
+  });
+});
+
+describe('versusBenchmark', () => {
+  // A market of thirty closes, up and down by turns, and a curve that moves `times` as much, plus `extra` a day.
+  const moves = Array.from({ length: 30 }, (_, i) => (i % 3 === 0 ? -0.01 : 0.008));
+  const curve = (daily: number[]) => daily.reduce((values, move) => [...values, values.at(-1)! * (1 + move)], [100]);
+  const market = curve(moves);
+  const following = (times: number, extra = 0) => curve(moves.map((move) => move * times + extra));
+
+  it('reads how much of the market a curve carries, and what it made beyond it', () => {
+    const twice = versusBenchmark(following(2), market)!;
+    expect(twice.beta).toBeCloseTo(2, 9);
+    expect(twice.alphaPct).toBeCloseTo(0, 9);
+    expect(twice.correlation).toBeCloseTo(1, 9);
+    // A tenth of a percent a day beyond the market, over 252 sessions.
+    expect(versusBenchmark(following(1, 0.001), market)!.alphaPct).toBeCloseTo(25.2, 6);
+    const against = versusBenchmark(following(-1), market)!;
+    expect(against.beta).toBeCloseTo(-1, 9);
+    expect(against.correlation).toBeCloseTo(-1, 9);
+  });
+
+  it('says nothing on too few closes, closes that do not match, or a market that did not move', () => {
+    expect(versusBenchmark(following(1).slice(0, 20), market.slice(0, 20))).toBeNull();
+    expect(versusBenchmark(following(1), market.slice(1))).toBeNull();
+    expect(versusBenchmark(following(1), market.map(() => 100))).toBeNull();
+    // Cash beside a market that moves: no beta, no correlation.
+    expect(versusBenchmark(market.map(() => 100), market)).toEqual({ beta: 0, alphaPct: 0, correlation: 0 });
   });
 });

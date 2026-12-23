@@ -2,8 +2,8 @@ import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Bar, Quote, WatchItem } from '../../../shared/schemas.ts';
-import { alpacaDailyBars, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf } from './alpaca-market.ts';
+import type { Bar, Quote, ScanCode, WatchItem } from '../../../shared/schemas.ts';
+import { alpacaDailyBars, bucketOf, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf } from './alpaca-market.ts';
 import { SimulatedBroker, SIM_CASH_USD, type SimBook } from './simulated-broker.ts';
 import type { BrokerExecution } from './gateway.ts';
 
@@ -196,6 +196,103 @@ describe('Alpaca market data', () => {
     expect(await market.search(' brk.b ', [])).toEqual([{ symbol: 'BRK.B', name: 'BRK.B', currency: 'USD', exchange: 'SMART' }]);
     expect(await market.search('pltr', [])).toMatchObject([{ symbol: 'PLTR' }]);
     expect(await market.search('ZZZZQ', [])).toEqual([]);
+    market.close();
+  });
+
+  it('puts a moment in its bar: the week on its Monday, a quarter, a half and a year on their first day, New York’s date', () => {
+    const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+    expect((['1D', '1W', '1M', '3M', '6M', '1Y'] as const).map((period) => day(bucketOf(NOW, period)))).toEqual(['2026-12-18', '2026-12-14', '2026-12-01', '2026-10-01', '2026-07-01', '2026-01-01']);
+    // 02:00 UTC on a Monday is still Sunday evening in New York: the week before.
+    expect(day(bucketOf(Date.parse('2026-12-14T02:00:00Z'), '1W'))).toBe('2026-12-07');
+    expect(new Date(bucketOf(NOW, '4h')).toISOString()).toBe('2026-12-18T13:00:00.000Z');
+  });
+
+  it('moves the live bar with each trade, its volume left to the minute’s bar, and stops pricing a stock no longer followed', async () => {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const { fetcher } = fakeAlpaca({ AAPL: 270, MSFT: 480 });
+    const market = marketOn(socket, fetcher);
+    await market.followAll([AAPL, MSFT]);
+    const bars: Bar[] = [];
+    const off = market.onBar('AAPL', '5m', (bar) => bars.push(bar));
+    await vi.advanceTimersByTimeAsync(0);
+    const trade = async (symbol: string, p: number, t: string) => {
+      socket.hear({ T: 't', S: symbol, p, t });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    // None in the history yet: the bar opens on the first trade.
+    const time = Date.parse('2026-12-18T15:45:00Z');
+    await trade('AAPL', 271, '2026-12-18T15:47:10Z');
+    expect(bars.at(-1)).toEqual({ time, open: 271, high: 271, low: 271, close: 271, volume: 0 });
+    await trade('AAPL', 269, '2026-12-18T15:48:00Z');
+    await trade('AAPL', 270, '2026-12-18T15:49:00Z');
+    expect(bars.at(-1)).toEqual({ time, open: 271, high: 271, low: 269, close: 270, volume: 0 });
+
+    // A message it cannot read is dropped, the stream goes on.
+    socket.onmessage!({ data: 'not json' });
+    await trade('AAPL', 272, '2026-12-18T15:50:00Z');
+    expect(bars.at(-1)).toMatchObject({ time: time + 5 * 60_000, open: 272 });
+
+    const pushed = bars.length;
+    off();
+    await trade('AAPL', 273, '2026-12-18T15:51:00Z');
+    expect(bars).toHaveLength(pushed);
+
+    market.unfollow('AAPL');
+    expect(market.instruments().map((i) => i.symbol)).toEqual(['MSFT']);
+    expect(subscriptions(socket).at(-1)).toBe('unsubscribe AAPL');
+    await trade('AAPL', 300, '2026-12-18T15:52:00Z');
+    expect(market.quote('AAPL')?.last).toBe(273);
+    market.close();
+  });
+
+  it('ranks the US stocks from Alpaca’s screener, a followed one on its own exchange, and says a call it refuses', async () => {
+    const { fetcher } = fakeAlpaca({ AAPL: 270 });
+    const asked: string[] = [];
+    let refused = false;
+    const screener = (async (input: URL) => {
+      if (refused) return new Response('too many requests', { status: 429 });
+      if (!input.pathname.startsWith('/v1beta1/screener/')) return fetcher(input);
+      asked.push(`${input.pathname.split('/').at(-1)} ${input.searchParams.get('by') ?? ''}`.trim());
+      const rows = (...symbols: string[]) => symbols.map((symbol) => ({ symbol }));
+      return Response.json(input.pathname.endsWith('movers') ? { gainers: rows('NVDA', 'AAPL'), losers: rows('TSLA') } : { most_actives: rows('AAPL', 'F') });
+    }) as unknown as typeof fetch;
+    const market = marketOn(new FakeSocket(), screener);
+    await market.followAll([AAPL]);
+    const ranked = async (code: ScanCode) => (await market.scan(code, 'US')).map((row) => `${row.rank} ${row.symbol} ${row.exchange}`);
+    expect(await ranked('TOP_PERC_GAIN')).toEqual(['1 NVDA SMART', '2 AAPL NASDAQ']);
+    expect(await ranked('TOP_PERC_LOSE')).toEqual(['1 TSLA SMART']);
+    expect(await ranked('MOST_ACTIVE')).toEqual(['1 AAPL NASDAQ', '2 F SMART']);
+    expect(await ranked('HOT_BY_VOLUME')).toEqual(['1 AAPL NASDAQ', '2 F SMART']);
+    expect(asked).toEqual(['movers', 'movers', 'most-actives volume', 'most-actives trades']);
+    // Alpaca prices the US alone: nothing asked for another market.
+    expect(await market.scan('MOST_ACTIVE', 'PARIS')).toEqual([]);
+    expect(asked).toHaveLength(4);
+
+    refused = true;
+    await expect(market.scan('MOST_ACTIVE', 'US')).rejects.toThrow(/429 : too many requests/);
+    await expect(market.search('PLTR', [])).rejects.toThrow(/429/);
+    await expect(market.bars('AAPL', '2W')).rejects.toThrow(/bougies de 2 semaines/);
+    market.close();
+  });
+
+  it('says its prices could not be read again, and takes it back at the next minute that answers', async () => {
+    vi.useFakeTimers();
+    const { fetcher } = fakeAlpaca({ AAPL: 270, MSFT: 480 });
+    let down = false;
+    const market = marketOn(new FakeSocket(), (async (input: URL) => (down ? new Response('down', { status: 503 }) : fetcher(input))) as unknown as typeof fetch, 1);
+    await market.followAll([AAPL, MSFT]);
+    let told = 0;
+    const off = market.onState(() => told++);
+    down = true;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect([market.state().problem, told]).toEqual([expect.stringMatching(/503 : down/), 1]);
+    // The last price read stays, never replaced by an invented one.
+    expect(market.quote('MSFT')).toMatchObject({ last: 480 });
+    down = false;
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect([market.state().problem, told]).toEqual([null, 2]);
+    off();
     market.close();
   });
 

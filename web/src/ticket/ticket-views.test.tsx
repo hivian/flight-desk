@@ -55,6 +55,60 @@ describe('ticket views', () => {
     expect(screen.getByRole('dialog', { name: "Confirmation de l'ordre", hidden: true }).hasAttribute('open')).toBe(true);
   });
 
+  it('starts a stop limit’s limit half a percent past its stop, takes the one typed, and an Escape puts a price back', async () => {
+    const { submission: sent, onPriceChange } = simple({ orderType: 'STPLMT', price: 149 });
+    const limit = screen.getByLabelText<HTMLInputElement>('Limite');
+    // 149 less 0,5 %, 148,255, on the stock's tick of 0,02.
+    expect(limit.value).toBe('148,26');
+    fireEvent.focus(limit);
+    fireEvent.change(limit, { target: { value: '148,015' } });
+    fireEvent.blur(limit);
+    expect(limit.value).toBe('148,02');
+
+    const price = screen.getByLabelText<HTMLInputElement>('Prix');
+    fireEvent.focus(price);
+    fireEvent.change(price, { target: { value: '1490' } });
+    expect(onPriceChange).toHaveBeenLastCalledWith(1490);
+    fireEvent.keyDown(price, { key: 'Escape' });
+    expect(onPriceChange).toHaveBeenLastCalledWith(149);
+    expect(price.value).toBe('149,00');
+    // Letters are no price: nothing changes.
+    fireEvent.change(price, { target: { value: 'abc' } });
+    expect(onPriceChange).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 AIR/ }));
+    await waitFor(() => expect(sent.send).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(sent.send).mock.calls[0]![0]).toMatchObject({ orderType: 'STPLMT', price: 149, limitPrice: 148.02, qty: 30 });
+  });
+
+  it('places a stop and a target where they are ticked, on the side of the order, and takes them off with it', () => {
+    const { onLegChange } = simple({ account: account(0), side: 'SHORT', orderType: 'LMT', price: 150, legs: { stop: null, target: 144 } });
+    // A short: its stop 2 % above the price, its target ticked off.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Stop' }));
+    expect(onLegChange).toHaveBeenLastCalledWith('stop', 153);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Objectif' }));
+    expect(onLegChange).toHaveBeenLastCalledWith('target', null);
+    fireEvent.change(screen.getByLabelText('Prix objectif'), { target: { value: '143,995' } });
+    expect(onLegChange).toHaveBeenLastCalledWith('target', 144);
+    expect(screen.getByText('Ouvre une position sans stop attaché, objectif à 144,00.')).toBeTruthy();
+  });
+
+  it('offers the extended hours of a US stock alone, to a limit, and says so before it leaves', () => {
+    const AAPL = { ...AIR, symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ' } as Instrument;
+    const entry = { account: account(0), side: 'LONG' as const, price: 150, presetQty: { qty: 10, at: 1 } };
+    simple({ ...entry, orderType: 'LMT' });
+    expect(screen.queryByRole('checkbox', { name: 'Hors séance' })).toBeNull();
+    cleanup();
+    simple({ ...entry, instrument: AAPL, orderType: 'STP' });
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: 'Hors séance' }).disabled).toBe(true);
+    cleanup();
+    simple({ ...entry, instrument: AAPL, orderType: 'LMT' });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Hors séance' }));
+    // The shares asked by voice are typed in.
+    fireEvent.click(screen.getByRole('button', { name: /^Acheter 10 AAPL/ }));
+    expect(screen.getByRole('dialog', { name: "Confirmation de l'ordre", hidden: true }).textContent).toMatch(/Exécutable aussi hors séance/);
+  });
+
   it('says what the position is worth in euros, and in the stock’s own currency beside', () => {
     const XIAOMI = { ...AIR, symbol: '1810', name: 'Xiaomi', currency: 'HKD', exchange: 'SEHK', lotSize: 200 } as Instrument;
     simple({ instrument: XIAOMI, account: account(0), lastPrice: 29.7, side: 'LONG', orderType: 'LMT', price: 30 });

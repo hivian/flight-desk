@@ -29,6 +29,15 @@ describe("the day's realized", () => {
     expect(dayRealized([...history, ...today], DAY)).toBeCloseTo(-200 + 50 - 1.5 - 0.5);
   });
 
+  it('starts the average again when the position was reversed or closed before the day', () => {
+    // 10 bought at 100, then 30 sold at 110: short 20 at 110, bought back today at 105.
+    const reversed = [fill('BUY', 10, 100, -3000), fill('SELL', 30, 110, -2000)];
+    expect(dayRealized([...reversed, fill('BUY', 20, 105, 60)], DAY)).toBeCloseTo(100);
+    // Bought at 100 and all sold, then 5 bought at 50: 50 is their cost, not a mean with the first ones.
+    const closed = [fill('BUY', 10, 100, -3000), fill('SELL', 10, 90, -2000), fill('BUY', 5, 50, -1000)];
+    expect(dayRealized([...closed, fill('SELL', 5, 60, 60)], DAY)).toBeCloseTo(50);
+  });
+
   it('converts each fill at its own rate, and keeps the days before out', () => {
     const before = fill('BUY', 10, 100, -60, 'TSLA');
     const today = [{ ...fill('BUY', 10, 100, 30, 'TSLA'), fxToBase: 0.9 }, { ...fill('SELL', 10, 110, 40, 'TSLA'), fxToBase: 0.9 }];

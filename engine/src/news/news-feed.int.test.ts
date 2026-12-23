@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createNewsFeed, headlineOf, newsLiveFeed, POLL_MS, PUSH_DELAY_MS, stockNews } from './news-feed.ts';
+import { createNewsFeed, createSwitchableNews, headlineOf, newsLiveFeed, POLL_MS, PUSH_DELAY_MS, stockNews } from './news-feed.ts';
 import { STREAM_EVENT } from '../../../shared/api.ts';
 
 const NOW = Date.parse('2026-11-10T15:00:00Z');
@@ -154,6 +154,8 @@ describe('news feed', () => {
   });
 });
 
+const news1 = news(1, 'https://www.benzinga.com/economics/macro-economic-events/26/11/1/cpi');
+
 describe('news feed, the rough edges', () => {
   let dir: string;
   beforeEach(() => {
@@ -240,6 +242,30 @@ describe('news feed, the rough edges', () => {
     expect((await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).since).toBe(NOW);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })));
     await expect(stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).rejects.toThrow(/Alpaca a répondu 403/);
+  });
+
+  it('goes from off to live as the keys are given, the page told at each change, and back off without them', () => {
+    let made: FakeSocket | null = null;
+    const news = createSwitchableNews(() => made && createNewsFeed({ key: 'k', secret: 's', file: join(dir, 'news.json'), now, log: () => undefined, connect: () => made as unknown as WebSocket, fetchNews: async () => ({ news: [], next: null }) }));
+    const told: string[] = [];
+    const stop = news.watch((state) => told.push(state.state));
+    expect(news.state()).toEqual({ state: 'off', problem: null, items: [] });
+    // The keys given: the same watcher hears the new feed, first as it is made, then once it is live.
+    const first = (made = new FakeSocket());
+    news.remake();
+    first.hear({ T: 'success', msg: 'connected' }, { T: 'success', msg: 'authenticated' }, { T: 'subscription', news: ['*'] });
+    expect(told[0]).toBe('offline');
+    expect(told.at(-1)).toBe('live');
+    // Taken back: off again, and the feed replaced says nothing more.
+    made = null;
+    news.remake();
+    expect(told.at(-1)).toBe('off');
+    const heard = told.length;
+    first.hear(news1);
+    vi.advanceTimersByTime(PUSH_DELAY_MS * 2);
+    expect(told).toHaveLength(heard);
+    stop();
+    news.close();
   });
 
   it('feeds the page an empty tab without Alpaca, and the headlines as they change with it', () => {
