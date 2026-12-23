@@ -1228,7 +1228,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const kept = () => phone.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).indicators as Setting[]).map(({ name, visible, collapsed }) => `${name}${visible ? '' : ' hidden'}${collapsed ? ' folded' : ''}`), CHART_PREFS);
     const panel = phone.getByRole('dialog', { name: "Réglages de l'indicateur" });
     // The panes' tops, from the prices down: a canvas to each, over the chart's width.
-    const tops = () => phone.evaluate(() => [...new Set([...document.querySelectorAll('main canvas')].map((each) => each.getBoundingClientRect()).filter((box) => box.left === 0 && box.height > 40).map((box) => box.top))].toSorted((a, b) => a - b));
+    const tops = () => phone.evaluate(() => [...new Set([...document.querySelectorAll('main canvas')].map((each) => each.getBoundingClientRect()).filter((box) => box.left === 0 && box.height > 30).map((box) => box.top))].toSorted((a, b) => a - b));
     const [prices, first] = await tops();
     // The legend is drawn on the canvas: its button is felt for along the row, then closed over each time.
     const openAt = async (y: number) => {
@@ -1261,6 +1261,75 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // One drawn on the prices has no pane to fold or move.
     await openAt(prices! + 18);
     expect(await actions.getByRole('button').allInnerTexts()).toEqual(['Masquer', 'Retirer']);
+    await context.close();
+  });
+
+  it('keeps half of a phone for the candles over three indicators, and gives the whole screen to the one tapped twice', async () => {
+    const context = await browser.newContext({ ...devices['iPhone 14'], viewport: { width: 390, height: 797 }, ...TRADER_BROWSER });
+    await mantraRead(context);
+    await context.addInitScript(
+      ([key, prefs]) => localStorage.getItem(key) ?? localStorage.setItem(key, prefs),
+      [CHART_PREFS, JSON.stringify({ version: CHART_PREFS_VERSION, period: '15m', indicators: [RSI, MACD, setting('EWO', [5, 35, 100, 60], ['series-1', 'series-2'])] })] as const,
+    );
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await phone.goto(url);
+    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
+    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await phone.waitForTimeout(SETTLE_MS);
+    // The panes shown, from the top, the time axis last.
+    const shown = () =>
+      phone.evaluate(() => {
+        const boxes = [...document.querySelectorAll('main canvas')].map((each) => each.getBoundingClientRect()).filter((box) => box.left === 0 && box.height > 0);
+        return [...new Map(boxes.map((box) => [box.top, box.height]))].toSorted((one, other) => one[0] - other[0]).map(([top, height]) => ({ top, height }));
+      });
+    const twice = async (x: number, y: number) => {
+      await phone.touchscreen.tap(x, y);
+      await phone.touchscreen.tap(x, y);
+    };
+    const fullScreen = (pressed: boolean) => phone.getByRole('button', { name: 'Plein écran', pressed }).waitFor();
+    const atRest = await shown();
+    expect(atRest).toHaveLength(5);
+    expect(atRest[0]!.height).toBeGreaterThanOrEqual(797 / 2);
+    for (const pane of atRest.slice(1, 4)) expect(pane.height).toBeGreaterThanOrEqual(FINGER_PX);
+    // An indicator, alone with the time axis under it; then the rest back as it was.
+    await twice(200, atRest[2]!.top + atRest[2]!.height / 2);
+    await fullScreen(true);
+    await expect.poll(async () => (await shown()).length).toBe(2);
+    expect((await shown())[0]!.height).toBeGreaterThan(650);
+    await twice(200, 300);
+    await fullScreen(false);
+    await expect.poll(shown).toEqual(atRest);
+    // The candles, tapped where the candle read then offers its alert: the second tap poses none.
+    await twice(300, atRest[0]!.top + 22);
+    await fullScreen(true);
+    await expect.poll(async () => (await shown()).length).toBe(2);
+    expect(await phone.getByRole('status', { name: 'Bougie lue' }).count()).toBe(0);
+    await twice(200, 300);
+    await fullScreen(false);
+    await expect.poll(shown).toEqual(atRest);
+    expect(((await (await fetch(`${url}/api/price-alerts`)).json()) as unknown[]).length).toBe(0);
+    // Two taps apart in time read a candle, then let it go: nothing opens.
+    await phone.touchscreen.tap(200, 300);
+    await phone.waitForTimeout(450);
+    await phone.touchscreen.tap(200, 300);
+    await phone.waitForTimeout(SETTLE_MS);
+    await fullScreen(false);
+    // A line drawn on the desk opens its settings, and the chart stays in its place.
+    // The first touch lets the last reading go, the second reads the price there.
+    await phone.touchscreen.tap(200, 200);
+    await phone.waitForTimeout(600);
+    await phone.touchscreen.tap(200, 200);
+    const read = await phone.getByRole('button', { name: /^Alerte à/ }).innerText();
+    const line = { id: crypto.randomUUID(), symbol: 'AAPL', tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: Number(read.replace(/[^\d,]/g, '').replace(',', '.')) }], text: null };
+    await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
+    await phone.reload();
+    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
+    await phone.waitForTimeout(SETTLE_MS);
+    await twice(200, 200);
+    await phone.getByRole('dialog', { name: 'Ligne', exact: true }).waitFor();
+    await fullScreen(false);
+    await fetch(`${url}/api/drawings/${line.id}`, { method: 'DELETE' });
     await context.close();
   });
 

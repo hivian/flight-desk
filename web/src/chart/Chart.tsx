@@ -1,4 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import type { Crosshair } from 'klinecharts';
 import { snapToTick, tickDecimals, tickRule, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
@@ -19,7 +20,8 @@ import { useUndo } from './use-undo.ts';
 import { Dialog, toolClass } from '../ui.tsx';
 import type { CandleStyle, DrawingPrefs, PriceScale } from './chart-prefs.ts';
 import type { IndicatorName, IndicatorSetting } from './indicator-catalog.ts';
-import { indicatorPanes, legendMargins, useIndicators, type LegendAction } from './use-indicators.ts';
+import { useDoubleTap } from './use-double-tap.ts';
+import { indicatorPanes, legendMargins, paneAt, useIndicators, type LegendAction } from './use-indicators.ts';
 import { useKlineChart } from './use-kline-chart.ts';
 import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
 import { priceAt, resetView, setPriceScale, visiblePrices, type Span } from './price-axis.ts';
@@ -64,9 +66,10 @@ type Props = {
   // The plan's order type: at the market, the box measures from the last price, as the ticket and the engine do.
   planOrderType: OrderType;
   indicators: readonly IndicatorSetting[];
-  // The chart alone on the whole screen, and back.
+  // The chart alone on the whole screen, and back; or one indicator, `alone`.
   full: boolean;
-  onFull: (full: boolean) => void;
+  alone: IndicatorName | null;
+  onFull: (full: boolean | IndicatorName) => void;
   candleStyle: CandleStyle;
   onCandleStyle: (style: CandleStyle) => void;
   priceScale: PriceScale;
@@ -306,7 +309,7 @@ export function Chart(props: Props) {
     visiblePricesRef.current = () => (chart ? visiblePrices(chart) : null);
   }, [chart, visiblePricesRef]);
 
-  useIndicators(chart, tokens, indicators, instrument.symbol, period, props.phone !== null, props.onIndicatorAction);
+  useIndicators(chart, tokens, indicators, instrument.symbol, period, props.phone !== null, props.alone, props.onIndicatorAction);
   const panes = indicatorPanes(indicators);
   // Each pane's tags laid out on its axis by one overlay (axis-tags.ts), the last price's with them.
   const tagPanes = [CANDLE_PANE, ...panes].join();
@@ -419,12 +422,23 @@ export function Chart(props: Props) {
   );
 
   const { phone } = props;
-  // No button over a phone's candles: the legend goes up to the top, its rows apart enough for a finger.
+  // A double tap gives the candles, or the indicator under it, the whole screen; another gives the rest back.
+  useDoubleTap(container, phone !== null && !phone.bare, (x, y) => {
+    // A drawing or the plan, which the first tap selected, opens its settings; the scale fits the prices again.
+    if (!chart || selected !== null || x > (chart.getSize(CANDLE_PANE, 'main')?.width ?? 0)) return;
+    const under = paneAt(chart, indicators, y);
+    if (!under) return;
+    // klinecharts lets its crosshair go on nothing, which its type leaves out.
+    chart.executeAction('onCrosshairChange', undefined as unknown as Crosshair);
+    props.onFull(props.full ? false : under === 'candles' || under);
+  });
+  // No button over a phone's candles: the legend goes up to the top, its rows apart enough for a finger, its names clear
+  // over the bars of a pane one row high.
   useEffect(() => {
-    if (!chart) return;
+    if (!chart || !tokens) return;
     const row = legendMargins(phone !== null, chart.getStyles().indicator.tooltip.title.size);
-    chart.setStyles({ candle: { tooltip: { offsetTop: phone ? 0 : LEGEND_TOP } }, indicator: { tooltip: { title: row, legend: row } } });
-  }, [chart, phone === null]);
+    chart.setStyles({ candle: { tooltip: { offsetTop: phone ? 0 : LEGEND_TOP } }, indicator: { tooltip: { title: { ...row, color: phone ? tokens.ink : tokens['ink-2'] }, legend: row } } });
+  }, [chart, tokens, phone === null]);
   // Buy and sell: each opens the order of its side, its prices from the last one; the trade tool shows only if the
   // trader asks for it.
   const orderButton = (side: Side) => (
@@ -500,7 +514,7 @@ export function Chart(props: Props) {
           </div>
         )}
         {phone && (
-          <CandleReading chart={chart} container={container} of={`${instrument.symbol}|${period}`} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
+          <CandleReading chart={chart} container={container} of={`${instrument.symbol}|${period}|${props.full}`} tickOf={tickOf} canAlert={props.lastPrice !== null} onAlert={(price) => props.onAlertAdd(price, null)} />
         )}
         {/* IBKR may take seconds for a long history (weeks, months, quarters of a stock at Xetra): the chart says so. */}
         {!loadError && dataset !== `${instrument.symbol}|${props.period}` && (
