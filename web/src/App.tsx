@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { newsSymbols } from '../../shared/news-rules.ts';
-import { DEFAULT_RISK_PCT, measuredPlan, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
+import { measuredPlan, NO_RISK, sizePlan, sizingFor, tickRule } from '../../shared/risk.ts';
 import { chartOnly, DEFAULT_CURRENCY, isCryptoSymbol, type Company, type Side, type OrderType, type Drawing, type ChartAnalysis, type CoachingNote, type NoticeTarget } from '../../shared/schemas.ts';
 import { actionOf, closesPosition } from '../../shared/orders.ts';
 import { API } from '../../shared/api.ts';
@@ -31,6 +31,7 @@ import { usePlan, type PlanState } from './ticket/use-plan.ts';
 import { IndicatorSettings } from './topbar/IndicatorSettings.tsx';
 import { SymbolSearch } from './topbar/SymbolSearch.tsx';
 import { ChartTools } from './topbar/ChartTools.tsx';
+import { usePullOpen } from './ticket/use-pull-open.ts';
 import { TopBar } from './topbar/TopBar.tsx';
 import { OnboardingSteps } from './shell/Onboarding.tsx';
 import { OPEN_SETTINGS } from './shell/open-settings.ts';
@@ -111,9 +112,9 @@ export function App() {
   const ticketDrewPlan = useRef(false);
   const analysisBridge = useRef<AnalysisBridge | null>(null);
   const [quote, setQuote] = useState<{ symbol: string; price: number } | null>(null);
-  const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
+  const [riskPct, setRiskPct] = useState(NO_RISK);
   // The plan's order type, one for the chart's box and the ticket.
-  const [planOrderType, setPlanOrderType] = useState<OrderType>('LMT');
+  const [planOrderType, setPlanOrderType] = useState<OrderType>('MKT');
   const [view, setShownView] = useState<View>('chart');
   // On a phone, one thing at a time: what stands in the chart's place, « Maintenant » first, or the lists' column when
   // asked for (Hermes' page is his window, open); gone once anything else is brought up. On the desk the chart and the
@@ -185,6 +186,7 @@ export function App() {
   const full = fullAsked !== false && view === 'chart' && shownFront === null && !orderOpen && !problem;
   // On a phone the order takes the foot of the screen, the chart above it: its lines move as its prices do.
   const beside = phone && orderOpen;
+  const { pulled, ...pull } = usePullOpen(beside, '[data-read-through]');
   const alone = full && fullAsked !== true ? fullAsked : null;
   const onChart = useMemo(
     () => (alone ? indicatorPrefs.indicators.filter((each) => each.name === alone).map((each) => ({ ...each, collapsed: false })) : full || beside ? NO_INDICATORS : indicatorPrefs.indicators),
@@ -250,7 +252,9 @@ export function App() {
   // The trade it was about, its line open on a phone.
   const [tradeOpened, setTradeOpened] = useState<string>();
   // Asked by voice, each at its moment: an order alone's shares, a working order's cancel, the ticket lit as it opens.
-  const [voiceQty, setVoiceQty] = useState<{ symbol: string; qty: number; at: number } | null>(null);
+  // The stock whose stop alone is prepared, from « Maintenant »: the order's window opens on its price.
+  const [stopFor, setStopFor] = useState<string | null>(null);
+  const [voiceQty, setVoiceQty] = useState<{ symbol: string; qty: number | null; at: number } | null>(null);
   const [cancelAsked, setCancelAsked] = useState<{ orderId: string; at: number } | null>(null);
   const [voiceGlow, setVoiceGlow] = useState(0);
   useEffect(() => {
@@ -299,18 +303,24 @@ export function App() {
   // On a phone the ticket stands under the chart it is read on: what was in the chart's place goes.
   const openTicket = () => {
     setFront(null);
+    setStopFor(null);
     if (phone && hermesOpen) openHermes(false);
     setTicketOpen(true);
   };
   // The side set, the plan turned or posed when the tool is on: through the chart's undoable path. On a phone an entry
   // opens with its stop and its target, sized by the risk, posed from the last price; against the position held, the order goes alone.
   const openOrder = (side: Side) => {
+    if (!orderOpen) {
+      simple.renew();
+      setVoiceQty({ symbol: instrument.symbol, qty: null, at: Date.now() });
+    }
     simple.setSide(side);
     if (phone) {
       const posed = !closesPosition(heldOfShown, actionOf(side)) && !isCryptoSymbol(instrument.symbol) && !chartOnly(instrument.symbol);
       if (posed && planShown) planFor(side);
       else if (posed && lastPrice !== null) plan.create(side, lastPrice, visiblePrices.current(), tickOf);
       ticketDrewPlan.current = posed;
+      if (posed && !planShown) newTrade();
       showPlan(posed);
     }
     openTicket();
@@ -319,6 +329,7 @@ export function App() {
   // bar's tool leaves the order's window as it is: the chart is where it is worked.
   const setPlanShown = (shown: boolean) => {
     if (shown && !plan.plan) planFor(simple.side);
+    if (shown && !planShown) newTrade();
     showPlan(shown);
   };
   // The trade tool the ticket's box or a plan of Hermes put on the chart goes when the trader closes the ticket unsent; one
@@ -339,11 +350,17 @@ export function App() {
     if (side === null) return setPlanShown(false);
     simple.setSide(side);
     planFor(side);
+    if (!planShown) newTrade();
     showPlan(true);
   };
   const sizeByRisk = (pct: number) => {
     setRiskPct(pct);
     plan.edit((current) => (current?.shares === undefined ? current : { ...current, shares: undefined }));
+  };
+  // A trade just posed: at the market, its size left to the trader, nothing of the one before.
+  const newTrade = () => {
+    sizeByRisk(NO_RISK);
+    setPlanOrderType('MKT');
   };
   const sizeByShares = (qty: number) => plan.edit((current) => current && { ...current, shares: qty });
   // The entry or the stop moved keeps the position's size, as the ticket showed it: the risk it makes changes, shown in
@@ -351,6 +368,8 @@ export function App() {
   const editPlan = (next: PlanState | null) => {
     const before = plan.plan;
     if (!next) return plan.edit(null);
+    // An entry given a price of its own waits for it: at the market it would be ignored.
+    if (before && next.entry !== before.entry && planOrderType === 'MKT') setPlanOrderType('LMT');
     let shares = next.shares ?? before?.shares;
     if (before && shares === undefined && sizing && (next.entry !== before.entry || next.stop !== before.stop)) {
       const sized = sizePlan(measuredPlan(before, planOrderType, lastPrice), sizing);
@@ -371,7 +390,10 @@ export function App() {
     if (phone && unknown === null) setTicketOpen(false);
     openHermes(true);
   };
-  const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }) => {
+  const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }, risk = NO_RISK) => {
+    setRiskPct(risk);
+    // At the entry he gives, which is rarely the price of the moment.
+    setPlanOrderType('LMT');
     plan.editFor(decision.symbol, levels);
     ticketDrewPlan.current = true;
     showPlan(true, decision.symbol);
@@ -440,10 +462,12 @@ export function App() {
   const prepareStop = ({ position, bare }: Held) => {
     pickSymbol(position.symbol);
     showPlan(false);
+    simple.renew();
     simple.setSide(position.qty > 0 ? 'SHORT' : 'LONG');
     simple.setOrderType('STP');
     setVoiceQty({ symbol: position.symbol, qty: bare, at: Date.now() });
     prepared();
+    setStopFor(position.symbol);
   };
   deskCommand.current = (command: DeskCommand) => {
     switch (command.kind) {
@@ -466,8 +490,7 @@ export function App() {
       case 'plan': {
         const { symbol: stock, side, entry, stop, target, riskPct: risk, shares, thesis } = command;
         pickSymbol(stock);
-        if (risk !== undefined) setRiskPct(risk);
-        openHermesPlan({ side, entry, stop, target, ...(shares ? { shares } : {}) }, { symbol: stock, thesis, invalidation: t('Le stop à {stop}.', { stop }) });
+        openHermesPlan({ side, entry, stop, target, ...(shares ? { shares } : {}) }, { symbol: stock, thesis, invalidation: t('Le stop à {stop}.', { stop }) }, risk);
         return prepared();
       }
       case 'order':
@@ -577,12 +600,13 @@ export function App() {
   const other = view === 'chart' ? null : views[view];
   // What stands over a phone's tabs, for what floats at the foot of the screen to sit above it: the ticket's send button,
   // or the chart's two rows, one on the whole screen.
+  const stopFirst = stopFor === instrument.symbol && !planShown;
   const dock = !phone || view !== 'chart' ? 0 : orderOpen ? SEND_DOCK : shownFront !== null ? 0 : full ? FULL_DOCK : CHART_DOCK;
 
   return (
     <div
       data-incognito={incognito || undefined}
-      style={{ '--aside': `${layout.asideWidth}px`, '--dock': `${dock}px`, ...((full || beside) && { '--foot': 'env(safe-area-inset-bottom, 0px)' }) } as CSSProperties}
+      style={{ '--aside': `${layout.asideWidth}px`, '--dock': `${dock}px`, '--pulled': pulled ? `min(${pulled.hidden}px, 100dvh - min(440px,62dvh) - ${pulled.top}px)` : '0px', ...((full || beside) && { '--foot': 'env(safe-area-inset-bottom, 0px)' }) } as CSSProperties}
       className={`grid h-full grid-cols-[auto_minmax(0,1fr)_var(--aside)] grid-rows-[auto_minmax(0,1fr)] max-desk:h-dvh max-desk:grid-cols-1 max-desk:grid-rows-[auto_minmax(0,1fr)_auto] ${beside ? '[&>nav]:hidden' : ''}`}
     >
       <OnboardingSteps limitConfig={limitConfig} onLimitsChanged={replaceLimits} />
@@ -822,18 +846,19 @@ export function App() {
         onClose={() => setTicketOpen(false)}
         // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
         // Its bar is a handle: it is moved where wanted.
-        className={`z-40 ${phone ? 'relative! row-start-3 m-0! h-[min(440px,62dvh)] max-h-none w-full max-w-none rounded-none! border-x-0! border-b-0! shadow-none!' : 'top-0! right-auto! left-28! mx-0! mt-24 w-[min(380px,calc(100vw-32px))]'} ${voiceGlow ? 'voice-prepared' : ''}`}
+        className={`z-40 ${phone ? 'relative! row-start-3 mx-0! pulled-open mt-[calc(-1*var(--grown))]! mb-0! h-[calc(min(440px,62dvh)+var(--grown))] max-h-none w-full max-w-none rounded-none! border-x-0! border-b-0! shadow-none!' : 'top-0! right-auto! left-28! mx-0! mt-24 w-[min(380px,calc(100vw-32px))]'} ${voiceGlow ? 'voice-prepared' : ''}`}
       >
-        <div className={`flex flex-col ${phone ? 'h-full' : 'max-h-[calc(100dvh-112px-var(--foot))]'}`}>
+        <div className={`flex flex-col ${phone ? 'relative h-full' : 'max-h-[calc(100dvh-112px-var(--foot))]'}`} {...(phone ? pull : {})}>
+          {phone && <span aria-hidden="true" className="pointer-events-none absolute top-1.5 left-1/2 h-[5px] w-10 -translate-x-1/2 rounded-full bg-rule-strong" />}
           {/* Its title bar, where it is caught to be moved, out of the scroll. */}
-          <div data-handle className="flex shrink-0 items-center justify-between border-b border-rule py-1 pr-1.5 pl-4">
+          <div data-handle className="flex shrink-0 max-desk:touch-none items-center justify-between border-b border-rule py-1 pr-1.5 pl-4">
             <h2 className="flex items-center gap-2 text-2xs text-muted max-desk:text-base max-desk:font-bold max-desk:text-ink">
               {/* The grip: the bar is where the window is caught and moved. */}
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="currentColor" className="max-desk:hidden">
                 <circle cx="2" cy="2" r="1" /><circle cx="2" cy="5" r="1" /><circle cx="2" cy="8" r="1" />
                 <circle cx="6" cy="2" r="1" /><circle cx="6" cy="5" r="1" /><circle cx="6" cy="8" r="1" />
               </svg>
-              {t('Ordre')}
+              {stopFirst && simple.orderType === 'STP' ? t('Préparer un stop') : t('Ordre')}
             </h2>
             <button
               type="button"
@@ -845,7 +870,7 @@ export function App() {
               <Cross />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div data-read-through className={`min-h-0 flex-1 overflow-y-auto overscroll-contain ${phone && !pulled ? 'touch-none' : ''}`}>
             <Ticket
               key={instrument.symbol}
               instrument={instrument}
@@ -886,6 +911,7 @@ export function App() {
                 simple.setSide(side);
                 plan.flip(side, tickOf);
               }}
+              priceFirst={stopFirst}
               presetQty={voiceQty?.symbol === instrument.symbol ? voiceQty : null}
               cancelAsked={cancelAsked}
             />

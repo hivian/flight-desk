@@ -2179,7 +2179,8 @@ export const EN: Record<string, string | Plural> = {
   'Le poste les vérifie avant chaque ordre et te prévient quand un ordre les dépasse. Des valeurs prudentes sont posées ; tu les retrouves dans Règles, avec l’historique de chaque changement.': 'The desk checks them before every order and warns you when one goes past them. Careful values are set; you find them in Rules, with the history of every change.',
   '(minimum)': '(minimum)',
   '(maximum)': '(maximum)',
-  'La taille de chaque trade suit le risque choisi dans le ticket : {risk} % par défaut.': 'Each trade\'s size follows the risk picked in the ticket: {risk}% by default.',
+  'La taille de chaque trade suit le risque, ou le nombre d’actions, choisi dans le ticket.': 'Each trade\'s size follows the risk, or the number of shares, picked in the ticket.',
+  'Choisis un risque ou un nombre d’actions.': 'Pick a risk or a number of shares.',
   'Données et Hermes': 'Data and Hermes',
   'Facultatif : chaque source ajoute une fonction, avec une clé gratuite, et le poste marche sans. Les clés restent sur ta machine ; tu les retrouves dans Réglages › Données.': 'Optional: each source adds a feature with a free key, and the desk runs without them. The keys stay on your machine; you find them in Settings › Data.',
   'Hermes, l’assistant IA': 'Hermes, the AI assistant',
@@ -2552,4 +2553,5 @@ export const EN: Record<string, string | Plural> = {
   'sans objectif': 'no target',
   'objectif {price}': 'target {price}',
   'Annuler l’ordre {symbol}': 'Cancel the {symbol} order',
+  'Fais défiler jusqu’en bas': 'Scroll to the end',
 };

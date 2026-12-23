@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
-import { distancePct, RISK_PRESETS, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
+import { distancePct, RISK_PRESETS, unsized, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
 import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal, trailText } from '../format.ts';
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
@@ -13,6 +13,7 @@ import { PriceField } from './PriceField.tsx';
 import { SlideToSend } from './SlideToSend.tsx';
 import type { Readiness } from './readiness.ts';
 import type { OrderSubmission } from './use-order-submission.ts';
+import { useReadThrough } from './use-read-through.ts';
 import { msg, t } from '../../../shared/i18n.ts';
 
 // Read when the ticket draws, in the desk's language.
@@ -23,8 +24,8 @@ const primaryButton = 'btn btn-primary w-full py-3';
 // The ticket's foot, the send button on it: over a phone's home indicator.
 export const SEND_FOOT = 'sticky [@media(max-height:520px)]:static bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom,0px))]';
 
-// The order in a few words, on the send button and atop its summary: « Acheter 40 AIR ».
-export const orderHeadline = (side: Side, qty: number, symbol: string) => `${SIDE_COPY[side].verb} ${formatCount(qty)} ${symbol}`;
+// The order in a few words, on the send button and atop its summary: « Acheter 40 AIR », « Acheter AIR » not sized yet.
+export const orderHeadline = (side: Side, qty: number | null, symbol: string) => `${SIDE_COPY[side].verb} ${qty === null ? '' : `${formatCount(qty)} `}${symbol}`;
 
 export function PlanSection(props: {
   plan: Plan;
@@ -161,9 +162,9 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
         <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
           <dt className="sr-only">{t('Quantité')}</dt>
           <dd className="col-span-2 flex items-baseline gap-2 text-figure font-bold">
-            <SharesField shares={exposure.qty} onCommit={onSharesChange} /> {t('actions')}
+            <SharesField shares={unsized(sizing) ? null : exposure.qty} onCommit={onSharesChange} /> {t('actions')}
           </dd>
-          <ExposureLines exposure={exposure} currency={currency} local={local} />
+          {!unsized(sizing) && <ExposureLines exposure={exposure} currency={currency} local={local} />}
         </dl>
       )}
     </Section>
@@ -171,7 +172,7 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
 }
 
 // The quantity, typed over: a whole number of shares, at least one; anything else puts the last one back.
-function SharesField({ shares, onCommit }: { shares: number; onCommit: (shares: number) => void }) {
+function SharesField({ shares, onCommit }: { shares: number | null; onCommit: (shares: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const commit = () => {
     if (draft === null) return;
@@ -183,7 +184,7 @@ function SharesField({ shares, onCommit }: { shares: number; onCommit: (shares: 
     <input
       aria-label={t('Quantité')}
       inputMode="numeric"
-      value={draft ?? formatCount(shares)}
+      value={draft ?? (shares === null ? '' : formatCount(shares))}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
@@ -312,6 +313,11 @@ type SendBarProps = {
 // The send button and the line above it: what sending accepts, what the last send became.
 export function SendBar({ blocker, ready, label, mode, submission, onReview, slide = false }: SendBarProps) {
   const { status } = submission;
+  // On a phone the button stays under the thumb while the rest of the order is below: nothing leaves before it was seen.
+  const line = useRef<HTMLParagraphElement>(null);
+  const read = useReadThrough(line, usePhone());
+  const waiting = read ? null : t('Fais défiler jusqu’en bas');
+  const disabled = blocker !== null || submission.busy || !read;
   // An order of unknown fate prepared on the other account: the engine would refuse it here.
   const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? (status.request.mode === 'live' ? t('réel') : t('démo')) : null;
   const statusLine = (() => {
@@ -354,7 +360,7 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
 
   return (
     <>
-      <p className="mb-2.5 min-h-9 text-2xs" role="status">
+      <p ref={line} className="mb-2.5 min-h-9 text-2xs" role="status">
         {statusLine}
       </p>
       {status.kind === 'unknown' ? (
@@ -367,10 +373,13 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
           </button>
         </div>
       ) : slide ? (
-        <SlideToSend label={label} disabled={blocker !== null || submission.busy} danger={mode === 'live'} onSend={onReview} />
+        <SlideToSend label={label} waiting={waiting} disabled={disabled} danger={mode === 'live'} onSend={onReview} />
       ) : (
-        <button type="button" disabled={blocker !== null || submission.busy} onClick={onReview} className={primaryButton}>
-          {label}
+        <button type="button" disabled={disabled} onClick={onReview} className={primaryButton}>
+          <span>
+            {label}
+            {waiting && <span className="block text-2xs font-normal">{waiting}</span>}
+          </span>
         </button>
       )}
     </>

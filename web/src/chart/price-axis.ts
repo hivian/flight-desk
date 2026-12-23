@@ -62,8 +62,36 @@ const clearOfLegend =
     return { ...range, realFrom: from, realTo: top, realRange: top - from };
   };
 
+// An order being written: the price it is read against in the middle of the pane, `levels` (its stop, its target) in view
+// with the candles. Taken as the order opens: followed live, the axis would run away from a line dragged past its edge.
+const aroundPrice =
+  (scale: PriceScale, price: number, levels: readonly number[]): AxisCreateRangeCallback =>
+  ({ defaultRange: range }) => {
+    const [middle, ...far] = [price, range.from, range.to, ...levels].map(REAL[scale]) as [number, ...number[]];
+    // Half the pane, klinecharts' bands counted in it: what is over the price and what is under it both hold.
+    const spread = 1 + AXIS_GAP.top + AXIS_GAP.bottom;
+    const [over, under] = [1 - (2 * AXIS_GAP.top) / spread, 1 - (2 * AXIS_GAP.bottom) / spread];
+    const half = Math.max(...far.map((value) => (value > middle ? (value - middle) / over : (middle - value) / under)));
+    const [from, to] = [middle - half * under, middle + half * over];
+    return { ...range, realFrom: from, realTo: to, realRange: to - from };
+  };
+
 // Naming the axis makes klinecharts build it again: its range fits the candles anew, a drag of the axis undone.
 export const setPriceScale = (chart: Chart, scale: PriceScale) => chart.overrideYAxis({ paneId: CANDLE_PANE, name: scale, createRange: clearOfLegend(scale) });
+
+// The share of the width left after the last candle for the order's box.
+const ORDER_ROOM = 0.4;
+
+// The last price in the middle, room after it for the order: what a small screen shows as its window opens.
+export function showOrder(chart: Chart, scale: PriceScale, levels: readonly number[]): void {
+  const last = chart.getDataList().at(-1)?.close;
+  const width = chart.getSize(CANDLE_PANE, 'main')?.width;
+  if (last === undefined || !width) return;
+  // Scrolled there first: it also stops a glide a finger has just started.
+  chart.scrollToRealTime();
+  chart.setOffsetRightDistance(width * ORDER_ROOM);
+  chart.overrideYAxis({ paneId: CANDLE_PANE, name: scale, createRange: aroundPrice(scale, last, levels) });
+}
 
 // TradingView's « Reset chart view »: the default zoom, the last candle in view, the price axis on the candles.
 export function resetView(chart: Chart, scale: PriceScale): void {

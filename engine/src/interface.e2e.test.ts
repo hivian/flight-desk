@@ -349,7 +349,12 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     };
     expect(await lineAtStop()).toBe(false);
     await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    await page.getByRole('button', { name: /^Acheter / }).click();
+    // A new order: at the market, and no size before one is picked.
+    const send = page.getByRole('button', { name: /^Acheter / });
+    expect(await send.textContent()).toMatch(/^Acheter [A-Z]+ au marché$/);
+    expect(await send.isDisabled()).toBe(true);
+    await page.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).click();
+    await send.click();
     const confirm = page.getByRole('button', { name: "Confirmer l'envoi" });
     await confirm.waitFor();
     // The ticket ignores a confirmation this soon after opening its summary (Ticket.tsx).
@@ -1422,8 +1427,41 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await covered(stop)).toBe(false);
     await phone.setViewportSize({ width, height });
 
+    // Nothing is sent before the whole order was seen and sized. A finger up on the window makes it taller, over the chart
+    // up to the bar at the top; what is left scrolls; a finger down gives the chart back.
+    const send = ticket.getByRole('button', { name: /^Acheter / });
+    const order = ticket.locator('[data-read-through]');
+    const tall = async () => (await ticket.boundingBox())!.height;
+    const pull = async (down: number) => {
+      const box = (await ticket.boundingBox())!;
+      const start = { x: 40, y: down < 0 ? box.y + box.height / 2 : box.y + 20 };
+      await touch('touchStart', start.x, start.y);
+      for (let step = 1; step <= 4; step++) await touch('touchMove', start.x, start.y + (down * step) / 4);
+      await touch('touchEnd');
+    };
+    await expect.poll(tall).toBe(window.height);
+    await expect.poll(() => send.innerText()).toMatch(/Fais défiler jusqu’en bas/);
+    expect(await send.isDisabled()).toBe(true);
+    await pull(-120);
+    await expect.poll(tall).toBeGreaterThan(window.height + 150);
+    await phone.waitForTimeout(SETTLE_MS);
+    const [bar, opened] = [(await phone.getByRole('banner').first().boundingBox())!, (await ticket.boundingBox())!];
+    expect(opened.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
+    expect(opened.y + opened.height).toBe(window.y + window.height);
+    expect(await ticket.getByRole('textbox', { name: 'Quantité' }).inputValue()).toBe('');
+    await order.evaluate((each) => each.scrollTo(0, each.scrollHeight));
+    await ticket.getByText('Choisis un risque ou un nombre d’actions.').waitFor();
+    expect(await send.isDisabled()).toBe(true);
+    await ticket.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).tap();
+    await expect.poll(() => send.isEnabled()).toBe(true);
+    await order.evaluate((each) => each.scrollTo(0, 0));
+    await pull(120);
+    await expect.poll(tall).toBe(window.height);
+    expect(await send.isEnabled()).toBe(true);
+
     // The summary, then the slide: cut short, nothing leaves.
-    await ticket.getByRole('button', { name: /^Acheter / }).tap();
+    await phone.waitForTimeout(SETTLE_MS);
+    await send.tap();
     const thumb = phone.getByRole('slider', { name: /^Glisse pour envoyer/ });
     await expect.poll(() => thumb.getAttribute('aria-disabled')).toBe('false');
     await phone.waitForTimeout(SETTLE_MS);
@@ -1443,6 +1481,38 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(sent).toHaveLength(1);
     expect(JSON.parse(sent[0]!)).toMatchObject({ side: 'LONG', stop: Number(lowered.replace(',', '.')) });
     await context.close();
+  });
+
+  it('prepares a stop on a phone from its price, the shares without one typed in, the rest of the order under it', async () => {
+    const broker = new ScriptedBroker({ now: Date.now });
+    const account = broker.account.bind(broker);
+    const held = account().positions[0]!;
+    broker.account = () => ({ ...account(), orders: account().orders.filter((each) => each.symbol !== held.symbol) });
+    const desk = await serveDesk(openDatabase(':memory:'), broker, WEB_ROOT);
+    const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
+    await mantraRead(context);
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await phone.goto(desk.url);
+    await phone.getByRole('button', { name: 'Préparer un stop' }).first().tap();
+    const ticket = phone.getByRole('dialog', { name: 'Ordre', exact: true });
+    const price = ticket.getByRole('textbox', { name: 'Prix', exact: true });
+    await price.waitFor();
+    await ticket.getByRole('heading', { name: 'Préparer un stop' }).waitFor();
+    const top = async (locator: Locator) => (await locator.boundingBox())!.y;
+    const rows = [price, ticket.getByRole('textbox', { name: 'Actions' }), ticket.getByRole('radiogroup', { name: 'Sens' }), ticket.getByRole('radiogroup', { name: "Type d'ordre" }), ticket.getByLabel('Ordre avec stop et objectif')];
+    const heights = await Promise.all(rows.map(top));
+    expect(heights).toEqual([...heights].sort((a, b) => a - b));
+    expect(await rows[1]!.inputValue()).toBe(String(Math.abs(held.qty)));
+    expect(await ticket.getByRole('radio', { name: 'Stop', exact: true }).isChecked()).toBe(true);
+    // Its price is the trader's to give: at the last one it would go off at once.
+    await price.fill(String(Math.round(held.marketPrice * 0.9)));
+    const thumb = ticket.getByRole('slider');
+    expect(await thumb.getAttribute('aria-disabled')).toBe('true');
+    await ticket.locator('[data-read-through]').evaluate((each) => each.scrollTo(0, each.scrollHeight));
+    await expect.poll(() => thumb.getAttribute('aria-disabled')).toBe('false');
+    await context.close();
+    await desk.app.close();
   });
 
   it('shows a notification sent to a phone, and opens the desk on what it is about when it is touched', async () => {
@@ -1553,6 +1623,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await page.waitForTimeout(400);
       await page.screenshot({ path: process.env.SHOT });
     }
+    // At the market at first; a stop has a price.
+    expect(await order.getByRole('radio', { name: 'Marché' }).isChecked()).toBe(true);
+    await order.getByRole('radio', { name: 'Stop', exact: true }).click();
     // Its price, the last one at first, follows its dashed line dragged on the chart, grabbed by its tag on the right.
     const prix = order.getByRole('textbox', { name: 'Prix' });
     const typed = async () => Number((await prix.inputValue()).replace(/\s/g, '').replace(',', '.'));
@@ -1601,6 +1674,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(() => page.getByText('Plan sélectionné', { exact: false }).count()).toBe(0);
     // The stop moved keeps the position's size: the risk it makes changes, not the number of shares.
     const sendLabel = async () => (await page.getByRole('button', { name: /^Acheter / }).textContent()) ?? '';
+    await order.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).click();
+    await expect.poll(sendLabel).toMatch(/^Acheter \d/);
     const sizedFirst = await sendLabel();
     const stopField = order.getByRole('textbox', { name: /^Stop/ });
     const stopBefore = Number((await stopField.inputValue()).replace(/\s/g, '').replace(',', '.'));

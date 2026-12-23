@@ -59,6 +59,8 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.getByRole('option', { name: /^NVDA\b/ }).click();
     await page.getByRole('button', { name: 'Achat', exact: true }).click();
     await page.getByLabel("Ordre avec stop et objectif (outil sur le graphique)").check();
+    // A new order has no size of its own.
+    await page.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).click();
   }
 
   beforeAll(async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { chartOnlyMessage, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { tickRule, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { NO_RISK, tickRule, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours, type Tif, type Trail, type TrailUnit } from '../../../shared/schemas.ts';
 import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
 import { formatCount, formatMoney, formatPrice } from '../format.ts';
@@ -60,7 +60,9 @@ type Props = {
   planOrderType: OrderType;
   onPlanOrderTypeChange: (orderType: OrderType) => void;
   // Asked by voice through Hermes, each at its moment: the order alone's shares, a working order's cancel to confirm.
-  presetQty?: { qty: number; at: number } | null;
+  presetQty?: { qty: number | null; at: number } | null;
+  // The rest of the order set by what opened the window (a stop for a position): its price first, the rest under it.
+  priceFirst?: boolean;
   cancelAsked?: { orderId: string; at: number } | null;
 };
 
@@ -69,7 +71,7 @@ type Props = {
 export function Ticket(props: Props) {
   const report = nextEarnings(props.company, new Date().toISOString().slice(0, 10));
   const soon = report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS ? t('Résultats {when}', { when: report.text }) : null;
-  const { instrument, lastPrice, account, sizing, limitConfig, plan, submission } = props;
+  const { instrument, lastPrice, account, sizing, limitConfig, plan, submission, priceFirst = false } = props;
   const orderType = props.planOrderType;
   const setOrderType = props.onPlanOrderTypeChange;
   const [review, setReview] = useState<Review | null>(null);
@@ -111,6 +113,24 @@ export function Ticket(props: Props) {
   const held = account.positions.find((p) => p.symbol === instrument.symbol)?.qty ?? 0;
   const priceText = (price: number) => formatPrice(price, tickOf);
 
+  // What comes over the order alone: its working orders, and the trade tool.
+  const rest = (
+    <>
+      <PendingOrders key={instrument.symbol} orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />
+
+      {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
+          A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
+      {!crypto && (
+        <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
+          <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
+          <span>
+            {t('Ordre avec stop et objectif')} <span className="max-desk:hidden">{t('(outil sur le graphique)')}</span>
+          </span>
+        </label>
+      )}
+    </>
+  );
+
   const openReview = () => {
     if (!plan || !exposure || blocker) return;
     setReview({
@@ -145,13 +165,16 @@ export function Ticket(props: Props) {
       ...(until ? { tif: until } : {}),
       ...(trail ? { trail } : {}),
     });
-    if (placed) setSetup(null);
+    if (!placed) return;
+    setSetup(null);
+    // The next order is sized anew.
+    props.onRiskPctChange(NO_RISK);
   }
 
   return (
     <div className="flex min-h-full flex-col">
       {/* A phone's top bar already names the stock and its price: only what it does not say is kept there. */}
-      <header className={`flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3 max-desk:py-2 ${held === 0 && !soon ? 'max-desk:hidden' : ''}`}>
+      <header className={`flex items-baseline justify-between gap-3 border-b border-rule px-4 py-3 max-desk:py-2 ${priceFirst || (held === 0 && !soon) ? 'max-desk:hidden' : ''}`}>
         <div className="min-w-0">
           <p className="text-figure font-bold max-desk:hidden">{instrument.symbol}</p>
           <p className="truncate text-2xs text-muted">
@@ -176,21 +199,11 @@ export function Ticket(props: Props) {
         </div>
       </header>
 
-      <PendingOrders key={instrument.symbol} orders={account.orders.filter((o) => o.symbol === instrument.symbol)} account={account} drafts={props.orderDrafts} tickOf={tickOf} onDraft={props.onOrderDraft} cancelAsked={props.cancelAsked ?? null} />
-
-      {/* Ticked, a trade: the tool on the chart, a bracket sized by its risk, and the limits. Unticked, an order alone.
-          A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
-      {!crypto && (
-        <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
-          <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
-          <span>
-            {t('Ordre avec stop et objectif')} <span className="max-desk:hidden">{t('(outil sur le graphique)')}</span>
-          </span>
-        </label>
-      )}
+      {!priceFirst && rest}
 
       {crypto || !props.planShown ? (
         <SimpleOrder
+          rest={priceFirst ? rest : null}
           instrument={instrument}
           account={account}
           limitConfig={limitConfig}
@@ -249,15 +262,16 @@ export function Ticket(props: Props) {
                 ready={
                   exposure && `${t('En envoyant, tu acceptes de perdre {amount} si {symbol} touche {stop}.', { amount: formatMoney(exposure.riskAmount, currency), symbol: instrument.symbol, stop: priceText(plan.stop) })} ${MODE_COPY[choice].account}.`
                 }
-                label={`${orderHeadline(plan.side, exposure?.qty ?? 0, instrument.symbol)} ${orderType === 'MKT' ? ORDER_TYPE_COPY.MKT.word : t('à {price}', { price: priceText(plan.entry) })}`}
+                label={`${orderHeadline(plan.side, unsized(sizing) ? null : (exposure?.qty ?? 0), instrument.symbol)} ${orderType === 'MKT' ? ORDER_TYPE_COPY.MKT.word : t('à {price}', { price: priceText(plan.entry) })}`}
                 mode={mode}
                 submission={submission}
                 onReview={openReview}
               />
               {review && (
                 <OrderRecap
-                  // Closed once the quantity it was taken with is no longer the ticket's: the trader confirms the order sent.
-                  open={blocker === null && !submission.busy && exposure?.qty === review.exposure.qty}
+                  // Closed once the quantity it was taken with is no longer the ticket's: the trader confirms the order sent. At
+                  // the market each price moves the risk's quantity: the one read is the one sent, or it would close at every tick.
+                  open={blocker === null && !submission.busy && (review.orderType === 'MKT' || exposure?.qty === review.exposure.qty)}
                   symbol={instrument.symbol}
                   plan={review.plan}
                   orderType={review.orderType}
