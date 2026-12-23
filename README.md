@@ -93,6 +93,11 @@ once you confirm it. Never expose the desk to the internet; to reach it from you
 Issues and pull requests are welcome: start with [CONTRIBUTING.md](./CONTRIBUTING.md). Questions and ideas go to
 [Discussions](https://github.com/hivian/flight-desk/discussions).
 
+## Support
+
+Flight Desk is free, every feature included. If it helps you, you can [leave a tip on Ko-fi](https://ko-fi.com/nosco): it supports
+the project's development.
+
 ## Disclaimer
 
 Flight Desk is a tool, not advice: trading involves the risk of losing money, and you are responsible for every order
