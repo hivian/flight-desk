@@ -165,11 +165,35 @@ The desk reaches the Docker API through `docker-proxy`, an HAProxy on a network 
 
 ## Account history (Flex)
 
-The Performance view reads the daily account value and the trades from before the desk from an IBKR Flex report, fetched every 6 hours. Set it up once per account (paper and live) in the Client Portal:
+Your positions, your trades of the day and the account's current value come from the gateway, live: they need none of this. The Flex report adds what the gateway does not give: the account's value at each close (its curve, the real return, the drawdown and the fiscal years of the Performance view), the deposits, interest and dividends, and the trades placed while the desk was off or before it existed.
 
-1. Go to Performance & Reports, then Flex Queries. Create an activity query with the sections **Equity Summary in Base**, **Cash Transactions** and **Trades** (execution level), over the last 365 days, dates as `yyyyMMdd`, times as `HHmmss`, separated by `;`.
-2. Enable the Flex Web Service and generate its token.
-3. In the desk, open Settings, Account history. Enter the query id and the token, then click "Save and fetch". "Fetch the earlier years" goes back to the opening of the account, one report per year. A report from a different account than the one on screen is refused.
+Set it up once per account, live and paper, in IBKR's [Client Portal](https://www.ibkrguides.com/clientportal/performanceandstatements/activityflex.htm). The names below are the portal's in English.
+
+1. Open **Performance & Reports › Flex Queries**, then the **+** beside **Activity Flex Query**. Name the query.
+2. Under **Sections**, open each of these three, tick **Select All** (the desk ignores the fields it does not read), then **Save**:
+
+   | Section | What the desk takes from it | Fields it reads |
+   | --- | --- | --- |
+   | Net Asset Value (NAV) Summary in Base (`EquitySummaryInBase` in the report) | the account's value each day | Report Date, Total |
+   | Cash Transactions | deposits, withdrawals, interest, dividends, fees | Type, Amount, FX Rate to Base, Date/Time, Report Date |
+   | Trades, level Execution | the trades placed without the desk | Symbol, Currency, FX Rate to Base, Asset Class, Buy/Sell, Quantity, Trade Price, Proceeds, IB Commission, IB Commission Currency, Date/Time, IB Order ID, IB Execution ID, Order Reference, Level of Detail |
+
+3. Under **Delivery Configuration**: Format **XML**, Period **Last 365 Calendar Days**.
+4. Under **General Configuration**: Date Format **yyyyMMdd**, Time Format **HHmmss**, Date/Time Separator **; (semi-colon)**, Breakout by Day **No**. Then **Continue** and **Create**.
+5. Note the **query id**: it is beside the query's name, under the information icon.
+6. On the same page, open **Flex Web Service Configuration**, turn the service on and generate a token. Pick the longest duration, one year (IBKR proposes six hours), and leave the IP address empty.
+7. In the desk, open **Settings › IBKR account**, enter the query id and the token, then click **Save and fetch**. **Fetch the earlier years** goes back to the opening of the account, one report per year.
+
+The desk then asks for the report by itself once a day, from 8 in the morning, and again every hour while the last weekday's close is missing from it or after a passing failure. The token is all there is to renew, once a year: a new one cancels the old one.
+
+| The desk says | What to do |
+| --- | --- |
+| Your Flex token has expired | generate a new token (step 6) and paste it. The desk asks IBKR nothing more until then |
+| IBKR does not recognise this Flex token, or does not know this Flex query | paste the token again, or check the query id |
+| IBKR blocks the requests after too many failures | wait: the desk tries again an hour later. A new token is tried at once |
+| This Flex report is another IBKR account's | create the query from the account on screen, live or paper |
+
+The other refusals carry IBKR's own words, listed in its [error codes](https://www.ibkrguides.com/clientportal/performanceandstatements/flex3error.htm).
 
 ## Data sources
 

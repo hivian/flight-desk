@@ -940,7 +940,6 @@ export const SetupRequest = z.object({
 });
 
 // IBKR's Flex Web Service, which gives the account's value day by day. The token never travels back to the browser.
-export const FLEX_SYNC_HOURS = 6;
 // since: the first day of the account's history kept, null while none.
 export type FlexStatus = { configured: boolean; queryId: string | null; lastSync: number | null; error: string | null; since: string | null };
 export const FlexChange = z.object({

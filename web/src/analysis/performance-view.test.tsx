@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { IBKR_SETTINGS_BLOCK, OPEN_SETTINGS } from '../shell/open-settings.ts';
 import { API } from '../../../shared/api.ts';
 import type { AccountHistory, TradeSummary } from '../../../shared/schemas.ts';
 import { PerformanceView } from './PerformanceView.tsx';
@@ -72,6 +73,17 @@ describe('the performance of the trades', () => {
     expect(figure('Rendement réel')).toMatch(/\+(5|4,\d+) %/);
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Courbe' })).getByRole('radio', { name: 'Compte' }));
     expect(screen.getByRole('radio', { name: 'Compte' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('says until when the account’s report goes when IBKR refuses it, and opens its settings', async () => {
+    answers[API.accountHistory] = { days: [{ day: '2026-12-18', nav: 10_000, flows: 0, other: 0 }], flex: { error: 'Ton jeton Flex a expiré.' } } as unknown as AccountHistory;
+    const opened = vi.fn();
+    window.addEventListener(OPEN_SETTINGS, opened);
+    await open();
+    expect(text(await screen.findByRole('status'))).toMatch(/^Le relevé du compte s’arrête au 18 décembre\. Ton jeton Flex a expiré\./);
+    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir les réglages' }));
+    expect((opened.mock.calls[0]![0] as CustomEvent).detail).toBe(IBKR_SETTINGS_BLOCK);
+    window.removeEventListener(OPEN_SETTINGS, opened);
   });
 
   it('says why when the trades cannot be read', async () => {

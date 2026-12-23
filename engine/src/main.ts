@@ -6,7 +6,7 @@ import { messageOf } from '../../shared/errors.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
-import { ACCOUNT_CHOICES, FLEX_SYNC_HOURS, type AccountChoice, type DeskAlert } from '../../shared/schemas.ts';
+import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert } from '../../shared/schemas.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { z } from 'zod';
@@ -72,9 +72,7 @@ const PRICE_ALERT_SEND_MS = 5_000;
 const PRICE_ALERT_RETRY_MS = DAY_MS;
 // A close alert is judged within this of its bar's close (of the closing auction's wait, for the bell's bar).
 const CLOSE_ALERT_MS = MINUTE_MS;
-// IBKR's Flex statements are built after each close: a few passes a day catch the new one.
-const FLEX_SYNC_MS = FLEX_SYNC_HOURS * HOUR_MS;
-// How often a sync is considered: due every FLEX_SYNC_HOURS, at once after a failure.
+// How often the account's report is considered: AccountHistory says when it is due, once a day.
 const FLEX_CHECK_MS = 15 * MINUTE_MS;
 // Time for the answer to the switch request to leave before the server it came through closes.
 const SWITCH_DELAY_MS = 200;
@@ -490,13 +488,8 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     return mailAccount ? mailPriceAlerts(desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
 
-  // The account's value day by day, once the Flex query is set in the Réglages view: every six hours, again after a
-  // failure (IBKR's report sometimes takes minutes), and not within the hours after a restart.
-  void every('desk', FLEX_CHECK_MS, 'Historique du compte non relevé', () => {
-    const { configured, lastSync, error } = accountHistory.status();
-    const due = error !== null || lastSync === null || Date.now() - lastSync >= FLEX_SYNC_MS;
-    return configured && due ? accountHistory.sync() : undefined;
-  });
+  // The account's value day by day, once the Flex query is set in the Réglages view.
+  void every('desk', FLEX_CHECK_MS, 'Historique du compte non relevé', () => (accountHistory.due() ? accountHistory.sync() : undefined));
 
   // At the end of the month of observation, Hermes' coaching route is asked once for its assessment: the only message
   // that route gets, none per trade.

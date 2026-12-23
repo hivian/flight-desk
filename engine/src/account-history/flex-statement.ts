@@ -6,7 +6,8 @@ import { t } from '../../../shared/i18n.ts';
 // IBKR's Flex Web Service, read as plain text: its answers are flat XML, one element per row with the values in
 // attributes. ponytail: regular expressions, not an XML parser; one is warranted if a section ever nests values.
 
-type FlexAnswer = { status: 'ok'; reference: string } | { status: 'pending' } | { status: 'failed'; message: string };
+// code: IBKR's own error number, null when the answer holds none.
+type FlexAnswer = { status: 'ok'; reference: string } | { status: 'pending' } | { status: 'failed'; code: string | null; message: string };
 
 // Generation still running: ask again shortly.
 const IN_PROGRESS = '1019';
@@ -36,8 +37,9 @@ export function readAnswer(xml: string): FlexAnswer {
   const status = tag(xml, 'Status');
   const reference = tag(xml, 'ReferenceCode');
   if (status === 'Success' && reference) return { status: 'ok', reference };
-  if (tag(xml, 'ErrorCode') === IN_PROGRESS) return { status: 'pending' };
-  return { status: 'failed', message: tag(xml, 'ErrorMessage') ?? t('réponse inattendue du service Flex') };
+  const code = tag(xml, 'ErrorCode');
+  if (code === IN_PROGRESS) return { status: 'pending' };
+  return { status: 'failed', code, message: tag(xml, 'ErrorMessage') ?? t('réponse inattendue du service Flex') };
 }
 
 // The accounts a statement covers, as IBKR names them.
@@ -50,15 +52,18 @@ const OTHER_CASH: ReadonlySet<string> = new Set(['Broker Interest Paid', 'Broker
 // Booked per trade, already in the trades' commissions: not counted again.
 const TRADE_CASH: ReadonlySet<string> = new Set(['Commissions', 'Commission Adjustments']);
 
-// The account's value each day, from the Equity Summary in Base section, with the cash moves of the Cash
+// The account's value each day, from the section the Client Portal names Net Asset Value (NAV) Summary in Base and the
+// report EquitySummaryInBase, with the cash moves of the Cash
 // Transactions section on the day they were made: the deposits and withdrawals apart from the rest.
 export function readStatement(xml: string, unknownType: (type: string) => void = () => undefined): AccountDay[] {
   const equity = rows(xml, 'EquitySummaryByReportDateInBase');
   // The section there but empty: days before the account opened.
-  if (equity.length === 0 && !xml.includes('<EquitySummaryInBase')) throw new Error(t('Le rapport Flex n’a pas la section Equity Summary in Base : ajoute-la à la requête.'));
+  if (equity.length === 0 && !xml.includes('<EquitySummaryInBase')) throw new Error(t('Le rapport Flex n’a pas la section Net Asset Value (NAV) Summary in Base : ajoute-la à la requête.'));
   const flows = new Map<string, number>();
   const other = new Map<string, number>();
   for (const cash of rows(xml, 'CashTransaction')) {
+    // Both levels ticked in the query: the sum repeats the moves already listed one by one.
+    if (cash.levelOfDetail === 'SUMMARY') continue;
     const type = cash.type ?? '';
     const into = type === DEPOSIT ? flows : OTHER_CASH.has(type) ? other : null;
     if (!into) {

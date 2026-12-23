@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { deskTime } from '../../../shared/time.ts';
 import { openDatabase } from '../db/database.ts';
 import { createAccountHistory, type FetchText } from './account-history.ts';
 
@@ -99,10 +100,90 @@ describe('account history', () => {
     const { get, asked } = scripted(refused, SENT, statement(day('20261103', 1)));
     const store = history(get);
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toBe('IBKR refuse la requête Flex : Token has expired.');
+    expect((await store.sync()).error).toBe('Ton jeton Flex a expiré : génères-en un nouveau dans le Client Portal.');
     store.configure({ queryId: '111111' });
     expect(await store.sync()).toMatchObject({ error: null, queryId: '111111' });
     expect(asked[1]).toContain(`t=${TOKEN}&q=111111`);
+  });
+});
+
+describe('account history, when it asks by itself', () => {
+  const refusal = (code: number) => `<FlexStatementResponse><Status>Fail</Status><ErrorCode>${code}</ErrorCode><ErrorMessage>No.</ErrorMessage></FlexStatementResponse>`;
+  const at = (day: string, hour: number) => deskTime(day, hour);
+  // A desk whose clock is moved by hand, its engine started again on the same database.
+  function desk(...answers: string[]) {
+    const db = openDatabase(':memory:');
+    const clock = { now: at('2026-11-04', 9) };
+    const { get, asked } = scripted(...answers);
+    const start = () => createAccountHistory(db, () => clock.now, { get, wait: async () => undefined });
+    const store = start();
+    store.configure({ queryId: '987654', token: TOKEN });
+    return { store, start, clock, asked };
+  }
+
+  it('asks once a day, from the morning on, and again an hour later while the day before is missing', async () => {
+    const { store, start, clock } = desk(SENT, statement(day('20261103', 1)), SENT, statement(day('20261103', 1)), SENT, statement(day('20261104', 1)), SENT, statement(day('20261106', 1)));
+    expect(store.due()).toBe(true);
+    await store.sync();
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-05', 7);
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-05', 8);
+    expect(store.due()).toBe(true);
+    // The report does not hold the 4th yet.
+    await store.sync();
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-05', 9);
+    expect(start().due()).toBe(true);
+    await store.sync();
+    clock.now = at('2026-11-05', 23);
+    expect(store.due()).toBe(false);
+    // Saturday: Friday's close, then nothing until Tuesday.
+    clock.now = at('2026-11-07', 9);
+    expect(store.due()).toBe(true);
+    await store.sync();
+    clock.now = at('2026-11-09', 20);
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-10', 9);
+    expect(store.due()).toBe(true);
+  });
+
+  it('reads a day again once it is over, when the report was read during it', async () => {
+    const { store, clock } = desk(SENT, statement(day('20261104', 1)));
+    clock.now = at('2026-11-04', 16);
+    await store.sync();
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-05', 9);
+    expect(store.due()).toBe(true);
+  });
+
+  it('asks nothing more of a token IBKR refuses, through a restart too, until another is given', async () => {
+    const { store, start, clock, asked } = desk(refusal(1012));
+    await store.sync();
+    clock.now = at('2026-12-04', 9);
+    expect(store.due()).toBe(false);
+    expect(start().due()).toBe(false);
+    expect(asked).toHaveLength(1);
+    store.configure({ queryId: '987654', token: TOKEN });
+    expect(store.status().error).toBeNull();
+    expect(store.due()).toBe(true);
+  });
+
+  it('tries again an hour after IBKR’s block, and after any other passing failure', async () => {
+    const { store, clock } = desk(refusal(1025), refusal(1001));
+    expect((await store.sync()).error).toMatch(/^IBKR bloque les demandes/);
+    clock.now = deskTime('2026-11-04', 9, 59);
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-04', 10);
+    expect(store.due()).toBe(true);
+    expect((await store.sync()).error).toBe('IBKR refuse la requête Flex : No.');
+    expect(store.due()).toBe(false);
+    clock.now = at('2026-11-04', 11);
+    expect(store.due()).toBe(true);
+  });
+
+  it('is never due without a query', () => {
+    expect(history(scripted().get).due()).toBe(false);
   });
 });
 
@@ -113,7 +194,7 @@ describe('account history, when IBKR does not deliver', () => {
   it('keeps the refusal of the statement itself, after the request was taken', async () => {
     const store = history(scripted(SENT, failed).get);
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toMatch(/IBKR refuse le rapport Flex : Statement is not available/);
+    expect((await store.sync()).error).toBe('IBKR refuse la requête Flex : Statement is not available.');
   });
 
   it('gives up after waiting its tries for a statement IBKR keeps preparing', async () => {

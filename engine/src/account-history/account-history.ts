@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { addDays, deskDay } from '../../../shared/time.ts';
+import { addDays, deskDay, HOUR_MS } from '../../../shared/time.ts';
 import { z } from 'zod';
 import type { AccountDay, FlexChange, FlexStatus } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
@@ -23,14 +23,39 @@ const BACKFILL = { pauseMs: 20_000, maxYears: 10 };
 const flexDate = (day: string) => day.replaceAll('-', '');
 const UNREACHABLE = msg('Service Flex d’IBKR injoignable.');
 
+// IBKR adds a day to the report once it is closed: from this hour, the desk's, the day before is asked for.
+const READ_HOUR = 8;
+// Between two tries: that day still missing, a passing failure, IBKR's block after too many failures.
+const RETRY_MS = HOUR_MS;
+const BLOCKED = '1025';
+// What the trader alone can mend, in the Client Portal: never asked again by itself, until the settings change.
+const REFUSED = {
+  1010: null,
+  1011: msg('Le Flex Web Service est éteint chez IBKR : active-le dans le Client Portal.'),
+  1012: msg('Ton jeton Flex a expiré : génères-en un nouveau dans le Client Portal.'),
+  1013: msg('Ce jeton Flex refuse l’adresse IP de cette machine : génères-en un sans restriction.'),
+  1014: msg('IBKR ne connaît pas cette requête Flex : vérifie son identifiant.'),
+  1015: msg('IBKR ne reconnaît pas ce jeton Flex : colle-le à nouveau.'),
+  1016: null,
+  1020: null,
+} as Record<string, string | null>;
+// IBKR's refusal in words, its number kept as the cause.
+function refusal({ code, message }: { code: string | null; message: string }): Error {
+  const known = code === BLOCKED ? msg('IBKR bloque les demandes après trop d’échecs. Le poste réessaiera dans une heure, ou tout de suite avec un nouveau jeton.') : code && REFUSED[code];
+  return new Error(known ? t(known) : t('IBKR refuse la requête Flex : {reason}', { reason: message }), { cause: code });
+}
+
 const Stored = z.object({
   token: z.string().nullable(),
   queryId: z.string().nullable(),
   lastSync: z.number().nullable(),
   error: z.string().nullable(),
+  // IBKR's number of that error, and the time of the last try: absent from the settings kept before 23 Dec. 2026.
+  code: z.string().nullable().default(null),
+  triedAt: z.number().nullable().default(null),
 });
 type Stored = z.infer<typeof Stored>;
-const DEFAULTS: Stored = { token: null, queryId: null, lastSync: null, error: null };
+const DEFAULTS: Stored = { token: null, queryId: null, lastSync: null, error: null, code: null, triedAt: null };
 
 // The text of a GET. Errors never carry the address: it holds the token.
 export type FetchText = (url: string) => Promise<string>;
@@ -61,11 +86,22 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
   const saveDay = db.prepare('INSERT INTO account_day (day, nav, flows, other) VALUES (@day, @nav, @flows, @other) ON CONFLICT (day) DO UPDATE SET nav = excluded.nav, flows = excluded.flows, other = excluded.other');
   const saveDays = db.transaction((days: AccountDay[]) => days.forEach((d) => saveDay.run(d)));
   const allDays = db.prepare<[], AccountDay>('SELECT day, nav, flows, other FROM account_day ORDER BY day');
-  const firstDay = db.prepare<[], { day: string | null }>('SELECT MIN(day) AS day FROM account_day');
+  const span = db.prepare<[], { first: string | null; last: string | null }>('SELECT MIN(day) AS first, MAX(day) AS last FROM account_day');
 
   const status = (): FlexStatus => {
     const { token, queryId, lastSync, error } = read();
-    return { configured: token !== null && queryId !== null, queryId, lastSync, error, since: firstDay.get()?.day ?? null };
+    return { configured: token !== null && queryId !== null, queryId, lastSync, error, since: span.get()!.first };
+  };
+
+  // Whether the report is to be asked for now: once a day, for the last weekday's close.
+  const due = (): boolean => {
+    const { token, queryId, lastSync, code, triedAt } = read();
+    if (!token || !queryId || (code !== null && code in REFUSED)) return false;
+    if (triedAt !== null && now() - triedAt < RETRY_MS) return false;
+    let expected = addDays(deskDay(now() - READ_HOUR * HOUR_MS), -1);
+    while ([0, 6].includes(new Date(expected).getUTCDay())) expected = addDays(expected, -1);
+    // Read during that day, it held the value of the moment, not the close.
+    return lastSync === null || deskDay(lastSync) <= expected || (span.get()!.last ?? '') < expected;
   };
 
   // One fetch at a time: the scheduled sync, the one asked from the Réglages view and the backfill share the token's
@@ -77,8 +113,8 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
     if (!token || !queryId) return Promise.resolve(status());
     running = work(token, queryId)
       .then(
-        () => write({ ...read(), error: null }),
-        (failure) => write({ ...read(), error: failure instanceof Error ? failure.message : t(UNREACHABLE) }),
+        () => write({ ...read(), error: null, code: null, triedAt: now() }),
+        (failure) => write({ ...read(), error: failure instanceof Error ? failure.message : t(UNREACHABLE), code: failure instanceof Error && typeof failure.cause === 'string' ? failure.cause : null, triedAt: now() }),
       )
       .then(status)
       .finally(() => (running = null));
@@ -89,12 +125,12 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
   async function statement(token: string, queryId: string, range?: { from: string; to: string }): Promise<string> {
     const dates = range ? `&fd=${flexDate(range.from)}&td=${flexDate(range.to)}` : '';
     const sent = readAnswer(await get(`${FLEX_SERVICE}/SendRequest?t=${token}&q=${queryId}&v=${FLEX_VERSION}${dates}`));
-    if (sent.status !== 'ok') throw new Error(t('IBKR refuse la requête Flex : {reason}', { reason: sent.status === 'failed' ? sent.message : t('pas de référence') }));
+    if (sent.status !== 'ok') throw refusal(sent.status === 'failed' ? sent : { code: null, message: t('pas de référence') });
     for (let attempt = 0; attempt < PENDING.tries; attempt++) {
       const text = await get(`${FLEX_SERVICE}/GetStatement?t=${token}&q=${sent.reference}&v=${FLEX_VERSION}`);
       const answer = text.includes('<FlexQueryResponse') ? null : readAnswer(text);
       if (!answer) return text;
-      if (answer.status === 'failed') throw new Error(t('IBKR refuse le rapport Flex : {reason}', { reason: answer.message }));
+      if (answer.status === 'failed') throw refusal(answer);
       await wait(PENDING.waitMs);
     }
     throw new Error(t('IBKR n’a pas fini le rapport Flex à temps : réessaie dans quelques minutes.'));
@@ -116,10 +152,11 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
 
   return {
     status,
+    due,
     days: () => allDays.all(),
     configure: (change: FlexChange) => {
       const stored = read();
-      write({ ...stored, queryId: change.queryId, token: change.token ?? stored.token, error: null });
+      write({ ...stored, queryId: change.queryId, token: change.token ?? stored.token, error: null, code: null, triedAt: null });
     },
     // Fetches the statement and keeps its days; the outcome is kept for the Réglages view.
     sync: () =>
@@ -131,7 +168,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
     // of the 365 before those, end to end, until one holds no day of the account.
     backfill: () =>
       fetching(async (token, queryId) => {
-        let to = addDays(firstDay.get()?.day ?? deskDay(now()), -1);
+        let to = addDays(span.get()!.first ?? deskDay(now()), -1);
         for (let year = 0; year < BACKFILL.maxYears; year++) {
           if (year > 0) await wait(BACKFILL.pauseMs);
           const from = addDays(to, 1 - STATEMENT_DAYS);

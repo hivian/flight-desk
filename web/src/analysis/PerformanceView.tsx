@@ -10,6 +10,7 @@ import { useTrades } from '../trades/use-trades.ts';
 import { AnchorNav } from '../shell/anchor-nav.tsx';
 import { LoadState, Segmented, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
+import { IBKR_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
 import { AccountNow } from './AccountNow.tsx';
 import { CalendarBlock } from './CalendarView.tsx';
 import { AccountCurve, TradeCurve } from './Curves.tsx';
@@ -109,6 +110,14 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
               </div>
             }
           >
+            {history?.flex.error && (
+              <p role="status" className="text-2xs text-warning">
+                {history.days.length > 0 && t('Le relevé du compte s’arrête au {day}.', { day: DAY_MONTH.format(Date.parse(history.days.at(-1)!.day)) })} {history.flex.error}{' '}
+                <button type="button" className="text-set underline" onClick={() => openSettings(IBKR_SETTINGS_BLOCK)}>
+                  {t('Ouvrir les réglages')}
+                </button>
+              </p>
+            )}
             {periodAccount && (
               <section aria-label={t('Compte')} className="grid gap-2">
                 <h3 className="text-2xs font-bold text-muted">{t('Le compte')}</h3>
