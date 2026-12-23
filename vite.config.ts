@@ -15,6 +15,9 @@ export default defineConfig({
     port: 5180,
     strictPort: true,
     allowedHosts: engine.extraAllowedHosts,
+    // Only the page's own sources, from web/: by default Vite serves any file of the repository, data/ and
+    // gateway/secrets/ included, to whoever reaches this port.
+    fs: { allow: ['.', '../shared', '../node_modules'] },
     proxy: {
       '/api': {
         target: `http://${engine.host}:${engine.port}`,
