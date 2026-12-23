@@ -38,7 +38,7 @@ export function NowView({ account, quotes, instruments, limitConfig, unread, onC
   const followed = (symbol: string) => instruments.some((i) => i.symbol === symbol);
   return (
     <div className="pb-6">
-      <Day account={account} held={held} limitConfig={limitConfig} hermes={hermes} />
+      <Day account={account} limitConfig={limitConfig} hermes={hermes} />
       <ToSee account={account} held={held} limitConfig={limitConfig} unread={unread} tickOf={tickOf} followed={followed} onChart={onChart} onStop={onStop} onView={onView} />
       <Section title={t('Positions')}>
         {held.length > 0 ? (
@@ -75,17 +75,11 @@ export function NowView({ account, quotes, instruments, limitConfig, unread, onC
   );
 }
 
-// The day's result, and the loss it may still take: what is lost already in red, what the stops still risk in amber
-// beside it, against the limit the trader set.
-function Day({ account, held, limitConfig, hermes }: Pick<Props, 'limitConfig' | 'hermes'> & { account: Account; held: Held[] }) {
+// The day's result, and the loss the trader set for a day: the bar reddens up to that loss. Green says a gain and nothing
+// else, the whole bar: a gain has no limit, and does not push that one back (the ticket counts none of it, `dayRoom`).
+function Day({ account, limitConfig, hermes }: Pick<Props, 'limitConfig' | 'hermes'> & { account: Account }) {
   const { baseCurrency: currency, dayPnl } = account;
-  const money = (value: number) => formatMoney(value, currency);
   const { limit, used, left } = dayRoom(account, limitConfig);
-  const atStops = held.reduce((sum, each) => sum + each.atStops, 0);
-  const guarded = held.some((each) => each.stops.length > 0);
-  const bare = held.filter((each) => each.bare > 0).map((each) => each.position.symbol);
-  const share = (value: number) => `${Math.min(100, Math.max(0, (value / limit) * 100))}%`;
-  const known = Number.isFinite(left);
   return (
     <section aria-label={t('P&L du jour')} className="grid gap-2 border-b border-rule px-4 pt-4 pb-4">
       <div className="flex items-baseline justify-between gap-3">
@@ -98,32 +92,21 @@ function Day({ account, held, limitConfig, hermes }: Pick<Props, 'limitConfig' |
           <span className="text-display text-muted">{NO_VALUE}</span>
         )}
       </div>
-      {known ? (
+      {Number.isFinite(left) ? (
         <>
-          <div aria-hidden="true" className="flex h-2.5 gap-0.5 overflow-hidden rounded-xs bg-raised">
-            <span className="bg-critical" style={{ width: share(used) }} />
-            {Number.isFinite(atStops) && <span className="bg-warning" style={{ width: share(atStops) }} />}
+          <div aria-hidden="true" className={`h-2.5 overflow-hidden rounded-xs ${dayPnl > 0 ? 'bg-good' : 'bg-raised'}`}>
+            <div className="h-full bg-critical" style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} />
           </div>
-          <p className="text-ink">
-            {left > 0
-              ? t('Il te reste {left} avant ta limite de perte du jour, fixée à {limit} ({pct} du capital).', { left: money(left), limit: money(limit), pct: formatPct(limitConfig.limits.DAY_LOSS_PCT) })
-              : t('Ta limite de perte du jour est atteinte : {limit}, {pct} du capital.', { limit: money(limit), pct: formatPct(limitConfig.limits.DAY_LOSS_PCT) })}
+          <p className={left > 0 ? 'text-ink' : 'text-critical-ink'}>
+            {dayPnl > 0
+              ? t('Ta limite de perte du jour : {limit}.', { limit: formatMoney(limit, currency) })
+              : left > 0
+                ? t('Encore {left} avant ta limite de perte du jour.', { left: formatMoney(left, currency) })
+                : t('Ta limite de perte du jour est atteinte.')}
           </p>
         </>
       ) : (
         <p className="text-sm text-ink-2">{t('Le P&L du jour n’est pas encore reçu : ce qu’il te reste avant ta limite ne peut pas être calculé.')}</p>
-      )}
-      {guarded && (
-        <p className={`text-sm ${known && left > 0 && atStops > left ? 'text-warning' : 'text-ink-2'}`}>
-          {/* The key of the bar's second part. */}
-          {known && Number.isFinite(atStops) && <span aria-hidden="true" className="mr-1.5 inline-block size-2.5 rounded-xs bg-warning" />}
-          {!Number.isFinite(atStops)
-            ? t('Ce que tes stops risquent encore est inconnu : il manque un cours.')
-            : known && left > 0 && atStops > left
-              ? t('Si tous tes stops sautent, tu perds encore {amount} au cours actuel : plus que ce qu’il te reste.', { amount: money(atStops) })
-              : t('Si tous tes stops sautent, tu perds encore {amount} au cours actuel.', { amount: money(atStops) })}
-          {bare.length > 0 && ` ${t('Sans compter {symbols}, sans stop complet.', { symbols: bare.join(', ') })}`}
-        </p>
       )}
       <dl className="flex justify-between gap-3 text-sm text-muted">
         <div className="flex gap-1.5">
@@ -153,6 +136,12 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
   const floor = limitConfig.limits.MARGIN_CUSHION_PCT;
   if (cushion < floor) {
     items.push({ key: 'margin', tone: 'critical', title: t('Réserve de marge basse'), detail: t('{cushion}, sous ton minimum de {min}.', { cushion: formatPct(cushion), min: formatPct(floor) }), action: null, onPress: () => onView('analysis') });
+  }
+  const { left } = dayRoom(account, limitConfig);
+  const atStops = held.reduce((sum, each) => sum + each.atStops, 0);
+  if (left > 0 && atStops > left) {
+    const money = (value: number) => formatMoney(value, account.baseCurrency);
+    items.push({ key: 'stops', tone: 'warning', title: t('Tes stops peuvent dépasser ta limite du jour'), detail: t('S’ils sautent tous : {amount} de plus, il te reste {left}.', { amount: money(atStops), left: money(left) }), action: null, onPress: null });
   }
   for (const each of held) {
     const { symbol, qty } = each.position;
