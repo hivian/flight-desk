@@ -38,7 +38,7 @@ export function createWrittenReply({ hermes, analyses, screen, record, deskVoice
       ]);
       let answer = '';
       for await (const piece of ask(hermes, [{ role: 'system', content: context }, ...before, { role: 'user', content: question }], AbortSignal.timeout(REPLY_TIMEOUT_MS))) answer += piece;
-      if (!answer.trim()) throw new Error(t('aucun mot dans sa réponse'));
+      if (!answer.trim()) throw new Error(t('réponse vide'));
       // A conversation, not a call on the stock: no bias, nothing to score.
       answered = analyses.record(id, { answer: answer.trim(), bias: null, chosenIndicators: [], drawingIds: [], plan: null }, now());
     } catch (failure) {

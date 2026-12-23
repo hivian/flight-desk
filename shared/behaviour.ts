@@ -91,13 +91,13 @@ export function tradeCautions(trades: readonly ClosedTrade[], symbol: string, no
     cautions.push(
       again.trades >= CAUTION_MIN_TRADES
         ? t('{symbol} : perte soldée il y a {minutes} min. Tes rentrées sous 15 min gagnent {rate} du temps, sur {count} trades.', { symbol, minutes, rate: formatPct((winRate(again) ?? 0) * 100, 0), count: again.trades })
-        : t('{symbol} : perte soldée il y a {minutes} min. Attends que la lecture soit neuve.', { symbol, minutes }),
+        : t('{symbol} : perte soldée il y a {minutes} min. Attends une nouvelle raison d’entrer.', { symbol, minutes }),
     );
   }
   const all = cut('', trades);
   const hour = cut('', trades.filter((trade) => deskHour(trade.openedAt) === deskHour(now)));
   if (hour.trades >= CAUTION_MIN_TRADES && (winRate(hour) ?? 1) <= (winRate(all) ?? 0) - CAUTION_GAP) {
-    cautions.push(t('Entrée à {hour} h : {rate} de réussite sur {count} de tes trades, contre {overall} en tout.', { hour: deskHour(now), rate: formatPct((winRate(hour) ?? 0) * 100, 0), count: hour.trades, overall: formatPct((winRate(all) ?? 0) * 100, 0) }));
+    cautions.push(t('Entrée à {hour} h : {rate} de réussite sur {count} de tes trades, contre {overall} sur l’ensemble.', { hour: deskHour(now), rate: formatPct((winRate(hour) ?? 0) * 100, 0), count: hour.trades, overall: formatPct((winRate(all) ?? 0) * 100, 0) }));
   }
   return cautions;
 }

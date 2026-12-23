@@ -119,7 +119,7 @@ describe('rules and settings', () => {
     expect(group('Par jour').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Perte du jour au stop', 'Trades du jour']);
     group('Par jour').getByText('Verrou du jour');
     group('Par jour').getByRole('button', { name: 'Activer' });
-    expect(group('Compte').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Réserve de marge actuelle']);
+    expect(group('Compte').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Réserve de marge']);
 
     const history = await screen.findByRole('heading', { name: 'Historique des changements (1)' });
     const details = history.closest('details')!;
@@ -238,8 +238,8 @@ describe('rules and settings', () => {
     fireEvent.click(await screen.findByLabelText(/Envoyer les alertes/));
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await screen.findByText('Donne l’adresse et le secret de la route.');
-    fireEvent.change(screen.getByLabelText('Adresse de la route'), { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
-    fireEvent.change(screen.getByLabelText('Secret de la route'), { target: { value: 'un-secret-de-route-16' } });
+    fireEvent.change(screen.getByLabelText('Adresse du webhook'), { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
+    fireEvent.change(screen.getByLabelText('Secret du webhook'), { target: { value: 'un-secret-de-route-16' } });
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     await screen.findByText('Enregistré.');
   });

@@ -110,7 +110,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
       </header>
       <Plate
         title={t('Bienvenue')}
-        lead={t('Ton poste de trading pour Interactive Brokers : graphique, plan, ordre et journal sur un écran, le risque vérifié avant chaque ordre. Deux minutes de réglages et il est à toi.')}
+        lead={t('Ton poste de trading pour Interactive Brokers, le risque vérifié avant chaque ordre. La mise en route prend deux minutes.')}
         footer={
           <button type="button" autoFocus className="btn btn-primary px-6 py-2.5" onClick={onNext}>
             {t('Commencer')}
@@ -152,7 +152,7 @@ function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () 
       <form onSubmit={submit} aria-busy={busy}>
         <Plate
           title={t('Ton compte')}
-          lead={t('Le seul compte de ce poste : il en garde l’accès depuis n’importe quel navigateur, et le compte réel ne s’ouvre pas sans lui.')}
+          lead={t('Ce prénom et ce mot de passe protègent l’accès au poste. Sans eux, le compte réel ne s’ouvre pas.')}
           footer={
             <>
               <button type="button" className="btn btn-secondary" onClick={onBack}>
@@ -172,7 +172,7 @@ function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () 
               <Field label={t('Mot de passe')} hint={t('8 caractères au moins.')}>
                 <input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="field py-2.5" />
               </Field>
-              <Field label={t('Encore une fois')}>
+              <Field label={t('Confirme le mot de passe')}>
                 <input type="password" required minLength={8} autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} className="field py-2.5" />
               </Field>
             </div>
@@ -242,8 +242,8 @@ function AlpacaStep({ onNext }: { onNext: () => void }) {
 }
 
 const BROKER_LEAD = translated<Record<AccountChoice, string>>({
-  sim: msg('Un compte d’entraînement sur les vrais cours des actions US, différés de 15 min (Alpaca) : des ordres qui s’exécutent, de l’argent fictif, sans compte IBKR.'),
-  paper: msg('Ton compte papier chez IBKR, par IB Gateway : de vrais cours, de l’argent fictif. Le meilleur endroit pour roder ta méthode.'),
+  sim: msg('S’entraîner sur les vrais cours des actions US (Alpaca, différés de 15 min), avec de l’argent fictif. Aucun compte IBKR à ouvrir.'),
+  paper: msg('Ton compte démo chez IBKR, par IB Gateway : de vrais cours, de l’argent fictif. Le meilleur endroit pour roder ta méthode.'),
   live: msg('L’argent réel. Il s’ouvre depuis le menu du compte, en te connectant à IBKR dans la fenêtre d’IB Gateway.'),
 });
 
@@ -252,7 +252,7 @@ function BrokerStep({ onBack, onNext }: { onBack: () => void; onNext: () => void
     <Panel step="broker">
       <Plate
         title={t('Ton courtier')}
-        lead={t('Le poste trade sur le compte que tu choisis ici ; tu en changes à tout moment depuis le menu du compte, en haut à droite.')}
+        lead={t('Tu peux en changer à tout moment depuis le menu du compte, en haut à droite.')}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
@@ -302,7 +302,7 @@ function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
   const waitsForLogin = stack.status !== null && !stack.status.ibkr.configured;
   const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
     { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? t('Demande les clés gratuites d’Alpaca, ci-dessous.') : t('Demande les clés gratuites d’Alpaca : Réglages › Données.') },
-    { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? t('Ton identifiant papier ci-dessous d’abord.') : session?.mode === 'paper' ? null : t('Demande IB Gateway sur la machine du poste (./setup.sh).') },
+    { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? t('Donne d’abord ses identifiants, ci-dessous.') : session?.mode === 'paper' ? null : t('Demande IB Gateway sur la machine du poste (./setup.sh).') },
     { mode: 'live', available: false, note: t('Ensuite, depuis le menu du compte.') },
   ];
   return (
@@ -358,7 +358,7 @@ export function NoAccount({ failure }: { failure: string | null }) {
         <AccountSwitcher mode={null} connected={false} />
       </div>
       <div className="relative grid w-full max-w-2xl gap-6">
-        <Plate title={t('Aucun compte ouvert')} lead={t('Le poste tourne, mais aucun compte ne s’est ouvert. Ouvre la Simulation avec les clés gratuites d’Alpaca ci-dessous, ou démarre IB Gateway pour ton compte démo.')}>
+        <Plate title={t('Aucun compte ouvert')} lead={t('Ouvre la Simulation avec les clés gratuites d’Alpaca ci-dessous, ou démarre IB Gateway pour ton compte démo.')}>
           {failure && <p className="text-2xs whitespace-pre-line text-muted">{failure}</p>}
           <BrokerChoice keysBelow />
           <div ref={keys}>
@@ -371,11 +371,11 @@ export function NoAccount({ failure }: { failure: string | null }) {
 }
 
 const LIMIT_HINT = translated<Record<LimitKind, string>>({
-  TRADE_RISK_PCT: msg('La perte au stop d’un trade, en % du capital. 1 % est la règle courante ; 0,5 % pour commencer.'),
-  POSITION_PCT: msg('Le poids d’une position dans le capital.'),
+  TRADE_RISK_PCT: msg('Ce qu’un trade perd si son stop est touché, en % du capital. 1 % est la règle courante ; commence à 0,5 %.'),
+  POSITION_PCT: msg('La part du capital qu’une position peut prendre.'),
   DAY_LOSS_PCT: msg('Atteinte, la journée est finie : le poste te le dit avant chaque nouvel ordre.'),
   TRADES_PER_DAY: msg('Contre le surtrading : au-delà, le poste te demande de t’arrêter.'),
-  MARGIN_CUSHION_PCT: msg('La réserve de marge sous laquelle IBKR se rapproche de la liquidation forcée : un minimum.'),
+  MARGIN_CUSHION_PCT: msg('Plus elle est basse, plus IBKR est près de fermer tes positions de force.'),
 });
 const unitOf = (kind: LimitKind) => (kind === 'TRADES_PER_DAY' ? t('trades') : '%');
 const ONBOARDING_REASON = msg('Réglée à la mise en route du poste.');
@@ -411,7 +411,7 @@ function LimitsStep({ config, onChanged, onBack, onNext }: { config: LimitConfig
     <Panel step="limits">
       <Plate
         title={t('Tes limites de risque')}
-        lead={t('Le poste les vérifie avant chaque ordre et te prévient quand un ordre les dépasse. Des valeurs prudentes sont posées ; tu les retrouves dans Règles, avec l’historique de chaque changement.')}
+        lead={t('Avant chaque ordre, le poste te prévient s’il en dépasse une. Ces valeurs de départ sont prudentes ; tu les changeras quand tu veux dans Règles.')}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
@@ -446,7 +446,6 @@ function LimitsStep({ config, onChanged, onBack, onNext }: { config: LimitConfig
               <span className="text-2xs text-muted">{LIMIT_HINT[kind]}</span>
             </label>
           ))}
-          <p className="text-2xs text-muted">{t('La taille de chaque trade suit le risque, ou le nombre d’actions, choisi dans le ticket.')}</p>
           {error && (
             <p role="alert" className="text-sm text-critical-ink">
               {error}
@@ -463,7 +462,7 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
     <Panel step="data">
       <Plate
         title={t('Données et Hermes')}
-        lead={t('Facultatif : chaque source ajoute une fonction, avec une clé gratuite, et le poste marche sans. Les clés restent sur ta machine ; tu les retrouves dans Réglages › Données.')}
+        lead={t('Facultatif : tu pourras le faire plus tard dans Réglages. Les clés restent sur ta machine.')}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
@@ -495,11 +494,11 @@ function HermesCard() {
         <h3 className="font-bold text-ink">{t('Hermes, l’assistant IA')}</h3>
         <span className={`rounded-full border px-2 py-0.5 text-2xs ${linked ? 'border-good/50 text-good-ink' : 'border-rule text-muted'}`}>{linked ? t('Relié') : t('Pas encore relié')}</span>
       </div>
-      <p className="text-2xs text-ink-2">{t('Il lit le graphique, analyse, prépare tes ordres à la voix et te coache. Il tourne sur ta machine avec le modèle de ton choix, payé à l’usage : Claude, OpenAI, OpenRouter, un modèle local…')}</p>
+      <p className="text-2xs text-ink-2">{t('Il lit le graphique avec toi, prépare tes ordres à la voix et te coache. Il tourne sur ta machine, avec le modèle de ton choix, payé à l’usage : Claude, OpenAI, OpenRouter, un modèle local…')}</p>
       {stack.status && <HermesKeysCards stack={stack} />}
       {!linked && !stack.status && (
         <p className="text-2xs text-muted">
-          {t('Pour le relier : ./setup.sh sur la machine du poste, la clé de ton fournisseur d’IA à la main.')}{' '}
+          {t('Pour le relier, lance ./setup.sh sur la machine du poste, la clé de ton fournisseur d’IA sous la main.')}{' '}
           <a href="https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md" target="_blank" rel="noreferrer" className="text-set underline">
             {t('Le guide de Hermes')}
           </a>
@@ -527,7 +526,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
     <Panel step="ready">
       <Plate
         title={session?.name ? t('C’est prêt, {name}.', { name: session.name }) : t('C’est prêt.')}
-        lead={t('Tout se change ensuite dans Réglages.')}
+        lead={t('Tout se change ensuite dans Réglages et dans Règles.')}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>

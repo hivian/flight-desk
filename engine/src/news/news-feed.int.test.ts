@@ -109,7 +109,7 @@ describe('news feed', () => {
     expect(pushes[1]).toEqual(['live', '3', '1']);
 
     socket.hear({ T: 'error', code: 406, msg: 'connection limit exceeded' });
-    expect(feed.state().problem).toMatch(/trading-terminal/);
+    expect(feed.state().problem).toMatch(/utilise déjà ces clés Alpaca/);
     socket.close();
     expect(feed.state().state).toBe('offline');
     vi.advanceTimersByTime(1_000);
@@ -120,7 +120,7 @@ describe('news feed', () => {
     const next = open();
     expect(next.state().items.map((i) => i.id)).toEqual([3, 1]);
     next.close();
-    expect(log.mock.calls.map(([message]) => message)).toEqual(['flux ouvert', expect.stringMatching(/trading-terminal/), 'flux coupé, reconnexion']);
+    expect(log.mock.calls.map(([message]) => message)).toEqual(['flux ouvert', expect.stringMatching(/utilise déjà ces clés Alpaca/), 'flux coupé, reconnexion']);
   });
 
   it('fills the tab back from the latest pages as an account opens, then reads the first one regularly', async () => {

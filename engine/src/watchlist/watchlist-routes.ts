@@ -51,7 +51,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
       request.log.warn(failure);
       return reply.code(BEHIND_FAILED).send({ error: messageOf(failure) });
     }
-    if (!gateway.instruments().some((i) => i.symbol === body.symbol)) return reply.code(404).send({ error: t('{symbol} ne vient d’aucun scan récent.', { symbol: body.symbol }) });
+    if (!gateway.instruments().some((i) => i.symbol === body.symbol)) return reply.code(404).send({ error: t('{symbol} n’est dans aucun scan récent : relance le scan.', { symbol: body.symbol }) });
     return state();
   });
 

@@ -305,7 +305,7 @@ const DATA_REFUSALS: Record<number, string> = translated({
   354: msg("IBKR refuse les données : pas d'abonnement aux cotations pour cette valeur."),
   10197: msg('IBKR refuse les données : une autre session utilise les mêmes cotations.'),
 });
-const ELSEWHERE = msg('IBKR refuse les données : ton identifiant a une autre session ouverte. Souvent la passerelle du compte réel, restée connectée après le passage en démo (Se déconnecter, dans le menu des comptes, sur le réel) ; sinon le portail, le mobile ou TradingView.');
+const ELSEWHERE = msg('IBKR refuse les données : ton identifiant est déjà connecté ailleurs. Souvent, c’est le compte réel, resté connecté après le passage en démo : dans le menu des comptes, déconnecte-le. Sinon, cherche le portail, le mobile ou TradingView.');
 const ELSEWHERE_TEXT = /different IP|competing live session/i;
 const NO_DATA_TEXT = /HMDS query returned no data/i;
 

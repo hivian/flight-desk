@@ -90,7 +90,7 @@ describe('account history', () => {
     const { get } = scripted(SENT, other);
     const store = createAccountHistory(openDatabase(':memory:'), () => 1_000, { get, wait: async () => undefined, record: (e) => recorded.push(...e), account: () => 'DU111' });
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toMatch(/^Ce rapport Flex est celui d’un autre compte IBKR/);
+    expect((await store.sync()).error).toMatch(/^Ce rapport Flex vient d’un autre compte IBKR/);
     expect(store.days()).toEqual([]);
     expect(recorded).toEqual([]);
   });

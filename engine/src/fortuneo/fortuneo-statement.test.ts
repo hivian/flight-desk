@@ -65,7 +65,7 @@ describe('Fortuneo statements', () => {
     expect(report.stats).toMatchObject({ trades: 1, wins: 1, winRate: 1, profitFactor: null, averageWin: 196, averageLoss: null, best: 196, worst: 196, averageDays: 239 });
     // The OST detachment is left out without a word; the OTHER purchase is not in the cash file, which is said.
     expect(report.warnings.map((w) => w.replace(/[\u00a0\u202f]/g, ' '))).toEqual([
-      "Relevé espèces incomplet : son solde (3 613 €) ne rejoint pas les versements et les opérations sur titres (3 412 €). Les versements et les espèces ne sont sûrs qu'avec le relevé espèces entier.",
+      'Relevé espèces incomplet : son solde (3 613 €) ne correspond pas aux versements et aux opérations sur titres (3 412 €). Versements et espèces restent incertains tant qu’il manque des lignes.',
     ]);
     expect(report.files).toMatchObject([
       { id: 't', kind: 'titres', rows: 6, from: '2025-03-10', to: '2026-09-01' },

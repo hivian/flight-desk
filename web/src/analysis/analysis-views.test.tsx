@@ -51,10 +51,10 @@ describe('analysis views', () => {
     const owing = { ...account, balances: { ...account.balances!, accruedCash: -17.36 } } as Account;
     render(<AccountNow account={owing} now={Date.UTC(2026, 11, 15, 15)} />);
     const interestRow = () => plain(screen.getByText('Intérêts de l’emprunt').closest('div')!.textContent);
-    expect(interestRow()).toMatch(/Au rythme d’IBKR : 17 € courus depuis le 1er du mois38 € par mois/);
+    expect(interestRow()).toMatch(/Estimé : 17 € courus depuis le 1er du mois38 € par mois/);
     cleanup();
     render(<AccountNow account={{ ...owing, balances: { ...owing.balances!, accruedCash: -55.47 } } as Account} now={Date.UTC(2026, 11, 2, 8)} />);
-    expect(interestRow()).toMatch(/Courus, pas encore prélevés.*à partir du 855 €/);
+    expect(interestRow()).toMatch(/Courus, pas encore prélevés.*à partir du 8\.55 €/);
     cleanup();
     render(<AccountNow account={{ ...account, balances: { ...account.balances!, buyingPower: Number.NaN } } as Account} />);
     expect(screen.getByText('Pouvoir d’achat').parentElement!.textContent).toMatch(/—/);
@@ -66,10 +66,10 @@ describe('analysis views', () => {
       balances: { cash: 46_400, unrealizedPnl: 0, realizedPnl: 0, availableFunds: 46_400, buyingPower: 46_400, initMargin: 0, maintMargin: 0, excessLiquidity: 50_000 },
     } as unknown as Account;
     render(<AccountNow account={account} />);
-    expect(screen.getByText(/^Les chiffres de la Simulation en direct/)).toBeTruthy();
+    expect(screen.getByText(/^En direct, .*la Simulation ne compte ni intérêts/)).toBeTruthy();
     expect(screen.getByText('Réserve de marge 100 %, confortable : à zéro, la Simulation refuse les ordres qui ajoutent du risque, sans rien vendre d’elle-même.')).toBeTruthy();
     expect(screen.getByRole('meter')).toBeTruthy();
-    expect(screen.getByText(/Sa marge est celle d’IBKR sur les actions \(Reg T\).*sans liquidation forcée/)).toBeTruthy();
+    expect(screen.getByText(/La marge suit la règle d’IBKR pour les actions \(Reg T\).*Elle ne liquide rien/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/chiffres d’IBKR|IBKR vend|Réalisé IBKR/);
   });
 

@@ -79,7 +79,7 @@ export function noticeOf(event: string, data: unknown): Notice | null {
       if (status === 'pending') return null;
       return {
         kind: 'analysis',
-        title: status === 'failed' ? t('Analyse de {symbol} abandonnée', { symbol }) : t('Hermes a répondu sur {symbol}', { symbol }),
+        title: status === 'failed' ? t('Pas de réponse de Hermes sur {symbol}', { symbol }) : t('Hermes a répondu sur {symbol}', { symbol }),
         body: status === 'failed' ? (answer ?? '') : verdictOf(answer),
         tag: `analysis:${id}`,
         open: { page: 'hermes', analysis: { id, symbol, period } },

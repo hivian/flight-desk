@@ -106,7 +106,7 @@ function Day({ account, limitConfig, hermes }: Pick<Props, 'limitConfig' | 'herm
           </p>
         </>
       ) : (
-        <p className="text-sm text-ink-2">{t('Le P&L du jour n’est pas encore reçu : ce qu’il te reste avant ta limite ne peut pas être calculé.')}</p>
+        <p className="text-sm text-ink-2">{t('P&L du jour pas encore reçu : ce qu’il te reste avant ta limite est inconnu.')}</p>
       )}
       <dl className="flex justify-between gap-3 text-sm text-muted">
         <div className="flex gap-1.5">
@@ -141,7 +141,7 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
   const atStops = held.reduce((sum, each) => sum + each.atStops, 0);
   if (left > 0 && atStops > left) {
     const money = (value: number) => formatMoney(value, account.baseCurrency);
-    items.push({ key: 'stops', tone: 'warning', title: t('Tes stops peuvent dépasser ta limite du jour'), detail: t('S’ils sautent tous : {amount} de plus, il te reste {left}.', { amount: money(atStops), left: money(left) }), action: null, onPress: null });
+    items.push({ key: 'stops', tone: 'warning', title: t('Tes stops peuvent dépasser ta limite du jour'), detail: t('S’ils sautent tous, tu perds encore {amount} ; il te reste {left}.', { amount: money(atStops), left: money(left) }), action: null, onPress: null });
   }
   for (const each of held) {
     const { symbol, qty } = each.position;
@@ -150,7 +150,7 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
     items.push({
       key: `bare:${symbol}`,
       tone: 'warning',
-      title: each.stops.length === 0 ? t('{symbol} n’a pas de stop', { symbol }) : t('{symbol} n’a pas de stop complet', { symbol }),
+      title: each.stops.length === 0 ? t('{symbol} n’a pas de stop', { symbol }) : t('Le stop de {symbol} ne couvre pas toute la position', { symbol }),
       detail: t('{bare} sur {qty} sans protection.', { bare: formatQty(each.bare), qty: formatQty(Math.abs(qty)) }),
       action: open ? t('Préparer un stop') : null,
       onPress: open ? () => onStop(each) : null,

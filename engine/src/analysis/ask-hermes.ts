@@ -5,7 +5,7 @@ import { hermesNotifier } from '../monitor/hermes.ts';
 import type { RouteTarget } from '../settings/hermes-settings.ts';
 import type { AnalysisStore } from './analysis-store.ts';
 
-export const ANALYSIS_ROUTE_MISSING = msg('Hermes n’a pas de route d’analyse : règle-la dans Réglages, Hermes.');
+export const ANALYSIS_ROUTE_MISSING = msg('Hermes ne peut pas encore répondre : ajoute le webhook des analyses dans Réglages › Hermes.');
 const FUNDAMENTALS_MISSING = msg('L’analyse fondamentale demande la clé Eulerpool : ajoute-la dans Réglages › Données.');
 
 // What Hermes receives: the request's id and what to do with it; it reads the rest through its tools. A message of

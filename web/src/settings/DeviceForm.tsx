@@ -12,11 +12,11 @@ const ADDED = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 
 // Why this browser cannot take the notifications, null when it can.
 function obstacle(): string | null {
-  if (!window.isSecureContext) return t('Les notifications demandent une adresse en HTTPS.');
+  if (!window.isSecureContext) return t('Ouvre le poste par une adresse en HTTPS pour recevoir des notifications.');
   if ('PushManager' in window && 'serviceWorker' in navigator && 'Notification' in window) return null;
   return /iPhone|iPad/.test(navigator.userAgent)
     ? t('Sur iPhone, ouvre d’abord le poste dans Safari, ajoute-le à l’écran d’accueil (bouton Partager, puis « Sur l’écran d’accueil »), et ouvre-le depuis son icône.')
-    : t('Ce navigateur ne reçoit pas de notifications.');
+    : t('Ce navigateur ne gère pas les notifications.');
 }
 
 // Why it was not signed up, when the trader or the browser said no.
@@ -28,7 +28,7 @@ async function signUp(publicKey: string): Promise<string | undefined> {
   // One left by an earlier sign-up may hold another key of the engine.
   await (await pushManager.getSubscription())?.unsubscribe();
   const subscription = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: publicKey }).catch(() => null);
-  if (!subscription) return 'brave' in navigator ? t('Brave coupe ce service au départ : active « Utiliser les services de Google de messagerie push » (Réglages › Confidentialité et sécurité), relance Brave, puis recommence.') : t('Ce navigateur n’a pas pu joindre son service de notifications.');
+  if (!subscription) return 'brave' in navigator ? t('Brave coupe ce service par défaut : active « Utiliser les services de Google de messagerie push » (Réglages › Confidentialité et sécurité), relance Brave, puis recommence.') : t('Ce navigateur n’a pas pu joindre son service de notifications.');
   const { id } = await postJson<{ id: string }>(API.devices, subscription.toJSON());
   localStorage.setItem(DEVICE_STORAGE_KEY, id);
 }
@@ -67,7 +67,7 @@ export function DeviceForm() {
       <div>
         <h3 className="font-bold text-ink">{t('Sur cet appareil')}</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t('Même le poste fermé. Toucher une notification ouvre le poste sur ce dont elle parle. Leur contenu est chiffré jusqu’à l’appareil, mais il se lit sur l’écran verrouillé si tes réglages le permettent.')}
+          {t('Elles arrivent même poste fermé. Leur contenu est chiffré jusqu’à l’appareil, mais peut se lire sur l’écran verrouillé selon tes réglages.')}
         </p>
       </div>
       {why ? (

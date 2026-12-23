@@ -63,14 +63,14 @@ describe('placeSimpleOrder', () => {
     // Long 30 at the market, then a stop alone.
     expect(await placeSimpleOrder(deps, tte({ action: 'BUY', orderType: 'MKT', price: null }))).toMatchObject({ kind: 'placed' });
     // A stop limit with its limit above the stop, for a sale: refused by the contract itself.
-    expect(() => tte({ orderType: 'STPLMT', price: cents(last * 0.8), limitPrice: cents(last * 0.81) })).toThrow(/côté de l’exécution/);
+    expect(() => tte({ orderType: 'STPLMT', price: cents(last * 0.8), limitPrice: cents(last * 0.81) })).toThrow(/sous le stop pour une vente/);
     expect(await placeSimpleOrder(deps, tte())).toMatchObject({ kind: 'placed' });
     // A target on a third of the long that has its stop alone: a pair of ten (the one filled takes the other with it)
     // and the stop on the twenty others alone, at its price.
     expect(await placeSimpleOrder(deps, tte({ orderType: 'LMT', price: cents(last * 1.3), qty: 10 }))).toMatchObject({ kind: 'placed' });
     expect(mine().map((o) => [o.role, o.price, o.qty, o.bracket !== null])).toEqual([['target', cents(last * 1.3), 10, true], ['stop', cents(last * 0.8), 10, true], ['stop', cents(last * 0.8), 20, false]]);
     // A second target, on more than the stop alone covers: the exits would sell more than the position.
-    expect(await placeSimpleOrder(deps, tte({ orderType: 'LMT', price: cents(last * 1.4), qty: 25 }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('vend déjà 30 actions') });
+    expect(await placeSimpleOrder(deps, tte({ orderType: 'LMT', price: cents(last * 1.4), qty: 25 }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('couvre déjà 30 actions') });
     // The target reached: ten sold, its stop gone with it, the stop on the twenty left as it was.
     broker.setPrice('TTE', cents(last * 1.3));
     expect(broker.account().positions.find((p) => p.symbol === 'TTE')).toMatchObject({ qty: 20 });

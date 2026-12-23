@@ -136,7 +136,7 @@ export function SimpleOrder(props: Props) {
   // Past the position, the rest opens one the other way.
   const effect =
     qty !== null && closes
-      ? t('Ferme {qty} des {held} {unit} de ta position.', { qty: formatQty(qty), held: formatQty(Math.abs(held)), unit })
+      ? t('Ferme {qty} de tes {held} {unit}.', { qty: formatQty(qty), held: formatQty(Math.abs(held)), unit })
       : crypto
         ? t('Ouvre une position sans stop : IBKR n’en prend pas sur une cryptomonnaie.')
         : stop !== null
@@ -146,6 +146,9 @@ export function SimpleOrder(props: Props) {
           : target === null
             ? t('Ouvre une position sans stop attaché.')
             : t('Ouvre une position sans stop attaché, objectif à {target}.', { target: priceText(target) });
+  // The effect is said once: over the send button when the order can go, under the fields while it cannot. Without a
+  // stop it stays under the fields, in the warning's colour.
+  const bare = !stopAlone && !closes && stop === null;
   // What the shares of a stop alone lose or keep, sold at its price: not a number while what they cost is unknown.
   const atStop = holding && price !== null && qty !== null ? positionPnl({ ...holding, qty: Math.sign(held) * qty }, price, account.fxToBase).amount : Number.NaN;
 
@@ -237,8 +240,7 @@ export function SimpleOrder(props: Props) {
               <PositionSize notional={position} pct={(position / account.nav) * 100} currency={account.baseCurrency} local={{ currency: instrument.currency, fxToBase: fx }} />
             </dl>
           )}
-          {/* On a stop alone, over the send button is enough. */}
-          {!stopAlone && <p className={`mt-3 text-2xs ${closes || stop !== null ? 'text-ink-2' : 'text-warning'}`}>{effect}</p>}
+          {!stopAlone && (bare || blocker !== null) && <p className={`mt-3 text-2xs ${bare ? 'text-warning' : 'text-ink-2'}`}>{effect}</p>}
         </Section>
       </fieldset>
       {working}
@@ -253,7 +255,7 @@ export function SimpleOrder(props: Props) {
                     {atStop < 0 ? t('Perte au stop :') : t('Gain au stop :')} <span className={signClass(atStop)}>{money(Math.abs(atStop))}</span>
                   </>
                 )
-              : `${effect} ${MODE_COPY[choice].account}.`
+              : `${bare ? '' : `${effect} `}${MODE_COPY[choice].account}.`
           }
           label={label}
           mode={mode}
@@ -271,7 +273,7 @@ export function SimpleOrder(props: Props) {
                   ? t('Au cours, autour de {price}, exécuté tout de suite ou annulé.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
                   : t('Au cours, autour de {price}, pour la journée.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
                 : crypto && action === 'BUY'
-                  ? t('Achat limite crypto : exécuté tout de suite à ce prix ou mieux, sinon annulé (IBKR ne garde pas un achat limite).')
+                  ? t('Achat limite crypto : exécuté tout de suite à ce prix ou mieux, sinon annulé. IBKR ne le garde pas en attente.')
                   : tif === 'DAY'
                     ? t('Ordre simple, pour la journée.')
                     : t("Ordre simple, gardé jusqu'à son annulation.")}{' '}

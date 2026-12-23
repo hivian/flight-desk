@@ -48,15 +48,15 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
         </div>
         {surprise && (
           <div>
-            <p className="text-muted">{t('Dernier rapport, le {date}', { date: DAY_SHORT.format(Date.parse(surprise.date)) })}</p>
+            <p className="text-muted">{t('Derniers résultats, le {date}', { date: DAY_SHORT.format(Date.parse(surprise.date)) })}</p>
             <p className="text-ink">
               {t('BPA {actual} contre {estimate} attendu', { actual: formatQuote(surprise.actual), estimate: formatQuote(surprise.estimate) })}{' '}
               <span className={tone(surprise.pct)}>({formatPct(surprise.pct, 1, true)})</span>
             </p>
             <p className="text-ink-2">
               {surprise.pct >= 0
-                ? t('Après une bonne surprise, le cours tend à poursuivre à la hausse une soixantaine de séances : un vent arrière faible mais régulier pour un achat, contraire pour une vente à découvert.')
-                : t('Après une déception, le cours tend à poursuivre à la baisse une soixantaine de séances : un vent contraire faible mais régulier pour un achat, porteur pour une vente à découvert.')}
+                ? t('Après une bonne surprise, le cours tend à monter encore pendant une soixantaine de séances. L’effet est faible : il aide un achat, il gêne une vente à découvert.')
+                : t('Après une déception, le cours tend à baisser encore pendant une soixantaine de séances. L’effet est faible : il gêne un achat, il aide une vente à découvert.')}
             </p>
           </div>
         )}
@@ -71,7 +71,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
         )}
         {past.length > 0 && (
           <div>
-            <p className="text-muted">{t('Derniers rapports')}</p>
+            <p className="text-muted">{t('Résultats passés')}</p>
             <table className="mt-1 w-full tabular-nums">
               <tbody>
                 {past.map((r) => {

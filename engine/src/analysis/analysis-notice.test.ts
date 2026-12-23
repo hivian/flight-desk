@@ -34,7 +34,7 @@ describe('analysis notice', () => {
       '**Niveaux**',
       '- 104,90 — invalidation',
       '- 128–131 — extension',
-      'La suite dans la bulle de Hermes, sur le poste.',
+      'La suite dans la fenêtre de Hermes, sur le poste.',
     ]);
     const long = analysisBrief({ ...analysis, bias: null, answer: `Verdict.\n## En bref\n${'- longue ligne\n'.repeat(300)}` });
     expect(long.length).toBeLessThanOrEqual(1800);

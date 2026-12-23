@@ -140,7 +140,7 @@ describe('the screen Hermes reads', () => {
     expect(airbus.gateway.instruments().some((i) => i.symbol === 'TSLA')).toBe(false);
     expect((await airbus.desk.screen({ ...airbus.view, symbol: 'TSLA' })).news).toMatchObject({ available: true });
     expect(stockNews).toHaveBeenCalledWith('TSLA', expect.any(Number), expect.any(Number));
-    expect((await airbus.desk.screen({ ...airbus.view, symbol: 'ZZZZ' })).news).toMatchObject({ available: false, reason: expect.stringContaining('ne connaît pas le contrat de ZZZZ') });
+    expect((await airbus.desk.screen({ ...airbus.view, symbol: 'ZZZZ' })).news).toMatchObject({ available: false, reason: expect.stringContaining('Pas de news pour ZZZZ') });
 
     gateway.refuse = true;
     const refused = await desk.screen(view);

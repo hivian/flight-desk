@@ -61,7 +61,7 @@ export function activeAlerts({ account, limits, day, today, events = {} }: Snaps
       if (report !== null && report >= 0 && report <= EARNINGS_WARN_DAYS) {
         alerts.push({
           key: `earnings:${position.symbol}:${known.nextEarnings}`,
-          message: titled(t('{symbol} : résultats {when}', { symbol: position.symbol, when: t(WHEN[report]!) }), t("{shares} en position : le cours peut sauter à l'ouverture, au-delà du stop.", { shares: t('{count} action', { count: Math.abs(position.qty) }) })),
+          message: titled(t('{symbol} : résultats {when}', { symbol: position.symbol, when: t(WHEN[report]!) }), t('{shares} en position : à l’ouverture, le cours peut sauter au-delà du stop.', { shares: t('{count} action', { count: Math.abs(position.qty) }) })),
         });
       }
       const reported = known.lastReport;

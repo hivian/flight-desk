@@ -77,7 +77,7 @@ type HistoryOptions = {
   log?: (line: string) => void;
 };
 
-const OTHER_ACCOUNT = msg('Ce rapport Flex est celui d’un autre compte IBKR que celui en cours : rien n’en est relevé. Crée la requête depuis le compte en cours.');
+const OTHER_ACCOUNT = msg('Ce rapport Flex vient d’un autre compte IBKR : le poste n’en lit rien. Crée la requête depuis le compte en cours.');
 
 export function createAccountHistory(db: Db, now: () => number, { get = fetchText, wait = sleep, record = () => undefined, account = () => null, log = console.warn }: HistoryOptions = {}) {
   const setting = deskSetting(db, KEY, Stored);
@@ -125,7 +125,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
   async function statement(token: string, queryId: string, range?: { from: string; to: string }): Promise<string> {
     const dates = range ? `&fd=${flexDate(range.from)}&td=${flexDate(range.to)}` : '';
     const sent = readAnswer(await get(`${FLEX_SERVICE}/SendRequest?t=${token}&q=${queryId}&v=${FLEX_VERSION}${dates}`));
-    if (sent.status !== 'ok') throw refusal(sent.status === 'failed' ? sent : { code: null, message: t('pas de référence') });
+    if (sent.status !== 'ok') throw refusal(sent.status === 'failed' ? sent : { code: null, message: t('réponse sans référence') });
     for (let attempt = 0; attempt < PENDING.tries; attempt++) {
       const text = await get(`${FLEX_SERVICE}/GetStatement?t=${token}&q=${sent.reference}&v=${FLEX_VERSION}`);
       const answer = text.includes('<FlexQueryResponse') ? null : readAnswer(text);

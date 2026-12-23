@@ -195,7 +195,7 @@ const shellOptions = {
   allowedHosts: localHostnames(config.extraAllowedHosts),
 };
 
-const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le menu du compte, sa fenêtre IB Gateway s’y ouvre.');
+const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le menu des comptes pour ouvrir sa fenêtre IB Gateway.');
 // Without a place: the page says where the keys go (below on the page with no account, Réglages › Données elsewhere).
 const SIM_NEEDS_KEYS = msg('La Simulation demande les clés gratuites d’Alpaca.');
 
@@ -251,7 +251,7 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
     if (gateway.account().mode !== mode) {
       const announced = gateway.account().mode;
       gateway.close();
-      throw new Error(t("IBKR annonce un compte {announced} sur le port du compte {wanted} : rien n'est ouvert.", { announced: MODE_COPY[announced].account.toLowerCase(), wanted: MODE_COPY[mode].account.toLowerCase() }));
+      throw new Error(t('IBKR annonce un {announced} sur le port du {wanted} : par sécurité, rien n’est ouvert.', { announced: MODE_COPY[announced].account.toLowerCase(), wanted: MODE_COPY[mode].account.toLowerCase() }));
     }
     const refusal = claimJournal(db, mode, gateway.accountId());
     if (refusal) {
@@ -473,7 +473,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   void every('desk', ANALYSIS_SWEEP_MS, 'Analyses sans réponse non closes', () => {
     const at = Date.now();
     for (const stale of desk.analyses.stalePending(at - ANALYSIS_TIMEOUT_MS)) {
-      const failed = desk.analyses.fail(stale.id, t('Sans réponse de Hermes en {minutes} minutes : demande abandonnée, à relancer.', { minutes: ANALYSIS_TIMEOUT_MS / MINUTE_MS }), at);
+      const failed = desk.analyses.fail(stale.id, t('Hermes n’a pas répondu en {minutes} minutes. Relance la demande.', { minutes: ANALYSIS_TIMEOUT_MS / MINUTE_MS }), at);
       if (failed) pushes.push(STREAM_EVENT.analysis, failed);
     }
   });
@@ -547,7 +547,7 @@ const session = createAccountSession<Prepared>({
   idle,
   discard,
   closeSession: async (mode) => {
-    if (mode === 'sim') throw new Error(t('La simulation n’a pas de session IBKR.'));
+    if (mode === 'sim') throw new Error(t('La Simulation n’a pas de session IBKR.'));
     if (mode === 'live') {
       // At its login window it has no session to close: closed, it would only restart, under the window the page
       // opens on it, which comes up black. Its log, as IBC writes it, tells.

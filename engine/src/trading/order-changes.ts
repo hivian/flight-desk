@@ -114,7 +114,7 @@ export async function mergeOrders(deps: Deps, fromId: string, intoId: string): P
   const { order: from } = fromFound;
   const { order: into } = intoFound;
   if (from.role === 'entry' || from.role !== into.role || from.symbol !== into.symbol || from.action !== into.action) {
-    return { kind: 'refused', reason: t('Seuls deux stops, ou deux objectifs, de la même valeur et du même sens se fusionnent.') };
+    return { kind: 'refused', reason: t('Seuls deux stops, ou deux objectifs, sur la même valeur et dans le même sens peuvent être fusionnés.') };
   }
   const held = heldFor(deps, into.symbol);
   if (typeof held !== 'number') return held;
@@ -146,7 +146,7 @@ export async function closePosition(deps: Deps & Pick<TradingDeps, 'lastPrice'>,
   const instrument = deps.gateway.instruments().find((i) => i.symbol === symbol);
   const last = deps.lastPrice?.(symbol) ?? null;
   if (!instrument || last === null || instrument.quotes === 'delayed') {
-    return refused(t('Clôturer au marché demande le cours en temps réel de la dernière minute, et IBKR n’en donne pas (marché fermé, cotations différées).'));
+    return refused(t('Clôturer au marché demande un cours en temps réel de moins d’une minute, et IBKR n’en donne pas (marché fermé, cotations différées).'));
   }
   try {
     const { brokerOrderId } = await deps.gateway.closePosition(symbol);

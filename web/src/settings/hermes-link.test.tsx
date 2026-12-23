@@ -70,8 +70,8 @@ describe('the link with Hermes', () => {
     const { saved } = setUp('link');
     fireEvent.change(await screen.findByLabelText('Port'), { target: { value: '8700' } });
     fireEvent.change(screen.getByLabelText('Adresse'), { target: { value: ' 127.0.0.1 ' } });
-    fireEvent.click(screen.getByLabelText(/Envoyer les questions de la bulle IA/));
-    fireEvent.change(screen.getAllByLabelText('Adresse de la route')[0]!, { target: { value: ' http://127.0.0.1:8645/webhooks/analyst ' } });
+    fireEvent.click(screen.getByLabelText(/Envoyer mes questions à Hermes/));
+    fireEvent.change(screen.getAllByLabelText('Adresse du webhook')[0]!, { target: { value: ' http://127.0.0.1:8645/webhooks/analyst ' } });
     fireEvent.click(screen.getByLabelText(/Demander le bilan à Hermes/));
     await press('Enregistrer');
     expect(saved).toEqual([

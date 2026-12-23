@@ -18,10 +18,10 @@ describe('the price alert window', () => {
     expect(condition.value).toBe('');
     expect([...condition.options].map((option) => option.text)).toEqual(['Au franchissement', 'À la clôture 5 min', 'À la clôture 15 min', 'À la clôture 30 min', 'À la clôture 1 h', 'À la clôture 2 h', 'À la clôture 4 h', 'À la clôture 1 jour']);
     fireEvent.click(screen.getByLabelText('À chaque franchissement'));
-    expect(screen.getByText('Intervalle minimal : 15 min.')).toBeTruthy();
+    expect(screen.getByText('Au plus une fois toutes les 15 min.')).toBeTruthy();
     // On a close, one crossing a bar at most: no pause to say.
     fireEvent.change(condition, { target: { value: '1h' } });
-    expect(screen.queryByText('Intervalle minimal : 15 min.')).toBeNull();
+    expect(screen.queryByText('Au plus une fois toutes les 15 min.')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
     expect(onSave).toHaveBeenCalledWith(155, { note: '', repeat: true, closeUnit: '1h' });
   });

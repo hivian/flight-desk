@@ -69,12 +69,12 @@ export function Segmented<T extends string | number>({
   );
 }
 
-// The head of a page other than the chart: what it is, and what it is for in one line.
-export function ViewHeader({ title, children }: { title: string; children: ReactNode }) {
+// The head of a page other than the chart: what it is, and what it is for in one line when the title does not say it.
+export function ViewHeader({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="mb-6 border-b border-rule pb-4">
       <h1 className="text-figure font-bold text-ink">{title}</h1>
-      <p className="mt-1 max-w-prose text-ink-2">{children}</p>
+      {children && <p className="mt-1 max-w-prose text-ink-2">{children}</p>}
     </header>
   );
 }

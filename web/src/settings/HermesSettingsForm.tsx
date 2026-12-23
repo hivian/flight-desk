@@ -55,7 +55,7 @@ type HermesData = ReturnType<typeof useHermesSettings>;
 type RouteSectionProps = {
   title: string;
   intro: string;
-  check: { label: string; hint: string };
+  check: { label: string; hint?: string };
   placeholder: string;
   stored: HermesRoute;
   form: RouteForm;
@@ -72,17 +72,17 @@ function RouteSection({ title, intro, check, placeholder, stored, form, onEdit, 
       </div>
       <Check checked={form.enabled} onChange={(enabled) => onEdit({ enabled })} label={check.label} hint={check.hint} />
       <label className="grid gap-1">
-        <span className="text-2xs text-ink-2">{t('Adresse de la route')}</span>
+        <span className="text-2xs text-ink-2">{t('Adresse du webhook')}</span>
         <input value={form.url} onChange={(event) => onEdit({ url: event.target.value })} placeholder={placeholder} className="field" />
       </label>
       <label className="grid gap-1">
-        <span className="text-2xs text-ink-2">{t('Secret de la route')}</span>
+        <span className="text-2xs text-ink-2">{t('Secret du webhook')}</span>
         <input
           type="password"
           autoComplete="off"
           value={form.secret}
           onChange={(event) => onEdit({ secret: event.target.value })}
-          placeholder={stored.secretSet ? t('Défini : laisse vide pour le garder') : t('Le secret donné par Hermes à la création de la route')}
+          placeholder={stored.secretSet ? t('Enregistré, laisse vide pour le garder') : t('Donné par Hermes à la création du webhook')}
           className="field"
         />
       </label>
@@ -99,13 +99,13 @@ function McpStatusLine({ settings }: { settings: HermesSettings }) {
   return <p className="text-ink-2">{status.error ?? t('Coupée : Hermes ne peut pas lire le poste.')}</p>;
 }
 
-function Check({ checked, onChange, label, hint }: { checked: boolean; onChange: (checked: boolean) => void; label: string; hint: string }) {
+function Check({ checked, onChange, label, hint }: { checked: boolean; onChange: (checked: boolean) => void; label: string; hint?: string }) {
   return (
     <label className="flex items-start gap-2.5">
       <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-0.5 accent-set" />
       <span>
         <span className="text-ink">{label}</span>
-        <span className="block text-2xs text-muted">{hint}</span>
+        {hint && <span className="block text-2xs text-muted">{hint}</span>}
       </span>
     </label>
   );
@@ -196,8 +196,8 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
       >
         <RouteSection
           title={t('Alertes sur Discord')}
-          intro={t('Les alertes et les analyses cochées pour Discord passent par une route webhook de Hermes, qui les poste telles quelles.')}
-          check={{ label: t('Envoyer les alertes'), hint: t('Route sans modèle : le texte arrive à la seconde et ne coûte rien.') }}
+          intro={t('Hermes poste dans ton salon ce qui est coché pour Discord, mot pour mot. C’est immédiat et gratuit : le modèle n’est pas appelé.')}
+          check={{ label: t('Envoyer les alertes') }}
           placeholder={`${HERMES_WEBHOOKS}/flight-desk`}
           stored={settings.alerts}
           form={form.alerts}
@@ -230,16 +230,11 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
         <div>
           <h3 className="font-bold text-ink">{t('Connexion de Hermes (MCP)')}</h3>
           <p className="mt-1 text-2xs text-muted">
-            {t("Hermes lit les trades, les décisions et le compte, et écrit ses verdicts et ses revues. Cette connexion n'offre aucun moyen de passer, modifier ou annuler un ordre.")}
+            {t('Par ici, Hermes lit le poste et y écrit ses analyses. Cette connexion n’offre aucun moyen de passer, modifier ou annuler un ordre.')}
           </p>
         </div>
         <McpStatusLine settings={settings} />
-        <Check
-          checked={form.mcpEnabled}
-          onChange={(mcpEnabled) => edit({ mcpEnabled })}
-          label={t('Ouvrir la connexion')}
-          hint={t("Le moteur écoute sur l'adresse ci-dessous, à part de l'interface du poste.")}
-        />
+        <Check checked={form.mcpEnabled} onChange={(mcpEnabled) => edit({ mcpEnabled })} label={t('Ouvrir la connexion')} />
         <div className="flex flex-wrap gap-3">
           <label className="grid gap-1">
             <span className="text-2xs text-ink-2">{t('Adresse')}</span>
@@ -256,7 +251,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
           </label>
         </div>
         <p className="text-2xs text-muted">
-          {t('Hermes tourne dans Docker : l’adresse est celle de la machine vue depuis son réseau, la passerelle du réseau flight-desk ({ip}). 127.0.0.1 ne lui est pas joignable.', { ip: DOCKER_HOST_IP })}
+          {t('Hermes tourne dans Docker : garde {ip}, l’adresse de cette machine vue de là. 127.0.0.1 ne marche pas.', { ip: DOCKER_HOST_IP })}
         </p>
 
         <div className="grid gap-2 border-t border-rule pt-3">
@@ -291,7 +286,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
             </div>
           )}
           <div className="grid gap-1">
-            <span className="text-2xs text-ink-2">{t('Dans la configuration de Hermes (config.yaml), le jeton lu depuis son .env')}</span>
+            <span className="text-2xs text-ink-2">{t('À mettre dans le config.yaml de Hermes ; le jeton est lu dans son .env')}</span>
             <pre className="overflow-x-auto rounded-control border border-rule bg-night px-3 py-2 text-2xs text-ink-2">{snippet}</pre>
           </div>
         </div>
@@ -299,8 +294,8 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
 
       <RouteSection
         title={t('Analyses de graphique')}
-        intro={t("La bulle IA, en bas à droite du graphique, envoie chaque question, avec le graphique affiché, à une route webhook de Hermes. Hermes lit les bougies, les indicateurs et les tracés par MCP, puis écrit son analyse et ses tracés dans le poste.")}
-        check={{ label: t('Envoyer les questions de la bulle IA à Hermes'), hint: t('Route avec modèle et la compétence flight-desk-analyst.') }}
+        intro={t('Tes questions, posées dans la fenêtre de Hermes, partent par ce webhook avec le graphique à l’écran. Il répond et trace sur le poste.')}
+        check={{ label: t('Envoyer mes questions à Hermes'), hint: t('Appelle le modèle, avec la compétence flight-desk-analyst.') }}
         placeholder={`${HERMES_WEBHOOKS}/flight-desk-analyst`}
         stored={settings.analyses}
         form={form.analyses}
@@ -321,8 +316,8 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
 
       <RouteSection
         title={t("Bilan d'observation")}
-        intro={t("À la fin d'un mois d'observation, le moteur demande une fois son bilan à une route webhook de Hermes, qui lit la période par MCP et l'écrit en note de coaching. Rien n'y part pour chaque trade.")}
-        check={{ label: t("Demander le bilan à Hermes en fin d'observation"), hint: t('Route avec modèle, distincte de celle des alertes.') }}
+        intro={t('À la fin d’un mois d’observation, Hermes relit la période et écrit son bilan. Un seul appel, aucun par trade.')}
+        check={{ label: t("Demander le bilan à Hermes en fin d'observation"), hint: t('Appelle le modèle.') }}
         placeholder={`${HERMES_WEBHOOKS}/flight-desk-coach`}
         stored={settings.reviews}
         form={form.reviews}

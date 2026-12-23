@@ -9,7 +9,7 @@ export function SaveAsDefault({ tool, onSave }: { tool: string | null; onSave: (
   if (!tool) return null;
   return saved ? (
     <span role="status" className="text-2xs text-ink-2">
-      {t('Défaut des nouveaux tracés « {tool} ».', { tool: toolLabel(tool) })}
+      {t('Style enregistré pour les prochains tracés « {tool} ».', { tool: toolLabel(tool) })}
     </span>
   ) : (
     <button

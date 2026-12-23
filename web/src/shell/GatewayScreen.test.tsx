@@ -71,7 +71,7 @@ describe('the login window of IB Gateway', () => {
     login('trader1', 'motdepassé');
     await settle(2000);
     expect(vnc.windows[0]!.keys).toEqual([]);
-    expect(screen.getByText(/Identifiants refusés/).textContent).toMatch(/lettres sans accent/);
+    expect(screen.getByText(/Identifiants non envoyés/).textContent).toMatch(/lettres sans accent/);
   });
 
   it('types a paste, its line end left out, and refuses one with an accent', async () => {

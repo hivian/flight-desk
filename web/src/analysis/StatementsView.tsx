@@ -14,14 +14,14 @@ import { msg, t, translated } from '../../../shared/i18n.ts';
 const BROKER: Record<StatementBroker, { title: string; lead: string; files: string; kinds: Record<FortuneoFile['kind'], string>; empty: string }> = translated({
   fortuneo: {
     title: msg('PEA Fortuneo'),
-    lead: msg('Lu dans les relevés Fortuneo, à part du compte IBKR : rien des deux n’est mélangé. Les positions sont comptées à leur coût, sans cours.'),
+    lead: msg('Lu dans tes relevés Fortuneo, sans mélange avec le compte IBKR. Les positions sont comptées à leur coût, pas au cours du jour.'),
     files: msg('Exports CSV de Fortuneo : opérations sur titres, espèces.'),
     kinds: { titres: msg('Opérations sur titres'), cash: msg('Espèces'), standard: msg('Titres et espèces'), unknown: msg('Inconnu') },
     empty: msg('Aucun relevé. Exporte depuis Fortuneo l’historique des opérations de ton PEA, titres et espèces, au format CSV, puis dépose les fichiers ici ou choisis-les.'),
   },
   degiro: {
     title: 'DeGiro',
-    lead: msg('Lu dans les exports DeGiro, à part du compte IBKR : rien des deux n’est mélangé. Les montants sont en euros, au taux de change de chaque opération ; les positions sont comptées à leur coût, sans cours.'),
+    lead: msg('Lu dans tes exports DeGiro, sans mélange avec le compte IBKR. Les montants sont en euros, au change de chaque opération ; les positions sont comptées à leur coût, pas au cours du jour.'),
     files: msg('Exports CSV de DeGiro, menu Activité : transactions, relevé de compte.'),
     kinds: { titres: msg('Transactions'), cash: msg('Compte'), standard: msg('Transactions et compte'), unknown: msg('Inconnu') },
     empty: msg('Aucun relevé. Exporte depuis DeGiro, menu Activité, les transactions et le relevé de compte au format CSV, puis dépose les fichiers ici ou choisis-les.'),
@@ -100,7 +100,7 @@ export function StatementsView({ broker }: { broker: StatementBroker }) {
                 }}
               />
               {report.operations > 0 && (
-                <a href={`${base}/operations.csv`} download className="btn btn-secondary btn-sm" title={t('Toutes les opérations des relevés, une fois chacune, par date, dans un CSV pour Excel')}>
+                <a href={`${base}/operations.csv`} download className="btn btn-secondary btn-sm" title={t('Toutes les opérations par date, sans doublon, dans un CSV pour Excel')}>
                 {t('Exporter en un CSV')}
                 </a>
               )}
@@ -176,7 +176,7 @@ export function StatementsView({ broker }: { broker: StatementBroker }) {
               </div>
             </Block>
 
-            <Block id="fortuneo-years" title={t('Année par année')} lead={t('Positions au coût en début et en fin d’année. Rendement : résultat net sur le capital engagé, positions de début plus dépôts.')}>
+            <Block id="fortuneo-years" title={t('Année par année')} lead={t('Début et fin : les positions à leur coût. Rendement : le résultat net divisé par les positions de début plus les dépôts.')}>
               <div className="overflow-x-auto">
                 <table className={table}>
                   <thead className="text-2xs text-muted">

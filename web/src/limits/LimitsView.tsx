@@ -22,8 +22,8 @@ const LIMIT_HELP: Record<LimitKind, string> = translated({
 });
 // The day's lock as it stands: what it does to the day's two limits above it.
 const LOCK_HELP = translated({
-  off: msg("Ces deux limites avertissent sans bloquer. Activé, il bloque les nouveaux ordres d'entrée dès que l'une est atteinte, jusqu'à minuit, heure du poste."),
-  on: msg("Dès que l'une de ces deux limites est atteinte, il bloque les nouveaux ordres d'entrée jusqu'à minuit, heure du poste ; sorties, stops et annulations restent permis. Le mois d'observation le suspend."),
+  off: msg('Désactivé, ces deux limites avertissent seulement. Activé, les nouveaux ordres d’entrée sont bloqués dès que l’une est atteinte, jusqu’à minuit (heure du poste).'),
+  on: msg('Dès que l’une de ces deux limites est atteinte, les nouveaux ordres d’entrée sont bloqués jusqu’à minuit (heure du poste). Sorties, stops et annulations passent toujours. Le mois d’observation suspend ce verrou.'),
 });
 // The limits by what they measure: the order alone, the day so far, the account. The day's lock acts on the day's.
 const GROUPS: readonly { title: string; kinds: readonly LimitKind[]; lock?: true }[] = [
@@ -136,7 +136,7 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
         <AnchorNav anchors={ANCHORS} scroller={scroller} />
         <ObservationBanner observation={observation} />
         <div className="grid divide-y divide-rule-strong">
-          <Block id="rules-limits" title={t('Limites de risque')} lead={t('Chaque ordre est contrôlé avec ces seuils : un dépassement avertit et reste noté, seul le verrou du jour bloque. Un changement demande un motif.')}>
+          <Block id="rules-limits" title={t('Limites de risque')} lead={t('Un ordre qui en dépasse une t’avertit et reste noté ; seul le verrou du jour bloque. Un changement demande un motif.')}>
             {GROUPS.map((group) => (
               <section key={group.title} className="grid gap-2">
                 <h3 className="font-bold text-ink">{t(group.title)}</h3>
@@ -167,16 +167,15 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
                     {history ? t('Historique des changements ({count})', { count: history.length }) : t('Historique des changements')}
                   </h2>
                 </span>
-                <span className="max-w-prose pl-5 text-2xs text-ink-2">{t('Chaque changement de limite ou du verrou, avec sa date et son motif.')}</span>
               </summary>
               {historyError ? (
                 <p role="alert" className="mt-3 text-2xs text-critical-ink">
-                  {t('Journal non chargé : {error}', { error: historyError })}
+                  {t('Historique non chargé : {error}', { error: historyError })}
                 </p>
               ) : !history ? (
-                <p className="mt-3 text-2xs text-ink-2">{t('Chargement du journal…')}</p>
+                <p className="mt-3 text-2xs text-ink-2">{t('Chargement de l’historique…')}</p>
               ) : history.length === 0 ? (
-                <p className="mt-3 text-2xs text-ink-2">{t('Aucun changement : les seuils sont ceux du moteur.')}</p>
+                <p className="mt-3 text-2xs text-ink-2">{t('Aucun changement : ce sont les limites de départ.')}</p>
               ) : (
                 <table className="mt-3 w-full border-collapse text-2xs">
                   <thead className="text-ink-2">

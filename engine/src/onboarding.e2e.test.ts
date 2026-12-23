@@ -122,10 +122,10 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     const account = step('Ton compte');
     await account.getByLabel('Prénom').fill('Ada');
     await account.getByLabel(/^Mot de passe/).fill('un mot de passe');
-    await account.getByLabel('Encore une fois').fill('un autre');
+    await account.getByLabel('Confirme le mot de passe').fill('un autre');
     await account.getByRole('button', { name: 'Créer mon compte' }).click();
     await account.getByText('Les deux mots de passe diffèrent.').waitFor();
-    await account.getByLabel('Encore une fois').fill('un mot de passe');
+    await account.getByLabel('Confirme le mot de passe').fill('un mot de passe');
     await shot('02-account');
     await account.getByRole('button', { name: 'Créer mon compte' }).click();
 
@@ -198,7 +198,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.getByRole('button', { name: 'Demander à Hermes' }).click();
     await page.getByRole('button', { name: /Choisir ce que le bouton envoie/ }).click();
     const fundamental = page.getByRole('menuitemradio', { name: /Analyse fondamentale/ });
-    await fundamental.getByText('Demande la clé Eulerpool : Réglages › Données').waitFor();
+    await fundamental.getByText('Demande la clé gratuite d’Eulerpool : Réglages › Données').waitFor();
     await shot('09-fundamental-locked');
     await fundamental.click();
     const settings = page.getByRole('form', { name: 'Fondamentaux (Eulerpool)' });
@@ -213,7 +213,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     const bubble = page.getByRole('button', { name: 'Demander à Hermes' });
     if ((await bubble.getAttribute('aria-expanded')) !== 'true') await bubble.click();
     await page.getByRole('button', { name: /Choisir ce que le bouton envoie/ }).click();
-    await page.getByRole('menuitemradio', { name: /Analyse fondamentale/ }).getByText('Valorisation, croissance, rentabilité').waitFor();
+    await page.getByRole('menuitemradio', { name: /Analyse fondamentale/ }).getByText('Valorisation, croissance, marges, risques').waitFor();
     await page.getByRole('menuitemradio', { name: /Analyse fondamentale/ }).click();
 
     // Another browser: the account exists, it asks for the password, nothing else.

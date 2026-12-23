@@ -96,7 +96,7 @@ describe('the notifications on this device', () => {
     cleanup();
     vi.stubGlobal('isSecureContext', false);
     render(<DeviceForm />);
-    await screen.findByText('Les notifications demandent une adresse en HTTPS.');
+    await screen.findByText('Ouvre le poste par une adresse en HTTPS pour recevoir des notifications.');
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

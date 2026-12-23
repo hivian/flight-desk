@@ -89,7 +89,7 @@ describe('a microphone the browser does not give', () => {
   it('is told plainly: refused, missing, taken by another application, or why else', () => {
     expect(micFailure(new DOMException('', 'NotAllowedError'))).toBe('Micro refusé : autorise-le pour le poste dans le navigateur.');
     expect(micFailure(new DOMException('', 'NotFoundError'))).toBe('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
-    expect(micFailure(new DOMException('', 'NotReadableError'))).toBe('Le micro est pris par une autre application.');
+    expect(micFailure(new DOMException('', 'NotReadableError'))).toBe('Une autre application utilise le micro : ferme-la, puis recommence.');
     expect(micFailure(new Error('boom'))).toBe('Pas de micro utilisable : boom');
   });
 
@@ -100,7 +100,7 @@ describe('a microphone the browser does not give', () => {
     const { result } = renderHook(() => useVoice(view));
     act(() => result.current.talk());
     expect(result.current.state).toBe('off');
-    expect(result.current.error).toBe('Pas de micro sur une page en HTTP : le navigateur ne l’ouvre qu’en HTTPS, ou sur localhost.');
+    expect(result.current.error).toBe('Pas de micro en HTTP : ouvre le poste en HTTPS, ou sur localhost.');
     expect(audio).not.toHaveBeenCalled();
   });
 

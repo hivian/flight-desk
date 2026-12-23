@@ -41,7 +41,7 @@ export function CandleReading({ chart, container, tickOf, canAlert, onAlert }: {
   );
   return (
     <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 border-b border-rule bg-panel px-3 py-1 text-2xs">
-      <div role="status" aria-label={t('Bougie lue')} className="grid grid-cols-2 gap-x-4">
+      <div role="status" aria-label={t('Bougie choisie')} className="grid grid-cols-2 gap-x-4">
         {figure(t('Ouv.'), bar.open)}
         {figure(t('Haut'), bar.high)}
         {figure(t('Clôt.'), bar.close, bar.close >= bar.open ? 'text-good-ink' : 'text-critical-ink')}

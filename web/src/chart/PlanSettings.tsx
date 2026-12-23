@@ -11,7 +11,7 @@ import { msg, t, translated } from '../../../shared/i18n.ts';
 
 const FIGURE_LABEL: Record<PlanFigure, string> = translated({
   prices: msg('Prix'),
-  amounts: msg('Montants projetés'),
+  amounts: msg('Gain et perte prévus'),
   r: 'R',
   percent: msg('% depuis l’entrée'),
   atr: msg('Écart en ATR'),

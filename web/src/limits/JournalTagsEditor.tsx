@@ -80,7 +80,7 @@ export function JournalTagsEditor() {
     <Block
       id="rules-tags"
       title={t('Setups et erreurs')}
-      lead={t('Le setup se choisit dans le ticket, ou après coup dans Trades ; les erreurs se notent dans Trades sur un trade clôturé. La Performance compte chacun, Hermes les lit et peut proposer des erreurs avec son verdict.')}
+      lead={t('Le setup se choisit dans le ticket ou dans Trades, les erreurs se notent dans Trades une fois le trade clôturé. Performance montre le résultat de chacun.')}
     >
       <div className="grid gap-6 desk:grid-cols-2">
         <TagList title={t('Setups')} addLabel={t('Nouveau setup')} placeholder={t('Gap d’ouverture')} tags={tags.setups} onChange={change('setups')} />

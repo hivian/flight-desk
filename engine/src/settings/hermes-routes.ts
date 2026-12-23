@@ -42,12 +42,12 @@ export function registerHermesRoutes(app: FastifyInstance, { hermes, mcp, now }:
   // One message on the alert route as saved, to see it reach Discord.
   app.post(API.testAlert, async (_request, reply) => {
     const target = hermes.alertTarget();
-    if (!target) return reply.code(409).send({ error: t('Active la route des alertes et enregistre-la avant de l’essayer.') });
+    if (!target) return reply.code(409).send({ error: t('Active le webhook des alertes et enregistre-le avant de l’essayer.') });
     const at = now();
     try {
       await hermesNotifier(target, () => at)({ key: `test:${at}`, message: titled(t('Alerte d’essai'), t('Le poste joint Hermes : les alertes arriveront ici.')) });
     } catch (failure) {
-      return reply.code(BEHIND_FAILED).send({ error: t('Hermes n’a pas pris l’alerte : {error}.', { error: messageOf(failure) }) });
+      return reply.code(BEHIND_FAILED).send({ error: t('Hermes n’a pas reçu l’alerte : {error}.', { error: messageOf(failure) }) });
     }
     return reply.code(204).send();
   });

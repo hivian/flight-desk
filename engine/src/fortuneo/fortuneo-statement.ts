@@ -456,7 +456,7 @@ export function fortuneoReport(stored: readonly StoredFile[], broker: StatementB
   const warnings = [
     ...stillCut.map((f) => t("{name} : {cap} lignes exactement, Fortuneo coupe sans doute l'export là. Exporte la suite par périodes plus courtes, elles peuvent se chevaucher.", { name: f.file.name, cap: EXPORT_CAP })),
     ...(broker === 'fortuneo' && statementBalance !== null && cashNow !== null && Math.abs(statementBalance - cashNow) > CASH_TOLERANCE
-      ? [t("Relevé espèces incomplet : son solde ({balance}) ne rejoint pas les versements et les opérations sur titres ({expected}). Les versements et les espèces ne sont sûrs qu'avec le relevé espèces entier.", { balance: formatMoney(statementBalance, CURRENCY), expected: formatMoney(cashNow, CURRENCY) })]
+      ? [t('Relevé espèces incomplet : son solde ({balance}) ne correspond pas aux versements et aux opérations sur titres ({expected}). Versements et espèces restent incertains tant qu’il manque des lignes.', { balance: formatMoney(statementBalance, CURRENCY), expected: formatMoney(cashNow, CURRENCY) })]
       : []),
     ...(unmatched > 0 ? [t('{count} vente sans achat connu : relevé titres incomplet ?', { count: unmatched })] : []),
     ...[...ignored].filter(([label]) => !isSecuritiesOperation(label)).map(([label, n]) => t('{n} × « {label} » : opération non comptée.', { n, label })),

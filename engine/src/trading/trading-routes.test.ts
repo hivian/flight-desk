@@ -34,7 +34,7 @@ const outcomes: [PlaceOrderResult, RegExp][] = [
   [{ kind: 'exit_refused', reason: 'Aucune position AIR à clôturer.' }, /^Aucune position AIR à clôturer\.$/],
   [{ kind: 'exit_unconfirmed', reason: 'timeout' }, /Clôture non confirmée \(timeout\) : vérifie la position/],
   // The trader must know which it is: his stop is back, or the position has none.
-  [{ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 149, restored: true }, /Le stop seul a été reposé à 149/i],
+  [{ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 149, restored: true }, /Le stop seul est remis en place, à 149/],
   [{ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 149, restored: false }, /sans protection, repose un stop/],
   [{ kind: 'rest_failed', reason: 'marge', what: 'stop', price: 149, qty: 20 }, /20 actions restantes \(marge\) : repose-le à 149/],
 ];

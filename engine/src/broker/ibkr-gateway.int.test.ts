@@ -745,7 +745,7 @@ describe('IBKR gateway', () => {
     ib.executions = [{ contract: AIR, execution: { orderId: 77, orderRef: 'ref-filled' } }];
     const { gateway } = await open(ib);
     expect(await gateway.placedUnder('ref-restart')).toEqual(placed);
-    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/à moitié refusé par IBKR \(Inactive\) : vérifie qu'il garde son stop/)]);
+    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/IBKR a refusé une partie de l’ordre .* \(Inactive\) : vérifie que son stop est bien en place/)]);
     expect(await gateway.placedUnder('ref-filled')).toEqual({ brokerOrderId: '77' });
     expect(await gateway.placedUnder('ref-unknown')).toBeNull();
     // Every leg dead: no placed order, a resend places it again.
@@ -778,7 +778,7 @@ describe('IBKR gateway', () => {
     await gateway.syncOrders();
     laterBy(61_000);
     await gateway.syncOrders();
-    const said = [expect.stringMatching(/^L'objectif de AIR attend sans position/), expect.stringMatching(/^Le stop de AIR attend sans position : touché, il en ouvrirait une/)];
+    const said = [expect.stringMatching(/^L'objectif de AIR n’a plus de position à couvrir/), expect.stringMatching(/^Le stop de AIR n’a plus de position à couvrir : en s’exécutant, il en ouvrirait une/)];
     expect(gateway.account().notices?.map((n) => n.message).sort()).toEqual(said);
     await gateway.syncOrders();
     expect(gateway.account().notices).toHaveLength(2);

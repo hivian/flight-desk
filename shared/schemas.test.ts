@@ -10,7 +10,7 @@ const order = { kind: 'simple', clientOrderId: '6f9619ff-8b86-4d01-b42d-00cf4fc9
 const limit = { kind: 'TRADE_RISK_PCT', value: 1, reason: 'Je réduis après trois pertes.' };
 
 const refused: [string, z.ZodType, unknown, RegExp][] = [
-  ['a trailing distance of zero', Trail, { unit: 'amount', value: 0 }, /distance d’un stop suiveur est positive/],
+  ['a trailing distance of zero', Trail, { unit: 'amount', value: 0 }, /distance d’un stop suiveur doit être positive/],
   ['a trailing stop of 100 %', Trail, { unit: 'percent', value: 100 }, /sous 100 %/],
   ['an order without a quantity', SimpleOrderRequest, { ...order, qty: 0 }, /Il faut une quantité/],
   ['a price of zero', OrderChange, { price: 0 }, /prix doit être positif/],
@@ -20,11 +20,11 @@ const refused: [string, z.ZodType, unknown, RegExp][] = [
   ['a reason too long', LimitChange, { ...limit, reason: 'x'.repeat(100_000) }, /Le motif dépasse/],
   ['a Flex query that is no number', FlexChange, { queryId: 'abc' }, /requête Flex est un nombre/],
   ['a Flex token with a space', FlexChange, { queryId: '123456', token: '12345 67890' }, /jeton Flex/],
-  ['a Hermes route that is no address', HermesSettingsChange, { ...hermes, alerts: { enabled: true, url: 'hermes' } }, /Adresse de la route Hermes invalide/],
+  ['a Hermes route that is no address', HermesSettingsChange, { ...hermes, alerts: { enabled: true, url: 'hermes' } }, /Adresse du webhook invalide/],
   ['a route secret too short', HermesSettingsChange, { ...hermes, alerts: { ...route, secret: 'court' } }, /au moins 16 caractères/],
   ['a port the system keeps', HermesSettingsChange, { ...hermes, mcpPort: 80 }, /entre 1024 et 65535/],
   ['a port past the last', HermesSettingsChange, { ...hermes, mcpPort: 70_000 }, /entre 1024 et 65535/],
-  ['Hermes listening on every interface', HermesSettingsChange, { ...hermes, mcpHost: '0.0.0.0' }, /exposeraient le poste au réseau/],
+  ['Hermes listening on every interface', HermesSettingsChange, { ...hermes, mcpHost: '0.0.0.0' }, /ouvrirait le poste à tout le réseau/],
   ['Hermes at a name', HermesSettingsChange, { ...hermes, mcpHost: 'desk.example' }, /Adresse IPv4 attendue/],
   ['a mail server with a path', MailSettingsChange, { ...mail, host: 'smtp.exemple.com/x' }, /serveur SMTP/],
   ['a mail port that is a word', MailSettingsChange, { ...mail, port: 'x' }, /587 ou 465/],

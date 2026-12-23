@@ -39,7 +39,7 @@ describe('the save as default button', () => {
     const { rerender } = render(<LineSettings look={look} {...props} />);
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer par défaut' }));
     expect(onSaveDefault).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status').textContent).toBe('Défaut des nouveaux tracés « Demi-droite horizontale ».');
+    expect(screen.getByRole('status').textContent).toBe('Style enregistré pour les prochains tracés « Demi-droite horizontale ».');
     rerender(<LineSettings look={{ ...look, textPosition: 'below' }} {...props} />);
     expect(screen.getByRole('button', { name: 'Enregistrer par défaut' })).toBeTruthy();
     cleanup();

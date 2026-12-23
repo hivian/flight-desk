@@ -40,7 +40,7 @@ const hashOf = (token: string) => createHash('sha256').update(token).digest();
 const sameEndpoint = (a: McpEndpoint, b: McpEndpoint) => a.enabled === b.enabled && a.host === b.host && a.port === b.port;
 const targetOf = ({ enabled, url, secret }: z.infer<typeof Route>): RouteTarget | null => (enabled && url && secret ? { url, secret } : null);
 
-export const ROUTE_MISSING = msg('Pour prévenir Hermes, donne l’adresse de sa route et son secret.');
+export const ROUTE_MISSING = msg('Pour joindre Hermes, donne l’adresse du webhook et son secret.');
 
 export function createHermesSettings(db: Db, now: () => number) {
   const setting = deskSetting(db, KEY, Stored);

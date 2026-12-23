@@ -145,11 +145,11 @@ describe('AnalysesPanel', () => {
   });
 
   it('shows a request given up as a failure, with its reason', () => {
-    const failed: ChartAnalysis = { ...base, id: 'a4', status: 'failed', answer: 'Sans réponse de Hermes en 30 minutes : demande abandonnée, à relancer.', answeredAt: base.requestedAt + 1 };
+    const failed: ChartAnalysis = { ...base, id: 'a4', status: 'failed', answer: 'Hermes n’a pas répondu en 30 minutes. Relance la demande.', answeredAt: base.requestedAt + 1 };
     render(
       <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[failed]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />,
     );
-    expect(screen.getByRole('alert').textContent).toContain('demande abandonnée');
+    expect(screen.getByRole('alert').textContent).toContain('Relance la demande');
     expect(screen.queryByText('Afficher sur le graphique')).toBeNull();
     expect(screen.getByText(/conversation neuve/)).toBeTruthy();
   });
@@ -166,8 +166,8 @@ describe('AnalysesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fermer le bandeau' }));
     expect(onClose).toHaveBeenCalledOnce();
     cleanup();
-    render(<AnalysisBanner analysis={{ ...done, status: 'failed', answer: 'Sans réponse de Hermes en 30 minutes : demande abandonnée, à relancer.' }} onOpen={onOpen} onClose={onClose} />);
-    expect(screen.getByRole('button', { name: 'Ouvrir l’analyse de SPCX sur le graphique' }).textContent).toContain('Analyse de SPCX abandonnée');
+    render(<AnalysisBanner analysis={{ ...done, status: 'failed', answer: 'Hermes n’a pas répondu en 30 minutes. Relance la demande.' }} onOpen={onOpen} onClose={onClose} />);
+    expect(screen.getByRole('button', { name: 'Ouvrir l’analyse de SPCX sur le graphique' }).textContent).toContain('Pas de réponse de Hermes sur SPCX');
   });
 
   it('names on the bubble what waits there, and toggles the window', () => {

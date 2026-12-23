@@ -7,13 +7,13 @@ import { useEngineData } from '../use-engine.ts';
 
 // What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
 const ALPACA = {
-  adds: msg('La Simulation : un compte d’entraînement sur les vrais cours des actions US, différés de 15 min. Aussi l’onglet News (les titres Benzinga de tes positions et de tes listes).'),
-  free: msg('Un compte Alpaca gratuit suffit : actions US seulement, 30 valeurs en direct, 200 requêtes par minute. Les clés restent sur le moteur du poste, jamais dans le navigateur.'),
+  adds: msg('La Simulation, un compte d’entraînement sur les vrais cours des actions US (différés de 15 min), et l’onglet News, les titres Benzinga sur tes positions et tes listes.'),
+  free: msg('Un compte gratuit suffit : actions US seulement, 30 valeurs en continu, 200 requêtes par minute. Les clés ne vont jamais dans le navigateur.'),
   where: 'https://alpaca.markets',
 };
 const FUNDAMENTALS = {
-  adds: msg('L’analyse fondamentale de Hermes, les indicateurs fondamentaux du graphique (PER, rendement FCF, croissance, marges), les résultats, dividendes et divisions, et les alertes de résultats.'),
-  free: msg('Gratuit : 1 000 requêtes par mois, sans carte ; une valeur en coûte 9 et reste gardée une semaine.'),
+  adds: msg('L’analyse fondamentale de Hermes, les ratios et les marges sur le graphique, les dates de résultats, de dividendes et de splits, et les alertes de résultats.'),
+  free: msg('Gratuit, sans carte bancaire : 1 000 requêtes par mois. Une valeur en prend 9, puis reste gardée une semaine.'),
   where: 'https://eulerpool.com/developers',
 };
 

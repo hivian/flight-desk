@@ -92,7 +92,7 @@ export function AccountNow({ account, now = Date.now() }: { account: Account; no
       }))
     : [];
   return (
-    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={account.simulated ? t('Les chiffres de la Simulation en direct, quelle que soit la période choisie plus bas. Sa marge est celle d’IBKR sur les actions (Reg T) : la moitié d’une position pour l’ouvrir, un quart d’un achat et 30 % d’une vente à découvert pour la garder. Sans intérêts ni frais d’emprunt de titres, sans le levier ×4 du day trading, et sans liquidation forcée : passé la marge de maintenance, elle refuse tout ordre qui ajoute du risque.') : t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
+    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={account.simulated ? t('En direct, quelle que soit la période choisie plus bas. La marge suit la règle d’IBKR pour les actions (Reg T), mais la Simulation ne compte ni intérêts ni frais d’emprunt de titres, et n’a pas le levier ×4 du day trading. Elle ne liquide rien : sous la marge de maintenance, elle refuse tout ordre qui ajoute du risque.') : t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
       <div className="grid gap-6 desk:grid-cols-2">
         <div className="grid content-start gap-0.5">
           <span className="text-2xs text-muted">{t('Valeur nette de liquidation')}</span>
@@ -121,9 +121,9 @@ export function AccountNow({ account, now = Date.now() }: { account: Account; no
                             <Money value={interest.perMonth} currency={currency} /> {t('par mois')}
                           </>
                         ),
-                        note: t('Au rythme d’IBKR : {amount} courus depuis le 1er du mois', { amount: formatMoney(interest.accrued, currency) }),
+                        note: t('Estimé : {amount} courus depuis le 1er du mois', { amount: formatMoney(interest.accrued, currency) }),
                       }
-                    : { label: t('Intérêts de l’emprunt'), value: money(interest.accrued), note: t('Courus, pas encore prélevés (le mois écoulé l’est vers son 3e jour ouvré) ; le coût mensuel s’estime à partir du {day}', { day: PACE_FROM_DAY }) },
+                    : { label: t('Intérêts de l’emprunt'), value: money(interest.accrued), note: t('Courus, pas encore prélevés : IBKR les prend vers le 3e jour ouvré du mois suivant. Le coût mensuel s’estime à partir du {day}.', { day: PACE_FROM_DAY }) },
                 ]
               : []),
             { label: t('P&L latent'), value: signed(balances?.unrealizedPnl), tone: known(balances?.unrealizedPnl) ? signClass(balances.unrealizedPnl) : undefined },

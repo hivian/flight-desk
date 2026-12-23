@@ -98,7 +98,7 @@ describe('a message typed to Hermes', () => {
     expect(down.told[0]).toMatchObject({ status: 'failed', answer: expect.stringMatching(/^Hermes n’a pas répondu : .*500/) });
     const mute = await deskWith({ words: [] });
     await mute.type('Tu es là ?');
-    await vi.waitFor(() => expect(mute.told[0]).toMatchObject({ status: 'failed', answer: expect.stringContaining('aucun mot') }));
+    await vi.waitFor(() => expect(mute.told[0]).toMatchObject({ status: 'failed', answer: expect.stringContaining('réponse vide') }));
 
     const gone = await deskWith({ meanwhile: () => void gone.desk.analyses.clear('AAPL') });
     await gone.type('Oublie');

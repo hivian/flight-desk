@@ -45,12 +45,12 @@ function Ask({ order, account, tickOf, onConfirm, onClose }: Omit<Props, 'order'
         {order.price === null
           ? t('{level} de {qty} actions au marché.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty) })
           : t('{level} de {qty} actions à {price}.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty), price: formatPrice(order.price, tickOf) })}
-        {where} {t('Annulé {where}, il ne revient pas.', { where: atBroker(account?.simulated) })}
+        {where} {t('L’annulation {where} est définitive.', { where: atBroker(account?.simulated) })}
       </p>
-      {order.role === 'entry' && order.bracket !== null && <p className="text-2xs text-ink-2">{t('Son stop et son objectif partent avec elle.')}</p>}
+      {order.role === 'entry' && order.bracket !== null && <p className="text-2xs text-ink-2">{t('Son stop et son objectif sont annulés aussi.')}</p>}
       {alongside.map((o) => (
         <p key={o.id} className="text-2xs text-warning">
-          {t('{level} lié de {qty} part avec lui : {broker} annule les deux ensemble.', { level: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), broker: account?.simulated ? t('la Simulation') : 'IBKR' })}
+          {t('{level} lié de {qty} est annulé aussi : {broker} annule les deux ensemble.', { level: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), broker: account?.simulated ? t('la Simulation') : 'IBKR' })}
         </p>
       ))}
       {exposed > 0 && (

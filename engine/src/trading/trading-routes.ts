@@ -44,11 +44,11 @@ export function orderResponse(result: PlaceOrderResult, side: Side, simulated = 
       return { error: t("Cette clé d'envoi a déjà servi pour un autre ordre.") };
     case 'wrong_account':
       return {
-        error: t("Ordre préparé sur le {account}, et le poste trade l'autre : il n'est pas parti. Repasse sur ce compte pour le renvoyer, ou abandonne-le.", { account: MODE_COPY[result.ordered].account.toLowerCase() }),
+        error: t('Ordre non envoyé : il a été préparé sur un autre compte ({account}). Repasse dessus pour le renvoyer, ou abandonne-le.', { account: MODE_COPY[result.ordered].account.toLowerCase() }),
       };
     case 'stale':
       return {
-        error: t("Ordre d'un autre jour : il ne repart pas, IBKR ne dirait plus s'il était parti. Vérifie dans IBKR (TWS, mobile) s'il a été exécuté, puis abandonne-le."),
+        error: t('Ordre d’un autre jour, non renvoyé : IBKR ne peut plus dire s’il était déjà parti. Vérifie dans IBKR (TWS, mobile) s’il a été exécuté, puis abandonne-le.'),
       };
     case 'offline':
       return { error: t("IBKR est déconnecté : l'ordre n'est pas parti.") };
@@ -60,7 +60,7 @@ export function orderResponse(result: PlaceOrderResult, side: Side, simulated = 
       return {
         error: simulated
           ? t("{what} demande un cours, et la Simulation n'en a pas pour ce titre (Alpaca ne cote que les actions américaines) : l'ordre n'est pas parti.", { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') })
-          : t("{what} demande le cours en temps réel de la dernière minute, et IBKR n'en donne pas (marché fermé, cotations différées ou titre sans échange) : l'ordre n'est pas parti. Prends un ordre limite.", { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') }),
+          : t('{what} demande un cours en temps réel de moins d’une minute, et IBKR n’en donne pas (marché fermé, cotations différées ou titre sans échange). L’ordre n’est pas parti : prends un ordre limite.', { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') }),
       };
     case 'cap':
       return {
@@ -80,13 +80,13 @@ export function orderResponse(result: PlaceOrderResult, side: Side, simulated = 
     case 'pair_failed':
       return {
         error: result.restored
-          ? t("La paire n'a pas été posée ({reason}) ; {what} seul a été reposé à {price}. Rien d'autre n'est parti.", { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject, price: formatQuote(result.price) })
-          : t("La paire n'a pas été posée ({reason}) et {what} seul n'a pas pu être reposé : la position est sans protection, repose un stop.", { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject }),
+          ? t('Le stop et l’objectif n’ont pas pu être posés ensemble ({reason}). {what} seul est remis en place, à {price} ; rien d’autre n’est parti.', { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject, price: formatQuote(result.price) })
+          : t('Le stop et l’objectif n’ont pas pu être posés ensemble ({reason}). {what} n’a pas pu être remis en place : la position est sans protection, repose un stop.', { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject }),
         notPlaced: true,
       };
     case 'rest_failed':
       return {
-        error: t("La paire est posée, mais pas {what} sur les {qty} actions restantes ({reason}) : repose-le à {price}.", { what: LEVEL_COPY[result.what as PlanLevel].subject, qty: result.qty, reason: result.reason, price: formatQuote(result.price) }),
+        error: t('Le stop et l’objectif sont posés ensemble. {what} manque sur les {qty} actions restantes ({reason}) : repose-le à {price}.', { what: LEVEL_COPY[result.what as PlanLevel].subject, qty: result.qty, reason: result.reason, price: formatQuote(result.price) }),
         notPlaced: false,
       };
     case 'broker_error':

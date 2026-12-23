@@ -117,7 +117,7 @@ const trailUnitOptions = () => [
 export function TrailBox({ unit, trail, tickOf, onChange }: { unit: TrailUnit | null; trail: Trail | null; tickOf: TickRule; onChange: (unit: TrailUnit | null) => void }) {
   return (
     <div className="grid gap-1.5">
-      <label className="flex items-center gap-2 text-2xs text-ink-2" title={t('Le stop part de son prix, où le risque est mesuré, puis suit le cours à cette distance quand il va dans ton sens, sans jamais reculer.')}>
+      <label className="flex items-center gap-2 text-2xs text-ink-2" title={t('Le stop part de son prix, puis suit le cours à cette distance tant qu’il va dans ton sens. Il ne recule jamais.')}>
         <input type="checkbox" checked={unit !== null} onChange={(event) => onChange(event.target.checked ? 'amount' : null)} className="accent-[var(--color-set)]" />
         {t(TRAILING_STOP)}
         {trail && <span className="tabular-nums text-muted">{t('à {distance} du cours', { distance: trailText(trail, tickOf) })}</span>}
@@ -141,7 +141,7 @@ type SizeProps = {
 // box is disabled with it, and says why.
 export function OutsideRthBox({ checked, market, onChange }: { checked: boolean; market: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2 text-2xs text-ink-2" title={market ? t('Seuls un ordre limite et un stop limite s’exécutent hors séance.') : t('Exécutable aussi la nuit, en pré-marché et après la clôture, aux heures étendues d’IBKR (21 h – 20 h New York) : la limite et l’objectif ; un stop simple reste en séance.')}>
+    <label className="flex items-center gap-2 text-2xs text-ink-2" title={market ? t('Seuls un ordre limite et un stop limite s’exécutent hors séance.') : t('L’ordre limite et l’objectif peuvent aussi s’exécuter la nuit, avant l’ouverture et après la clôture (21 h à 20 h, New York). Un stop simple ne joue qu’en séance.')}>
       <input type="checkbox" checked={checked && !market} disabled={market} onChange={(event) => onChange(event.target.checked)} className="accent-[var(--color-set)]" />
       {t('Hors séance')}
     </label>
@@ -441,7 +441,7 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
         return otherAccount ? (
           <span className="text-warning">
             {status.message}{' '}
-            {t("Cet ordre a été préparé sur le compte {account} : il ne repart pas sur celui-ci. Repasse sur le compte {account} pour le renvoyer, ou abandonne-le si tu as vérifié chez le courtier qu'il n'est pas parti.", { account: otherAccount })}
+            {t('Cet ordre a été préparé sur le compte {account} : il ne partira pas de celui-ci. Repasse sur le compte {account} pour le renvoyer, ou abandonne-le si tu as vérifié chez le courtier qu’il n’est pas parti.', { account: otherAccount })}
           </span>
         ) : (
           <span className="text-warning">

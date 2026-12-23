@@ -40,17 +40,17 @@ function Ask({ merge, account, tickOf, onConfirm, onClose }: Omit<Props, 'merge'
         {t('Fusionner en un {order} de {qty} ?', { order: word.toLowerCase(), qty: formatCount(qty) })}
       </h2>
       <p className="text-ink-2">
-        {t('{order} {symbol} de {from} + {lower} de {into} : un seul ordre de {qty} actions {price}.', { order: word, symbol: into.symbol, from: formatCount(from.qty), lower: word.toLowerCase(), into: formatCount(into.qty), qty: formatCount(qty), price })}
-        {account ? ` ${MODE_COPY[accountChoice(account)].account}.` : ''} {t('Celui de {qty} est annulé {where}.', { qty: formatCount(from.qty), where })}
+        {t('{order} {symbol} : les ordres de {from} et {into} actions n’en font plus qu’un, de {qty} actions {price}.', { order: word, symbol: into.symbol, from: formatCount(from.qty), into: formatCount(into.qty), qty: formatCount(qty), price })}
+        {account ? ` ${MODE_COPY[accountChoice(account)].account}.` : ''} {t('Celui que tu as déplacé ({qty}) est annulé {where}.', { qty: formatCount(from.qty), where })}
       </p>
       {alongside.map((o) => (
         <p key={o.id} className="text-2xs text-warning">
-          {t('{leg} lié à celui de {qty} est annulé avec lui {where}.', { leg: LEVEL_COPY[o.role].subject, qty: formatCount(from.qty), where })}
+          {t('{leg} lié à l’ordre de {qty} actions est annulé avec lui {where}.', { leg: LEVEL_COPY[o.role].subject, qty: formatCount(from.qty), where })}
         </p>
       ))}
       {shrinking.map((o) => (
         <p key={o.id} role="alert" className="text-2xs text-warning">
-          {t("{leg} lié de {qty}, exécuté, annulera cet ordre {where} : le reste de la position n'aura plus de {order}.", { leg: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), where, order: word.toLowerCase() })}
+          {t('{leg} de {qty} actions, en s’exécutant, annulera cet ordre {where} : le reste de la position n’aura plus de {order}.', { leg: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), where, order: word.toLowerCase() })}
         </p>
       ))}
       <div className="flex justify-end gap-2">
