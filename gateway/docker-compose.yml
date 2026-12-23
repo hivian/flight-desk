@@ -30,7 +30,6 @@ x-gateway-env: &gateway-env
 
 # Both gateways listen on the host loopback only: the flight-desk engine is the only client of their APIs, and relays
 # the live window behind its own session. Never route through Traefik, never add to the Hermes allowlist.
-# The oanda-bot-python stack also names its container ib-gateway and binds 4002, 4001 and 5900: never run it beside this one.
 x-gateway: &gateway
   image: ghcr.io/gnzsnz/ib-gateway:stable
   restart: unless-stopped
