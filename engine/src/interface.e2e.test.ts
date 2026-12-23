@@ -1445,6 +1445,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     };
     await expect.poll(tall).toBe(window.height);
     await expect.poll(() => send.innerText()).toMatch(/Fais défiler jusqu’en bas/);
+    // The order scrolls in its window, never the desk behind it.
+    expect(await phone.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBe(0);
     expect(await send.isDisabled()).toBe(true);
     await pull(-120);
     await expect.poll(tall).toBeGreaterThan(window.height + 150);
