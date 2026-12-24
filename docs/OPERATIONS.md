@@ -170,6 +170,9 @@ The desk reaches the Docker API through `docker-proxy`, an HAProxy on a network 
 | Logs | `docker compose logs -f desk` (or `ib-gateway`, `hermes`, `hermes-setup`) |
 | Update | `git pull && docker compose pull && docker compose up -d --build` |
 | Back up the data | the `desk-data`, `secrets` and `hermes-data` volumes |
+| Try a version first | `scripts/preprod.sh new v0.6.2`, or a branch, or a pull request's number |
+
+`scripts/preprod.sh` runs a second desk beside yours on port 8750, with a folder, volumes and logins of its own. It never opens the live gateway. `new` erases that second desk's data, `update` keeps it, and `direct` puts a working folder's code there without a commit. Run it with no argument for the list.
 
 ## Account history (Flex)
 
