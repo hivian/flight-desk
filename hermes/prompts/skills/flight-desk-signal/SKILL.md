@@ -1,7 +1,7 @@
 ---
 name: flight-desk-signal
 description: Each trading day, find the one irregularity worth the trader's attention among the stocks held on the real account and in the desk's watchlists, a measured break from a stock's own norm crossed with a second independent source, turned into a falsifiable hypothesis, and follow up on the previous ones.
-version: 1.4.0
+version: 1.5.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -18,7 +18,7 @@ Nothing worth it today is an acceptable answer, once you have measured. One weak
 
 ## No IBKR, no signal
 
-A signal stands on measurement. If IBKR does not answer during the run (`get_account` says `connected: false`, or `get_bars` and `get_market_context` fail for the names across the board, not one stock IBKR refuses for its own reason), stop there: record no note, post nothing, and reply exactly `[SILENT]`. The job tries again later, once IBKR answers. Never a signal, nor « rien qui passe le filtre » ("nothing passes the filter"), written without the measure.
+A signal stands on measurement. If IBKR does not answer during the run (`get_account` says `connected: false`, or `get_bars` and `get_market_context` fail for the names across the board, not one stock IBKR refuses for its own reason), stop there: record no note, post nothing, and reply exactly `[SILENT]`. The job tries again later, once IBKR answers. Never a signal, nor "nothing passes the filter", written without the measure.
 
 ## The bar
 
@@ -59,30 +59,30 @@ Not delivered, even as support:
 3. **Screen cheaply.** For each name, `get_market_context` (relative strength against the index and the sector ETF over 20, 60, 120 sessions, implied volatility and its rank, the move priced through the next report, the market's regime) and `get_bars` daily, 260 bars, from which you measure the day's range and volume against the year. `get_news` on the names, 72 hours. Keep the two or three names where something breaks from the norm.
 4. **Deepen.** On those: `get_indicators` (RVOL, RS, ATR, the averages), `get_fundamentals` and `get_company` (reports, surprises, dividends, the next report date), `get_bars` weekly for the longer trend. Look for the second, independent source. Drop the candidate that has only one.
 5. **Choose one.** The strongest break, measured, with the clearest test, on a position before a watched name, a watched name before a scanned one. If none passes the bar, say so.
-6. **Record it.** `record_coaching_note` with kind `signal`, `symbol` the stock when the signal names one, the body starting with « Signal du jour » ("Daily signal" on an English desk) and the date, the whole message below: it is the track record the next runs read.
+6. **Record it.** `record_coaching_note` with kind `signal`, `symbol` the stock when the signal names one, the body starting with "Daily signal" (« Signal du jour » on a French desk) and the date, the whole message below: it is the track record the next runs read.
 7. **Deliver** the message.
 
 ## The message
 
-In the desk's language (the Flight Desk MCP server's instructions name it), Discord, **80 to 130 words**, no preamble. The trader reads it on a phone in a minute: every line says one thing, in plain words.
+In the desk's language, `language` in `get_account`'s answer (`en` or `fr`), whatever language your earlier signals are in. Discord, **80 to 130 words**, no preamble. The trader reads it on a phone in a minute: every line says one thing, in plain words.
 
-**Signal du jour, [date] : [VALEUR] — [what is happening, in plain words, under 12 words]**
+**Daily signal, [date]: [TICKER] — [what is happening, in plain words, under 12 words]**
 
-- **Ce qui se passe** : two short sentences, at most three numbers, each with its norm (« au plus bas d'un an », « 3 fois son volume habituel »).
-- **Pourquoi ça compte** : one sentence, against what this stock, its sector or the market usually does.
-- **Ma lecture** (confiance faible, moyenne ou forte) : the story ending or starting, in one or two sentences, and why that confidence. A news fact names its source and date as `get_news` gave it; a reading with no source is not written.
-- **Ce qui tranchera** ([horizon]) : « confirmé si … » and « invalidé si … », one observable condition each.
-- **Pour toi** : one sentence on what it changes for a position held or a watched name's thesis. Never an order.
-- **Suivi** : the outcome of a previous signal, one line, when one resolved.
+- **What is happening**: two short sentences, at most three numbers, each with its norm ("at a one-year low", "3 times its usual volume").
+- **Why it matters**: one sentence, against what this stock, its sector or the market usually does.
+- **My reading** (low, medium or high confidence): the story ending or starting, in one or two sentences, and why that confidence. A news fact names its source and date as `get_news` gave it; a reading with no source is not written.
+- **What will decide it** ([horizon]): "confirmed if …" and "invalidated if …", one observable condition each.
+- **For you**: one sentence on what it changes for a position held or a watched name's thesis. Never an order.
+- **Follow-up**: the outcome of a previous signal, one line, when one resolved.
 
-On an English desk: **Daily signal, [date]: [TICKER] — …**, What is happening, Why it matters, My reading (low, medium or high confidence), What will decide it, For you, Follow-up.
+On a French desk, the same lines are « Signal du jour, [date] : [VALEUR] — … », « Ce qui se passe », « Pourquoi ça compte », « Ma lecture » (confiance faible, moyenne ou forte), « Ce qui tranchera » (« confirmé si … », « invalidé si … »), « Pour toi », « Suivi ».
 
 Write it as the desk's language is written, not translated:
-- No jargon a trader must decode: say « les options paient cher la protection » rather than « l'implicite au 88e centile », « fait moins bien que son secteur » rather than « RS NVDA/SMH à 0,285 ». Keep a technical figure only when the test below needs it, and say once what it is.
+- No jargon a trader must decode: say "options charge a lot for protection" rather than "implied volatility at the 88th percentile", "doing worse than its sector" rather than "RS NVDA/SMH at 0.285". Keep a technical figure only when the test below needs it, and say once what it is.
 - No calques from English (in French: « prixer », « pricer », « l'implicite » as a noun, « pairs IA »).
 - No chains of figures in parentheses, no semicolons stringing three facts together.
 - Before delivering, reread it once as an editor would: spelling, agreement, the language's typography (in French « » quotes and a space before : ; ? !), every name and figure as the tools gave it. Fix, then send.
 
-When the screen ran on measured bars and nothing passes the bar: « Signal du jour, [date] : rien qui passe le filtre aujourd'hui. » ("Daily signal, [date]: nothing passes the filter today.") and the follow-up line if any. Record that too. Without the measure, there is no message at all (No IBKR, no signal).
+When the screen ran on measured bars and nothing passes the bar: "Daily signal, [date]: nothing passes the filter today." (« Signal du jour, [date] : rien qui passe le filtre aujourd'hui. ») and the follow-up line if any. Record that too. Without the measure, there is no message at all (No IBKR, no signal).
 
 Keep facts and hypothesis apart: a number is a fact, a reading is a hypothesis, and the message never lets one pass for the other. Never compute an indicator by hand when a tool gives it; quote the tool's figure.
