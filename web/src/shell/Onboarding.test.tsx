@@ -262,6 +262,26 @@ describe('the desk run whole by Docker Compose', () => {
     expect(document.body.innerHTML).not.toContain('pass word');
   });
 
+  it('waits as long as the engine for an account slow to open, then says why it did not', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    let session: object = { authenticated: true, mode: null, switching: null, failure: 'No account opened at start.' };
+    engine({
+      [`GET ${API.stackSettings}`]: () => json(stack({ configured: true, login: 'ada42' })),
+      [`GET ${API.session}`]: () => json(session),
+      [`POST ${API.accountSwitch}`]: () => json((session = { ...session, switching: 'paper', failure: null }), 202),
+    });
+    render(<NoAccount failure={null} />);
+    await settle();
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('radio', { name: /^Paper account/ }));
+    await act(() => vi.advanceTimersByTimeAsync(120_000));
+    expect(screen.getByText('Switching…')).toBeTruthy();
+    session = { ...session, switching: null, failure: 'IB Gateway is not answering.' };
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.getByRole('alert').textContent).toBe('IB Gateway is not answering.');
+    expect(screen.queryByText('Switching…')).toBeNull();
+  });
+
   it('asks the login again when IBKR refuses it, and says why; Continue stays on one typed and not sent', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
     const calls = engine({

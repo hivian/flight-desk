@@ -292,24 +292,40 @@ function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
   const [session, setSession] = useState<SessionState | null>(null);
   const [switching, setSwitching] = useState<AccountChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => void getJson<SessionState>(API.session).then(setSession, () => undefined), []);
+  // Asked until the engine is done opening the account, as the account menu does: minutes, the first time IB Gateway
+  // connects. No answer, it is swapping its server. On the new account the page starts again, back at this step.
+  const follow = async (mode: AccountChoice) => {
+    setSwitching(mode);
+    for (;;) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const next = await getJson<SessionState>(API.session).catch(() => null);
+      if (!next || next.switching) continue;
+      if (!next.failure) return location.reload();
+      setError(next.failure);
+      return setSwitching(null);
+    }
+  };
+  useEffect(() => {
+    getJson<SessionState>(API.session).then(
+      (now) => {
+        setSession(now);
+        // The page reloaded while an account opens.
+        if (now.switching) void follow(now.switching);
+      },
+      () => undefined,
+    );
+  }, []);
   const pick = (mode: AccountChoice) => {
     if (mode === session?.mode) return;
     setSwitching(mode);
     setError(null);
-    postJson(API.accountSwitch, { mode })
-      .then(async () => {
-        // The engine opens the account again: asked until it is on the one chosen.
-        for (let tries = 0; tries < 40; tries++) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
-          const next = await getJson<SessionState>(API.session).catch(() => null);
-          if (next?.failure) return setError(next.failure);
-          // On the new account: the page starts again on it, as the account menu does, back at this step.
-          if (next?.mode === mode && !next.switching) return location.reload();
-        }
-      })
-      .catch((failure: unknown) => setError(errorText(failure)))
-      .finally(() => setSwitching(null));
+    postJson(API.accountSwitch, { mode }).then(
+      () => follow(mode),
+      (failure: unknown) => {
+        setError(errorText(failure));
+        setSwitching(null);
+      },
+    );
   };
   // Run by Docker Compose: the paper account opens once its login is given below.
   const ibkr = stack.status?.ibkr;

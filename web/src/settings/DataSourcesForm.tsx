@@ -188,7 +188,7 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
                 required
                 value={values[name] ?? ''}
                 onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
-                className="field px-2 py-1.5 font-mono text-xs"
+                className="field w-full px-2 py-1.5 font-mono text-xs"
               />
             </label>
           ))}

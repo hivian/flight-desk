@@ -17,6 +17,7 @@ const refused: [string, z.ZodType, unknown, RegExp][] = [
   ['a drawing set without a name', DrawingSetInput, { name: ' ', symbol: 'AIR', lastPrice: null }, /Give the drawing set a name\./],
   ['a drawing set with a name too long', DrawingSetInput, { name: 'x'.repeat(500), symbol: 'AIR', lastPrice: null }, /Name too long: .* characters at most\./],
   ['a limit changed without saying why', LimitChange, { ...limit, reason: '' }, /Write why/],
+  ['a risk past the whole account', LimitChange, { ...limit, value: 500 }, /cannot go past 100%/],
   ['a reason too long', LimitChange, { ...limit, reason: 'x'.repeat(100_000) }, /The reason exceeds/],
   ['a Flex query that is no number', FlexChange, { queryId: 'abc' }, /The Flex query id is a number\./],
   ['a Flex token with a space', FlexChange, { queryId: '123456', token: '12345.67890' }, /Flex token/],
