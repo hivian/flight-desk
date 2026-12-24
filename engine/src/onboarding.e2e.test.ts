@@ -18,7 +18,7 @@ import { checkEulerpoolKey } from './fundamentals/eulerpool.ts';
 import { buildAccountlessServer, buildServer } from './server.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
-import { checkAnthropicKey, createDockerStack } from './settings/docker-stack.ts';
+import { checkAnthropicKey, createDockerStack, journalHermesSetup } from './settings/docker-stack.ts';
 import { createPrefStore } from './settings/pref-store.ts';
 import { createWebhookSettings } from './settings/webhook-settings.ts';
 import { ScriptedBroker } from './test-fixtures.ts';
@@ -153,6 +153,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       mcpPort: 8652,
       log: () => undefined,
       sleep: (ms) => new Promise((done) => setTimeout(done, ms / 30)),
+      hermesAnswers: async () => true,
     });
     const shell = {
       auth: createDeskAuth(join(dir, 'desk-auth.json'), Date.now),
@@ -188,6 +189,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
         const account = broker.account.bind(broker);
         broker.account = () => ({ ...account(), simulated: mode === 'sim', mode: mode === 'live' ? 'live' : 'paper' });
         const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { lists, fundamentalsReady: () => keys.eulerpool() !== null });
+        journalHermesSetup(stack, desk.coaching, () => undefined, Date.now);
         return listen(mode, () => buildServer({ ...desk, ...shell }));
       },
       idle: () => listen(null, () => buildAccountlessServer({ ...shell, prefs: createPrefStore(lists), now: Date.now })),
@@ -374,6 +376,9 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       await page.setViewportSize(VIEWPORT);
     };
     const refusal = (field: Locator) => field.evaluate((input: HTMLInputElement) => [input === document.activeElement, input.validationMessage]);
+    // This browser remembers a desk made before at the same address, in its light theme.
+    await page.evaluate(() => localStorage.setItem('flight-desk:theme', 'light'));
+    await page.reload();
     await step('Welcome').getByRole('button', { name: 'Get started' }).click();
 
     // The account: a password too short, then the engine away.
@@ -442,6 +447,12 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // Found again by a page reloaded.
     await page.reload();
     await broker.getByRole('alert').getByText('IBKR refuses this login').waitFor();
+    // Not taken, the gateway's log not telling why: both reasons are said.
+    outside.gatewayLog = 'IBC: detected dialog entitled: Gateway; event=Opened';
+    await logIn('not the password either');
+    await login.getByRole('alert').getByText(/IBKR did not take this login.*maintenance/).waitFor();
+    expect(await login.getByLabel('Username').inputValue()).toBe('ada42');
+    await fitsPhone('stack-06-login-not-taken');
     // The same user logged in elsewhere: said too, and the login asked again.
     outside.gatewayLog = 'IBC: detected dialog entitled: Existing session detected; event=Opened';
     await logIn('the password');
@@ -543,11 +554,17 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await claude.getByRole('button', { name: 'Change' }).click();
     await claude.getByLabel('Claude API key').fill(CLAUDE);
     await next(data);
-    await ready.getByText('Starting, a few minutes…').waitFor();
-    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Paper account', '0.5%', 'Off', 'On', 'Starting, a few minutes…', 'On']);
+    await ready.getByText('Ready in a few minutes').waitFor();
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Paper account', '0.5%', 'Off', 'On', 'Ready in a few minutes', 'On']);
     expect(await page.content()).not.toMatch(new RegExp([EULERPOOL, CLAUDE, RIGHT_HOOK].join('|')));
     await ready.getByRole('button', { name: 'Open the desk' }).click();
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    expect(await page.locator('html').getAttribute('data-theme')).toBe('dark');
+    // Hermes' setup, failed then done, is in the journal.
+    await page.getByRole('radio', { name: /^Journal/ }).click();
+    await page.getByText('Hermes is set up and ready.').waitFor();
+    await page.getByText('Hermes could not be set up. Hermes\' setup failed (code 1)').waitFor();
+    await shot('stack-13-journal');
     // The same card in Settings: the login kept, then given again and found in use elsewhere.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const kept = page.getByRole('form', { name: 'IBKR paper account' });

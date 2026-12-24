@@ -61,14 +61,18 @@ export function atLoginWindow(log: string): boolean {
 // user's session elsewhere (IBKR takes one a user). The last one its log tells, null since the gateway started again.
 const REFUSED = /IBC: detected (?:dialog|frame) entitled: .*(?:Login failed|Unrecognized Username or Password|Too many failed login attempts)/i;
 const IN_USE = /IBC: detected (?:dialog|frame) entitled: Existing session detected/i;
+// IB Gateway's own message window, "Connection to server failed": a wrong password as much as IBKR's maintenance, the log
+// having its title alone. Once logged in, it says other things.
+const NOT_TAKEN = /IBC: detected dialog entitled: Gateway; event=Opened/;
 const STARTED = /IBC: Starting Gateway/;
-export function loginAnswer(log: string): 'taken' | 'refused' | 'inUse' | null {
+export function loginAnswer(log: string): 'taken' | 'refused' | 'inUse' | 'failed' | null {
   let answer: ReturnType<typeof loginAnswer> = null;
   for (const line of log.split('\n')) {
     if (STARTED.test(line)) answer = null;
     else if (LOGGED_IN.test(line)) answer = 'taken';
     else if (REFUSED.test(line)) answer = 'refused';
     else if (IN_USE.test(line)) answer = 'inUse';
+    else if (NOT_TAKEN.test(line) && answer !== 'taken') answer = 'failed';
   }
   return answer;
 }

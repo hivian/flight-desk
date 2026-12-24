@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
+import { isIncognito, setIncognito } from '../incognito.ts';
 import { DataSourcesForm } from '../settings/DataSourcesForm.tsx';
+import { setThemeChoice } from '../theme.ts';
 import { NoAccount, OnboardingSteps, SetupScreen } from './Onboarding.tsx';
 
 type Call = { url: string; method: string; body: unknown };
@@ -38,6 +40,10 @@ describe('the desk’s first opening', () => {
   it('welcomes, then creates the one account, its two passwords matching, and opens the steps after it', async () => {
     const calls = engine({ [`POST ${API.setup}`]: noContent, [`PUT ${API.prefs}/onboarding`]: noContent });
     const created = vi.fn();
+    // Kept by this browser from a desk made before at the same address: a new one starts without it.
+    setThemeChoice('light');
+    setIncognito(true);
+    localStorage.setItem('flight-desk:plans', '{"SAP":{}}');
     render(<SetupScreen onCreated={created} />);
     expect(screen.getByRole('heading', { name: 'Welcome' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
@@ -57,6 +63,7 @@ describe('the desk’s first opening', () => {
     expect(calls.find((call) => call.url === `${API.prefs}/onboarding`)?.body).toEqual({ step: 'broker' });
     expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'broker' });
     expect(created).toHaveBeenCalledOnce();
+    expect([document.documentElement.dataset.theme, isIncognito(), localStorage.getItem('flight-desk:plans')]).toEqual(['dark', false, null]);
   });
 
   it('says the engine’s refusal', async () => {
@@ -395,8 +402,8 @@ describe('the desk run whole by Docker Compose', () => {
 
   it.each([
     ['no key given', {}, null, 'No key'],
-    ['a key given a moment ago', { configured: true, state: 'applying' }, 1, 'Starting, a few minutes…'],
-    ['a key given, Hermes not heard yet', { configured: true }, null, 'Starting, a few minutes…'],
+    ['a key given a moment ago', { configured: true, state: 'applying' }, 1, 'Ready in a few minutes'],
+    ['a key given, Hermes not heard yet', { configured: true }, null, 'Ready in a few minutes'],
     ['Hermes there', { configured: true }, 1, 'Connected'],
     ['his setup failed', { configured: true, state: 'failed', error: 'no' }, 1, 'Failed: Settings › Hermes'],
   ])('says where Hermes stands on the summary: %s', async (_, hermes, lastCallAt, said) => {
@@ -425,5 +432,26 @@ describe('the desk run whole by Docker Compose', () => {
     await settle();
     expect(calls.find((call) => call.url === API.stackHermes)?.body).toEqual({ anthropicKey: 'sk-ant-api03-abcdefghij' });
     expect(model.textContent).toContain('Hermes is restarting, a few minutes…');
+  });
+
+  it('says every key refused at once, each on its card, and stays on the step', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'data' }));
+    engine({
+      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
+      [`GET ${API.hermesSettings}`]: () => json({ mcp: { status: { lastCallAt: null } } }),
+      [`GET ${API.stackSettings}`]: () => json(stack({})),
+      [`PUT ${API.dataSettings}`]: () => json({ error: 'Eulerpool refuses this key.' }, 422),
+      [`PUT ${API.stackHermes}`]: () => json({ error: 'Anthropic refuses this key.' }, 422),
+    });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    const eulerpool = screen.getByRole('form', { name: 'Fundamentals (Eulerpool)' });
+    const claude = screen.getByRole('form', { name: 'Hermes, the AI assistant' });
+    for (const card of [eulerpool, claude]) fireEvent.change(card.querySelector('input')!, { target: { value: 'not-the-right-key' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+    await settle();
+    expect([eulerpool.textContent, claude.textContent]).toEqual([expect.stringContaining('Eulerpool refuses this key.'), expect.stringContaining('Anthropic refuses this key.')]);
+    expect(screen.getByRole('heading', { name: 'Data, Hermes and alerts' })).toBeTruthy();
   });
 });

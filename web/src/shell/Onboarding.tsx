@@ -6,9 +6,11 @@ import { z } from 'zod';
 import { ACCOUNT_CHOICES, FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type DeskAccountChange, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus, type WebhookStatus } from '../../../shared/schemas.ts';
 import { ApiError, errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, formatPct, parseDecimal } from '../format.ts';
+import { setIncognito } from '../incognito.ts';
 import { DataSourcesForm, StepSaves, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
 import { WebhookForm } from '../settings/WebhookForm.tsx';
+import { setThemeChoice } from '../theme.ts';
 import { useEngineData } from '../use-engine.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 import { LiveLogin } from './AccountSwitcher.tsx';
@@ -88,8 +90,8 @@ function Plate({ title, lead, children, footer, onNext, next = 'Continue', waiti
     if (busy || waiting) return;
     setBusy(true);
     let saved = true;
-    // A copy: each card gives its save again at every render.
-    for (const save of Array.from(saves)) saved = saved && (await save());
+    // A copy: each card gives its save again at every render. All are tried, so every refusal is said at once.
+    for (const save of Array.from(saves)) saved = (await save()) && saved;
     setBusy(false);
     if (saved) onNext?.();
   };
@@ -161,7 +163,15 @@ function AccountStep({ created = false, onBack, onDone }: { created?: boolean; o
       : postJson(API.setup, { name, password });
     send
       // Signed in: the rest of the onboarding, from the broker, comes over the desk.
-      .then(() => (created ? undefined : keepStep('broker')))
+      .then(() => {
+        if (created) return;
+        // A desk just made starts afresh: what this browser kept of one made before at the same address (its theme, its
+        // plans, its chart) is not this one's.
+        localStorage.clear();
+        setThemeChoice('dark');
+        setIncognito(false);
+        return keepStep('broker');
+      })
       .then(onDone, (failure: unknown) => setError(errorText(failure)))
       .finally(() => setBusy(false));
   };
@@ -553,7 +563,7 @@ function hermesRow(stack: StackStatus | null, hermes: HermesSettings | null): { 
   if (stack && !stack.hermes.configured) return { value: 'No key', on: false };
   if (stack?.hermes.state === 'failed') return { value: 'Failed: Settings › Hermes', on: false };
   if (isLinked(hermes) && stack?.hermes.state !== 'applying') return { value: 'Connected', on: true };
-  return stack ? { value: 'Starting, a few minutes…', on: false } : { value: 'Not connected yet', on: false };
+  return stack ? { value: 'Ready in a few minutes', on: false } : { value: 'Not connected yet', on: false };
 }
 
 // Hermes, the AI assistant: his Claude key where Docker Compose runs him, else whether he is there and where to start.

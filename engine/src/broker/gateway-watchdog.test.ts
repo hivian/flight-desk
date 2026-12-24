@@ -52,6 +52,11 @@ describe('the live gateway watchdog', () => {
     expect(loginAnswer(log('Login has completed', 'Starting Gateway', elsewhere))).toBe('inUse');
     expect(loginAnswer(log(elsewhere, 'Login has completed'))).toBe('taken');
     expect(loginAnswer(log('Login has completed', 'Starting Gateway'))).toBeNull();
+    // A wrong password as much as IBKR's maintenance (24 and 20 Dec. 2026): the log has the window's title alone.
+    const message = 'detected dialog entitled: Gateway; event=Opened';
+    expect(loginAnswer(log('Starting Gateway', 'detected frame entitled: IBKR Gateway; event=Opened', message, 'GATEWAY'))).toBe('failed');
+    // The same window says other things once logged in.
+    expect(loginAnswer(log('Starting Gateway', 'Login has completed', message))).toBe('taken');
   });
 
   it('restarts the container once per stuck restart, and tells it', async () => {
