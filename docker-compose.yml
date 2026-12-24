@@ -32,9 +32,12 @@ x-gateway: &gateway
     - bash
     - -c
     - |
+      # Restarted by the desk on the login it just wrote, it stops at once: left to see that login first, it would log in
+      # twice, and IBKR locks an account after a few refusals.
+      trap 'exit 0' TERM
       for file in $$WAIT_FOR; do
         [ -s "/run/fd-secrets/$$file" ] || echo "Waiting for $$file: the desk's page asks for it."
-        until [ -s "/run/fd-secrets/$$file" ]; do sleep 5; done
+        until [ -s "/run/fd-secrets/$$file" ]; do sleep 5 & wait $$!; done
       done
       [ "$$TRADING_MODE" = paper ] && export TWS_USERID="$$(cat /run/fd-secrets/tws_userid)"
       sed -i 's/^CommandServerPort=0\r\?$$/CommandServerPort=7462\r/' /home/ibgateway/ibc/config.ini.tmpl
