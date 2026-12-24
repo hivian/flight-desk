@@ -18,8 +18,8 @@ const AIR_DETAILS = {
   minTick: 0.01,
   // Open all week round the clock: whatever the hour the tests run, a trade is in the regular session.
   liquidHours: Array.from({ length: 21 }, (_, i) => {
-    const day = new Date(Date.now() + (i - 10) * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '');
-    return `${day}:0000-${day}:2359`;
+    const day = (ahead: number) => new Date(Date.now() + (i - 10 + ahead) * 86_400_000).toISOString().slice(0, 10).replaceAll('-', '');
+    return `${day(0)}:0000-${day(1)}:0000`;
   }).join(';'),
   timeZoneId: 'Europe/Paris',
   secIdList: [{ tag: 'ISIN', value: 'NL0000235190' }],

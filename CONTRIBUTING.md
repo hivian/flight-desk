@@ -58,6 +58,9 @@ npm run test:e2e    # Chromium against the engine and the tests' broker (npx pla
 Tests are told apart by their file name: `*.test.ts(x)` for pure logic and React views, `*.int.test.ts` for a real
 database, socket or server, `*.e2e.test.ts` for the browser, `*.paper.test.ts` for the IBKR paper account.
 
+To try your change in the whole Docker install, run `scripts/preprod.sh new` once, then `scripts/preprod.sh direct` after
+each edit ([Run by Docker Compose](./docs/OPERATIONS.md#run-by-docker-compose)).
+
 ## Conventions
 
 - **TypeScript strict**, no build step on the engine: Node 24 runs the `.ts` files directly.
