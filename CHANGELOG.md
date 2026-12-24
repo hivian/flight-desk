@@ -1,5 +1,52 @@
 # Changelog
 
+## [0.6.3](https://github.com/hivian/flight-desk/compare/v0.6.2...v0.6.3) (2026-12-24)
+
+
+### Features
+
+* an analysis asked by voice is announced in one sentence, then summed up on request ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* choose whether Hermes draws on the chart by himself or waits for you ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* go back up to the welcome during the setup, and correct the desk's name or password ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* hermes only serves the desk, the Home Assistant voice route is removed ([a8edcd5](https://github.com/hivian/flight-desk/commit/a8edcd5da32a6a4906f3dcd2390e30003feb077b))
+* Hermes records Sunday's summary, with its context and agenda, in the journal ([47af630](https://github.com/hivian/flight-desk/commit/47af6305f8619a566f665e1bc60001338cd6c9bb))
+* Hermes' Discord bot is removed; paste a webhook in Settings › Notifications to keep getting messages there ([47af630](https://github.com/hivian/flight-desk/commit/47af6305f8619a566f665e1bc60001338cd6c9bb))
+* **hermes:** ask for a Claude key alone, tried before it is kept ([#182](https://github.com/hivian/flight-desk/issues/182)) ([6d8d34f](https://github.com/hivian/flight-desk/commit/6d8d34f168cf5f37271d892c9b2d527656932126))
+* notifications go to a webhook of yours, on Discord, Slack or Mattermost, tried before it is kept ([47af630](https://github.com/hivian/flight-desk/commit/47af6305f8619a566f665e1bc60001338cd6c9bb))
+* say in Settings whether the voice is installed, and how to add it ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* start the setup with the broker, and open the paper, live or Simulation account from it ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* tell in the journal when Hermes is ready, or why his setup failed ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* the desk and Hermes speak English only ([a8edcd5](https://github.com/hivian/flight-desk/commit/a8edcd5da32a6a4906f3dcd2390e30003feb077b))
+* the setup tries the IBKR paper login and the Eulerpool key before keeping them ([d25d68b](https://github.com/hivian/flight-desk/commit/d25d68bb8abef48f4f69564f1fc402fb3513b7fb))
+* the welcome no longer asks for a theme nor a language, a new desk opens dark ([a8edcd5](https://github.com/hivian/flight-desk/commit/a8edcd5da32a6a4906f3dcd2390e30003feb077b))
+* try a version on a second desk, beside yours ([#189](https://github.com/hivian/flight-desk/issues/189)) ([8738e2e](https://github.com/hivian/flight-desk/commit/8738e2e84c944b7418def7b1b36fe3d32ef80efc))
+
+
+### Bug fixes
+
+* ask for Alpaca's keys once, and show the Key ID as typed ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* **docker:** start again in seconds, deliver the daily signal without Discord, give Hermes the market's sessions ([#178](https://github.com/hivian/flight-desk/issues/178)) ([8153034](https://github.com/hivian/flight-desk/commit/81530343ec4f4aff7fa71151ec3a61c9fb8edc98))
+* find the indicator template of a fundamental analysis under its English name ([a8edcd5](https://github.com/hivian/flight-desk/commit/a8edcd5da32a6a4906f3dcd2390e30003feb077b))
+* **hermes:** close a failed analysis at once, and say why in plain words ([#180](https://github.com/hivian/flight-desk/issues/180)) ([e2f85f8](https://github.com/hivian/flight-desk/commit/e2f85f888fc0077fdd9b4e6e12b85596bd2e08a3))
+* keep the IB Gateways out of Hermes' reach under Docker Compose, and Hermes without a shell in conversations ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* keep the IBKR username when a login is refused ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* log in to the paper account once, not twice, when its login is given ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* no account menu during the setup ([d25d68b](https://github.com/hivian/flight-desk/commit/d25d68bb8abef48f4f69564f1fc402fb3513b7fb))
+* **onboarding:** keep the steps going with no account open, and say where Hermes is ([#177](https://github.com/hivian/flight-desk/issues/177)) ([18766c3](https://github.com/hivian/flight-desk/commit/18766c350fea353d0ba14e43e9391cf872d5010c))
+* open dark until a theme is chosen in Settings ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* **phone:** change the unit of time while an order is prepared, no blue ring under a finger ([#181](https://github.com/hivian/flight-desk/issues/181)) ([ceb0667](https://github.com/hivian/flight-desk/commit/ceb06671120a6e06bb2d064bacaf4b5f6385e93f))
+* put a note about no stock under Conversations in the journal ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* read a typed 12,000 as twelve thousand, not twelve ([a8edcd5](https://github.com/hivian/flight-desk/commit/a8edcd5da32a6a4906f3dcd2390e30003feb077b))
+* say at once when IBKR does not take the paper login ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* say at once when the IBKR user is already logged in elsewhere ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* say every refused key of the setup at once ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* say where the paper login really stands, after a restart too ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* show an analysis whole on the chart, and take it off with the same button ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+* start a new desk in the dark theme, without the settings a former one left in the browser ([08c4e8c](https://github.com/hivian/flight-desk/commit/08c4e8c9968cf667947e5cdfbcd1b19797e522a0))
+* the setup keeps what was typed when going on, and stops on a missing or refused key ([d25d68b](https://github.com/hivian/flight-desk/commit/d25d68bb8abef48f4f69564f1fc402fb3513b7fb))
+* the setup waits for a slow account and says each error ([#186](https://github.com/hivian/flight-desk/issues/186)) ([1865747](https://github.com/hivian/flight-desk/commit/18657471c004cd5c26db63eb0784fa9388af4d78))
+* try an IBKR login again, change it or remove it after a failure ([7b10caf](https://github.com/hivian/flight-desk/commit/7b10caf620aa61e9124164316fed3bb60ef03d2d))
+
 ## [0.6.2](https://github.com/hivian/flight-desk/compare/v0.6.1...v0.6.2) (2026-12-24)
 
 
