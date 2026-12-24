@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deskTimeZone, zonedTime } from '../../../shared/time.ts';
-import { atLoginWindow, createGatewayWatchdog, stuckRestart } from './gateway-watchdog.ts';
+import { atLoginWindow, createGatewayWatchdog, loginAnswer, stuckRestart } from './gateway-watchdog.ts';
 
 // The live gateway's log as IBC writes it, around a daily restart.
 const AT = (h: number, m: number, s = 0) => zonedTime(deskTimeZone, 2026, 11, 14, h, m, s);
@@ -41,6 +41,22 @@ describe('the live gateway watchdog', () => {
     expect(atLoginWindow([window, loggedIn, STUCK].join('\n'))).toBe(false);
     expect(atLoginWindow([window, loggedIn, window].join('\n'))).toBe(true);
     expect(atLoginWindow('')).toBe(false);
+  });
+
+  it('reads IBKR’s last answer to a login, a gateway started again having none yet', () => {
+    const log = (...lines: string[]) => lines.map((line) => `2026-12-24 08:00:04:663 IBC: ${line}`).join('\n');
+    const elsewhere = 'detected dialog entitled: Existing session detected; event=Opened';
+    expect(loginAnswer(log('Starting Gateway', 'Click button: Paper Log In'))).toBeNull();
+    expect(loginAnswer(log('Starting Gateway', 'Login has completed'))).toBe('taken');
+    expect(loginAnswer(log('Starting Gateway', 'detected dialog entitled: Login failed; event=Opened'))).toBe('refused');
+    expect(loginAnswer(log('Login has completed', 'Starting Gateway', elsewhere))).toBe('inUse');
+    expect(loginAnswer(log(elsewhere, 'Login has completed'))).toBe('taken');
+    expect(loginAnswer(log('Login has completed', 'Starting Gateway'))).toBeNull();
+    // A wrong password as much as IBKR's maintenance (24 and 20 Dec. 2026): the log has the window's title alone.
+    const message = 'detected dialog entitled: Gateway; event=Opened';
+    expect(loginAnswer(log('Starting Gateway', 'detected frame entitled: IBKR Gateway; event=Opened', message, 'GATEWAY'))).toBe('failed');
+    // The same window says other things once logged in.
+    expect(loginAnswer(log('Starting Gateway', 'Login has completed', message))).toBe('taken');
   });
 
   it('restarts the container once per stuck restart, and tells it', async () => {

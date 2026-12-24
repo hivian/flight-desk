@@ -75,14 +75,4 @@ describe('the account menu', () => {
     rerender(<AccountSwitcher mode="sim" connected feed={{ ...feed, state: 'offline' }} />);
     expect(badge()).toBe('Simulationstream cut');
   });
-
-  it('with no account open, says so and offers the three', async () => {
-    engine(false);
-    render(<AccountSwitcher mode={null} connected={false} />);
-    await settle();
-    expect(screen.getByText('No account')).toBeTruthy();
-    expect(entries()).toHaveLength(3);
-    expect(screen.getAllByRole('menuitemradio', { hidden: true }).every((item) => item.getAttribute('aria-checked') === 'false')).toBe(true);
-    expect(screen.queryByRole('menuitem', { name: 'Log out', hidden: true })).toBeNull();
-  });
 });

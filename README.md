@@ -64,9 +64,9 @@ docker compose up -d
 ```
 
 The first start builds the desk, a few minutes. Open **http://localhost:8650** as soon as `docker compose ps` shows the
-desk healthy: the command itself returns a few minutes later, once Hermes is set up. The page creates the desk's account
-and asks for your IBKR **paper** login and your Claude key; they stay on your machine. The
-live account opens from the account menu, in IB Gateway's window. `COMPOSE_PROFILES=voice` in an `.env` beside the
+desk healthy: the command itself returns a few minutes later, once Hermes is set up. The page creates the desk's account,
+then opens the one you pick: IBKR **paper** (its login), **live** (you log in to IBKR yourself, in IB Gateway's window)
+or the Simulation (free Alpaca keys). Your logins and your Claude key stay on your machine. `COMPOSE_PROFILES=voice` in an `.env` beside the
 compose file adds the voice at the desk (about 4 GB of memory more). To update: `git pull && docker compose pull &&
 docker compose up -d --build`. To run the engine as a service on a Linux machine, the day-to-day commands and the data
 sources: [docs/OPERATIONS.md](./docs/OPERATIONS.md#as-a-service-on-linux).

@@ -57,10 +57,25 @@ export function atLoginWindow(log: string): boolean {
   return atWindow;
 }
 
-// IBKR's answer to a login, once IBC gave it: taken, or refused in the window IB Gateway then opens. Null while neither
-// is in the log.
+// IBKR's answer to a login, once IBC gave it: taken, or, in the window IB Gateway then opens, refused or held by the
+// user's session elsewhere (IBKR takes one a user). The last one its log tells, null since the gateway started again.
 const REFUSED = /IBC: detected (?:dialog|frame) entitled: .*(?:Login failed|Unrecognized Username or Password|Too many failed login attempts)/i;
-export const loginAnswer = (log: string): 'taken' | 'refused' | null => (LOGGED_IN.test(log) ? 'taken' : REFUSED.test(log) ? 'refused' : null);
+const IN_USE = /IBC: detected (?:dialog|frame) entitled: Existing session detected/i;
+// IB Gateway's own message window, "Connection to server failed": a wrong password as much as IBKR's maintenance, the log
+// having its title alone. Once logged in, it says other things.
+const NOT_TAKEN = /IBC: detected dialog entitled: Gateway; event=Opened/;
+const STARTED = /IBC: Starting Gateway/;
+export function loginAnswer(log: string): 'taken' | 'refused' | 'inUse' | 'failed' | null {
+  let answer: ReturnType<typeof loginAnswer> = null;
+  for (const line of log.split('\n')) {
+    if (STARTED.test(line)) answer = null;
+    else if (LOGGED_IN.test(line)) answer = 'taken';
+    else if (REFUSED.test(line)) answer = 'refused';
+    else if (IN_USE.test(line)) answer = 'inUse';
+    else if (NOT_TAKEN.test(line) && answer !== 'taken') answer = 'failed';
+  }
+  return answer;
+}
 
 type Deps = {
   container: string;

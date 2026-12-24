@@ -89,6 +89,15 @@ export function createDeskAuth(file: string, now: () => number) {
       setDeskPassword(file, password, name);
       return { kind: 'ok', token: open(now()) };
     },
+    rename(name: string): void {
+      writeFileSync(file, JSON.stringify({ ...stored(), name }), { mode: OWNER_ONLY });
+    },
+    // A new password closes every session but the one given back, for the page that changed it.
+    replace(name: string, password: string): string {
+      setDeskPassword(file, password, name);
+      sessions.clear();
+      return open(now());
+    },
     login(password: string, from: string): LoginResult {
       const at = now();
       const lockedUntil = tries.get(from)?.lockedUntil ?? 0;

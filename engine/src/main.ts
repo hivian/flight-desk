@@ -7,7 +7,7 @@ import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/text.ts';
-import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace, type PriceAlert } from '../../shared/schemas.ts';
+import { ACCOUNT_CHOICES, type AccountChoice, type CoachingNote, type DeskAlert, type NoticeKind, type NoticePlace, type PriceAlert } from '../../shared/schemas.ts';
 import { alertKind, noteKind, wants } from '../../shared/notices.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
@@ -53,7 +53,7 @@ import { createMailSettings } from './settings/mail-settings.ts';
 import { createWebhookSettings } from './settings/webhook-settings.ts';
 import { webhookNotifier } from './monitor/webhook.ts';
 import type { Alert } from './monitor/alerts.ts';
-import { checkAnthropicKey, controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
+import { checkAnthropicKey, controlAddress, createDockerStack, journalHermesSetup, ownAddress } from './settings/docker-stack.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
@@ -203,8 +203,8 @@ const shellOptions = {
   allowedHosts: localHostnames(config.extraAllowedHosts),
 };
 
-const LIVE_NOT_CONNECTED = 'Live account not connected: pick it in the account menu to open its IB Gateway window.';
-// Without a place: the page says where the keys go (below on the page with no account, Settings › Data elsewhere).
+const LIVE_NOT_CONNECTED = 'Live account not connected: pick it to log in to IBKR.';
+// Without a place: the page says where the keys go (under the account picked, Settings › Data elsewhere).
 const SIM_NEEDS_KEYS = 'The Simulation needs free Alpaca keys.';
 
 type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };
@@ -341,10 +341,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
     // A note as Hermes wrote it, and a finished analysis in brief, go to the trader's webhook too; of Sunday's notes, the
     // summary alone, which has a line on each stock.
-    onNote: (note) => {
-      pushes.push(STREAM_EVENT.note, note);
-      if (note.kind !== 'note' || !note.symbol) post(noteKind(note.kind), { key: `note:${note.id}`, message: note.body });
-    },
+    onNote,
     onAnalysis: (analysis) => {
       pushes.push(STREAM_EVENT.analysis, analysis);
       if (analysis.status === 'done') post('analysis', { key: `analysis-done:${analysis.id}`, message: analysisBrief(analysis) });
@@ -352,6 +349,10 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   });
   // What the trader takes away from the pages (Settings › Notifications), read as each one leaves.
   const wanted = (place: NoticePlace, kind: NoticeKind) => wants(desk.prefs.get('notifications'), place, kind);
+  function onNote(note: CoachingNote): void {
+    pushes.push(STREAM_EVENT.note, note);
+    if (note.kind !== 'note' || !note.symbol) post(noteKind(note.kind), { key: `note:${note.id}`, message: note.body });
+  }
   // Posted once to the trader's webhook, when it is set and takes that kind.
   // ponytail: not tried again when the webhook does not answer; the journal has it.
   function post(kind: NoticeKind, message: Alert): void {
@@ -393,6 +394,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     const host = ownAddress(config.dockerUrl ? await controlAddress(new URL(config.dockerUrl).hostname) : null);
     if (!host) app.log.warn('No address of the desk found for Hermes: its MCP stays as the settings give it.');
     else if (stack.adopt(hermes, host)) app.log.info(`Hermes linked to the desk: MCP on ${host}:${MCP_PORT}, routes and token from Docker Compose.`);
+    journalHermesSetup(stack, desk.coaching, onNote, Date.now);
   }
   const opened = await mcp.apply(hermes.current().mcp);
   if (opened.error) app.log.warn(`MCP for Hermes: ${opened.error}`);
@@ -535,6 +537,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     stop: async () => {
       snapshotLive();
       followedStocks = () => NO_STOCKS;
+      stack?.onHermes(null);
       dropBroker();
       for (const timer of timers.desk) clearInterval(timer);
       await Promise.allSettled(inFlight);

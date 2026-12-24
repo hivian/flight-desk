@@ -3,39 +3,39 @@ import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
 import { LIMIT_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import { z } from 'zod';
-import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus, type WebhookStatus } from '../../../shared/schemas.ts';
-import { errorText, getJson, postJson, putJson } from '../api.ts';
+import { ACCOUNT_CHOICES, FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type DeskAccountChange, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus, type WebhookStatus } from '../../../shared/schemas.ts';
+import { ApiError, errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, formatPct, parseDecimal } from '../format.ts';
+import { setIncognito } from '../incognito.ts';
 import { DataSourcesForm, StepSaves, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
 import { WebhookForm } from '../settings/WebhookForm.tsx';
+import { setThemeChoice } from '../theme.ts';
 import { useEngineData } from '../use-engine.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
-import { AccountSwitcher } from './AccountSwitcher.tsx';
+import { LiveLogin } from './AccountSwitcher.tsx';
 import { Backdrop } from './Backdrop.tsx';
 import { Logo, Wordmark } from './Brand.tsx';
-import { OPEN_SETTINGS } from './open-settings.ts';
 
-// The desk's first opening, from the welcome to the chart: the account (a first name and a
-// password: the one account of this desk), then Alpaca's keys (the Simulation's market), the broker, the limits and
-// the optional sources, each of these four to be left for later. The first two come before the account exists, on the
-// night panel of the login screen; the others once signed in, over the desk, kept as a preference so that a reload
-// comes back to the same step.
-const ONBOARDING_STEPS = ['welcome', 'account', 'alpaca', 'broker', 'limits', 'data', 'ready'] as const;
+// The desk's first opening, from the welcome to the chart: the account (a first name and a password: the one account of
+// this desk), then the broker, the limits and the optional sources. The first two come before the account exists, on the
+// night panel of the login screen; the others once signed in, over the desk, kept as a preference so that a reload comes
+// back to the same step. On each step one white button, at the same place, goes on; Back leads up to the welcome.
+const ONBOARDING_STEPS = ['welcome', 'account', 'broker', 'limits', 'data', 'ready'] as const;
 type Step = (typeof ONBOARDING_STEPS)[number];
 const STEP_LABEL: Record<Step, string> = {
   welcome: 'Welcome',
   account: 'Account',
-  alpaca: 'Alpaca',
   broker: 'Broker',
   limits: 'Limits',
   data: 'Data',
   ready: 'Ready',
 };
 
-// The preference: the step reached after the account, or done. A desk set up before the onboarding has none: done.
+// The preference: the step reached, or done; the first two when the trader came back to them. A desk set up before the
+// onboarding has none: done.
 const STORAGE_KEY = 'flight-desk:onboarding';
-const Onboarding = z.object({ step: z.enum(['alpaca', 'broker', 'limits', 'data', 'ready', 'done']) });
+const Onboarding = z.object({ step: z.enum(['welcome', 'account', 'broker', 'limits', 'data', 'ready', 'done']) });
 type Onboarding = z.infer<typeof Onboarding>;
 const DONE: Onboarding = { step: 'done' };
 const parse = (stored: unknown): Onboarding => Onboarding.safeParse(stored).data ?? DONE;
@@ -46,14 +46,12 @@ const load = (): Onboarding => {
     return DONE;
   }
 };
+// Kept before the page starts again on another server: for this browser and the engine.
+const keepStep = (step: Onboarding['step']) => {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ step } satisfies Onboarding));
+  return putJson(`${API.prefs}/onboarding`, { step } satisfies Onboarding).catch(() => undefined);
+};
 const useOnboarding = () => useRemotePrefs<Onboarding>('onboarding', STORAGE_KEY, load, parse);
-
-// The account menu on the pages with no account open: the only way to the real one. The page below leaves its height free.
-const AccountMenu = () => (
-  <div className="absolute top-3 right-4 z-10">
-    <AccountSwitcher mode={null} connected={false} />
-  </div>
-);
 
 // The panel every step stands on: the night sky, the steps on top, the step's plate.
 function Panel({ step, children }: { step: Step; children: ReactNode }) {
@@ -82,17 +80,18 @@ function Panel({ step, children }: { step: Step; children: ReactNode }) {
   );
 }
 
-type PlateProps = { title: string; lead: ReactNode; children?: ReactNode; footer?: ReactNode; onNext?: () => void; waiting?: boolean };
-// onNext: the step's Continue. What was typed in its cards is tried and saved first; one refused or half filled keeps
-// the trader on it. waiting: something else is needed before.
-function Plate({ title, lead, children, footer, onNext, waiting = false }: PlateProps) {
+type PlateProps = { title: string; lead: ReactNode; children?: ReactNode; footer?: ReactNode; onNext?: () => void; next?: string; waiting?: boolean };
+// onNext: the step's one button, `next` its words. What was typed in its cards is tried and saved first; one refused or
+// half filled keeps the trader on it. waiting: something is under way, said by the button.
+function Plate({ title, lead, children, footer, onNext, next = 'Continue', waiting = false }: PlateProps) {
   const [saves] = useState(() => new Set<() => Promise<boolean>>());
   const [busy, setBusy] = useState(false);
   const goOn = async () => {
+    if (busy || waiting) return;
     setBusy(true);
     let saved = true;
-    // A copy: each card gives its save again at every render.
-    for (const save of Array.from(saves)) saved = saved && (await save());
+    // A copy: each card gives its save again at every render. All are tried, so every refusal is said at once.
+    for (const save of Array.from(saves)) saved = (await save()) && saved;
     setBusy(false);
     if (saved) onNext?.();
   };
@@ -102,13 +101,13 @@ function Plate({ title, lead, children, footer, onNext, waiting = false }: Plate
         <h2 className="text-xl font-bold text-ink">{title}</h2>
         <p className="max-w-prose text-sm text-ink-2">{lead}</p>
       </div>
-      <StepSaves value={onNext ? saves : null}>{children}</StepSaves>
+      <StepSaves value={onNext ? { saves, goOn: () => void goOn() } : null}>{children}</StepSaves>
       {(footer || onNext) && (
         <div className="flex flex-wrap items-center justify-end gap-3">
           {footer}
           {onNext && (
-            <button type="button" disabled={waiting || busy} className="btn btn-primary px-6 py-2.5" onClick={() => void goOn()}>
-              {busy ? 'Checking…' : 'Continue'}
+            <button type="button" disabled={busy || waiting} className="btn btn-primary px-6 py-2.5" onClick={() => void goOn()}>
+              {busy && !waiting ? 'Checking…' : next}
             </button>
           )}
         </div>
@@ -120,7 +119,7 @@ function Plate({ title, lead, children, footer, onNext, waiting = false }: Plate
 // Before the account: the welcome, then the account itself.
 export function SetupScreen({ onCreated }: { onCreated: () => void }) {
   const [step, setStep] = useState<'welcome' | 'account'>('welcome');
-  return step === 'welcome' ? <Welcome onNext={() => setStep('account')} /> : <AccountStep onBack={() => setStep('welcome')} onCreated={onCreated} />;
+  return step === 'welcome' ? <Welcome onNext={() => setStep('account')} /> : <AccountStep onBack={() => setStep('welcome')} onDone={onCreated} />;
 }
 
 function Welcome({ onNext }: { onNext: () => void }) {
@@ -134,7 +133,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
       </header>
       <Plate
         title="Welcome"
-        lead="Your trading desk for Interactive Brokers, with the risk checked before every order. Setup takes two minutes."
+        lead="Your trading desk for Interactive Brokers. Setup takes two minutes."
         footer={
           <button type="button" autoFocus className="btn btn-primary px-6 py-2.5" onClick={onNext}>
             Get started
@@ -145,8 +144,10 @@ function Welcome({ onNext }: { onNext: () => void }) {
   );
 }
 
-function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () => void }) {
+// The account created, then corrected by who comes back to it: its name, and its password with the current one.
+function AccountStep({ created = false, onBack, onDone }: { created?: boolean; onBack: () => void; onDone: () => void }) {
   const [name, setName] = useState('');
+  const [current, setCurrent] = useState('');
   const [password, setPassword] = useState('');
   const [again, setAgain] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -157,15 +158,26 @@ function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () 
     if (password !== again) return setError('The two passwords differ.');
     setBusy(true);
     setError(null);
-    postJson(API.setup, { name, password })
-      // Signed in: the rest of the onboarding, from Alpaca's keys, comes over the desk.
+    const send = created
+      ? putJson(API.deskAccount, { name, ...(password && { password, current }) } satisfies DeskAccountChange)
+      : postJson(API.setup, { name, password });
+    send
+      // Signed in: the rest of the onboarding, from the broker, comes over the desk.
       .then(() => {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ step: 'alpaca' } satisfies Onboarding));
-        return putJson(`${API.prefs}/onboarding`, { step: 'alpaca' } satisfies Onboarding).catch(() => undefined);
+        if (created) return;
+        // A desk just made starts afresh: what this browser kept of one made before at the same address (its theme, its
+        // plans, its chart) is not this one's.
+        localStorage.clear();
+        setThemeChoice('dark');
+        setIncognito(false);
+        return keepStep('broker');
       })
-      .then(onCreated, (failure: unknown) => setError(errorText(failure)))
+      .then(onDone, (failure: unknown) => setError(errorText(failure)))
       .finally(() => setBusy(false));
   };
+  useEffect(() => {
+    if (created) getJson<SessionState>(API.session).then((session) => setName(session.name ?? ''), () => undefined);
+  }, [created]);
   return (
     <Panel step="account">
       <form onSubmit={submit} aria-busy={busy}>
@@ -178,7 +190,7 @@ function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () 
                 Back
               </button>
               <button type="submit" className="btn btn-primary px-6 py-2.5">
-                {busy ? 'Creating…' : 'Create my account'}
+                {created ? 'Continue' : busy ? 'Creating…' : 'Create my account'}
               </button>
             </>
           }
@@ -188,13 +200,18 @@ function AccountStep({ onBack, onCreated }: { onBack: () => void; onCreated: () 
               <input autoFocus required maxLength={40} autoComplete="given-name" value={name} onChange={(event) => setName(event.target.value)} className="field py-2.5" />
             </Field>
             <div className="grid gap-3 desk:grid-cols-2">
-              <Field label="Password" hint="At least 8 characters.">
-                <input type="password" required minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="field py-2.5" />
+              <Field label={created ? 'New password' : 'Password'} hint={created ? 'Empty: yours is kept.' : 'At least 8 characters.'}>
+                <input type="password" required={!created} minLength={8} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} className="field py-2.5" />
               </Field>
               <Field label="Confirm the password">
-                <input type="password" required minLength={8} autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} className="field py-2.5" />
+                <input type="password" required={!created || password !== ''} minLength={8} autoComplete="new-password" value={again} onChange={(event) => setAgain(event.target.value)} className="field py-2.5" />
               </Field>
             </div>
+            {created && password && (
+              <Field label="Current password">
+                <input type="password" required autoComplete="current-password" value={current} onChange={(event) => setCurrent(event.target.value)} className="field py-2.5" />
+              </Field>
+            )}
             <p role="alert" className="min-h-5 text-sm text-critical-ink">
               {error}
             </p>
@@ -217,15 +234,21 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
   );
 }
 
-// After the account: the broker, the limits, the optional sources, then the summary. Each but the summary can wait.
+// The steps up to the broker's, for who is signed in: each one back leads to the one before, up to the welcome.
+function FirstSteps({ step, go }: { step: Onboarding['step']; go: (step: Onboarding['step']) => void }) {
+  if (step === 'welcome') return <Welcome onNext={() => go('account')} />;
+  if (step === 'account') return <AccountStep created onBack={() => go('welcome')} onDone={() => go('broker')} />;
+  return <BrokerStep onBack={() => go('account')} onNext={() => go('limits')} />;
+}
+
+// After the account: the broker, the limits, the optional sources, then the summary.
 export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig: LimitConfig | null; onLimitsChanged: (config: LimitConfig) => void }) {
   const [{ step }, setOnboarding] = useOnboarding();
   const go = (next: Onboarding['step']) => setOnboarding({ step: next });
   if (step === 'done') return null;
   return (
     <div role="dialog" aria-modal="true" aria-label="Desk setup" className="fixed inset-0 z-[60]">
-      {step === 'alpaca' && <AlpacaStep onNext={() => go('broker')} />}
-      {step === 'broker' && <BrokerStep onBack={() => go('alpaca')} onNext={() => go('limits')} />}
+      {(step === 'welcome' || step === 'account' || step === 'broker') && <FirstSteps step={step} go={go} />}
       {step === 'limits' && <LimitsStep config={limitConfig} onChanged={onLimitsChanged} onBack={() => go('broker')} onNext={() => go('data')} />}
       {step === 'data' && <DataStep onBack={() => go('limits')} onNext={() => go('ready')} />}
       {step === 'ready' && <ReadyStep limitConfig={limitConfig} onBack={() => go('data')} onDone={() => go('done')} />}
@@ -233,74 +256,55 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
   );
 }
 
-// Alpaca's keys, which open the Simulation: optional, given later in Settings › Data as well.
-function AlpacaStep({ onNext }: { onNext: () => void }) {
-  return (
-    <Panel step="alpaca">
-      <Plate
-        title="Alpaca keys"
-        lead="Optional: without them, the desk trades on IBKR only. Leave them empty to add them later in Settings › Data."
-        onNext={onNext}
-      >
-        <DataSourcesForm only="alpaca" />
-      </Plate>
-    </Panel>
-  );
-}
-
 const BROKER_LEAD: Record<AccountChoice, string> = {
   sim: 'Practise on real US stock prices (Alpaca, 15 minutes delayed) with simulated money. No IBKR account needed.',
   paper: 'Your IBKR paper account, through IB Gateway: real prices, simulated money. The best place to practise your method.',
-  live: 'Real money. It opens from the account menu, once you log in to IBKR in IB Gateway’s window.',
+  live: 'Real money. You log in to IBKR yourself, in IB Gateway’s window.',
 };
 
-// `opened` false: no account is open yet, and one has to be for the steps after this one. Left for later (a trader with
-// a real account alone), the page with no account and its menu takes over, and the steps go on once one is open.
-function BrokerStep({ opened = true, onBack, onNext }: { opened?: boolean; onBack: () => void; onNext: () => void }) {
+const BROKER_OPEN: Record<AccountChoice, string> = { sim: 'Open the Simulation', paper: 'Open the paper account', live: 'Open the live account' };
+
+function BrokerStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   return (
     <Panel step="broker">
-      <Plate
-        title="Your broker"
-        lead={opened ? 'You can switch at any time from the account menu, top right.' : 'Open an account to go on. You can switch at any time from the account menu.'}
-        onNext={onNext}
-        waiting={!opened}
-        footer={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={onBack}>
-              Back
-            </button>
-            {!opened && (
-              <button type="button" className="btn btn-secondary" onClick={onNext}>
-                Later
-              </button>
-            )}
-          </>
-        }
-      >
-        <BrokerChoice />
-      </Plate>
+      <BrokerPlate title="Your broker" lead="Pick the account the desk opens on. You can switch at any time." onBack={onBack} onNext={onNext} onOpened={() => keepStep('limits')} />
     </Panel>
   );
 }
 
-// The three accounts as cards, the one open checked: a pick opens it and the page starts again on it. The Simulation
-// waits for Alpaca's keys (keysBelow: their form is under the cards), the real account for the account menu, where its
-// IBKR login window opens.
-function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
+// The three accounts as cards: the one picked says below what it is missing (Alpaca's keys for the Simulation, its IBKR
+// login for the paper account), and the plate's button opens it; the real one through IB Gateway's window, for its
+// login. Open, the page starts again on it. failure: why none opened at the start, once one had what it needs.
+type BrokerPlateProps = { title: string; lead: string; failure?: string | null; onBack?: () => void; onNext?: () => void; onOpened?: () => Promise<unknown> };
+function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: BrokerPlateProps) {
   const stack = useStack();
   const alpacaKeys = useDataSources()?.news.configured ?? false;
   const [session, setSession] = useState<SessionState | null>(null);
+  const [asked, setAsked] = useState<AccountChoice | null>(null);
   const [switching, setSwitching] = useState<AccountChoice | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Left for another step while the account opens: the page still starts again on it, at the step the trader is on.
+  const left = useRef(false);
+  useEffect(
+    () => () => {
+      left.current = true;
+    },
+    [],
+  );
   // Asked until the engine is done opening the account, as the account menu does: minutes, the first time IB Gateway
-  // connects. No answer, it is swapping its server. On the new account the page starts again, back at this step.
+  // connects. No answer, it is swapping its server.
   const follow = async (mode: AccountChoice) => {
+    setAsked(mode);
     setSwitching(mode);
     for (;;) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       const next = await getJson<SessionState>(API.session).catch(() => null);
       if (!next || next.switching) continue;
-      if (!next.failure) return location.reload();
+      if (!next.failure) {
+        if (!left.current) await onOpened?.();
+        return location.reload();
+      }
       setError(next.failure);
       return setSwitching(null);
     }
@@ -315,99 +319,135 @@ function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
       () => undefined,
     );
   }, []);
-  const pick = (mode: AccountChoice) => {
-    if (mode === session?.mode) return;
+  const open = (mode: AccountChoice) => {
+    setAsked(mode);
     setSwitching(mode);
     setError(null);
-    postJson(API.accountSwitch, { mode }).then(
+    postJson(API.accountSwitch, { mode, confirmLive: mode === 'live' }).then(
       () => follow(mode),
       (failure: unknown) => {
-        setError(errorText(failure));
         setSwitching(null);
+        if (failure instanceof ApiError && failure.body.needsLogin) setLoggingIn(true);
+        else setError(errorText(failure));
       },
     );
   };
-  // Run by Docker Compose: the paper account opens once its login is given below.
+  // Run by Docker Compose: IB Gateway logs in to the paper account, which then opens by itself, unless another was
+  // picked meanwhile.
   const ibkr = stack.status?.ibkr;
-  const loggingIn = ibkr?.state === 'applying';
-  let paperNote: string | null = 'Needs IB Gateway on the desk’s machine, installed with Docker Compose or ./setup.sh.';
-  if (session?.mode === 'paper') paperNote = null;
-  else if (loggingIn) paperNote = 'Opens once IBKR has taken its login, below.';
-  else if (ibkr) paperNote = ibkr.configured ? 'Ready to open.' : 'Log in to it below first.';
-  const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
-    { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? 'Needs free Alpaca keys, below.' : 'Needs Alpaca’s free keys, one step back.' },
-    { mode: 'paper', available: !ibkr || (ibkr.configured && !loggingIn), note: paperNote },
-    { mode: 'live', available: false, note: 'Later, from the account menu.' },
-  ];
+  const paperLogin = ibkr?.state === 'applying';
+  const loginFailed = ibkr?.state === 'failed';
+  const noLogin = ibkr !== undefined && (!ibkr.configured || loginFailed);
+  // A login that failed, found by a page just loaded: picked, for its reason to show and another to be given.
+  useEffect(() => {
+    if (loginFailed) setAsked((now) => now ?? 'paper');
+  }, [loginFailed]);
+  const awaited = useRef(false);
+  useEffect(() => {
+    if (awaited.current && !paperLogin && !noLogin && (asked ?? session?.mode ?? 'paper') === 'paper') open('paper');
+    awaited.current = paperLogin;
+  }, [paperLogin]);
+  let paperNeeds: string | null = null;
+  if (noLogin) paperNeeds = 'Needs your IBKR paper login.';
+  else if (!ibkr && session && session.mode !== 'paper') paperNeeds = 'Needs IB Gateway on the desk’s machine, installed with Docker Compose or ./setup.sh.';
+  const needs: Record<AccountChoice, string | null> = { paper: paperNeeds, live: null, sim: alpacaKeys ? null : 'Needs free Alpaca keys.' };
+  const picked = asked ?? session?.mode ?? (paperLogin ? 'paper' : null);
+  const already = picked !== null && picked === session?.mode;
+  // What the account picked asks for comes under the cards, below the edge of a phone: brought into view.
+  const asks = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    asks.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asked]);
+  let next = 'Continue';
+  if (switching) next = 'Opening…';
+  else if (picked === 'paper' && paperLogin) next = 'Logging in…';
+  else if (picked === 'paper' && noLogin) next = 'Log in';
+  else if (picked && !already) next = BROKER_OPEN[picked];
   return (
     <>
-      <div role="radiogroup" aria-label="Desk account" className="grid gap-3 desk:grid-cols-3">
-        {cards.map(({ mode, available, note }) => {
-          const chosen = session?.mode === mode;
-          return (
+      <Plate
+        title={title}
+        lead={lead}
+        next={next}
+        waiting={switching !== null || (picked === 'paper' && paperLogin)}
+        onNext={picked ? () => (already ? onNext?.() : open(picked)) : undefined}
+        footer={
+          onBack && (
+            <button type="button" className="btn btn-secondary" onClick={onBack}>
+              Back
+            </button>
+          )
+        }
+      >
+        {failure && !(noLogin && !alpacaKeys) && <p className="text-2xs whitespace-pre-line text-muted">{failure}</p>}
+        <div role="radiogroup" aria-label="Desk account" className="grid gap-3 desk:grid-cols-3">
+          {ACCOUNT_CHOICES.map((mode) => (
             <button
               key={mode}
               type="button"
               role="radio"
-              aria-checked={chosen}
-              disabled={!available || switching !== null}
-              onClick={() => pick(mode)}
-              className={`grid content-start gap-2 rounded-control border p-4 text-left transition-colors ${chosen ? 'border-set bg-[#13324a]' : 'border-rule hover:border-ink-2'} disabled:cursor-default ${available ? '' : 'opacity-70'}`}
+              aria-checked={picked === mode}
+              disabled={switching !== null}
+              onClick={() => {
+                setAsked(mode);
+                setError(null);
+              }}
+              className={`grid content-start gap-2 rounded-control border p-4 text-left transition-colors ${picked === mode ? 'border-set bg-[#13324a]' : 'border-rule hover:border-ink-2'} disabled:cursor-default`}
             >
               <span className="flex items-center justify-between gap-2">
                 <span className="font-bold text-ink">{MODE_COPY[mode].account}</span>
-                {chosen && <span className="text-2xs text-set">{switching === null ? 'Chosen' : ''}</span>}
-                {switching === mode && <span className="text-2xs text-muted">Switching…</span>}
+                <span aria-hidden="true" className={`grid size-4 place-items-center rounded-full border ${picked === mode ? 'border-set' : 'border-ink-2'}`}>
+                  {picked === mode && <span className="size-2 rounded-full bg-set" />}
+                </span>
               </span>
               <span className="text-2xs text-ink-2">{BROKER_LEAD[mode]}</span>
-              {note && <span className="text-2xs text-muted">{note}</span>}
+              {needs[mode] && <span className="text-2xs text-muted">{needs[mode]}</span>}
             </button>
-          );
-        })}
-      </div>
-      <IbkrLoginCard stack={stack} />
-      {error && (
-        <p role="alert" className="text-sm text-critical-ink">
-          {error}
-        </p>
+          ))}
+        </div>
+        {!already && ((picked === 'sim' && !alpacaKeys) || (picked === 'paper' && ibkr)) && (
+          <div ref={asks} className="scroll-mb-24">
+            {picked === 'sim' ? <DataSourcesForm only="alpaca" forSimulation /> : <IbkrLoginCard stack={stack} />}
+          </div>
+        )}
+        {error && !loggingIn && (
+          <p role="alert" className="text-sm text-critical-ink">
+            {error}
+          </p>
+        )}
+      </Plate>
+      {loggingIn && (
+        <LiveLogin
+          opening={switching !== null}
+          error={error}
+          cancel="Cancel"
+          onClose={() => setLoggingIn(false)}
+          onWaiting={() => setError(null)}
+          onOpened={() => void follow('live')}
+          onFailed={(failure) => setError(errorText(failure))}
+        />
       )}
     </>
   );
 }
 
-// The desk with no account open: no IBKR gateway answered and the Simulation has no Alpaca keys. The page says so and
-// offers what opens one: the accounts, and Alpaca's keys right here; the account menu stays on top, for the real one. A
-// desk just set up is walked through its steps instead, up to the broker's: the others come once an account is open.
+// The desk with no account open: a desk just set up is at its broker's step; one set up before (its gateway stopped, its
+// keys taken off) is told so, with the same choice.
 export function NoAccount({ failure }: { failure: string | null }) {
   const [{ step }, setOnboarding] = useOnboarding();
-  const keys = useRef<HTMLDivElement>(null);
-  // The Simulation picked in the account menu without its keys: they are here.
-  useEffect(() => {
-    const show = () => keys.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    window.addEventListener(OPEN_SETTINGS, show);
-    return () => window.removeEventListener(OPEN_SETTINGS, show);
-  }, []);
-  if (step === 'alpaca') return <AlpacaStep onNext={() => setOnboarding({ step: 'broker' })} />;
-  if (step === 'broker') return <BrokerStep opened={false} onBack={() => setOnboarding({ step: 'alpaca' })} onNext={() => setOnboarding({ step: 'limits' })} />;
+  if (step !== 'done') return <FirstSteps step={step} go={(next) => setOnboarding({ step: next })} />;
   return (
-    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 pt-20 pb-10">
+    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 py-10">
       <Backdrop />
-      <AccountMenu />
       <div className="relative grid w-full max-w-2xl gap-6">
-        <Plate title="No account open" lead="Open the Simulation with free Alpaca keys below, or start IB Gateway for your paper account.">
-          {failure && <p className="text-2xs whitespace-pre-line text-muted">{failure}</p>}
-          <BrokerChoice keysBelow />
-          <div ref={keys}>
-            <DataSourcesForm only="alpaca" />
-          </div>
-        </Plate>
+        <BrokerPlate title="No account open" lead="Pick one to open the desk." failure={failure} />
       </div>
     </main>
   );
 }
 
 const LIMIT_HINT: Record<LimitKind, string> = {
-  TRADE_RISK_PCT: 'What a trade loses if its stop is hit, in % of equity. 1% is the common rule; start at 0.5%.',
+  TRADE_RISK_PCT: 'What a trade loses if its stop is hit, in % of equity. 1% is the common rule.',
   POSITION_PCT: 'How much of your equity one position may take.',
   DAY_LOSS_PCT: 'Once reached, the day is over: the desk tells you before every new order.',
   TRADES_PER_DAY: 'Against overtrading: past it, the desk asks you to stop.',
@@ -453,9 +493,6 @@ function LimitsStep({ config, onChanged, onBack, onNext }: { config: LimitConfig
             <button type="button" className="btn btn-secondary" onClick={onBack}>
               Back
             </button>
-            <button type="button" className="btn btn-secondary" onClick={onNext}>
-              Later
-            </button>
             <button type="button" disabled={busy} className="btn btn-primary px-6 py-2.5" onClick={() => void save()}>
               {busy ? 'Saving…' : 'Continue'}
             </button>
@@ -495,6 +532,10 @@ function LimitsStep({ config, onChanged, onBack, onNext }: { config: LimitConfig
 
 function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const webhook = useEngineData<WebhookStatus>(API.webhookSettings);
+  // Alpaca's keys, for the news: not asked again of who gave them for the Simulation, a step back.
+  const sources = useDataSources();
+  const [given, setGiven] = useState<boolean | null>(null);
+  if (sources && given === null) setGiven(sources.news.configured);
   return (
     <Panel step="data">
       <Plate
@@ -507,6 +548,7 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
           </button>
         }
       >
+        {given === false && <DataSourcesForm only="alpaca" />}
         <DataSourcesForm only="eulerpool" />
         <HermesCard />
         <WebhookForm webhook={webhook} />
@@ -521,25 +563,24 @@ function hermesRow(stack: StackStatus | null, hermes: HermesSettings | null): { 
   if (stack && !stack.hermes.configured) return { value: 'No key', on: false };
   if (stack?.hermes.state === 'failed') return { value: 'Failed: Settings › Hermes', on: false };
   if (isLinked(hermes) && stack?.hermes.state !== 'applying') return { value: 'Connected', on: true };
-  return stack ? { value: 'Starting, a few minutes…', on: false } : { value: 'Not connected yet', on: false };
+  return stack ? { value: 'Ready in a few minutes', on: false } : { value: 'Not connected yet', on: false };
 }
 
-// Hermes, the AI assistant: its own container on the machine, with the trader's Claude key; the desk says whether he is
-// there and where to start, or takes his keys when Docker Compose runs it all.
+// Hermes, the AI assistant: his Claude key where Docker Compose runs him, else whether he is there and where to start.
 function HermesCard() {
   const stack = useStack();
   const [hermes, setHermes] = useState<HermesSettings | null>(null);
   useEffect(() => void getJson<HermesSettings>(API.hermesSettings).then(setHermes, () => undefined), []);
+  if (stack.status) return <HermesKeysCards stack={stack} title={HERMES.title} adds={HERMES.adds} label="Claude API key" />;
   const linked = isLinked(hermes);
   return (
-    <section aria-label="Hermes" className="grid content-start gap-2 rounded-control border border-rule p-4">
+    <section aria-label={HERMES.title} className="grid content-start gap-2 rounded-control border border-rule p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-ink">Hermes, the AI assistant</h3>
+        <h3 className="font-bold text-ink">{HERMES.title}</h3>
         <span className={`rounded-full border px-2 py-0.5 text-2xs ${linked ? 'border-good/50 text-good-ink' : 'border-rule text-muted'}`}>{linked ? 'Connected' : 'Not connected yet'}</span>
       </div>
-      <p className="text-2xs text-ink-2">He reads the chart with you, prepares your orders by voice and coaches you. He runs on your machine, on your Claude API key.</p>
-      {stack.status && <HermesKeysCards stack={stack} />}
-      {!linked && !stack.status && (
+      <p className="text-2xs text-ink-2">{HERMES.adds}</p>
+      {!linked && (
         <p className="text-2xs text-muted">
           He installs with the desk, through Docker Compose or ./setup.sh.{' '}
           <a href="https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md" target="_blank" rel="noreferrer" className="text-set underline">
@@ -550,6 +591,10 @@ function HermesCard() {
     </section>
   );
 }
+const HERMES = {
+  title: 'Hermes, the AI assistant',
+  adds: 'He reads the chart with you, prepares your orders by voice and coaches you. He runs on your machine and thinks with Claude: Anthropic bills what he uses to your account.',
+};
 
 function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig | null; onBack: () => void; onDone: () => void }) {
   const [session, setSession] = useState<SessionState | null>(null);
@@ -567,7 +612,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
     { label: 'Account', value: session?.name ?? '…', on: true },
     { label: 'Broker', value: session?.mode ? MODE_COPY[session.mode].account : '…', on: true },
     { label: 'Risk per trade', value: limitConfig ? formatPct(limitConfig.limits.TRADE_RISK_PCT, 2) : '…', on: true },
-    { label: 'Alpaca keys', value: data?.news.configured ? 'On' : 'Off', on: data?.news.configured ?? false },
+    { label: 'News', value: data?.news.configured ? 'On' : 'Off', on: data?.news.configured ?? false },
     { label: 'Fundamentals', value: data?.fundamentals.configured ? 'On' : 'Off', on: data?.fundamentals.configured ?? false },
     { label: 'Hermes', ...hermesRow(stack, hermes) },
     { label: 'Webhook', value: webhook?.configured ? 'On' : 'Off', on: webhook?.configured ?? false },

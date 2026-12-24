@@ -40,8 +40,8 @@ function feedTitle(feed: MarketFeed): string {
 
 // The account the desk trades, picked as on TradingView's broker panel: IBKR's paper or live one, or the Simulation, in
 // one click; the live one opens its login window when IBKR has not let the trader in yet. The Simulation runs on the
-// real US prices of Alpaca: without its keys, its entry leads to them. Mode null: no account open.
-export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice | null; connected: boolean; feed?: MarketFeed | undefined }) {
+// real US prices of Alpaca: without its keys, its entry leads to them.
+export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice; connected: boolean; feed?: MarketFeed | undefined }) {
   const phone = usePhone();
   const [state, setState] = useState<SwitchState>({ kind: 'idle' });
   const alpacaKeys = useDataSources()?.news.configured ?? false;
@@ -86,7 +86,7 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
   const live = mode === 'live';
   const changing = state.kind === 'switching' || state.kind === 'waiting';
   useEffect(() => {
-    if (changing || connected || mode === null) return;
+    if (changing || connected) return;
     const again = () => switchTo(mode);
     window.addEventListener(RECONNECT, again);
     return () => window.removeEventListener(RECONNECT, again);
@@ -118,33 +118,6 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
     };
   }, [state, mode]);
 
-  useEffect(() => {
-    if (!loggingIn) return;
-    let busy = false;
-    let declined = false;
-    const timer = setInterval(() => {
-      if (busy) return;
-      busy = true;
-      postJson(API.accountSwitch, { mode: 'live', confirmLive: true }).then(
-        () => {
-          clearInterval(timer);
-          if (declined) return void backToPaper();
-          setState({ kind: 'waiting', to: 'live' });
-        },
-        (failure: unknown) => {
-          busy = false;
-          if (declined) return;
-          if (failure instanceof ApiError && failure.body.needsLogin) return setState({ kind: 'idle' });
-          fail(failure);
-        },
-      );
-    }, LOGIN_POLL_MS);
-    return () => {
-      declined = true;
-      clearInterval(timer);
-    };
-  }, [loggingIn]);
-
   return (
     <div className="relative">
       <Menu
@@ -155,9 +128,9 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
           // it changes or has no IBKR session.
           <Annunciator
             lamp={changing || !connected || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
-            title={mode === null ? 'No account open: pick one in this menu.' : !connected ? t('{account}: no IBKR session. Reconnect it from this menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
+            title={!connected ? t('{account}: no IBKR session. Reconnect it from this menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
-            {changing ? 'Switching…' : mode === null ? 'No account' : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : 'Disconnected'}
+            {changing ? 'Switching…' : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : 'Disconnected'}
             {/* The delay is told once, by the stock's quote tag; the account says only a cut stream. */}
             {!changing && feed && feed.state !== 'live' && <span className="font-normal normal-case opacity-80">stream cut</span>}
           </Annunciator>
@@ -210,28 +183,80 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
           </button>
         </div>
       )}
-      <Dialog open={loggingIn} label="Live account login" onClose={() => setLoggingIn(false)} className="mt-[4vh] w-fit max-w-[calc(100vw-32px)]">
-        <div className="grid gap-4 border-t-4 border-critical p-5">
-          <h2 className="font-bold text-ink">Live account login</h2>
-          <GatewayScreen
-            className="h-[min(560px,70vh)]"
-            aside={
-              <>
-                {changing && (
-                  <p role="status" className="text-good-ink">
-                    Logged in: switching to live…
-                  </p>
-                )}
-                {state.kind === 'failed' && <p className="text-2xs text-critical-ink">{state.message}</p>}
-                <p className="text-2xs text-muted">{IBKR_RESET_NOTE}</p>
-                <button type="button" onClick={() => setLoggingIn(false)} className="justify-self-start btn btn-ghost">
-                  Stay on paper
-                </button>
-              </>
-            }
-          />
-        </div>
-      </Dialog>
+      {loggingIn && (
+        <LiveLogin
+          opening={changing}
+          error={state.kind === 'failed' ? state.message : null}
+          cancel="Stay on paper"
+          onClose={() => setLoggingIn(false)}
+          onWaiting={() => setState({ kind: 'idle' })}
+          onOpened={(declined) => (declined ? void backToPaper() : setState({ kind: 'waiting', to: 'live' }))}
+          onFailed={fail}
+        />
+      )}
     </div>
+  );
+}
+
+type LiveLoginProps = {
+  opening: boolean;
+  error: string | null;
+  cancel: string;
+  onClose: () => void;
+  // IBKR has not let the trader in yet.
+  onWaiting: () => void;
+  // The live account opens; declined: the window was closed while the last try was under way.
+  onOpened: (declined: boolean) => void;
+  onFailed: (failure: unknown) => void;
+};
+// The live gateway's own window, for its IBKR login: the switch is tried again until it goes through.
+export function LiveLogin({ opening, error, cancel, onClose, onWaiting, onOpened, onFailed }: LiveLoginProps) {
+  useEffect(() => {
+    let busy = false;
+    let declined = false;
+    const timer = setInterval(() => {
+      if (busy) return;
+      busy = true;
+      postJson(API.accountSwitch, { mode: 'live', confirmLive: true }).then(
+        () => {
+          clearInterval(timer);
+          onOpened(declined);
+        },
+        (failure: unknown) => {
+          busy = false;
+          if (declined) return;
+          if (failure instanceof ApiError && failure.body.needsLogin) return onWaiting();
+          onFailed(failure);
+        },
+      );
+    }, LOGIN_POLL_MS);
+    return () => {
+      declined = true;
+      clearInterval(timer);
+    };
+  }, []);
+  return (
+    <Dialog open label="Live account login" onClose={onClose} className="mt-[4vh] w-fit max-w-[calc(100vw-32px)]">
+      <div className="grid gap-4 border-t-4 border-critical p-5">
+        <h2 className="font-bold text-ink">Live account login</h2>
+        <GatewayScreen
+          className="h-[min(560px,70vh)]"
+          aside={
+            <>
+              {opening && (
+                <p role="status" className="text-good-ink">
+                  Logged in: switching to live…
+                </p>
+              )}
+              {error && <p className="text-2xs text-critical-ink">{error}</p>}
+              <p className="text-2xs text-muted">{IBKR_RESET_NOTE}</p>
+              <button type="button" onClick={onClose} className="justify-self-start btn btn-ghost">
+                {cancel}
+              </button>
+            </>
+          }
+        />
+      </div>
+    </Dialog>
   );
 }

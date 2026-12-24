@@ -474,7 +474,7 @@ export class IbkrGateway implements BrokerGateway {
     );
     if ((await firstValueFrom(settled).catch(() => null)) !== ConnectionState.Connected) {
       ib.disconnect();
-      throw new Error(t('IB Gateway unreachable on {host}:{port}.', { host, port: String(port) }));
+      throw new Error(t('IB Gateway unreachable on {host}:{port}. It may still be starting: try again in a minute.', { host, port: String(port) }));
     }
     // Connected, a failure from here on closes the connection: left open, it would reconnect on its own with the same
     // client id and take it from the next attempt.

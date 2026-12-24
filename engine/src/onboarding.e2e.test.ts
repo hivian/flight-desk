@@ -7,7 +7,7 @@ import { chromium, type Browser, type BrowserContext, type Locator, type Page } 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { AccountChoice, LimitConfig } from '../../shared/schemas.ts';
-import { createAccountSession, type LogoutResult, type Running, type SwitchResult, type SwitchState } from './account-session.ts';
+import { createAccountSession, NeedsLogin, type LogoutResult, type Running, type SwitchResult, type SwitchState } from './account-session.ts';
 import { checkAlpacaKeys } from './broker/alpaca-market.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
@@ -18,7 +18,7 @@ import { checkEulerpoolKey } from './fundamentals/eulerpool.ts';
 import { buildAccountlessServer, buildServer } from './server.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
-import { checkAnthropicKey, createDockerStack } from './settings/docker-stack.ts';
+import { checkAnthropicKey, createDockerStack, journalHermesSetup } from './settings/docker-stack.ts';
 import { createPrefStore } from './settings/pref-store.ts';
 import { createWebhookSettings } from './settings/webhook-settings.ts';
 import { ScriptedBroker } from './test-fixtures.ts';
@@ -135,6 +135,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       gatewayLog: '',
       hermesSetupCode: 0,
       ibkr: async (): Promise<void> => undefined,
+      liveLoggedIn: false,
     };
     const fetcher = async (address: unknown, init?: RequestInit) => {
       if (outside.cut) throw new TypeError('fetch failed');
@@ -152,6 +153,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       mcpPort: 8652,
       log: () => undefined,
       sleep: (ms) => new Promise((done) => setTimeout(done, ms / 30)),
+      hermesAnswers: async () => true,
     });
     const shell = {
       auth: createDeskAuth(join(dir, 'desk-auth.json'), Date.now),
@@ -159,6 +161,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       stack,
       dataSources: { keys, remakeNews: news.remake, checkAlpaca: (given: typeof ALPACA) => checkAlpacaKeys(given, fetcher), checkEulerpool: (key: string) => checkEulerpoolKey(key, fetcher) },
       checkAnthropic: (key: string) => checkAnthropicKey(key, fetcher),
+      // IB Gateway's window, out of reach here.
+      gatewayScreen: { host: '127.0.0.1', port: 9, passwordFile: stack.vncPasswordFile },
       webhook: { settings: createWebhookSettings(join(dir, 'webhook.json')), notifier: (address: string) => webhookNotifier(address, fetcher) },
       accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
       allowedHosts: new Set(['127.0.0.1']),
@@ -177,13 +181,15 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       prepare: async (mode) => {
         if (mode === 'sim' && !keys.alpaca()) throw new Error('The Simulation needs free Alpaca keys.');
         if (mode === 'paper') await outside.ibkr();
+        if (mode === 'live' && !outside.liveLoggedIn) throw new NeedsLogin('Live account not connected: pick it to log in to IBKR.');
         return { mode };
       },
       start: ({ mode }) => {
         const broker = new ScriptedBroker({ now: Date.now });
         const account = broker.account.bind(broker);
-        broker.account = () => ({ ...account(), simulated: mode === 'sim' });
+        broker.account = () => ({ ...account(), simulated: mode === 'sim', mode: mode === 'live' ? 'live' : 'paper' });
         const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { lists, fundamentalsReady: () => keys.eulerpool() !== null });
+        journalHermesSetup(stack, desk.coaching, () => undefined, Date.now);
         return listen(mode, () => buildServer({ ...desk, ...shell }));
       },
       idle: () => listen(null, () => buildAccountlessServer({ ...shell, prefs: createPrefStore(lists), now: Date.now })),
@@ -234,56 +240,70 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await shot('02-account');
     await account.getByRole('button', { name: 'Create my account' }).click();
 
-    // Alpaca's keys, optional: tried before they are kept, a wrong one said as refused, never shown again.
-    const alpaca = step('Alpaca keys');
-    const keysForm = alpaca.getByRole('form', { name: 'Alpaca: US prices and news' });
-    const goOn = alpaca.getByRole('button', { name: 'Continue' });
-    await keysForm.getByLabel('Key ID').fill(ALPACA.key);
-    expect(await alpaca.getByRole('button', { name: 'Save' }).count()).toBe(0);
-    // One key of the two: pointed at, nothing sent.
-    await goOn.click();
-    expect(await keysForm.getByLabel('Secret Key').evaluate((field: HTMLInputElement) => [field === document.activeElement, field.validationMessage])).toEqual([true, 'Fill in this field.']);
-    await shot('03-alpaca-half');
-    await keysForm.getByLabel('Secret Key').fill('wrongwrongwrong1');
-    await goOn.click();
-    await keysForm.getByText('Alpaca refuses these keys').waitFor();
-    await shot('03-alpaca');
-    await keysForm.getByLabel('Secret Key').fill(ALPACA.secret);
-    await goOn.click();
-
-    // The broker: the Simulation picked, open with the keys; the real account left to the account menu.
+    // The broker first: the account open is marked, each card answers. The Simulation asks for Alpaca's keys right there,
+    // tried before they are kept.
     const broker = step('Your broker');
-    await broker.waitFor();
-    expect(await page.content()).not.toContain(ALPACA.secret);
+    const simulation = broker.getByRole('radio', { name: /^Simulation/ });
     await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
-    expect(await broker.getByRole('radio', { name: /^Live account/ }).isDisabled()).toBe(true);
-    await broker.getByRole('radio', { name: /^Simulation/ }).click();
-    await broker.getByRole('radio', { name: /^Simulation/, checked: true }).waitFor();
-    await shot('04-broker');
-    await broker.getByRole('button', { name: 'Continue' }).click();
+    expect(await broker.getByRole('radio', { disabled: true }).count()).toBe(0);
+    await shot('03-broker');
+    await simulation.click();
+    const keysForm = broker.getByRole('form', { name: 'Alpaca keys' });
+    // One white button on the step, always at the same place: it opens what is picked.
+    const openSimulation = broker.getByRole('button', { name: 'Open the Simulation' });
+    expect(await broker.getByRole('button', { name: 'Continue' }).count()).toBe(0);
+    await keysForm.getByLabel('Key ID').fill(ALPACA.key);
+    // One key of the two: pointed at, nothing sent.
+    await openSimulation.click();
+    expect(await keysForm.getByLabel('Secret Key').evaluate((field: HTMLInputElement) => [field === document.activeElement, field.validationMessage])).toEqual([true, 'Fill in this field.']);
+    await shot('04-simulation-keys');
+    await keysForm.getByLabel('Secret Key').fill('wrongwrongwrong1');
+    await openSimulation.click();
+    await keysForm.getByText('Alpaca refuses these keys').waitFor();
+
+    // Back to the account, its name corrected, then to the welcome, and forward again.
+    await broker.getByRole('button', { name: 'Back' }).click();
+    await expect.poll(() => account.getByLabel('First name').inputValue()).toBe('Ada');
+    await shot('05-back-to-account');
+    await account.getByLabel('First name').fill('Grace');
+    await account.getByRole('button', { name: 'Continue' }).click();
+    await broker.getByRole('button', { name: 'Back' }).click();
+    await account.getByRole('button', { name: 'Back' }).click();
+    await welcome.getByRole('button', { name: 'Get started' }).click();
+    await expect.poll(() => account.getByLabel('First name').inputValue()).toBe('Grace');
+    await account.getByLabel('First name').fill('Ada');
+    await account.getByRole('button', { name: 'Continue' }).click();
+
+    // The right keys: the Simulation opens and the steps go on by themselves.
+    await simulation.click();
+    await keysForm.getByLabel('Key ID').fill(ALPACA.key);
+    await keysForm.getByLabel('Secret Key').fill(ALPACA.secret);
+    await openSimulation.click();
+    await step('Your risk limits').waitFor();
+    expect(await page.content()).not.toContain(ALPACA.secret);
 
     // The limits: the risk of a trade brought down to 0.5%, kept with its reason.
     const limits = step('Your risk limits');
     await limits.getByLabel('Risk on this trade').fill('0.5');
-    await shot('05-limits');
+    await shot('06-limits');
     await limits.getByRole('button', { name: 'Continue' }).click();
     const data = step('Data, Hermes and alerts');
     await data.waitFor();
     const config = (await (await page.request.get(`${url}${API.limits}`)).json()) as LimitConfig;
     expect(config.limits.TRADE_RISK_PCT).toBe(0.5);
 
-    // The sources: Eulerpool's key left for later, Alpaca's given at its own step.
+    // The sources: Eulerpool's key left for later, Alpaca's given for the Simulation and not asked again.
     await data.getByRole('form', { name: 'Fundamentals (Eulerpool)' }).waitFor();
     expect(await data.getByRole('form', { name: 'Alpaca: US prices and news' }).count()).toBe(0);
     await data.getByText('Not connected yet').waitFor();
-    await shot('06-data');
+    await shot('07-data');
     // The webhook, optional too: tried by Continue, which stays on an address nothing reaches.
     const webhook = data.getByRole('form', { name: 'Webhook' });
     await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/wrong');
     await data.getByRole('button', { name: 'Continue' }).click();
     await webhook.getByText('The webhook answered 404').waitFor();
     expect(channel).toEqual([]);
-    await shot('06-data-webhook');
+    await shot('07-data-webhook');
     await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/right');
     await data.getByRole('button', { name: 'Continue' }).click();
 
@@ -292,7 +312,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await ready.getByText('Simulation').waitFor();
     expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0.5%', 'On', 'Off', 'Not connected yet', 'On']);
     expect(channel).toEqual([expect.stringContaining('Flight Desk is connected')]);
-    await shot('07-ready');
+    await shot('08-ready');
     const onboarding = (method: string) => page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === method);
     // The summary's own PUT (step ready) may still be on its way under load: the one awaited is the last step's.
     const done = page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === 'PUT' && (answer.request().postDataJSON() as { step?: string } | null)?.step === 'done');
@@ -306,7 +326,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.reload();
     await read;
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
-    await shot('08-desk');
+    await shot('09-desk');
     expect(await page.getByRole('dialog', { name: 'Desk setup' }).count()).toBe(0);
 
     // The fundamental analysis without Eulerpool's key: in the menu, saying what it needs, leading to Settings › Data.
@@ -314,12 +334,12 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.getByRole('button', { name: /Choose what the button sends/ }).click();
     const fundamental = page.getByRole('menuitemradio', { name: /Fundamental analysis/ });
     await fundamental.getByText('Needs the free Eulerpool key: Settings › Data').waitFor();
-    await shot('09-fundamental-locked');
+    await shot('10-fundamental-locked');
     await fundamental.click();
     const settings = page.getByRole('form', { name: 'Fundamentals (Eulerpool)' });
     await settings.waitFor();
     await expect.poll(() => settings.evaluate((form) => form.getBoundingClientRect().top < window.innerHeight), { timeout: 3_000 }).toBe(true);
-    await shot('10-settings-data');
+    await shot('11-settings-data');
     await settings.getByLabel('API key').fill(EULERPOOL);
     await settings.getByRole('button', { name: 'Save' }).click();
     await settings.getByText('On', { exact: true }).waitFor();
@@ -348,12 +368,17 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     page.on('pageerror', (failure) => crashes.push(failure.message));
     const next = (on: Locator) => on.getByRole('button', { name: 'Continue' }).click();
     // Nothing past the edge of the narrowest phone.
-    const fitsPhone = async () => {
+    const fitsPhone = async (name: string) => {
+      await shot(name);
       await page.setViewportSize({ width: 360, height: 780 });
+      await shot(`${name}-360`);
       expect(await page.locator('main.login-panel').evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0);
       await page.setViewportSize(VIEWPORT);
     };
     const refusal = (field: Locator) => field.evaluate((input: HTMLInputElement) => [input === document.activeElement, input.validationMessage]);
+    // This browser remembers a desk made before at the same address, in its light theme.
+    await page.evaluate(() => localStorage.setItem('flight-desk:theme', 'light'));
+    await page.reload();
     await step('Welcome').getByRole('button', { name: 'Get started' }).click();
 
     // The account: a password too short, then the engine away.
@@ -368,75 +393,104 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await restarted(async () => {
       await account.getByRole('button', { name: 'Create my account' }).click();
       await account.getByText(ENGINE_DOWN).waitFor();
-      await fitsPhone();
-      await shot('stack-01-engine-away');
+      await fitsPhone('stack-01-engine-away');
     });
     await account.getByRole('button', { name: 'Create my account' }).click();
 
-    // Alpaca out of reach, then its keys refused; left empty, the step can wait.
-    const alpaca = step('Alpaca keys');
+    // The broker: every card answers, and asks below for what it is missing.
+    const broker = step('Your broker');
+    const card = (name: RegExp) => broker.getByRole('radio', { name });
+    const paper = card(/^Paper account/);
+    await broker.waitFor();
+    await fitsPhone('stack-02-broker');
+    expect(await broker.getByRole('radio', { disabled: true }).count()).toBe(0);
+    expect(await broker.getByRole('form').count()).toBe(0);
+    expect(await page.getByText('No account', { exact: true }).count()).toBe(0);
+
+    // The Simulation: Alpaca out of reach, then its keys refused.
+    const alpaca = broker.getByRole('form', { name: 'Alpaca keys' });
+    const openSimulation = broker.getByRole('button', { name: 'Open the Simulation' });
+    await card(/^Simulation/).click();
     await alpaca.getByLabel('Key ID').fill(ALPACA.key);
     await alpaca.getByLabel('Secret Key').fill(ALPACA.secret);
     outside.cut = true;
-    await next(alpaca);
+    await openSimulation.click();
     await alpaca.getByText('Alpaca unreachable, keys not checked').waitFor();
     outside.cut = false;
     await alpaca.getByLabel('Secret Key').fill('wrongwrongwrong1');
-    await next(alpaca);
+    await openSimulation.click();
     await alpaca.getByText('Alpaca refuses these keys').waitFor();
-    await fitsPhone();
-    await alpaca.getByLabel('Key ID').fill('');
-    await alpaca.getByLabel('Secret Key').fill('');
-    await next(alpaca);
+    await fitsPhone('stack-03-simulation-refused');
 
-    // The broker: no going on without an account, and no account menu here.
-    const broker = step('Your broker');
-    const paper = broker.getByRole('radio', { name: /^Paper account/ });
+    // The paper account instead: its login alone is asked.
     const login = broker.getByRole('form', { name: 'IBKR paper account' });
     const logIn = async (password: string) => {
       await login.getByLabel('Username').fill('ada42');
       await login.getByLabel('Password').fill(password);
-      await login.getByRole('button', { name: 'Log in' }).click();
+      await broker.getByRole('button', { name: 'Log in' }).click();
     };
+    await paper.click();
     await login.waitFor();
-    expect(await page.getByText('No account', { exact: true }).count()).toBe(0);
-    expect(await broker.getByRole('button', { name: 'Continue' }).isDisabled()).toBe(true);
-    expect([await paper.isDisabled(), await broker.getByRole('radio', { name: /^Simulation/ }).isDisabled()]).toEqual([true, true]);
+    expect(await alpaca.count()).toBe(0);
+    await fitsPhone('stack-04-paper-login');
     await login.getByLabel('Username').fill('ada42');
-    await login.getByRole('button', { name: 'Log in' }).click();
+    await broker.getByRole('button', { name: 'Log in' }).click();
     expect(await refusal(login.getByLabel('Password'))).toEqual([true, 'Fill in this field.']);
     // IBKR refuses the login: said, and the login asked again.
     outside.gatewayLog = 'IBC: detected dialog entitled: Login failed; event=Opened';
     await logIn('not the password');
-    await broker.getByText('Logging in, a minute or two…').waitFor();
+    await login.getByText('Logging in, a minute or two…').waitFor();
+    await shot('stack-05-logging-in');
+    await login.getByRole('alert').getByText('IBKR refuses this login').waitFor();
+    expect(await login.getByLabel('Username').inputValue()).toBe('ada42');
+    await fitsPhone('stack-06-login-refused');
+    // Found again by a page reloaded.
+    await page.reload();
     await broker.getByRole('alert').getByText('IBKR refuses this login').waitFor();
-    await shot('stack-02-login-refused');
-    await fitsPhone();
-    expect(await paper.isDisabled()).toBe(true);
+    // Not taken, the gateway's log not telling why: both reasons are said.
+    outside.gatewayLog = 'IBC: detected dialog entitled: Gateway; event=Opened';
+    await logIn('not the password either');
+    await login.getByRole('alert').getByText(/IBKR did not take this login.*maintenance/).waitFor();
+    expect(await login.getByLabel('Username').inputValue()).toBe('ada42');
+    await fitsPhone('stack-06-login-not-taken');
+    // The same user logged in elsewhere: said too, and the login asked again.
+    outside.gatewayLog = 'IBC: detected dialog entitled: Existing session detected; event=Opened';
+    await logIn('the password');
+    await login.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    await fitsPhone('stack-06-login-in-use');
+    await page.reload();
+    await broker.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    expect(await broker.getByRole('button').allInnerTexts()).toEqual(['Back', 'Log in']);
+    // Taken, the account is opened at once; the gateway silent, the page says why it did not open.
     outside.gatewayLog = 'IBC: Login has completed';
     await logIn('the password');
-    await paper.getByText('Ready to open.').waitFor();
-    expect(await page.content()).not.toContain('the password');
-    // A reload in the middle comes back here. The gateway silent, the account does not open, and the page says why.
-    await page.reload();
-    await paper.getByText('Ready to open.').waitFor();
-    await paper.click();
     await broker.getByRole('alert').getByText(NO_GATEWAY).waitFor();
-    // Slow to open, past the engine's own wait: the page waits with it, reloaded too, then goes on.
+    expect(await page.content()).not.toContain('the password');
+    await shot('stack-07-gateway-silent');
+    // The login is kept, the account not open: never said "On".
+    expect(await login.getByText('Saved', { exact: true }).count()).toBe(1);
+    expect(await login.getByText('On', { exact: true }).count()).toBe(0);
+    // Slow to open, past the engine's own wait: the page waits with it, reloaded too, then goes on by itself.
     let opened = () => undefined as void;
     outside.ibkr = () => new Promise((done) => (opened = done));
-    await paper.click();
-    await paper.getByText('Switching…').waitFor();
+    await broker.getByRole('button', { name: 'Open the paper account' }).click();
+    const opening = broker.getByRole('button', { name: 'Opening…', disabled: true });
+    await opening.waitFor();
     await page.waitForTimeout(1_000);
     await page.reload();
-    await paper.getByText('Switching…').waitFor();
+    await opening.waitFor();
+    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
     expect(await broker.getByRole('alert').count()).toBe(0);
     opened();
-    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
-    await next(broker);
 
     // The limits: values that mean nothing, then the engine away.
     const limits = step('Your risk limits');
+    await limits.waitFor();
+    // Back on the broker with an account open: marked, and Continue there to go on.
+    await limits.getByRole('button', { name: 'Back' }).click();
+    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
+    await shot('stack-08-broker-open');
+    await next(broker);
     const risk = limits.getByLabel('Risk on this trade');
     for (const [typed, said] of [['', 'invalid value'], ['0', 'invalid value'], ['500', 'cannot go past 100%']] as const) {
       await risk.fill(typed);
@@ -447,17 +501,26 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await restarted(async () => {
       await next(limits);
       await limits.getByRole('alert').getByText(ENGINE_DOWN).waitFor();
-      await fitsPhone();
-      await shot('stack-03-limits-engine-away');
+      await fitsPhone('stack-09-limits-engine-away');
     });
     await next(limits);
 
     // The optional sources: each refused on its own card, what is right beside it kept.
     const data = step('Data, Hermes and alerts');
-    const card = (name: string) => data.getByRole('form', { name });
-    const eulerpool = card('Fundamentals (Eulerpool)');
-    const claude = card('Claude API key');
-    const webhook = card('Webhook');
+    const option = (name: string) => data.getByRole('form', { name });
+    const news = option('Alpaca: US prices and news');
+    const eulerpool = option('Fundamentals (Eulerpool)');
+    const claude = option('Hermes, the AI assistant');
+    const webhook = option('Webhook');
+    await claude.waitFor();
+    await news.waitFor();
+    await fitsPhone('stack-10-options');
+    await news.getByLabel('Key ID').fill(ALPACA.key);
+    await news.getByLabel('Secret Key').fill('wrongwrongwrong1');
+    await next(data);
+    await news.getByText('Alpaca refuses these keys').waitFor();
+    await news.getByLabel('Key ID').fill('');
+    await news.getByLabel('Secret Key').fill('');
     await eulerpool.getByLabel('API key').fill('not-the-right-key');
     await next(data);
     await eulerpool.getByText('Eulerpool refuses this key').waitFor();
@@ -466,13 +529,12 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await next(data);
     await eulerpool.getByText('Eulerpool unreachable, key not checked').waitFor();
     outside.cut = false;
-    await claude.getByLabel('API key').fill('sk-ant-api03-not-the-right-one');
+    await claude.getByLabel('Claude API key').fill('sk-ant-api03-not-the-right-one');
     await next(data);
     await claude.getByText('Anthropic refuses this key').waitFor();
     await eulerpool.getByText('On', { exact: true }).waitFor();
-    await shot('stack-04-claude-refused');
-    await fitsPhone();
-    await claude.getByLabel('API key').fill(CLAUDE);
+    await fitsPhone('stack-11-claude-refused');
+    await claude.getByLabel('Claude API key').fill(CLAUDE);
     await webhook.getByLabel('Webhook URL').fill('http://chat.example.org/right');
     // Hermes' setup fails on the right key: said on the summary, then on his card.
     outside.hermesSetupCode = 1;
@@ -485,19 +547,95 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await next(data);
     const ready = step('All set, Ada.');
     await ready.getByText('Failed: Settings › Hermes').waitFor();
-    await shot('stack-05-hermes-failed');
-    await fitsPhone();
+    await fitsPhone('stack-12-hermes-failed');
     await ready.getByRole('button', { name: 'Back' }).click();
     await data.getByRole('alert').getByText("Hermes' setup failed (code 1)").waitFor();
     outside.hermesSetupCode = 0;
     await claude.getByRole('button', { name: 'Change' }).click();
-    await claude.getByLabel('API key').fill(CLAUDE);
+    await claude.getByLabel('Claude API key').fill(CLAUDE);
     await next(data);
-    await ready.getByText('Starting, a few minutes…').waitFor();
-    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Paper account', '0.5%', 'Off', 'On', 'Starting, a few minutes…', 'On']);
+    await ready.getByText('Ready in a few minutes').waitFor();
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Paper account', '0.5%', 'Off', 'On', 'Ready in a few minutes', 'On']);
     expect(await page.content()).not.toMatch(new RegExp([EULERPOOL, CLAUDE, RIGHT_HOOK].join('|')));
     await ready.getByRole('button', { name: 'Open the desk' }).click();
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    expect(await page.locator('html').getAttribute('data-theme')).toBe('dark');
+    // Hermes' setup, failed then done, is in the journal.
+    await page.getByRole('radio', { name: /^Journal/ }).click();
+    await page.getByText('Hermes is set up and ready.').waitFor();
+    await page.getByText('Hermes could not be set up. Hermes\' setup failed (code 1)').waitFor();
+    await shot('stack-13-journal');
+    // The same card in Settings: the login kept, then given again and found in use elsewhere.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const kept = page.getByRole('form', { name: 'IBKR paper account' });
+    await kept.getByText('Saved', { exact: true }).waitFor();
+    outside.gatewayLog = 'IBC: detected dialog entitled: Existing session detected; event=Opened';
+    await kept.getByRole('button', { name: 'Change' }).click();
+    await kept.getByLabel('Username').fill('ada42');
+    await kept.getByLabel('Password').fill('the password');
+    await kept.getByRole('button', { name: 'Log in' }).click();
+    await kept.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    expect(await kept.getByText(/^(On|Saved)$/).count()).toBe(0);
+    await shot('stack-12-settings-in-use');
     expect(crashes).toEqual([]);
+  });
+
+  it('opens the live account from the setup, through IB Gateway’s window, then the desk with every option left for later', async () => {
+    const { url, outside } = await serveStack();
+    await open(url);
+    await step('Welcome').getByRole('button', { name: 'Get started' }).click();
+    const account = step('Your account');
+    await account.getByLabel('First name').fill('Ada');
+    await account.getByLabel(/^Password/).fill('a password');
+    await account.getByLabel('Confirm the password').fill('a password');
+    await account.getByRole('button', { name: 'Create my account' }).click();
+
+    const broker = step('Your broker');
+    await broker.getByRole('radio', { name: /^Live account/ }).click();
+    await shot('live-01-picked');
+    const openLive = broker.getByRole('button', { name: 'Open the live account' });
+    const window = page.getByRole('dialog', { name: 'Live account login' });
+    // Left without logging in, nothing opened; asked again, then let in by IBKR: the steps go on by themselves.
+    await openLive.click();
+    await window.waitFor();
+    await shot('live-02-window');
+    await window.getByRole('button', { name: 'Cancel' }).click();
+    await openLive.click();
+    await window.waitFor();
+    outside.liveLoggedIn = true;
+    const limits = step('Your risk limits');
+    await limits.waitFor();
+    await limits.getByRole('button', { name: 'Continue' }).click();
+    await step('Data, Hermes and alerts').getByRole('button', { name: 'Continue' }).click();
+    const ready = step('All set, Ada.');
+    await ready.getByText('Live account').waitFor();
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Live account', '1%', 'Off', 'Off', 'No key', 'Off']);
+    await shot('live-03-ready');
+    await ready.getByRole('button', { name: 'Open the desk' }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+  });
+
+  it('on a desk whose account was made at the terminal, with none open, says why and offers the same choice', async () => {
+    const { url } = await serveStack();
+    await open(url);
+    expect((await page.request.post(`${url}${API.setup}`, { data: { name: 'Ada', password: 'a password' } })).status()).toBe(204);
+    await page.reload();
+    const none = step('No account open');
+    await none.getByRole('radio', { name: /^Simulation/ }).click();
+    await shot('none-01-open');
+    const keys = none.getByRole('form', { name: 'Alpaca keys' });
+    // On a phone what it asks comes into view by itself, and Enter opens the account.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await none.getByRole('radio', { name: /^Paper account/ }).click();
+    const login = none.getByRole('form', { name: 'IBKR paper account' });
+    await expect.poll(() => login.evaluate((form) => form.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
+    await shot('none-02-phone');
+    await page.setViewportSize(VIEWPORT);
+    await none.getByRole('radio', { name: /^Simulation/ }).click();
+    await keys.getByLabel('Key ID').fill(ALPACA.key);
+    await keys.getByLabel('Secret Key').fill(ALPACA.secret);
+    await keys.getByLabel('Secret Key').press('Enter');
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    expect(await page.getByRole('dialog', { name: 'Desk setup' }).count()).toBe(0);
   });
 });

@@ -3,17 +3,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
+import type { CoachingNote } from '../../../shared/schemas.ts';
+import { createCoachingStore } from '../coaching/coaching-store.ts';
 import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { openDatabase } from '../db/database.ts';
-import { checkAnthropicKey, createDockerStack, HERMES_ROUTES, ownAddress, type StackOptions } from './docker-stack.ts';
+import { checkAnthropicKey, createDockerStack, HERMES_ROUTES, journalHermesSetup, ownAddress, type StackOptions } from './docker-stack.ts';
 import { createHermesSettings } from './hermes-settings.ts';
 
 const ROUTES_DIR = join(import.meta.dirname, '..', '..', '..', 'hermes', 'prompts', 'routes');
 const CONTAINERS = { paperGateway: 'fd-ib-gateway-1', hermes: 'fd-hermes-1', hermesSetup: 'fd-hermes-setup-1' };
 
 const LOGGED_IN = '2026-12-24 18:00:40:120 IBC: Login has completed';
+const REFUSED = '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Login failed; event=Opened';
+const ELSEWHERE = '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Existing session detected; event=Opened';
+const NOT_TAKEN = '2026-12-24 20:14:55:363 IBC: detected dialog entitled: Gateway; event=Opened\n2026-12-24 20:14:55:379 IBC: GATEWAY';
 const LOGIN = { login: 'trader42', password: ' pass word ' };
 
 function stack(options: Partial<StackOptions> = {}) {
@@ -30,7 +35,7 @@ function stack(options: Partial<StackOptions> = {}) {
       return states.shift() ?? { status: 'exited', exitCode: 0 };
     },
   };
-  const made = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644/', mcpPort: 8652, log: () => undefined, sleep: async () => undefined, ...options });
+  const made = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644/', mcpPort: 8652, log: () => undefined, sleep: async () => undefined, hermesAnswers: async () => true, ...options });
   return { dir, calls, states, logs, stack: made };
 }
 
@@ -97,6 +102,48 @@ describe('the desk run by Docker Compose', () => {
     expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe('');
     // Restarted once more: back to waiting for a login.
     expect(calls).toEqual(['restart fd-ib-gateway-1', 'restart fd-ib-gateway-1']);
+  });
+
+  it.each([
+    ['that the user is logged in elsewhere', ELSEWHERE, 'already logged in elsewhere'],
+    ['that IBKR did not take the login, for whichever reason', NOT_TAKEN, 'IBKR did not take this login'],
+  ])('says at once %s, and keeps the login, maybe right', async (_, said, error) => {
+    const { calls, logs, stack: made } = stack();
+    logs.push('', said);
+    made.setIbkr(LOGIN);
+    await made.settled();
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'failed', error: expect.stringContaining(error) });
+    expect(calls).toEqual(['restart fd-ib-gateway-1']);
+  });
+
+  // The engine restarted (an update): the login it finds is not taken for good, its gateway's log says where it stands.
+  it.each([
+    ['taken', LOGGED_IN, { configured: true, login: 'trader42', state: 'ready', error: null }, []],
+    ['in use elsewhere', ELSEWHERE, { configured: true, login: 'trader42', state: 'failed', error: expect.stringContaining('already logged in elsewhere') }, []],
+    ['refused', REFUSED, { configured: false, login: null, state: 'failed', error: expect.stringContaining('IBKR refuses this login') }, ['restart fd-ib-gateway-1']],
+    // Nothing said for five minutes, nothing claimed: the account says why it does not open.
+    ['without an answer', '', { configured: true, login: 'trader42', state: 'ready', error: null }, []],
+  ])('finds again, once restarted, a login %s', async (_, said, expected, restarts) => {
+    const { dir, stack: before } = stack();
+    before.setIbkr(LOGIN);
+    await before.settled();
+    let clock = 0;
+    const calls: string[] = [];
+    let reads = 0;
+    const docker = {
+      restart: async (name: string) => void calls.push(`restart ${name}`),
+      state: async () => ({ status: 'exited', exitCode: 0 }),
+      // The Docker API may start after the desk.
+      logs: async () => {
+        if (reads++ === 0) throw new Error('fetch failed');
+        return said;
+      },
+    };
+    const again = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644', mcpPort: 8652, log: () => undefined, now: () => clock, sleep: async () => void (clock += 100_000) });
+    expect(again.status().ibkr.state).toBe('applying');
+    await again.settled();
+    expect(again.status().ibkr).toEqual(expected);
+    expect(calls).toEqual(restarts);
   });
 
   it('keeps a login IBKR does not answer, and says so after five minutes', async () => {
@@ -173,6 +220,67 @@ describe('the desk run by Docker Compose', () => {
     await made.settled();
     expect(made.status().hermes).toMatchObject({ state: 'failed', error: expect.stringContaining('hermes-setup') });
     expect(calls).not.toContain('restart fd-hermes-1');
+  });
+
+  it('tells the desk open how the setup ended, once Hermes answers', async () => {
+    let clock = 0;
+    const silent = [false, false, true];
+    const { states, stack: made } = stack({ now: () => clock, sleep: async () => void (clock += 1_000), hermesAnswers: async () => silent.shift() ?? false });
+    const told: (string | null)[] = [];
+    made.onHermes((error) => told.push(error));
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    await made.settled();
+    expect([silent, told, made.status().hermes.state]).toEqual([[], [null], 'ready']);
+    // Restarted, never back.
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    await made.settled();
+    expect(told[1]).toContain('does not answer');
+    expect(made.status().hermes.state).toBe('failed');
+    // No desk open as it ends (the account being changed): kept for the next one, told once.
+    made.onHermes(null);
+    states.push({ status: 'exited', exitCode: 1 });
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    await made.settled();
+    expect(told).toHaveLength(2);
+    made.onHermes((error) => told.push(error));
+    made.onHermes((error) => told.push(error));
+    expect(told.slice(2)).toEqual([expect.stringContaining('setup failed (code 1)')]);
+  });
+
+  it('tells it too when the engine restarted in the middle of the setup, and once', async () => {
+    const { dir, stack: before } = stack({ hermesAnswers: () => new Promise(() => undefined) });
+    before.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    const start = () => {
+      const calls: string[] = [];
+      const docker = { logs: async () => '', restart: async (name: string) => void calls.push(name), state: async () => ({ status: 'exited', exitCode: 0 }) };
+      const again = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644', mcpPort: 8652, log: () => undefined, hermesAnswers: async () => true });
+      const told: (string | null)[] = [];
+      again.onHermes((error) => told.push(error));
+      return { again, calls, told };
+    };
+    const { again, calls, told } = start();
+    expect(again.status().hermes.state).toBe('applying');
+    await again.settled();
+    // The setup under way is waited for, not run again.
+    expect([calls, told]).toEqual([['fd-hermes-1'], [null]]);
+    const later = start();
+    await later.again.settled();
+    expect([later.again.status().hermes.state, later.calls, later.told]).toEqual(['ready', [], []]);
+  });
+
+  it('keeps in the journal how the setup ended', async () => {
+    const { states, stack: made } = stack();
+    const coaching = createCoachingStore(openDatabase(':memory:'));
+    const pushed: CoachingNote[] = [];
+    journalHermesSetup(made, coaching, (note) => pushed.push(note), () => 1000);
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    await made.settled();
+    states.push({ status: 'exited', exitCode: 1 });
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    await made.settled();
+    expect(pushed.map(({ body }) => body)).toEqual(['Hermes is set up and ready.', expect.stringMatching(/^Hermes could not be set up\. Hermes' setup failed \(code 1\)/)]);
+    expect(coaching.notes(10).toReversed()).toEqual(pushed);
+    expect(coaching.read().unread).toBe(2);
   });
 
   it('listens for Hermes on its own network, not the one it shares with the Docker API alone', () => {

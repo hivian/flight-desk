@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer as createChat, type Server } from 'node:https';
 import { createServer, type AddressInfo } from 'node:net';
@@ -24,7 +25,8 @@ let alpaca: FakeAlpaca | null = null;
 let chat: Server | null = null;
 let dir = '';
 afterEach(async () => {
-  engine?.kill();
+  // Gone for good: still answering on the same port, it would be taken for the next test's.
+  if (engine?.kill()) await once(engine, 'exit');
   engine = null;
   await alpaca?.close();
   alpaca = null;

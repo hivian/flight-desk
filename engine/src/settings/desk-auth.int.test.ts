@@ -122,6 +122,31 @@ describe('the API behind the password', () => {
     await app.close();
   });
 
+  it('corrects the account once signed in: its name, its password for who knows the current one', async () => {
+    const file = fileIn();
+    const app = serve(file);
+    const cookie = cookieOf(await create(app, { name: 'Ada', password: PASSWORD }));
+    const change = (payload: object, headers = {}) => app.inject({ method: 'PUT', url: API.deskAccount, payload, headers });
+    const loginWith = async (password: string) => (await app.inject({ method: 'POST', url: API.session, payload: { password } })).statusCode;
+    expect((await change({ name: 'Eve' })).statusCode).toBe(401);
+    expect((await change({ name: ' ' }, { cookie })).json()).toEqual({ error: 'Your first name?' });
+    expect((await change({ name: 'Grace' }, { cookie })).statusCode).toBe(204);
+    expect((await app.inject({ url: API.session, headers: { cookie } })).json()).toMatchObject({ authenticated: true, name: 'Grace' });
+    expect(await loginWith(PASSWORD)).toBe(204);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+
+    expect((await change({ name: 'Grace', password: 'another password' }, { cookie })).json()).toEqual({ error: 'Wrong current password.' });
+    expect((await change({ name: 'Grace', password: 'short', current: PASSWORD }, { cookie })).json()).toEqual({ error: 'At least 8 characters.' });
+    expect(await loginWith(PASSWORD)).toBe(204);
+    const changed = await change({ name: 'Grace', password: 'another password', current: PASSWORD }, { cookie });
+    expect(changed.statusCode).toBe(204);
+    // The other browsers are signed out, the page that changed it goes on.
+    expect((await app.inject({ url: API.instruments, headers: { cookie } })).statusCode).toBe(401);
+    expect((await app.inject({ url: API.instruments, headers: { cookie: cookieOf(changed) } })).statusCode).toBe(200);
+    expect([await loginWith(PASSWORD), await loginWith('another password')]).toEqual([401, 204]);
+    await app.close();
+  });
+
   it('keeps the name when the password changes from the terminal, and asks for a session on every route but its own', async () => {
     const file = fileIn();
     const app = serve(file);
