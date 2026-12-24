@@ -20,7 +20,7 @@ The real account alone, whatever account the desk is on: `get_account` with `acc
 
 For each stock, read `get_bars` on 1D (120 bars) and 1W, `get_market_context`, `get_company`, and `get_news` on it over seven days; then write one note per stock with `record_coaching_note` (kind `note`, `symbol` the stock: the note then shows in the journal with it and in your window on its chart), 80 to 150 words beginning with the ticker: the position (side and size, nothing more), what the week did to the stock, in words, what its news said, its next report and what it means for the position, and the one thing to watch this week. No price level: the trader reads them on the chart. No R, no risk figure, no distance to the stop, no option expiry: the trader manages the risk himself.
 
-Then one Discord message, in this order:
+Then the summary, one last `record_coaching_note` of kind `note` without `symbol`, 1,800 characters at most: the desk sends it to the trader's phone or channel. Its first line in bold, "Sunday summary, [date]", then, in this order:
 - the account in one line: value and the week's result;
 - one line per stock: the position (side, size) and the thing to watch, in words, without R nor risk;
 - "Context", four or five lines: the market's week (`get_market_context`: regime, the S&P 500 against its averages, the VIX and its direction over the week, and the weekly bar of the indices the desk follows), the sentiment in one word with what says it (the VIX, the indices' move, the crypto Fear & Greed from `get_indicators` FNG when the desk follows a crypto), and the two or three headlines of the week that matter for the stocks held, from `get_news` without a symbol;

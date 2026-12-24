@@ -500,33 +500,39 @@ export const CompanyQuery = z.object({ symbol: Ticker });
 // A preference's key: the chart's settings, the layouts.
 export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => 'Invalid preference key.' });
 // What the desk tells away from its pages, by kind, and where each kind can go: `phone`, the signed-up devices;
-// `discord`, Hermes' alert route or his scheduled jobs; `mail`. The screen and the journal always have it all.
+// `webhook`, the trader's channel (monitor/webhook.ts); `mail`. The screen and the journal always have it all.
 export const NOTICE_PLACES = {
   fill: ['phone'],
-  account: ['phone', 'discord', 'mail'],
-  events: ['phone', 'discord', 'mail'],
-  price: ['phone', 'discord', 'mail'],
-  analysis: ['phone', 'discord'],
-  signal: ['phone', 'discord'],
-  weekly: ['phone', 'discord'],
-  note: ['phone', 'discord'],
+  account: ['phone', 'webhook', 'mail'],
+  events: ['phone', 'webhook', 'mail'],
+  price: ['phone', 'webhook', 'mail'],
+  analysis: ['phone', 'webhook'],
+  signal: ['phone', 'webhook'],
+  weekly: ['phone', 'webhook'],
+  note: ['phone', 'webhook'],
   conversation: ['phone'],
-} as const satisfies Record<string, readonly ('phone' | 'discord' | 'mail')[]>;
+} as const satisfies Record<string, readonly ('phone' | 'webhook' | 'mail')[]>;
 export type NoticeKind = keyof typeof NOTICE_PLACES;
-export type NoticePlace = 'phone' | 'discord' | 'mail';
+export type NoticePlace = 'phone' | 'webhook' | 'mail';
 export const NOTICE_KINDS = Object.keys(NOTICE_PLACES) as NoticeKind[];
 const kindsTo = (place: NoticePlace) => NOTICE_KINDS.filter((kind) => (NOTICE_PLACES[kind] as readonly NoticePlace[]).includes(place));
 const Kinds = z.array(z.enum(NOTICE_KINDS));
 // The trader's choice (preference `notifications`; the page keeps it, the engine reads it): the kinds each place gets, all
-// it can until unticked, but the analyses on Discord. alertSound: the alerts on screen ring.
-const DISCORD_AT_FIRST = kindsTo('discord').filter((kind) => kind !== 'analysis');
+// it can until unticked, but the analyses on the webhook. alertSound: the alerts on screen ring.
+const WEBHOOK_AT_FIRST = kindsTo('webhook').filter((kind) => kind !== 'analysis');
 export const NotificationPrefs = z.preprocess(
-  // analysisDiscord: the only choice there was before 24 Dec. 2026.
-  (stored) => (stored && typeof stored === 'object' && 'analysisDiscord' in stored && stored.analysisDiscord === true ? { discord: kindsTo('discord'), ...stored } : stored),
+  // Until 24 Dec. 2026 Hermes' Discord bot took the webhook's place: `discord`, the kinds it got; `analysisDiscord`, before
+  // them, the only choice there was.
+  (stored) => {
+    if (!stored || typeof stored !== 'object') return stored;
+    const { discord, analysisDiscord, ...kept } = stored as Record<string, unknown>;
+    const webhook = discord ?? (analysisDiscord === true ? kindsTo('webhook') : undefined);
+    return webhook === undefined ? kept : { webhook, ...kept };
+  },
   z.object({
     alertSound: z.boolean().default(true),
     phone: Kinds.default(kindsTo('phone')),
-    discord: Kinds.default(DISCORD_AT_FIRST),
+    webhook: Kinds.default(WEBHOOK_AT_FIRST),
     mail: Kinds.default(kindsTo('mail')),
   }),
 );
@@ -925,8 +931,8 @@ export const CoachingNoteInput = z.object({
 export const JournalSeen = z.object({ seen: z.number().int().nonnegative() });
 export type JournalRead = { seen: number; unread: number };
 
-// The MCP listener Hermes connects to, and Hermes' four webhook routes: the alerts, the trades to classify, the chart
-// analyses, the lab's turns.
+// The MCP listener Hermes connects to, and Hermes' three webhook routes: the trades to classify, the chart analyses, the
+// lab's turns.
 export type McpStatus = { state: 'off' | 'listening' | 'error'; error: string | null; lastCallAt: number | null };
 export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boolean };
 // Switching the account the desk trades: the live one asks for an explicit yes.
@@ -978,7 +984,6 @@ export type AccountHistory = { days: AccountDay[]; flex: FlexStatus };
 
 export type HermesSettings = {
   mcp: { enabled: boolean; host: string; port: number; tokenSet: boolean; status: McpStatus };
-  alerts: HermesRoute;
   reviews: HermesRoute;
   analyses: HermesRoute;
   trader: HermesRoute;
@@ -1002,9 +1007,8 @@ export const HermesSettingsChange = z.object({
     .refine((host) => z.ipv4().safeParse(host).success || host === 'localhost', { error: () => t('An IPv4 address is expected, for example {ip}.', { ip: DOCKER_HOST_IP }) })
     .refine((host) => host !== ALL_INTERFACES, { error: () => 'Pick a specific address: 0.0.0.0 would open the desk to the whole network.' }),
   mcpPort: z.number({ error: () => 'Invalid port.' }).int().min(1024, { error: () => 'Port between 1024 and 65535.' }).max(65_535, { error: () => 'Port between 1024 and 65535.' }),
-  alerts: RouteChange,
   reviews: RouteChange,
-  // Added after the first two: a page from before it sends none, and the stored route stays as it is.
+  // Added later: a page from before it sends none, and the stored route stays as it is.
   analyses: RouteChange.optional(),
   // The lab's trader route, added later again.
   trader: RouteChange.optional(),
@@ -1199,7 +1203,7 @@ export type StackStatus = {
   // state: the login just given, followed until IBKR takes it or refuses it (it is then taken off).
   ibkr: { configured: boolean; login: string | null; state: 'ready' | 'applying' | 'failed'; error: string | null };
   // otherModel: what Hermes runs on when it was set by hand to something else than Claude (docs/HERMES.md); null on Claude.
-  hermes: { configured: boolean; otherModel: string | null; discord: boolean; state: 'ready' | 'applying' | 'failed'; error: string | null };
+  hermes: { configured: boolean; otherModel: string | null; state: 'ready' | 'applying' | 'failed'; error: string | null };
 };
 // Kept as typed: a password's spaces are its own.
 const OneLine = (max: number) =>
@@ -1229,6 +1233,12 @@ export const MailSettingsChange = z.object({
 });
 export type MailSettingsChange = z.infer<typeof MailSettingsChange>;
 export type MailStatus = { configured: boolean; host: string | null; port: number | null; user: string | null; from: string | null; to: string | null };
+// The trader's webhook: the address a chat gives one of its channels (Discord, Slack, Mattermost…), which the desk posts
+// what is ticked to. Whoever holds it can write there: never sent back, its site alone is shown.
+export const WebhookChange = z.object({
+  url: z.string().trim().max(500).pipe(z.url({ protocol: /^https$/, error: () => 'The webhook’s address starts with https://.' })),
+});
+export type WebhookStatus = { configured: boolean; host: string | null };
 // An alert of the account's watch (margin, day loss, a stock's report…) as the page receives it, at once and with a sound.
 export type DeskAlert = { key: string; message: string; at: number };
 export const IbkrLoginChange = z.object({
@@ -1239,23 +1249,6 @@ export const IbkrLoginChange = z.object({
   password: OneLine(128),
 });
 export type IbkrLoginChange = z.infer<typeof IbkrLoginChange>;
-const Snowflakes = z
-  .string()
-  .trim()
-  .regex(/^\d{5,25}(\s*,\s*\d{5,25})*$/, { error: () => 'Discord IDs: numbers, separated by commas.' });
-// The model's key given, or Discord given or taken off (null); absent, left as they are.
-export const HermesKeysChange = z.object({
-  anthropicKey: DataKey.optional(),
-  discord: z
-    .object({
-      token: z
-        .string()
-        .trim()
-        .regex(/^[A-Za-z0-9._-]{20,200}$/, { error: () => 'The Discord bot token: letters, digits and dots.' }),
-      users: Snowflakes,
-      channel: Snowflakes,
-    })
-    .nullable()
-    .optional(),
-});
+// The model's key given.
+export const HermesKeysChange = z.object({ anthropicKey: DataKey });
 export type HermesKeysChange = z.infer<typeof HermesKeysChange>;

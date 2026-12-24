@@ -8,8 +8,8 @@ import { createHermesSettings } from './settings/hermes-settings.ts';
 // three accounts at once: the MCP listener's host and port, its token (read on standard input, as the password is, so
 // that it lands nowhere), and the routes Hermes' setup created. setup.sh runs it once hermes/setup.sh printed the
 // routes' secrets; a route given without its secret keeps the one stored.
-//   printf '%s' "$token" | npm run -s set-hermes -- --mcp-host 172.30.0.1 --alerts URL SECRET --reviews URL SECRET --analyses URL SECRET --trader URL SECRET
-const ROUTES = ['alerts', 'reviews', 'analyses', 'trader'] as const;
+//   printf '%s' "$token" | npm run -s set-hermes -- --mcp-host 172.30.0.1 --reviews URL SECRET --analyses URL SECRET --trader URL SECRET
+const ROUTES = ['reviews', 'analyses', 'trader'] as const;
 type RouteName = (typeof ROUTES)[number];
 
 function parse(args: string[]) {
@@ -44,7 +44,7 @@ try {
       if (!given) return { enabled: stored[name].enabled, url: stored[name].url };
       return given.secret === null ? { enabled: true, url: given.url } : { enabled: true, url: given.url, secret: given.secret };
     };
-    const outcome = hermes.change({ mcpEnabled: true, mcpHost, mcpPort, alerts: route('alerts'), reviews: route('reviews'), analyses: route('analyses'), trader: route('trader') });
+    const outcome = hermes.change({ mcpEnabled: true, mcpHost, mcpPort, reviews: route('reviews'), analyses: route('analyses'), trader: route('trader') });
     if ('error' in outcome) throw new Error(outcome.error);
     if (token) hermes.setToken(token);
     db.close();

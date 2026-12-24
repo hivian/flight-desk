@@ -53,7 +53,7 @@ beforeEach(async () => {
   labDb = openDatabase(':memory:');
   desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lab: labDb, labOn: true });
   // The trader route stands in: the turn's message is kept, nothing is posted.
-  desk.hermes.change({ mcpEnabled: true, mcpHost: HOST, mcpPort: PORT, alerts: { enabled: false, url: null }, reviews: { enabled: false, url: null }, trader: { enabled: true, url: 'http://127.0.0.1:1/webhooks/x', secret: 'a-secret-long-enough-for-it' } });
+  desk.hermes.change({ mcpEnabled: true, mcpHost: HOST, mcpPort: PORT, reviews: { enabled: false, url: null }, trader: { enabled: true, url: 'http://127.0.0.1:1/webhooks/x', secret: 'a-secret-long-enough-for-it' } });
   desk.lab.store.symbols.upsert({ symbol: 'AAPL', name: 'Apple', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
   desk.lab.store.bars.insert('AAPL', AAPL);
   desk.hermes.setToken(TOKEN);

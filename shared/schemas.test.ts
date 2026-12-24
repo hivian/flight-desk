@@ -5,7 +5,7 @@ import { DrawingSetInput, FlexChange, HermesSettingsChange, LimitChange, MailSet
 // What the trader reads when a form is refused: each field wrong says what it expects.
 const mail = { host: 'smtp.example.com', port: 587, user: 'moi', password: 'secret', from: 'desk@example.com', to: 'me@example.com' };
 const route = { enabled: false, url: null };
-const hermes = { mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort: 8655, alerts: route, reviews: route };
+const hermes = { mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort: 8655, reviews: route };
 const order = { kind: 'simple', clientOrderId: '6f9619ff-8b86-4d01-b42d-00cf4fc964ff', mode: 'paper', symbol: 'AIR', action: 'BUY', orderType: 'LMT', price: 150, qty: 10 };
 const limit = { kind: 'TRADE_RISK_PCT', value: 1, reason: 'I cut down after three losses.' };
 
@@ -20,8 +20,8 @@ const refused: [string, z.ZodType, unknown, RegExp][] = [
   ['a reason too long', LimitChange, { ...limit, reason: 'x'.repeat(100_000) }, /The reason exceeds/],
   ['a Flex query that is no number', FlexChange, { queryId: 'abc' }, /The Flex query id is a number\./],
   ['a Flex token with a space', FlexChange, { queryId: '123456', token: '12345.67890' }, /Flex token/],
-  ['a Hermes route that is no address', HermesSettingsChange, { ...hermes, alerts: { enabled: true, url: 'hermes' } }, /Invalid webhook address\./],
-  ['a route secret too short', HermesSettingsChange, { ...hermes, alerts: { ...route, secret: 'short' } }, /at least 16 characters/],
+  ['a Hermes route that is no address', HermesSettingsChange, { ...hermes, reviews: { enabled: true, url: 'hermes' } }, /Invalid webhook address\./],
+  ['a route secret too short', HermesSettingsChange, { ...hermes, reviews: { ...route, secret: 'short' } }, /at least 16 characters/],
   ['a port the system keeps', HermesSettingsChange, { ...hermes, mcpPort: 80 }, /between 1024 and 65535/],
   ['a port past the last', HermesSettingsChange, { ...hermes, mcpPort: 70_000 }, /between 1024 and 65535/],
   ['Hermes listening on every interface', HermesSettingsChange, { ...hermes, mcpHost: '0.0.0.0' }, /Pick a specific address: 0\.0\.0\.0 would open the desk to the whole network\./],

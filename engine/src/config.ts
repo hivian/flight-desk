@@ -52,8 +52,6 @@ const EngineEnv = z.object({
   IBKR_VNC_PASSWORD_FILE: z.preprocess(unsetWhenEmpty, z.string().optional()),
   // The live gateway's container (gateway/docker-compose.yml), restarted by the engine when it hangs on its way out.
   IBKR_LIVE_CONTAINER: text('ib-gateway-live'),
-  HERMES_WEBHOOK_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
-  HERMES_WEBHOOK_SECRET: z.preprocess(unsetWhenEmpty, z.string().min(16).optional()),
   // Alpaca's keys: the Simulation's market data, the lab's history and the news tab; without them all three are off.
   ALPACA_API_KEY_ID: z.preprocess(unsetWhenEmpty, z.string().optional()),
   ALPACA_API_SECRET_KEY: z.preprocess(unsetWhenEmpty, z.string().optional()),
@@ -108,7 +106,6 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     alpaca: e.ALPACA_API_KEY_ID && e.ALPACA_API_SECRET_KEY ? { key: e.ALPACA_API_KEY_ID, secret: e.ALPACA_API_SECRET_KEY } : null,
     alpacaMarketUrl: e.ALPACA_MARKET_URL ?? null,
     eulerpoolKey: e.EULERPOOL_API_KEY ?? null,
-    alertRouteToImport: e.HERMES_WEBHOOK_URL && e.HERMES_WEBHOOK_SECRET ? { url: e.HERMES_WEBHOOK_URL, secret: e.HERMES_WEBHOOK_SECRET } : null,
     voice: { stt: e.VOICE_STT, tts: e.VOICE_TTS, hermes: e.HERMES_API_KEY ? { url: e.VOICE_HERMES_URL.replace(/\/$/, ''), key: e.HERMES_API_KEY } : null, voice: e.VOICE_NAME },
     voiceHermesUrl: e.VOICE_HERMES_URL.replace(/\/$/, ''),
     dockerUrl: e.DESK_DOCKER_URL ?? null,

@@ -7,7 +7,7 @@ const SEND_TIMEOUT_MS = 10_000;
 
 export type Notify = (alert: Alert) => Promise<unknown>;
 
-// Hermes webhook route in direct delivery: the message reaches Discord as written, no model in between.
+// Posts a message to one of Hermes' webhook routes.
 // Signature V2: HMAC-SHA256 of "<timestamp>.<body>". The idempotency key is the alert key and the send's second, so a
 // reminder a day later is not dropped as a duplicate of the first send. Gives Hermes' own id for the delivery, the one he
 // names when his run on it ends.

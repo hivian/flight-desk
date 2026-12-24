@@ -1,29 +1,35 @@
-import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
-import { createServer } from 'node:net';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createServer as createChat, type Server } from 'node:https';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { API } from '../../shared/api.ts';
-import type { Instrument, SessionState } from '../../shared/schemas.ts';
+import { API, MCP_PATH } from '../../shared/api.ts';
+import type { Bar, Instrument, PriceAlert, SessionState } from '../../shared/schemas.ts';
 import { startFakeAlpaca, type FakeAlpaca } from './testing/fake-alpaca.ts';
 
 // The engine as the service starts it (node engine/src/main.ts), in a folder of its own, no IB Gateway answering: what
 // its wiring opens and serves, from outside, as the page sees it.
 const PORT = 30_000 + Math.floor(Math.random() * 10_000);
 const BASE = `http://127.0.0.1:${PORT}`;
-const KEYS = ['DESK_BROKER', 'ALPACA_API_KEY_ID', 'ALPACA_API_SECRET_KEY', 'ALPACA_MARKET_URL', 'EULERPOOL_API_KEY', 'HERMES_WEBHOOK_URL', 'HERMES_WEBHOOK_SECRET', 'IBKR_HOST', 'IBKR_PORT', 'IBKR_LIVE_HOST', 'IBKR_LIVE_PORT'];
+const KEYS = ['DESK_BROKER', 'ALPACA_API_KEY_ID', 'ALPACA_API_SECRET_KEY', 'ALPACA_MARKET_URL', 'EULERPOOL_API_KEY', 'IBKR_HOST', 'IBKR_PORT', 'IBKR_LIVE_HOST', 'IBKR_LIVE_PORT'];
 // Paper waits this long for a gateway that may be starting, then the start goes on.
 const START_MS = 40_000;
 
 let engine: ChildProcess | null = null;
 let alpaca: FakeAlpaca | null = null;
+let chat: Server | null = null;
 let dir = '';
 afterEach(async () => {
   engine?.kill();
   engine = null;
   await alpaca?.close();
   alpaca = null;
+  chat?.close();
+  chat = null;
   if (dir) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -127,5 +133,60 @@ describe('the engine, started as the service starts it', () => {
     // The journal of the Simulation, beside DESK_SIM_DB_PATH; that file itself is not opened.
     expect(statSync(join(dir, 'desk-sim-alpaca.db')).isFile()).toBe(true);
     expect(() => statSync(join(dir, 'desk-sim.db'))).toThrow();
+  }, 60_000);
+
+  it('posts to the trader’s webhook what he ticked: a price alert reached and Hermes’ notes, each once', async () => {
+    const keys = mkdtempSync(join(tmpdir(), 'chat-'));
+    const [key, cert] = [join(keys, 'key.pem'), join(keys, 'cert.pem')];
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost', '-keyout', key, '-out', cert], { stdio: 'ignore' });
+    const received: string[] = [];
+    chat = createChat({ key: readFileSync(key), cert: readFileSync(cert) }, (request, response) => {
+      let body = '';
+      request.on('data', (chunk) => (body += chunk));
+      request.on('end', () => {
+        received.push((JSON.parse(body) as { text: string }).text);
+        response.writeHead(204).end();
+      });
+    });
+    await new Promise<void>((done) => chat!.listen(0, '127.0.0.1', done));
+    const hook = `https://localhost:${(chat.address() as AddressInfo).port}/hook`;
+    alpaca = await startFakeAlpaca();
+    const output = await start({ ALPACA_API_KEY_ID: 'PKTESTKEY0001', ALPACA_API_SECRET_KEY: 'secretsecret0001', ALPACA_MARKET_URL: alpaca.url, NODE_EXTRA_CA_CERTS: cert });
+    await answering(API.session);
+    const headers = { 'content-type': 'application/json', cookie: await createAccount() };
+    const send = (method: string, path: string, body?: unknown) => fetch(`${BASE}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    expect(await (await send('PUT', API.webhookSettings, { url: hook })).json(), output()).toEqual({ configured: true, host: 'localhost' });
+    expect(received).toEqual([expect.stringMatching(/^Flight Desk is connected\n/)]);
+    expect(statSync(join(dir, 'webhook.json')).mode & 0o077).toBe(0);
+
+    // Just under the last close, set as if the price came from below: the next quote reaches it.
+    const { close } = ((await (await send('GET', `${API.bars}?symbol=AAPL&period=1D`)).json()) as Bar[]).at(-1)!;
+    const cents = (value: number) => Math.round(value * 100) / 100;
+    expect((await send('POST', API.priceAlerts, { symbol: 'AAPL', price: cents(close * 0.99), lastPrice: cents(close * 0.98) })).status).toBe(201);
+    await expect.poll(() => received.length, { timeout: 20_000 }).toBe(2);
+    expect(received[1]).toMatch(/^AAPL: alert .* triggered\nPrice /);
+    expect((await (await send('GET', API.priceAlerts)).json()) as PriceAlert[]).toEqual([]);
+
+    // Hermes' notes, through the tool he writes them with.
+    const mcpPort = await closedPort();
+    const route = { enabled: false, url: null };
+    expect((await send('PUT', API.hermesSettings, { mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort, reviews: route })).status).toBe(200);
+    const { token } = (await (await send('POST', API.mcpToken, {})).json()) as { token: string };
+    const hermes = new Client({ name: 'hermes-test', version: '1.0.0' });
+    await hermes.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${mcpPort}${MCP_PATH}`), { requestInit: { headers: { authorization: `Bearer ${token}` } } }));
+    const note = (kind: string, body: string, symbol?: string) => hermes.callTool({ name: 'record_coaching_note', arguments: { kind, body, symbol } });
+    // Of Sunday's notes the summary alone; a conversation's note stays on the desk, as the weekly review once unticked.
+    await note('note', 'AAPL: long, 10 shares.', 'AAPL');
+    await note('note', '**Sunday summary**\nAAPL: its report.');
+    await note('conversation', 'Waiting for the close.');
+    await note('signal', '**Daily signal**: AAPL.', 'AAPL');
+    await expect.poll(() => received.slice(2).sort(), { timeout: 10_000 }).toEqual(['Daily signal: AAPL.', 'Sunday summary\nAAPL: its report.']);
+    expect((await send('PUT', `${API.prefs}/notifications`, { webhook: ['signal'] })).status).toBe(204);
+    await note('weekly', 'A quiet week.');
+    await note('signal', 'Daily signal: nothing passes the filter today.');
+    await expect.poll(() => received.at(-1), { timeout: 10_000 }).toBe('Daily signal: nothing passes the filter today.');
+    expect(received).toHaveLength(5);
+    await hermes.close();
+    rmSync(keys, { recursive: true, force: true });
   }, 60_000);
 });

@@ -21,13 +21,12 @@ const TOKEN_CONFIRM: Record<TokenAction, { label: string; text: string }> = {
 };
 
 type RouteForm = { enabled: boolean; url: string; secret: string };
-type Form = { mcpEnabled: boolean; mcpHost: string; mcpPort: string; alerts: RouteForm; reviews: RouteForm; analyses: RouteForm; trader: RouteForm };
+type Form = { mcpEnabled: boolean; mcpHost: string; mcpPort: string; reviews: RouteForm; analyses: RouteForm; trader: RouteForm };
 const routeForm = (route: HermesRoute): RouteForm => ({ enabled: route.enabled, url: route.url ?? '', secret: '' });
-const formOf = ({ mcp, alerts, reviews, analyses, trader }: HermesSettings): Form => ({
+const formOf = ({ mcp, reviews, analyses, trader }: HermesSettings): Form => ({
   mcpEnabled: mcp.enabled,
   mcpHost: mcp.host,
   mcpPort: String(mcp.port),
-  alerts: routeForm(alerts),
   reviews: routeForm(reviews),
   analyses: routeForm(analyses),
   trader: routeForm(trader),
@@ -42,15 +41,10 @@ const changeOf = (form: Form): HermesSettingsChange => ({
   mcpEnabled: form.mcpEnabled,
   mcpHost: form.mcpHost.trim(),
   mcpPort: Number(form.mcpPort),
-  alerts: routeChange(form.alerts),
   reviews: routeChange(form.reviews),
   analyses: routeChange(form.analyses),
   trader: routeChange(form.trader),
 });
-
-// One read of the settings for the page's two forms, so that each saves the other's part as last stored.
-export const useHermesSettings = () => useEngineData<HermesSettings>(API.hermesSettings);
-type HermesData = ReturnType<typeof useHermesSettings>;
 
 type RouteSectionProps = {
   title: string;
@@ -60,10 +54,9 @@ type RouteSectionProps = {
   stored: HermesRoute;
   form: RouteForm;
   onEdit: (change: Partial<RouteForm>) => void;
-  children?: React.ReactNode;
 };
 
-function RouteSection({ title, intro, check, placeholder, stored, form, onEdit, children }: RouteSectionProps) {
+function RouteSection({ title, intro, check, placeholder, stored, form, onEdit }: RouteSectionProps) {
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
@@ -86,7 +79,6 @@ function RouteSection({ title, intro, check, placeholder, stored, form, onEdit, 
           className="field"
         />
       </label>
-      {children}
     </section>
   );
 }
@@ -111,10 +103,9 @@ function Check({ checked, onChange, label, hint }: { checked: boolean; onChange:
   );
 }
 
-// Two parts of one setting, each with its own button: the alerts' route (in Notifications), and the link Hermes reads
-// the desk by with its routes that call the model.
-export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; hermes: HermesData }) {
-  const { data: settings, error: loadError, set: setSettings } = hermes;
+// The link Hermes reads the desk by, with its routes that call the model.
+export function HermesSettingsForm() {
+  const { data: settings, error: loadError, set: setSettings } = useEngineData<HermesSettings>(API.hermesSettings);
   // What the trader typed and has not saved yet; null shows the settings as stored. A token change answers with the
   // settings too, and leaves it alone.
   const [draft, setDraft] = useState<Form | null>(null);
@@ -122,7 +113,6 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tested, setTested] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<TokenAction | null>(null);
 
   if (!settings) {
@@ -149,14 +139,11 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
       .finally(() => setBusy(false));
   };
   const save = () => {
-    const typed = changeOf(form);
-    const kept = changeOf(formOf(settings));
-    const change = part === 'alerts' ? { ...kept, alerts: typed.alerts } : { ...typed, alerts: kept.alerts };
     const stored = (next: HermesSettings) => {
       setSettings(next);
       setDraft(null);
     };
-    void run(putJson<HermesSettings>(API.hermesSettings, change), stored).then((done) => done && setSaved(true));
+    void run(putJson<HermesSettings>(API.hermesSettings, changeOf(form)), stored).then((done) => done && setSaved(true));
   };
   const tokenActions: Record<TokenAction, () => void> = {
     replace: () =>
@@ -170,54 +157,8 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
         setToken(null);
       }),
   };
-  // Sends through the route as saved, not as typed.
-  const testAlert = () => {
-    setTested(null);
-    void run(postJson(API.testAlert, {}), () => setTested('Sent: check your Discord channel.'));
-  };
   const url = `http://${settings.mcp.host}:${settings.mcp.port}${MCP_PATH}`;
   const snippet = `mcp_servers:\n  flight-desk:\n    url: ${url}\n    headers:\n      Authorization: "Bearer \${${TOKEN_VARIABLE}}"`;
-  const outcome = (
-    <>
-      {saved && <span className="text-2xs text-ink-2">Saved.</span>}
-      {error && <span className="text-2xs text-critical-ink">{error}</span>}
-    </>
-  );
-
-  if (part === 'alerts') {
-    return (
-      <form
-        aria-label="Alerts on Discord"
-        className="grid"
-        onSubmit={(event) => {
-          event.preventDefault();
-          save();
-        }}
-      >
-        <RouteSection
-          title="Alerts on Discord"
-          intro="Hermes posts what is ticked for Discord in your channel, word for word. It is instant and free: the model is not called."
-          check={{ label: 'Send the alerts' }}
-          placeholder={`${HERMES_WEBHOOKS}/flight-desk`}
-          stored={settings.alerts}
-          form={form.alerts}
-          onEdit={(change) => edit({ alerts: { ...form.alerts, ...change } })}
-        >
-          <div className="flex flex-wrap items-baseline gap-3">
-            <button type="submit" disabled={busy} className="btn btn-primary">
-              Save
-            </button>
-            <button type="button" disabled={busy || !settings.alerts.enabled} onClick={testAlert} className="btn btn-secondary text-2xs">
-              Send a test alert
-            </button>
-            {tested && <span className="text-2xs text-ink-2">{tested}</span>}
-            {outcome}
-          </div>
-        </RouteSection>
-      </form>
-    );
-  }
-
   return (
     <form
       className="grid gap-6"
@@ -328,7 +269,8 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
         <button type="submit" disabled={busy} className="btn btn-primary">
           Save
         </button>
-        {outcome}
+        {saved && <span className="text-2xs text-ink-2">Saved.</span>}
+        {error && <span className="text-2xs text-critical-ink">{error}</span>}
       </div>
 
       <Dialog

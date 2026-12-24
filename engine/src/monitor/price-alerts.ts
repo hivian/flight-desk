@@ -9,10 +9,10 @@ import type { Db } from '../db/database.ts';
 import type { AlertLog } from './alert-log.ts';
 import { clock, titled, type Alert } from './alerts.ts';
 import type { Notify } from './hermes.ts';
-import { CHANNEL_PREFIX, deliver, onChannel, ONCE } from './monitor.ts';
+import { deliver, onChannel, ONCE } from './monitor.ts';
 import { t } from '../../../shared/text.ts';
 
-// The key of a price alert's message to Hermes: the alert's id after this prefix.
+// The key of a price alert's message: the alert's id after this prefix.
 const PRICE_ALERT_KEY_PREFIX = 'price-alert:';
 
 const COLUMNS =
@@ -69,8 +69,6 @@ export function createPriceAlertStore(db: Db) {
   });
   const remove = db.prepare('DELETE FROM price_alert WHERE id = ? AND triggered_at IS NULL');
   const trigger = db.prepare('UPDATE price_alert SET triggered_at = ?, triggered_price = ? WHERE id = ? AND triggered_at IS NULL');
-  const untold = db.prepare<[number], Row>(`SELECT ${COLUMNS} FROM price_alert WHERE triggered_at >= ? AND notified_at IS NULL ORDER BY triggered_at`);
-  const told = db.prepare('UPDATE price_alert SET notified_at = ? WHERE id = ?');
   const triggeredSince = db.prepare<[number], Row>(`SELECT ${COLUMNS} FROM price_alert WHERE triggered_at >= ? ORDER BY triggered_at`);
   const followed = db.prepare<[], WatchItem>('SELECT DISTINCT symbol, currency, primary_exchange AS primaryExchange FROM price_alert WHERE triggered_at IS NULL');
   // An alert reached at `price`: a one-off alert once and gone, one that repeats kept as a triggered copy while it waits,
@@ -123,10 +121,7 @@ export function createPriceAlertStore(db: Db) {
     },
     // The stocks and units close alerts wait on.
     closeUnits: () => closeUnits.all(),
-    // Triggered since `since`, and not told to Hermes yet.
-    untold: (since: number) => untold.all(since).map(alertOf),
-    told: (id: string, at: number) => void told.run(at, id),
-    // Triggered since `since`, told to Hermes or not.
+    // Triggered since `since`.
     reachedSince: (since: number) => triggeredSince.all(since).map(alertOf),
     // The stocks to keep following while an alert waits on them: their quotes are what triggers it.
     followed: () => followed.all(),
@@ -193,17 +188,11 @@ export const priceAlertMessage = ({ id, symbol, currency, price, note, closeUnit
   };
 };
 
-// The alerts triggered within `since` and not told yet, sent to Hermes' alert route, each once; a failed send is tried
-// again later, as the other alerts are.
-export async function tellPriceAlerts(store: PriceAlertStore, notify: Notify, log: AlertLog, at: number, since: number): Promise<void> {
-  const sent = await deliver(store.untold(since).map(priceAlertMessage), notify, log, at, ONCE);
-  for (const { key } of sent) store.told(key.slice(PRICE_ALERT_KEY_PREFIX.length), at);
-}
-
-// The same alerts by mail, each once: the alert log keeps what mail sent, apart from Hermes.
-export async function mailPriceAlerts(store: PriceAlertStore, notify: Notify, log: AlertLog, at: number, since: number): Promise<void> {
+// The alerts reached since `since`, sent on a channel, each once; a failed send is tried again later, as the other alerts
+// are.
+export async function sendPriceAlerts(prefix: string, store: PriceAlertStore, notify: Notify, log: AlertLog, at: number, since: number): Promise<void> {
   await deliver(
-    store.reachedSince(since).map((alert) => onChannel(CHANNEL_PREFIX.mail, priceAlertMessage(alert))),
+    store.reachedSince(since).map((alert) => onChannel(prefix, priceAlertMessage(alert))),
     notify,
     log,
     at,

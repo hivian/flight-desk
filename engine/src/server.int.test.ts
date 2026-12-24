@@ -770,7 +770,7 @@ describe('trade_decision', () => {
 describe('Hermes settings', () => {
   const off = { enabled: false, url: null };
   const coach = { enabled: true, url: 'http://127.0.0.1:8644/webhooks/flight-desk-coach' };
-  const settings = { mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort: 20_000 + Math.floor(Math.random() * 20_000), alerts: off, reviews: off };
+  const settings = { mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort: 20_000 + Math.floor(Math.random() * 20_000), reviews: off };
 
   it('shows a new MCP token once, keeps only whether secrets are set, and refuses an address open to every interface', async () => {
     const wide = await app.inject({ method: 'PUT', url: API.hermesSettings, payload: { ...settings, mcpHost: '0.0.0.0' } });

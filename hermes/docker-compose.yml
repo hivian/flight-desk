@@ -1,6 +1,6 @@
 # Hermes, the desk's AI assistant, as an instance of its own that serves this project and nothing else: it reads the
-# desk through MCP, receives the engine's webhooks (alerts, trade reviews, chart analyses), runs the weekly review and
-# the dossiers, and speaks on Discord with its own bot. Everything it reads from the project is in ./prompts (skills, routes
+# desk through MCP, receives the engine's webhooks (trade reviews, chart analyses), runs the weekly review and
+# the dossiers. Everything it reads from the project is in ./prompts (skills, routes
 # and jobs, applied by setup.sh); its data (configuration, sessions, memory, cron state) lives in ./data, ignored by git.
 # First start: ./setup.sh, which seeds the configuration, creates the webhook routes and the scheduled jobs, and prints
 # what the desk's Settings › Hermes view takes (the routes' URLs and secrets, the MCP address).

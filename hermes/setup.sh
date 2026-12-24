@@ -6,7 +6,7 @@
 # project's root does it for you).
 # Run by Docker Compose instead (docker-compose.yml at the project's root, service hermes-setup, HERMES_SECRETS set):
 # the same steps inside Hermes' image, against its data, with no docker command; the keys come from the secrets folder
-# the desk shares (the model's key and Discord given in its page), the routes' secrets too.
+# the desk shares (the model's key given in its page), the routes' secrets too.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -21,13 +21,10 @@ if [ -n "${HERMES_SECRETS:-}" ]; then
   HERMES_MODEL=$(secret model_name)
   FLIGHT_DESK_MCP_TOKEN=$(secret mcp_token)
   HERMES_API_KEY=$(secret hermes_api_key)
-  DISCORD_BOT_TOKEN=$(secret discord_bot_token)
-  DISCORD_ALLOWED_USERS=$(secret discord_allowed_users)
-  DISCORD_HOME_CHANNEL=$(secret discord_home_channel)
   FLIGHT_DESK_MCP_URL="${FLIGHT_DESK_MCP_URL:-http://desk:8652/mcp}"
-  export ANTHROPIC_API_KEY FLIGHT_DESK_MCP_TOKEN FLIGHT_DESK_MCP_URL HERMES_API_KEY DISCORD_BOT_TOKEN DISCORD_ALLOWED_USERS DISCORD_HOME_CHANNEL
+  export ANTHROPIC_API_KEY FLIGHT_DESK_MCP_TOKEN FLIGHT_DESK_MCP_URL HERMES_API_KEY
 elif [ ! -f .env ]; then
-  echo "Copy .env.template to .env and fill it in first (the model's key, the desk's MCP token; Discord if you want it)." >&2
+  echo "Copy .env.template to .env and fill it in first (the model's key, the desk's MCP token)." >&2
   exit 1
 else
   set -a
@@ -54,7 +51,7 @@ if $in_container; then
   # the last full run read (the project's files, the keys, Hermes' own version). The sum alone is kept, never a key.
   applied=/opt/data/.flight-desk-applied
   inputs=$({ cat "$0" config.yaml /opt/hermes/install-stamp.json 2>/dev/null; find prompts -type f | sort | xargs cat
-    for file in "$HERMES_SECRETS"/{anthropic_api_key,model_*,mcp_token,hermes_api_key,discord_*,route_*}; do echo "$file"; cat "$file" 2>/dev/null; done
+    for file in "$HERMES_SECRETS"/{anthropic_api_key,model_*,mcp_token,hermes_api_key,route_*}; do echo "$file"; cat "$file" 2>/dev/null; done
     env | grep -E '^(HERMES|FLIGHT_DESK)_' | sort; } | sha256sum)
   [ "$(cat "$applied" 2>/dev/null)" = "$inputs" ] && { echo "Hermes is set up already, nothing changed."; exit 0; }
   rm -f "$applied"
@@ -65,8 +62,10 @@ if $in_container; then
     mkdir -p "$home/skills/trading" && cp -r prompts/skills/. "$home/skills/trading/"
   done
   # The keys, in Hermes' own secret store (its data's .env), which its configuration reads; one taken off, its line goes.
-  for var in ANTHROPIC_API_KEY FLIGHT_DESK_MCP_TOKEN FLIGHT_DESK_MCP_URL DISCORD_BOT_TOKEN DISCORD_ALLOWED_USERS DISCORD_HOME_CHANNEL; do
-    touch /opt/data/.env
+  # The Discord bot the page offered until 24 Dec. 2026 goes too: the desk writes to a webhook itself.
+  touch /opt/data/.env
+  sed -i '/^DISCORD_/d' /opt/data/.env
+  for var in ANTHROPIC_API_KEY FLIGHT_DESK_MCP_TOKEN FLIGHT_DESK_MCP_URL; do
     grep -v "^$var=" /opt/data/.env >/opt/data/.env.next || true
     [ -n "${!var}" ] && printf '%s=%s\n' "$var" "${!var}" >>/opt/data/.env.next
     mv /opt/data/.env.next /opt/data/.env
@@ -153,13 +152,6 @@ use_provider() {
 # A prompt file: `key: value` header lines, a blank line, the text. `header FILE KEY` and `body FILE`.
 header() { awk -v key="$2" 'NF == 0 { exit } index($0, key ":") == 1 { sub("^" key ": *", ""); print; exit }' "$1"; }
 body() { awk 'found { print; next } NF == 0 { found = 1 }' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }
-# Discord is optional: without its bot and its channel in .env, what would go there stays with Hermes, a route's answer in
-# his log, a job's in his files (everything is also recorded in the desk). Filled in later, the next run turns Discord on
-# and sends the routes and jobs there.
-discord=false
-[ -n "${DISCORD_BOT_TOKEN:-}" ] && [ -n "${DISCORD_HOME_CHANNEL:-}" ] && discord=true
-# Where a job's answer goes: `local`, not `log`, which is a route's word; Hermes blocks a job sent to `log` (24 Dec. 2026).
-target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHANNEL}" || echo local; } || echo "$1"; }
 
 # A route on its own model runs as a profile of its own: cloned from the main one (config, skills), given the model key
 # and the desk's MCP variables the main one reads from the container's environment, set on that model. Created once;
@@ -171,12 +163,10 @@ hermes config set platforms.api_server.extra.host 0.0.0.0 >/dev/null
 use_provider ""
 # The main profile's model (scheduled jobs, coaching, the lab), config.yaml's Opus unless HERMES_MODEL says otherwise.
 [ -n "${HERMES_MODEL:-}" ] && hermes config set model.default "$HERMES_MODEL" >/dev/null
-# The gateway reads its platforms and its keys at start: restarted when Discord is turned on or off, or the provider set.
-if [ "$(hermes config get platforms.discord.enabled 2>/dev/null | tr 'A-Z' 'a-z')" != "$discord" ]; then
-  hermes config set platforms.discord.enabled "$discord" >/dev/null
-  restart=true
-  echo "Discord: $($discord && echo on || echo "off (DISCORD_BOT_TOKEN and DISCORD_HOME_CHANNEL of .env: fill them in, then run this again)")."
+if $in_container && [ "$(hermes config get platforms.discord.enabled 2>/dev/null | tr 'A-Z' 'a-z')" = true ]; then
+  hermes config set platforms.discord.enabled false >/dev/null
 fi
+# The gateway reads its provider at start: restarted when it changed.
 if $restart && ! $in_container; then
   docker compose restart hermes >/dev/null
   for _ in $(seq 1 20); do
@@ -256,6 +246,8 @@ ensure_profile() {
 echo
 echo "Routes (the engine posts to http://127.0.0.1:${port}/webhooks/<name>, or /p/<profile>/webhooks/<name> for a route on its own profile):"
 routes=$(hermes webhook list 2>/dev/null || true)
+# The alerts' route, until 24 Dec. 2026: the desk posts them to the trader's webhook itself.
+if grep -q "◆ flight-desk\$" <<<"$routes"; then hermes webhook remove flight-desk >/dev/null && echo "  flight-desk: removed, the desk sends its alerts itself."; fi
 for file in prompts/routes/*.md; do
   name=$(basename "$file" .md)
   # `off: yes`: a feature the desk does not offer now; a route already made stays, nothing posts to it.
@@ -263,19 +255,9 @@ for file in prompts/routes/*.md; do
     echo "  $name: off."
     continue
   fi
-  deliver=$(header "$file" deliver)
-  # A route delivered as written has nowhere else to go than Discord (Hermes refuses --deliver-only to its log): left
-  # out without Discord, made on the run after it is set. The desk keeps its alert route off meanwhile.
-  if [ "$(header "$file" direct)" = yes ] && [ "$deliver" = discord ] && ! $discord; then
-    echo "  $name: delivered to Discord as written, left out until Discord is set."
-    continue
-  fi
-  [ "$deliver" = discord ] && ! $discord && deliver=log
-  args=(--description "$(header "$file" description)" --prompt "$(body "$file")" --deliver "${deliver:-log}")
-  [ "$deliver" = discord ] && args+=(--deliver-chat-id "$DISCORD_HOME_CHANNEL")
+  args=(--description "$(header "$file" description)" --prompt "$(body "$file")" --deliver "$(header "$file" deliver)")
   skills=$(header "$file" skills)
   [ -n "$skills" ] && args+=(--skills "$skills")
-  [ "$(header "$file" direct)" = yes ] && args+=(--deliver-only --mirror-to-session)
   # Under Docker Compose the desk made the route's secret: the route takes it, created or updated.
   route_secret=$($in_container && secret "route_$name" || true)
   [ -n "$route_secret" ] && args+=("--secret=$route_secret")
@@ -336,7 +318,7 @@ for file in prompts/jobs/*.md; do
   fi
   schedule=$(header "$file" schedule)
   skill=$(header "$file" skill)
-  deliver=$(target "$(header "$file" deliver)")
+  deliver=$(header "$file" deliver)
   prompt=$(body "$file")
   monitor=$(header "$file" monitor)
   [ -n "$monitor" ] && to_scripts "$monitor" <"prompts/scripts/$monitor"

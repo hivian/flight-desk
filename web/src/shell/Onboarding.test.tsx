@@ -229,7 +229,7 @@ describe('the desk with no account open', () => {
 });
 
 describe('the desk run whole by Docker Compose', () => {
-  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, state: 'ready', error: null, ...ibkr }, hermes: { configured: false, otherModel: null, discord: false, state: 'ready', error: null, ...hermes } });
+  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, state: 'ready', error: null, ...ibkr }, hermes: { configured: false, otherModel: null, state: 'ready', error: null, ...hermes } });
   const session = { authenticated: true, mode: 'sim' };
 
   it('opens the paper account once IBKR has taken its login, the password kept as typed and never shown again', async () => {
@@ -295,7 +295,7 @@ describe('the desk run whole by Docker Compose', () => {
     expect(screen.getByText('Hermes', { selector: 'dt' }).nextSibling!.textContent).toBe(said);
   });
 
-  it('gives Hermes his Claude key and, if wanted, Discord, and says while he takes them', async () => {
+  it('gives Hermes his Claude key, and says while he takes it', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'data' }));
     const calls = engine({
       [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
@@ -313,7 +313,5 @@ describe('the desk run whole by Docker Compose', () => {
     await settle();
     expect(calls.find((call) => call.url === API.stackHermes)?.body).toEqual({ anthropicKey: 'sk-ant-api03-abcdefghij' });
     expect(model.textContent).toContain('Hermes is restarting, a few minutes…');
-    // Discord stays optional: its card asks nothing until filled in, and offers nothing to take off.
-    expect(screen.getByRole('form', { name: 'Discord (optional)' }).textContent).not.toContain('Remove');
   });
 });
