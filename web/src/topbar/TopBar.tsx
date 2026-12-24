@@ -61,6 +61,8 @@ type Props = {
   onPeriod: (period: Period) => void;
   // The chart's tools; none on a phone, where they sit under the chart.
   tools: ReactNode;
+  // On a phone whose order window covers those tools, the chart's unit of time, in the report's place.
+  unit?: ReactNode;
 };
 
 const isTyping = (target: EventTarget | null) =>
@@ -121,12 +123,13 @@ export function TopBar(props: Props) {
         </button>
         {/* On a phone the stock's report and last surprise stand over its chart, on two lines; the quotes' state gives way. Short of room, they
             are cut before the ticker is. */}
-        {props.company && (
+        {props.unit}
+        {props.company && !props.unit && (
           <div className={`desk:contents max-desk:min-w-0 max-desk:overflow-hidden ${phoneChart ? '' : 'max-desk:hidden'}`}>
             <CompanyMenu company={props.company} today={deskDay(Date.now())} />
           </div>
         )}
-        {!props.company && props.companyMissing && (
+        {!props.company && !props.unit && props.companyMissing && (
           // Short, or at 1600 px it pushed the clocks over the tools: the title says why.
           <span title={props.companyMissing} className={`mr-2 text-2xs whitespace-nowrap text-muted max-desk:ml-2 max-desk:text-[12px] ${phoneChart ? '' : 'max-desk:hidden'}`}>
             {t('Résultats : n. d.')}

@@ -12,7 +12,8 @@ type Props = {
   favorites: readonly Period[];
   onChange: (period: Period) => void;
   onFavorites: (favorites: Period[]) => void;
-  // How many units a narrow bar holds: the first ones, the one on screen always among them, the others in the menu.
+  // How many units a narrow bar holds: the first ones, the one on screen always among them, the others in the menu. One
+  // alone is written on the menu's own button.
   fits?: number;
 };
 
@@ -23,6 +24,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
   const pinned = [...new Set([...favorites, period])].sort(byLength);
   const first = pinned.slice(0, fits);
   const shown = first.includes(period) ? first : [...first.slice(0, -1), period];
+  const alone = fits === 1;
   const toggleFavorite = (p: Period) =>
     onFavorites(favorites.includes(p) ? favorites.filter((f) => f !== p) : [...favorites, p].sort(byLength));
   // The trader's own interval, gone from the menu and the bar; the chart leaves it for the desk's nearest one under it.
@@ -32,35 +34,40 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
   };
 
   return (
-    <div className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
-      <div role="radiogroup" aria-label={t('Unité de temps')} className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
-        {shown.map((p) => {
-          const selected = p === period;
-          return (
-            <button
-              key={p}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={periodTitle(p)}
-              title={periodTitle(p)}
-              onClick={() => onChange(p)}
-              className={`touch h-7 rounded-control px-1.5 tabular-nums ${fits ? 'min-w-0! flex-1 text-sm' : ''} ${
-                selected ? 'font-bold text-set' : favorites.includes(p) ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-muted italic'
-              }`}
-            >
-              {periodShort(p)}
-            </button>
-          );
-        })}
-      </div>
+    <div className={`flex items-center ${fits && !alone ? 'min-w-0 flex-1' : ''}`}>
+      {!alone && (
+        <div role="radiogroup" aria-label={t('Unité de temps')} className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
+          {shown.map((p) => {
+            const selected = p === period;
+            return (
+              <button
+                key={p}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                aria-label={periodTitle(p)}
+                title={periodTitle(p)}
+                onClick={() => onChange(p)}
+                className={`touch h-7 rounded-control px-1.5 tabular-nums ${fits ? 'min-w-0! flex-1 text-sm' : ''} ${
+                  selected ? 'font-bold text-set' : favorites.includes(p) ? 'text-ink-2 hover:bg-raised hover:text-ink' : 'text-muted italic'
+                }`}
+              >
+                {periodShort(p)}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <Menu
         id={MENU_ID}
-        label={t('Toutes les unités de temps')}
+        label={alone ? t('Unité de temps : {period}', { period: periodTitle(period) }) : t('Toutes les unités de temps')}
         button={
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+          <>
+            {alone && <span className="tabular-nums">{periodShort(period)}</span>}
+            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+              <path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </>
         }
       >
         <div className="grid w-60 gap-1 py-1">

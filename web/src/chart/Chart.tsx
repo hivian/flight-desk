@@ -270,11 +270,11 @@ export function Chart(props: Props) {
   useEffect(() => {
     if (chart) setPriceScale(chart, props.priceScale);
   }, [chart, props.priceScale]);
-  // A phone's order opens on the last price, wherever the chart was, its stop and its target in view; closed, the chart is
-  // back on its last candles.
+  // A phone's order opens on the last price, wherever the chart was, its own prices in view, and again on each unit of
+  // time; closed, the chart is back on its last candles.
   const ordering = props.phone?.bare ?? false;
   const ordered = useRef(false);
-  const levels = useEffectEvent(() => (plan && props.planShown ? [plan.entry, plan.stop, plan.target] : []));
+  const levels = useEffectEvent(() => [...(plan && props.planShown ? [plan.entry, plan.stop, plan.target] : []), ...props.orderPreviews.map(({ price }) => price)]);
   useEffect(() => {
     // Its own candles in: around the last price of the stock before, they would be out of the axis.
     if (!chart || dataset !== `${instrument.symbol}|${props.period}` || (!ordering && !ordered.current)) return;

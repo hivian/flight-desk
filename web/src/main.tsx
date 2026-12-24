@@ -11,11 +11,12 @@ import { initLanguage, useLanguage } from './language.ts';
 import { LoginGate } from './shell/LoginGate.tsx';
 import { initTheme } from './theme.ts';
 import { initIncognito } from './incognito.ts';
-import { followKeyboard } from './shell/keyboard.ts';
+import { followKeyboard, followTouch } from './shell/keyboard.ts';
 
 initTheme();
 initIncognito();
 followKeyboard();
+followTouch();
 initLanguage();
 
 // The language changed draws the whole page again in it.
