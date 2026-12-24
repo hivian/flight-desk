@@ -98,7 +98,7 @@ describe('the settings', () => {
     fireEvent.submit(card);
     expect(await screen.findByRole('columnheader', { name: 'Webhook' })).toBeTruthy();
     expect(saved.webhook).toEqual({ url: 'https://discord.com/api/webhooks/1/x' });
-    expect(card.textContent).toContain('What you tick goes to your channel on discord.com.');
+    expect(card.textContent).toContain('The desk posts to your channel on discord.com.');
     // All it can take but the analyses; a fill never goes there.
     expect([box('Daily signal, Webhook').checked, box('Hermes’ analyses, Webhook').checked]).toEqual([true, false]);
     expect(screen.queryByRole('checkbox', { name: 'Orders filled, Webhook' })).toBeNull();

@@ -89,7 +89,7 @@ describe('the desk’s first opening', () => {
     // The one limit changed, and none of the others.
     expect(calls.filter((call) => call.url === API.limits).map((call) => call.body)).toEqual([{ kind: 'TRADE_RISK_PCT', value: 0.5, reason: "Set at the desk's setup." }]);
     expect(onChanged).toHaveBeenCalledWith(changed);
-    expect(screen.getByRole('heading', { name: 'Data and Hermes' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Data, Hermes and alerts' })).toBeTruthy();
     cleanup();
 
     localStorage.clear();

@@ -17,10 +17,10 @@ export function WebhookForm({ webhook: { data: status, error, set, fail } }: { w
       title="Webhook"
       adds={
         status.host
-          ? t('What you tick goes to your channel on {host}.', { host: status.host })
-          : 'Posts what you tick in a Discord, Slack or Mattermost channel. In Discord: channel settings › Integrations › Webhooks › New webhook, then copy its URL.'
+          ? t('The desk posts to your channel on {host}.', { host: status.host })
+          : 'Your alerts, Hermes’ daily signal and his reviews in a Discord, Slack or Mattermost channel. In Discord: channel settings › Integrations › Webhooks › New webhook, then copy its URL.'
       }
-      free={status.configured ? undefined : 'Saving sends a first message, to check that it arrives.'}
+      free={status.configured ? undefined : 'Kept once a first message has reached the channel.'}
       where={DISCORD_GUIDE}
       whereLabel="Discord’s guide"
       configured={status.configured}

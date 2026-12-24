@@ -10,10 +10,12 @@ import type { AccountChoice, LimitConfig } from '../../shared/schemas.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';
+import { webhookNotifier } from './monitor/webhook.ts';
 import { createSwitchableNews, type NewsFeed } from './news/news-feed.ts';
 import { buildServer } from './server.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
+import { createWebhookSettings } from './settings/webhook-settings.ts';
 import { ScriptedBroker } from './test-fixtures.ts';
 
 // A new desk's first opening, in a real browser, on the tests' broker and with no network: the welcome, the account,
@@ -45,9 +47,12 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await page.waitForTimeout(400);
     await page.screenshot({ path: join(SHOTS, `onboarding-${name}.png`) });
   };
+  // What the trader's channel received, its chat answering 404 to a wrong address.
+  let channel: string[] = [];
   // The desk as the engine starts it on a machine of its own: no account yet.
   const serve = async () => {
     dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
+    channel = [];
     const broker = new ScriptedBroker({ now: Date.now });
     // The account the trader picks: the tests' broker tells it as the engine would once switched.
     let chosen: AccountChoice = 'paper';
@@ -75,6 +80,15 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
         },
         logout: async () => ({ error: 'none' }),
         state: () => ({ switching: null, failure: null }),
+      },
+      webhook: {
+        settings: createWebhookSettings(join(dir, 'webhook.json')),
+        notifier: (address) =>
+          webhookNotifier(address, async (_, init) => {
+            if (address.endsWith('/wrong')) return new Response(null, { status: 404 });
+            channel.push(init!.body as string);
+            return new Response(null, { status: 204 });
+          }),
       },
       allowedHosts: new Set(['127.0.0.1']),
       logger: false,
@@ -162,7 +176,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await limits.getByLabel('Risk on this trade').fill('0.5');
     await shot('05-limits');
     await limits.getByRole('button', { name: 'Continue' }).click();
-    const data = step('Data and Hermes');
+    const data = step('Data, Hermes and alerts');
     await data.waitFor();
     const config = (await (await page.request.get(`${url}${API.limits}`)).json()) as LimitConfig;
     expect(config.limits.TRADE_RISK_PCT).toBe(0.5);
@@ -172,12 +186,21 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     expect(await data.getByRole('form', { name: 'Alpaca: US prices and news' }).count()).toBe(0);
     await data.getByText('Not connected yet').waitFor();
     await shot('06-data');
+    // The webhook, optional too: tried by Continue, which stays on an address nothing reaches.
+    const webhook = data.getByRole('form', { name: 'Webhook' });
+    await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/wrong');
+    await data.getByRole('button', { name: 'Continue' }).click();
+    await webhook.getByText('The webhook answered 404').waitFor();
+    expect(channel).toEqual([]);
+    await shot('06-data-webhook');
+    await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/right');
     await data.getByRole('button', { name: 'Continue' }).click();
 
     // The summary, then the desk.
     const ready = step('All set, Ada.');
     await ready.getByText('Simulation').waitFor();
-    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0.5%', 'On', 'Off', 'Not connected yet']);
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0.5%', 'On', 'Off', 'Not connected yet', 'On']);
+    expect(channel).toEqual([expect.stringContaining('Flight Desk is connected')]);
     await shot('07-ready');
     const onboarding = (method: string) => page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === method);
     // The summary's own PUT (step ready) may still be on its way under load: the one awaited is the last step's.
