@@ -16,11 +16,13 @@ let sessionRefusal: string | null;
 let webhookRefusal: string | null;
 let mail: unknown;
 let webhook: { configured: boolean; host: string | null };
+let installed: boolean;
 beforeEach(() => {
   saved = { hermes: HERMES, notifications: NOTIFICATIONS, mantra: '' };
   sessionRefusal = null;
   webhookRefusal = null;
   mail = null;
+  installed = true;
   webhook = { configured: false, host: null };
   vi.stubGlobal(
     'fetch',
@@ -30,6 +32,7 @@ beforeEach(() => {
       if (key !== null) return Promise.resolve(key in saved ? json(saved[key]) : json({}, 404));
       if (url === API.session && init?.method === 'DELETE') return Promise.resolve(sessionRefusal ? json({ error: sessionRefusal }, 503) : new Response(null, { status: 204 }));
       if (url === API.session) return Promise.resolve(json({ required: true, open: true }));
+      if (url === API.voice) return Promise.resolve(json({ installed }));
       if (url === API.mailSettings && mail) return Promise.resolve(json(mail));
       if (url === API.webhookSettings) {
         if (init?.method === 'PUT') {
@@ -57,14 +60,24 @@ describe('the settings', () => {
     await screen.findByRole('button', { name: 'Log out' });
     const flip = (name: RegExp) => fireEvent.click(screen.getByRole('checkbox', { name }));
     flip(/Give Hermes percentages only, never amounts/);
+    await screen.findByRole('checkbox', { name: /Talk to Hermes with .*/ });
     flip(/Talk to Hermes with .*/);
+    flip(/Hermes draws on the chart without asking/);
     fireEvent.click(screen.getByRole('radio', { name: 'After a pause' }));
     expect(screen.getByText('A one-second pause sends what you said. Speaking interrupts Hermes.')).toBeTruthy();
     flip(/^Play a sound for each alert/);
     await waitFor(() => {
-      expect(saved.hermes).toEqual({ ...HERMES, discreet: !HERMES.discreet, voice: !HERMES.voice, voiceEnd: 'silence' });
+      expect(saved.hermes).toEqual({ ...HERMES, discreet: !HERMES.discreet, voice: !HERMES.voice, voiceEnd: 'silence', draws: false });
       expect(saved.notifications).toEqual({ ...NOTIFICATIONS, alertSound: !NOTIFICATIONS.alertSound });
     });
+  });
+
+  it('says how to add the voice where it is not installed, his drawings still the trader’s to choose', async () => {
+    installed = false;
+    render(<SettingsView />);
+    expect((await screen.findByRole('link', { name: 'How to add it' })).getAttribute('href')).toContain('HERMES.md#voice-at-the-desk');
+    expect(screen.queryByRole('checkbox', { name: /Talk to Hermes with/ })).toBeNull();
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: /Hermes draws on the chart/ }).checked).toBe(true);
   });
 
   it('chooses what the phone gets, kind by kind, and offers mail once it has an account', async () => {

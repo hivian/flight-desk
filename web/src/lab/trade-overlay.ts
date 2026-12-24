@@ -9,7 +9,7 @@ export const TRADE_PLAN_OVERLAY = 'labTradePlan';
 // A level of a trade's plan held from one bar to another: the stop's moves follow one another as steps, `join` the
 // price it stepped from. Dotted: a level the records do not date. Its tag above the line or under it, away from the trade;
 // `before`: ending where the line starts, out of the trade's bars (a plan's first levels), else starting there.
-export type PlanSegment = { level: PlanLevel; from: number; to: number; price: number; join: number | null; label: string | null; above: boolean; dotted: boolean; before: boolean };
+type PlanSegment = { level: PlanLevel; from: number; to: number; price: number; join: number | null; label: string | null; above: boolean; dotted: boolean; before: boolean };
 export type TradePlanData = { segments: PlanSegment[]; tokens: Tokens };
 const DOTS = [2, 3];
 

@@ -23,6 +23,7 @@ export const API = {
   // ?symbol=: that stock's orders at their execution price, held or not, oldest first.
   tradeFills: '/api/trades/fills',
   drawings: '/api/drawings',
+  drawingsShown: '/api/drawings/shown',
   drawingSets: '/api/drawing-sets',
   priceAlerts: '/api/price-alerts',
   // The brokers' statements, by broker: /:broker (the report), /:broker/files, /:broker/files/:id, /:broker/operations.csv.
@@ -58,6 +59,8 @@ export const API = {
   stackHermes: '/api/settings/stack/hermes',
   // A turn of the spoken conversation with Hermes: the trader's words in, his voice out.
   voiceTurn: '/api/voice/turn',
+  // Whether the voice is there: Hermes' key and both speech servers.
+  voice: '/api/voice',
   mcpToken: '/api/settings/hermes/token',
   observation: '/api/observation',
   // The page's preferences kept by the engine, by key: /:key, read and replaced whole.

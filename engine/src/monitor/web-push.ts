@@ -12,7 +12,7 @@ const TOKEN_S = 12 * 3600;
 // Whom a push service would write to about the desk: the project, never the trader.
 const SUBJECT = 'https://github.com/hivian/flight-desk';
 
-export type VapidKeys = { publicKey: string; privateKey: string };
+type VapidKeys = { publicKey: string; privateKey: string };
 export function createVapidKeys(): VapidKeys {
   const pair = createECDH(CURVE);
   return { publicKey: pair.generateKeys('base64url'), privateKey: pair.getPrivateKey('base64url') };

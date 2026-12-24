@@ -18,7 +18,7 @@ Hermes speaks in the desk alone. What he records there, the desk sends to your p
 
 Run by Docker Compose (`docker-compose.yml` at the root of the project), Hermes needs none of this: the page takes the Claude key, the desk writes it in a volume it shares with the one-shot `hermes-setup` service, which runs `hermes/setup.sh` inside Hermes' image, then restarts Hermes. The desk makes the MCP token, the key of Hermes' API and each route's secret itself, and fills in its own Settings. A new key, a new version of the prompts or of Hermes takes a few minutes: the setup runs every step again. A start where nothing changed skips it; to run it whole all the same, delete `.flight-desk-applied` in Hermes' data and start again.
 
-The container has no access to the rest of the machine. It only sees its own data folder and the prompts. There is no Docker socket, no new privileges, every kernel capability is dropped except the five needed at start, and the number of processes is capped. It can reach the engine MCP tools (read only) and the model API, nothing else.
+The container has no access to the rest of the machine. It only sees its own data folder and the prompts. There is no Docker socket, no new privileges, every kernel capability is dropped except the five needed at start, and the number of processes is capped. It reaches the desk's MCP tools (read only), the model API and the web. It is on no network with the IB gateways, whose API takes any order it is sent. In the conversation at the desk, Hermes has the desk's tools and the web alone: no shell, no files, no browser.
 
 The prompts folder is described in [`hermes/prompts/README.md`](../hermes/prompts/README.md).
 
@@ -121,7 +121,11 @@ that talks and no other; out of a conversation the tools refuse.
 
 He also draws by himself what his answer rests on, a level, a zone, a divergence on its indicator: four drawings at most
 on a stock, each answer's in place of the last ones. Move one and it is yours: it stays. What you ask him to draw stays
-too.
+too. With "Hermes draws on the chart without asking" unticked (Settings › Hermes), his own wait for "Show on the chart",
+beside the voice bar and in his window.
+
+Asked aloud for a full analysis, he launches it and says so in a sentence; it comes in his window. Ask him then what it
+says, he sums it up.
 
 ## Writing to Hermes, and what he knows of you
 

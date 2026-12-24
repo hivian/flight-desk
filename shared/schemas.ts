@@ -559,8 +559,11 @@ export type NoticeTarget = z.infer<typeof NoticeTarget>;
 // account, R), never an amount nor a quantity.
 // discreet: Hermes reads proportions only; voice: Cmd+E opens the spoken conversation on the chart.
 // voiceEnd: how the trader's spoken turn ends, by Cmd+E again or at the pause after a sentence.
-export const HermesPrefs = z.object({ discreet: z.boolean().default(false), voice: z.boolean().default(true), voiceEnd: z.enum(['key', 'silence']).default('key') });
+// draws: what Hermes draws of himself, talking or in an analysis, lands on the chart at once; else it waits for
+// "Show on the chart". What the trader asks him to draw always lands.
+export const HermesPrefs = z.object({ discreet: z.boolean().default(false), voice: z.boolean().default(true), voiceEnd: z.enum(['key', 'silence']).default('key'), draws: z.boolean().default(true) });
 export type HermesPrefs = z.infer<typeof HermesPrefs>;
+export type VoiceStatus = { installed: boolean };
 
 export const BarsQuery = z.object({
   symbol: Ticker,
@@ -761,6 +764,8 @@ export const Drawing = z.object({
   dash: z.enum(['dashed', 'dotted']).optional(),
   // The drawing set it was applied from, when it was: the next set applied on the stock takes these away.
   set: z.string().optional(),
+  // Hermes made it of himself, and it waits for the trader to show it: the engine's word.
+  waiting: z.boolean().optional(),
 });
 export type Drawing = z.infer<typeof Drawing>;
 // A drawing's line: plain, dashed, dotted.

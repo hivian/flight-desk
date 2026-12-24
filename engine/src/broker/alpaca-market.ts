@@ -12,8 +12,8 @@ import { foldedPage, foldOf, onFoldedBar, type MarketDay } from './folded-bars.t
 // (x-ratelimit-limit), daily history from 2016-01-04.
 const DATA_URL = 'https://data.alpaca.markets';
 const STREAM_URL = 'wss://stream.data.alpaca.markets/v2/delayed_sip';
-export const ALPACA_DELAY_MS = 15 * MINUTE_MS;
-export const STREAM_SYMBOLS = 30;
+const ALPACA_DELAY_MS = 15 * MINUTE_MS;
+const STREAM_SYMBOLS = 30;
 // The stocks past the stream's limit: their last price read again over REST, all of them in one call.
 export const POLL_MS = MINUTE_MS;
 // Pushed to the desk at most this often: a liquid stock trades many times a second.
@@ -181,7 +181,7 @@ export function usMarket(at: number) {
 }
 // The session a trade sets the last price of, null for one the tape leaves out of the last sale; a Form T trade is the
 // extended hours', out of them when stamped in the regular session (reported late).
-export function printSession(at: number, conditions: readonly string[], tape = 'C'): QuoteSession | null {
+function printSession(at: number, conditions: readonly string[], tape = 'C'): QuoteSession | null {
   const excluded = NOT_LAST_SALE_BY_TAPE[tape] ?? NOT_LAST_SALE_BY_TAPE.C!;
   if (conditions.some((condition) => excluded.includes(condition))) return null;
   const session = sessionOf(at);

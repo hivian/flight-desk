@@ -2,11 +2,12 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
-import { ChartView, PageId } from '../../../shared/schemas.ts';
+import { ChartView, PageId, type VoiceStatus } from '../../../shared/schemas.ts';
+import { messageOf } from '../../../shared/errors.ts';
 import { BEHIND_FAILED, parsed } from '../http.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
 import type { DeskVoice } from './desk-voice.ts';
-import type { WyomingAddress } from './wyoming.ts';
+import { listens, type WyomingAddress } from './wyoming.ts';
 import { ask, createConversations, screenContext, speak, transcribe, VIEW_BARS, type HermesVoice } from './voice.ts';
 
 export type VoiceConfig = { stt: WyomingAddress; tts: WyomingAddress; hermes: HermesVoice | null; voice: string };
@@ -31,7 +32,7 @@ const TurnQuery = z.object({
 // A minute of speech at 16 kHz, 16 bits: a turn the trader ends by the key may hold his pauses to think.
 export const MAX_SPEECH_BYTES = 60 * 16_000 * 2;
 const VOICE_OFF = "The voice is off: HERMES_API_KEY is missing from the desk's .env.";
-const EARS_DOWN = 'Speech recognition does not answer: {error}';
+const EARS_DOWN = 'Hermes cannot hear you: the speech recognition server does not answer.';
 const HERMES_SILENT = 'Hermes does not answer aloud: {error}';
 
 // One turn of the conversation: the trader's words (PCM, 16 bits mono at 16 kHz) in, Hermes' voice out as it is made
@@ -39,6 +40,8 @@ const HERMES_SILENT = 'Hermes does not answer aloud: {error}';
 export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, record, now, deskVoice = null }: { voice: VoiceConfig | null; screen: (view: ChartView, maxRows?: number) => Promise<Screen>; record: (symbol: string) => string; now: () => number; deskVoice?: DeskVoice | null }): void {
   const conversations = createConversations(now);
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_SPEECH_BYTES }, (_request, body, done) => done(null, body));
+
+  app.get(API.voice, async (): Promise<VoiceStatus> => ({ installed: !!voice?.hermes && (await Promise.all([listens(voice.stt), listens(voice.tts)])).every(Boolean) }));
 
   app.post(API.voiceTurn, async (request, reply) => {
     const query = parsed(TurnQuery, request.query, reply);
@@ -52,7 +55,7 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, recor
 
     const failed = (what: string, failure: unknown) => {
       request.log.warn({ err: failure }, `voice: ${what}`);
-      return cut.signal.aborted ? reply : reply.code(BEHIND_FAILED).send({ error: t(what === 'ears' ? EARS_DOWN : HERMES_SILENT, { error: failure instanceof Error ? failure.message : String(failure) }) });
+      return cut.signal.aborted ? reply : reply.code(BEHIND_FAILED).send({ error: what === 'ears' ? EARS_DOWN : t(HERMES_SILENT, { error: messageOf(failure) }) });
     };
     // The screen is read while the words are transcribed: the turn waits only for the slower of the two.
     const asked = performance.now();

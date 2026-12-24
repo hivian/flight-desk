@@ -56,7 +56,7 @@ const reward = (plan: { reference: number | null; stop: number | null; target: n
 
 // The mark of a value rebuilt after the fact, saying how in its title; written out in full in the trade's plan.
 // `before`: ahead of the figure, which stays aligned with those of its column.
-export function Rebuilt({ source, before = false }: { source: LabLevelSource | null; before?: boolean }) {
+function Rebuilt({ source, before = false }: { source: LabLevelSource | null; before?: boolean }) {
   if (source === null || source === 'placed') return null;
   return (
     <abbr title={REBUILT_HOW[source]} className={`${before ? 'mr-1.5' : 'ml-1'} cursor-help rounded-control border border-dashed border-warning px-1 align-baseline text-2xs text-warning no-underline`}>
@@ -73,7 +73,7 @@ const Missing = ({ reason, said = false }: { reason: string; said?: boolean }) =
   </span>
 );
 
-export const ExitTag = ({ reason }: { reason: LabExitReason }) => (
+const ExitTag = ({ reason }: { reason: LabExitReason }) => (
   <span title={EXIT_COPY[reason].title} className={`inline-block rounded-control border px-1.5 leading-5 whitespace-nowrap text-2xs ${EXIT_CLASS[reason]}`}>
     {EXIT_COPY[reason].label}
   </span>
@@ -222,7 +222,7 @@ const Row = ({ label, value, how }: { label: string; value: ReactNode; how?: Rea
   </div>
 );
 
-export function TradeDetail({ run, trade }: { run: LabRun; trade: LabTrade }) {
+function TradeDetail({ run, trade }: { run: LabRun; trade: LabTrade }) {
   const { plan } = trade;
   return (
     <div className="grid gap-x-8 gap-y-7 lg:grid-cols-2">

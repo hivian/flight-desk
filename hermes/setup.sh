@@ -236,6 +236,9 @@ ensure_profile() {
     hermes -p "$name" config set platforms.api_server.enabled true >/dev/null
     hermes -p "$name" config set platforms.api_server.extra.model_name "flight-desk-$name" >/dev/null
     hermes -p "$name" config unset platforms.api_server.extra.port >/dev/null 2>&1 || true
+    # Who talks at the desk works through the desk's tools and the web: no shell, no files, no browser. They weighed on
+    # each sentence, and what he reads on the web could have used them.
+    hermes -p "$name" tools disable --platform api_server browser terminal file code_execution image_gen vision delegation cronjob connections skills todo session_search memory >/dev/null || true
     echo "  profile $name: OpenAI-format API at /p/$name/v1 on the default listener (key: $api_key_env of .env)."
   fi
   # The profile's webhook platform, on the one multiplexed port: its routes answer under /p/<name>/.

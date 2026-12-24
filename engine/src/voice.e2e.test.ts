@@ -76,6 +76,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     await mantraRead(page);
     // The fake microphone's tone is no sentence: nothing heard, the words come from the test.
+    await page.route(`**${API.voice}`, (route) => route.fulfill({ json: { installed: true } }));
     await page.route(`**${API.voiceTurn}**`, (route) => route.fulfill({ status: 204 }));
     await page.goto(url);
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();

@@ -9,7 +9,7 @@ type ScoreSessions = (typeof SCORE_SESSIONS)[number];
 const PLAN_SESSIONS = 20;
 export const SCORED_BIASES: readonly AnalysisBias[] = ['haussier', 'baissier'];
 // Swing calls only: an analysis on a chart under a day is no call on the closes weeks later, it is left out.
-export const isScored = (period: Period) => !isIntraday(period);
+const isScored = (period: Period) => !isIntraday(period);
 // Under this many calls a figure gives its count alone, no rate nor average: three calls say nothing.
 export const RECORD_MIN_CALLS = 5;
 

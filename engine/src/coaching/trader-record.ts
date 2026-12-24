@@ -1,6 +1,7 @@
+import { DETAIL_HEADING } from '../../../shared/analysis-record.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
 import { tagName, type JournalTag } from '../../../shared/journal-tags.ts';
-import type { Account, Check, CoachingNote, Limits, TradeSummary } from '../../../shared/schemas.ts';
+import type { Account, ChartAnalysis, Check, CoachingNote, Limits, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, deskDay, deskTime, HOUR_MS, MINUTE_MS } from '../../../shared/time.ts';
 import { maskAmounts } from '../mcp/discreet.ts';
 import type { CoachingStore } from './coaching-store.ts';
@@ -42,6 +43,28 @@ function reviewTold({ body }: CoachingNote): string {
   const error = rest.find((line) => MAIN_ERROR.test(line)) ?? rest.find((line) => line.length >= SENTENCE_MIN);
   const kept = [...new Set([title, error, rest.at(-1)])].filter((line) => line !== undefined);
   return kept.map((line) => (line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line)).join(' / ');
+}
+
+// Hermes' last analysis of the stock, for him to sum up aloud when asked: its text down to its detail, and its plan. The
+// newest first in `analyses`; a chat answer is no analysis.
+const ANALYSIS_MAX = 1_800;
+export function analysisTold(analyses: readonly ChartAnalysis[], symbol: string, now: number): string {
+  const framed = analyses.filter((a) => a.kind !== 'chat');
+  const running = framed.find((a) => a.status === 'pending');
+  const done = framed.find((a) => a.status === 'done');
+  const lines = (done?.answer ?? '').split('\n');
+  const detail = lines.findIndex((line) => DETAIL_HEADING.test(line.replace(/^#+\s*/, '')));
+  const text = (detail < 0 ? lines : lines.slice(0, detail)).join('\n').trim();
+  return [
+    ...(running ? [`An analysis of ${symbol} on ${running.period} is on its way, asked ${ago(now - running.requestedAt)} ago.`] : []),
+    ...(done
+      ? [
+          `Your last analysis of ${symbol}, ${done.kind}, on ${done.period}, asked ${ago(now - done.requestedAt)} ago:`,
+          text.length > ANALYSIS_MAX ? `${text.slice(0, ANALYSIS_MAX)}…` : text,
+          ...(done.plan ? [`Its plan: entry ${done.plan.entry}, stop ${done.plan.stop}, target ${done.plan.target}. ${done.plan.invalidation}`] : []),
+        ]
+      : []),
+  ].join('\n');
 }
 
 export function traderRecord({ trades, account, limits, ordersSince, coaching, rules, mistakes, discreet, now }: RecordSources, symbol: string): string {

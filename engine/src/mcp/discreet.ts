@@ -26,6 +26,13 @@ const AMOUNT = new RegExp(`[-+−]?(?:${SYMBOL}\\s?|\\b[A-Z]{3}\\s)${NUMBER}|[-+
 const SHARES = new RegExp(`${NUMBER}\\s?(actions?|titres?|shares?|parts?)\\b`, 'gi');
 export const maskAmounts = (text: string) => text.replace(AMOUNT, '[amount]').replace(SHARES, '[quantity] $1');
 
+// An analysis speaks of the market, whose prices stay: what it may say of the account goes, a result (an amount with its
+// sign, which a price never has) and a count of shares.
+// The currencies by name, IBKR's offshore yuan with them: "−2 ATR" is a distance on the chart, and the hyphen of BTC-USD no sign.
+const MONEY = `(?:${SYMBOL}|${Intl.supportedValuesOf('currency').join('|')}|CNH)`;
+const RESULT = new RegExp(`(?<![A-Za-z\\d])[-+−](?:${MONEY}\\s?${NUMBER}|${NUMBER}\\s?${MONEY}(?![A-Za-z]))`, 'g');
+export const maskHoldings = (text: string) => text.replace(RESULT, '[amount]').replace(SHARES, '[quantity] $1');
+
 export function discreetAccount(account: Account) {
   const { nav, grossPositionValue, dayPnl, dayRealized, balances, cashByCurrency, positions, orders, notices, ...rest } = account;
   return {

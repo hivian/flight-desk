@@ -9,7 +9,7 @@ import type { FootNotice } from '../../shared/notices.ts';
 import { usePriceAlerts } from './use-price-alerts.ts';
 import { downloadImage, type Snapshot } from './chart/snapshot.ts';
 import { SnapshotPreview } from './chart/SnapshotPreview.tsx';
-import { showList } from './api.ts';
+import { errorText, postJson, showList } from './api.ts';
 import { AnalysisView } from './analysis/AnalysisView.tsx';
 import { Caution } from './shell/Caution.tsx';
 import type { Span } from './chart/price-axis.ts';
@@ -60,7 +60,7 @@ import { ObjectsPanel } from './chart/ObjectsPanel.tsx';
 import { useDrawingSets } from './chart/use-drawing-sets.ts';
 import { t } from '../../shared/text.ts';
 import { useIncognito } from './incognito.ts';
-import { useHermesPrefs } from './settings/hermes-prefs.ts';
+import { useHermesPrefs, useVoiceInstalled } from './settings/hermes-prefs.ts';
 import { usePageCommands, useVoice, useVoiceKeys } from './voice/use-voice.ts';
 import { useFullScreenKey } from './shell/use-full-screen-key.ts';
 import type { DeskCommand } from '../../shared/desk-voice.ts';
@@ -112,6 +112,8 @@ export function App() {
   // Whether the trade tool on the chart came from the ticket's box: closing the ticket takes it off.
   const ticketDrewPlan = useRef(false);
   const analysisBridge = useRef<AnalysisBridge | null>(null);
+  const [{ voice: voiceWanted, voiceEnd, draws: hermesDraws }] = useHermesPrefs();
+  const voiceInstalled = useVoiceInstalled();
   const [quote, setQuote] = useState<{ symbol: string; price: number } | null>(null);
   const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
   // The plan's order type, one for the chart's box and the ticket.
@@ -175,7 +177,7 @@ export function App() {
       setTicketOpen(true);
     }
   }, [submission.status]);
-  const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unread, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings());
+  const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unread, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings(), hermesDraws);
   const hermesShown = view === 'chart' && hermesOpen;
   const shownFront: Front | null = nowOpen ? 'now' : listsOpen ? 'lists' : phone && hermesShown ? 'hermes' : null;
   const notesUnread = journalRead.read?.unread ?? 0;
@@ -194,6 +196,9 @@ export function App() {
   const { shot, setShot, takeSnapshot, copyShot } = useSnapshot(snapshot, setFootNotice);
   // The object tree: the stock's drawings as the chart holds them, and the trader's sets.
   const [drawingList, setDrawingList] = useState<readonly Drawing[]>([]);
+  // What Hermes drew of himself, kept off the chart until the trader shows it.
+  const spokenWaiting = useMemo(() => drawingList.filter((d) => d.waiting).map((d) => d.id), [drawingList]);
+  const offChart = useMemo(() => [...hiddenDrawingIds, ...spokenWaiting], [hiddenDrawingIds, spokenWaiting]);
   const drawingSets = useDrawingSets(() => analysisBridge.current?.reloadDrawings());
   const news = useNews(view === 'chart' && aside === 'news');
   const positions = account?.positions ?? NO_POSITIONS;
@@ -230,7 +235,7 @@ export function App() {
   // their settings, the analysis whose drawings are shown). What he does on the desk meanwhile comes back as commands,
   // carried out below. Off in Settings, Cmd+E is the browser's again.
   const deskCommand = useRef<(command: DeskCommand) => void>(() => undefined);
-  const [{ voice: voiceAllowed, voiceEnd }] = useHermesPrefs();
+  const voiceAllowed = voiceWanted && voiceInstalled === true;
   const voice = useVoice(
     () => ({
       symbol: instrument?.symbol ?? '',
@@ -424,7 +429,7 @@ export function App() {
     setLayout((current) => ({ ...current, symbol: next }));
   };
   const openNote = (note: Pick<CoachingNote, 'kind' | 'symbol'>) => {
-    setJournalFilter(sectionOf(note) ?? 'all');
+    setJournalFilter(sectionOf(note));
     setView('journal');
   };
   openNotice.current = (target) => {
@@ -448,6 +453,18 @@ export function App() {
         return never;
       }
     }
+  };
+  // A phone's chart, back from under Hermes' page.
+  const chartToFront = () => {
+    if (!phone) return;
+    openHermes(false);
+    setFront(null);
+  };
+  const showSpoken = () => {
+    postJson(API.drawingsShown, { symbol: shown }).then(
+      () => (analysisBridge.current?.reloadDrawings(), chartToFront()),
+      (failure: unknown) => setFootNotice({ text: errorText(failure), tone: 'critical' }),
+    );
   };
   // What Hermes does on the desk by voice, as the trader's own clicks would: a stock, a unit, a page or a list brought
   // up, indicators added or taken off, an order prepared in the ticket and lit there. Nothing is sent from here: the
@@ -690,7 +707,7 @@ export function App() {
       {/* On a phone the chart has the screen between the bar and the views, kept at its size under the lists. */}
       {/* On the whole screen it stands over the rest of the desk, clear of a phone's notch and of its home bar. */}
       <main className={full ? 'fixed inset-0 z-40 bg-night pt-[env(safe-area-inset-top,0px)] pr-[env(safe-area-inset-right,0px)] pl-[env(safe-area-inset-left,0px)]' : view === 'chart' ? `relative min-h-0 min-w-0 max-desk:col-start-1 max-desk:row-start-2 ${shownFront ? 'max-desk:invisible' : ''}` : 'hidden'}>
-        {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} />}
+        {view === 'chart' && <VoiceBar voice={voice} onOpen={setView} waiting={spokenWaiting.length} onShow={showSpoken} />}
         <Chart
           instrument={instrument}
           period={prefs.period}
@@ -726,7 +743,7 @@ export function App() {
           snapshotRef={snapshot}
           analysisRef={analysisBridge}
           onDrawings={setDrawingList}
-          hiddenDrawingIds={hiddenDrawingIds}
+          hiddenDrawingIds={offChart}
           onSnapshot={() => void takeSnapshot()}
           onPlan={toggleTool}
           onOrder={openOrder}
@@ -817,14 +834,19 @@ export function App() {
               session: prefs.session,
             })
           }
-          shownId={shownAnalysisId}
+          onChart={(analysis) => analysis.id === shownAnalysisId && analysis.period === prefs.period && indicatorPrefs.showsIndicators(analysis.chosenIndicators)}
+          waiting={spokenWaiting.length}
+          onShowWaiting={showSpoken}
           onClear={() => void analyses.clear((ids) => analysisBridge.current?.dropDrawings(ids))}
           onRemove={(analysis) => void analyses.remove(analysis, (ids) => analysisBridge.current?.dropDrawings(ids))}
-          // Its indicators in place of the chart's, its drawings shown and the other analyses' hidden.
+          // Its unit, its indicators in place of the chart's, its drawings shown and the other analyses' hidden.
           onShow={(analysis) => {
             setShownAnalysis(analysis.id);
+            if (analysis.period !== prefs.period) choosePeriod(analysis.period);
             indicatorPrefs.showIndicators(analysis.chosenIndicators);
+            chartToFront();
           }}
+          onHide={() => setShownAnalysis(null)}
           // Its plan on the chart and in the ticket, its reading and its invalidation as the order's decision.
           onPlan={(analysis) => {
             if (!analysis.plan || !analysis.bias || analysis.bias === 'neutre') return;

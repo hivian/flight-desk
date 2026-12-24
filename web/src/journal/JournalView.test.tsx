@@ -50,7 +50,7 @@ describe('the journal', () => {
     const onSymbol = vi.fn();
     render(<Journal onSymbol={onSymbol} />);
     await screen.findByText('A clean week.');
-    expect(within(filters()).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['All6', 'Signals1', 'By stock1', 'Reviews2', 'Conversations1']);
+    expect(within(filters()).getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['All6', 'Signals1', 'By stock1', 'Reviews2', 'Conversations2']);
     expect(entries()).toEqual([
       expect.stringMatching(/^Conversation/),
       expect.stringMatching(/^Daily signal/),
@@ -60,7 +60,7 @@ describe('the journal', () => {
       expect.stringMatching(/^Note/),
     ]);
     const rules = screen.getAllByRole('listitem').map((li) => /border-(set|ink-2|warning|rule-strong)/.exec(li.className)?.[1]);
-    expect(rules).toEqual(['ink-2', 'warning', 'rule-strong', 'set', 'set', 'rule-strong']);
+    expect(rules).toEqual(['ink-2', 'warning', 'rule-strong', 'set', 'set', 'ink-2']);
     fireEvent.click(screen.getByRole('button', { name: 'BTC.USD' }));
     expect(onSymbol).toHaveBeenCalledWith('BTC.USD');
 
@@ -71,8 +71,9 @@ describe('the journal', () => {
     expect(entries()).toEqual([expect.stringMatching(/^By stock.*SYM — long position/)]);
     pick(/^Reviews/);
     expect(entries()).toEqual([expect.stringMatching(/^Observation review/), expect.stringMatching(/^Weekly review/)]);
+    // The note about no stock is there too.
     pick(/^Conversations/);
-    expect(entries()).toEqual([expect.stringMatching(/^Conversation/)]);
+    expect(entries()).toEqual([expect.stringMatching(/^Conversation/), expect.stringMatching(/^Note/)]);
   });
 
   it('says how notes get to each section when it has none', async () => {

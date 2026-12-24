@@ -4,7 +4,7 @@ import { t } from '../../../shared/text.ts';
 import { NOTICE_KINDS, NOTICE_PLACES, type MailStatus, type NoticeKind, type NoticePlace, type SessionState, type WebhookStatus } from '../../../shared/schemas.ts';
 import { DeviceForm, signOff } from './DeviceForm.tsx';
 import { useNotificationPrefs } from './notification-prefs.ts';
-import { useHermesPrefs } from './hermes-prefs.ts';
+import { useHermesPrefs, useVoiceInstalled } from './hermes-prefs.ts';
 import { closeSession, errorText } from '../api.ts';
 import { setThemeChoice, THEME_CHOICES, useThemeChoice, type ThemeChoice } from '../theme.ts';
 import { Block } from '../analysis/performance-pieces.tsx';
@@ -196,10 +196,13 @@ function DiscretionSection() {
   );
 }
 
+const VOICE_GUIDE = 'https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md#voice-at-the-desk';
+
 // The spoken conversation with Hermes on the chart (Cmd+E), and how the trader's turn ends; off, the shortcut is the
-// browser's again.
+// browser's again. Without its speech servers, how to add them. Then what he draws of himself: at once, or on demand.
 function VoiceSection() {
   const [prefs, setPrefs] = useHermesPrefs();
+  const installed = useVoiceInstalled();
   const endOptions = [
     { value: 'key', label: 'With the key', title: t('Talk as long as you like, pauses included, then {key} sends.', { key: VOICE_KEY }) },
     { value: 'silence', label: 'After a pause', title: 'A one-second pause sends what you said. Speaking interrupts Hermes.' },
@@ -207,17 +210,36 @@ function VoiceSection() {
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <h3 className="font-bold text-ink">Voice conversation</h3>
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={prefs.voice} onChange={(event) => setPrefs((current) => ({ ...current, voice: event.target.checked }))} />
-        {t('Talk to Hermes with {key}', { key: VOICE_KEY })}
+      {installed === false && (
+        <p className="text-2xs text-muted">
+          Not installed: it needs two speech servers, about 4 GB of memory.{' '}
+          <a href={VOICE_GUIDE} target="_blank" rel="noreferrer" className="whitespace-nowrap text-set underline">
+            How to add it
+          </a>
+        </p>
+      )}
+      {installed && (
+        <>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={prefs.voice} onChange={(event) => setPrefs((current) => ({ ...current, voice: event.target.checked }))} />
+            {t('Talk to Hermes with {key}', { key: VOICE_KEY })}
+          </label>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>Send what you say</span>
+            <div className="w-56 max-w-full">
+              <Segmented label="Send what you say" options={endOptions} value={prefs.voiceEnd} onChange={(voiceEnd) => setPrefs((current) => ({ ...current, voiceEnd }))} size="sm" />
+            </div>
+            <span className="text-2xs text-muted">{endOptions.find((option) => option.value === prefs.voiceEnd)?.title}</span>
+          </div>
+        </>
+      )}
+      <label className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5" checked={prefs.draws} onChange={(event) => setPrefs((current) => ({ ...current, draws: event.target.checked }))} />
+        <span className="grid">
+          Hermes draws on the chart without asking
+          <span className="text-2xs text-muted">Off, his drawings wait for “Show on the chart”. What you ask him to draw always shows.</span>
+        </span>
       </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <span>Send what you say</span>
-        <div className="w-56 max-w-full">
-          <Segmented label="Send what you say" options={endOptions} value={prefs.voiceEnd} onChange={(voiceEnd) => setPrefs((current) => ({ ...current, voiceEnd }))} size="sm" />
-        </div>
-        <span className="text-2xs text-muted">{endOptions.find((option) => option.value === prefs.voiceEnd)?.title}</span>
-      </div>
     </section>
   );
 }

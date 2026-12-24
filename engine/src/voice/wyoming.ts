@@ -33,6 +33,18 @@ export function eventReader(): (chunk: Buffer) => WyomingEvent[] {
 
 export type WyomingAddress = { host: string; port: number };
 
+// Whether a speech server is there at all: it takes a connection.
+const LISTENS_MS = 1_000;
+export const listens = ({ host, port }: WyomingAddress): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = connect({ host, port, timeout: LISTENS_MS });
+    const end = (up: boolean) => () => {
+      socket.destroy();
+      resolve(up);
+    };
+    socket.once('connect', end(true)).once('error', end(false)).once('timeout', end(false));
+  });
+
 // One connection: events sent as they come, events read in order until the caller has what it waits for.
 export function wyoming({ host, port }: WyomingAddress, signal: AbortSignal) {
   const socket: Socket = connect({ host, port });

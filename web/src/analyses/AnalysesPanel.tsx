@@ -186,13 +186,11 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
   );
 }
 
-// What showing an analysis puts on the chart, and whether its drawings are there now.
+// What an analysis puts on the chart: there now, or to be shown.
 const showsWhat = ({ chosenIndicators, drawingIds }: ChartAnalysis, onChart: boolean) => {
-  const parts = [
-    chosenIndicators.length > 0 ? t('{names} in place of the indicators', { names: chosenIndicators.map((i) => i.name).join(', ') }) : null,
-    drawingIds.length > 0 ? (onChart ? t('{count} drawings shown', { count: drawingIds.length }) : t('{count} drawings hidden', { count: drawingIds.length })) : null,
-  ];
-  return parts.filter(Boolean).join(', ');
+  const names = chosenIndicators.map((i) => i.name).join(', ');
+  const drawn = drawingIds.length > 0 ? t('{count} drawings', { count: drawingIds.length }) : null;
+  return [names && (onChart ? names : t('{names} in place of the indicators', { names })), drawn].filter(Boolean).join(', ');
 };
 
 type Props = {
@@ -206,12 +204,16 @@ type Props = {
   asking: boolean;
   // Standard: the chart as shown is the brief. Elliott: the template, the count, the two scenarios.
   onAsk: (question: string, kind: AnalysisKind) => void;
-  // The analysis on the chart: its drawings shown, the others' hidden.
-  shownId: string | null;
+  // Whether the chart shows an analysis whole: its unit, its indicators, its drawings.
+  onChart: (analysis: ChartAnalysis) => boolean;
+  // What he drew as he answered, kept off the chart until shown.
+  waiting: number;
+  onShowWaiting: () => void;
   onClear: () => void;
   onRemove: (analysis: ChartAnalysis) => void;
-  // Its indicators in place of the chart's, its drawings shown.
+  // Its indicators in place of the chart's, its drawings shown; its drawings off the chart.
   onShow: (analysis: ChartAnalysis) => void;
+  onHide: () => void;
   // Its plan made the ticket's: entry, stop and target on the chart, the ticket open.
   onPlan: (analysis: ChartAnalysis) => void;
   // On a phone, what opens his voice, when it is on.
@@ -229,6 +231,23 @@ function AnalysisChoice({ menu, name, hint, picked, locked = false, onPick }: { 
       </span>
       <span className={`text-2xs ${locked ? 'text-warning' : 'text-muted'}`}>{hint}</span>
     </button>
+  );
+}
+
+// An analysis brought onto the chart, or its drawings taken off it: the button always does something the trader sees.
+// Under a phone's page the chart is out of sight: it is shown again, whatever is on it.
+function ShowOnChart({ analysis, shown, onShow, onHide }: { analysis: ChartAnalysis; shown: boolean; onShow: () => void; onHide: () => void }) {
+  const phone = usePhone();
+  const hides = shown && !phone;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {(!hides || analysis.drawingIds.length > 0) && (
+        <button type="button" onClick={hides ? onHide : onShow} className="btn btn-secondary btn-sm">
+          {hides ? 'Hide from the chart' : 'Show on the chart'}
+        </button>
+      )}
+      <span className="text-2xs text-muted">{showsWhat(analysis, shown)}</span>
+    </div>
   );
 }
 
@@ -261,7 +280,7 @@ function StockNotes({ symbol }: { symbol: string }) {
   );
 }
 
-export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, error, asking, onAsk, shownId, onClear, onRemove, onShow, onPlan, voice }: Props) {
+export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, error, asking, onAsk, onChart, waiting, onShowWaiting, onClear, onRemove, onShow, onHide, onPlan, voice }: Props) {
   const phone = usePhone();
   // The clock of the waits, once a half-minute.
   const [now, setNow] = useState(() => Date.now());
@@ -451,12 +470,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               </div>
             )}
             {analysis.status === 'done' && (analysis.chosenIndicators.length > 0 || analysis.drawingIds.length > 0) && (
-              <div className="flex flex-wrap items-center gap-2">
-                <button type="button" onClick={() => onShow(analysis)} className="btn btn-secondary btn-sm">
-                  Show on the chart
-                </button>
-                <span className="text-2xs text-muted">{showsWhat(analysis, analysis.id === shownId)}</span>
-              </div>
+              <ShowOnChart analysis={analysis} shown={onChart(analysis)} onShow={() => onShow(analysis)} onHide={onHide} />
             )}
             {analysis.status === 'done' && analysis.plan && analysis.bias !== 'neutre' && (
               <div className="flex flex-wrap items-center gap-2">
@@ -489,6 +503,14 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           <p role="alert" className="text-2xs text-critical">
             {error}
           </p>
+        )}
+        {waiting > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={onShowWaiting} className="btn btn-secondary btn-sm">
+              Show on the chart
+            </button>
+            <span className="text-2xs text-muted">{t('{count} drawings by Hermes', { count: waiting })}</span>
+          </div>
         )}
         <textarea
           ref={field}

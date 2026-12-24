@@ -58,10 +58,16 @@ describe('indicator preferences', () => {
   it('puts an analysis’ indicators in place of the chart’s, with their settings, and leaves the chart when it names none', () => {
     const { result } = setUp();
     act(() => result.current.onLegendAction('MA', 'collapse'));
-    act(() => result.current.showIndicators([{ name: 'MA', params: [10] }, { name: 'RSI', params: [] }, { name: 'XYZ', params: [] }]));
+    act(() => result.current.onLegendAction('MA', 'visibility'));
+    const chosen = [{ name: 'MA', params: [10] }, { name: 'RSI', params: [] }, { name: 'XYZ', params: [] }];
+    expect(result.current.showsIndicators(chosen)).toBe(false);
+    act(() => result.current.showIndicators(chosen));
+    expect(result.current.showsIndicators(chosen)).toBe(true);
     expect(names(result.current.indicators)).toEqual(['MA', 'RSI']);
-    // The look the trader gave an indicator kept, its settings the analysis'.
-    expect(result.current.indicators[0]).toMatchObject({ params: [10], collapsed: true });
+    // Its settings the analysis', and seen: hidden and folded before, showing it did nothing (24 Dec. 2026).
+    expect(result.current.indicators[0]).toMatchObject({ params: [10], collapsed: false, visible: true });
+    act(() => result.current.onLegendAction('RSI', 'visibility'));
+    expect(result.current.showsIndicators(chosen)).toBe(false);
     act(() => result.current.showIndicators([]));
     expect(names(result.current.indicators)).toEqual(['MA', 'RSI']);
   });

@@ -577,6 +577,20 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await kept.getByRole('alert').getByText('already logged in elsewhere').waitFor();
     expect(await kept.getByText(/^(On|Saved)$/).count()).toBe(0);
     await shot('stack-12-settings-in-use');
+    // Tried again as it is, then taken by the gateway's own next try: the error leaves by itself. Then the login removed.
+    await kept.getByText('Not logged in', { exact: true }).waitFor();
+    await kept.getByRole('button', { name: 'Try again' }).click();
+    await kept.getByText('Logging in, a minute or two…').waitFor();
+    await kept.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    outside.gatewayLog = 'IBC: Login has completed';
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await kept.getByText('Saved', { exact: true }).waitFor();
+    expect(await kept.getByRole('alert').count()).toBe(0);
+    expect(await kept.getByRole('button', { name: 'Try again' }).count()).toBe(0);
+    await kept.getByRole('button', { name: 'Remove' }).click();
+    await kept.getByLabel('Username').waitFor();
+    expect(await kept.getByLabel('Username').inputValue()).toBe('');
+    await shot('stack-14-settings-removed');
     expect(crashes).toEqual([]);
   });
 
@@ -618,7 +632,9 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   it('on a desk whose account was made at the terminal, with none open, says why and offers the same choice', async () => {
     const { url } = await serveStack();
     await open(url);
-    expect((await page.request.post(`${url}${API.setup}`, { data: { name: 'Ada', password: 'a password' } })).status()).toBe(204);
+    // From the page: Playwright's own request dates the session cookie by the tests' clock, past for the browser.
+    const made = (address: string) => fetch(address, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Ada', password: 'a password' }) }).then(({ status }) => status);
+    expect(await page.evaluate(made, API.setup)).toBe(204);
     await page.reload();
     const none = step('No account open');
     await none.getByRole('radio', { name: /^Simulation/ }).click();

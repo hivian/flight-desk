@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
-import { errorText, getJson, putJson } from '../api.ts';
-import { Source } from './DataSourcesForm.tsx';
+import { deleteJson, errorText, getJson, postJson, putJson } from '../api.ts';
+import { Source, StepSaves } from './DataSourcesForm.tsx';
 
 const POLL_MS = 5_000;
 const ANTHROPIC_KEYS = 'https://platform.claude.com/keys/api-keys';
@@ -15,34 +15,46 @@ const PLAN_CREDITS = 'https://platform.claude.com/docs/en/about-claude/api-credi
 export function useStack() {
   const [status, setStatus] = useState<StackStatus | null>(null);
   const read = () => getJson<StackStatus>(API.stackSettings).then(setStatus, () => undefined);
-  useEffect(() => void read(), []);
+  // Read again as the page comes back to the front: a login may have been taken meanwhile.
+  useEffect(() => {
+    const again = () => void read();
+    again();
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, []);
   const applying = status?.hermes.state === 'applying' || status?.ibkr.state === 'applying';
   useEffect(() => {
     if (!applying) return;
     const timer = setInterval(() => void read(), POLL_MS);
     return () => clearInterval(timer);
   }, [applying]);
-  const send = (url: string, change: IbkrLoginChange | HermesKeysChange) =>
-    putJson<StackStatus>(url, change).then(setStatus, (failure: unknown) => Promise.reject(new Error(errorText(failure))));
-  return { status, send };
+  const taken = (answer: Promise<StackStatus>) => answer.then(setStatus, (failure: unknown) => Promise.reject(new Error(errorText(failure))));
+  return {
+    status,
+    send: (url: string, change: IbkrLoginChange | HermesKeysChange) => taken(putJson<StackStatus>(url, change)),
+    retryLogin: () => taken(postJson<StackStatus>(API.stackIbkr, {})),
+    forgetLogin: () => taken(deleteJson<StackStatus>(API.stackIbkr)),
+  };
 }
 type Stack = ReturnType<typeof useStack>;
 
 const ignore = () => undefined;
 
 // The paper account's login: IB Gateway waits for it, then logs in on its own and again each day.
-export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
+// Not taken, it is kept: tried again as it is, changed or taken off. The setup asks for it again at once.
+export function IbkrLoginCard({ stack: { status, send, retryLogin, forgetLogin } }: { stack: Stack }) {
+  const inSetup = useContext(StepSaves) !== null;
   if (!status) return null;
   const { ibkr } = status;
-  // A login that failed is asked for again, even kept (its user logged in elsewhere).
-  const kept = ibkr.configured && ibkr.state !== 'failed';
+  const failed = ibkr.state === 'failed';
+  const kept = ibkr.configured && !(failed && inSetup);
   return (
     <Source
       title="IBKR paper account"
       adds="The login of your paper account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day."
       free={kept && ibkr.login ? t('Username: {login}', { login: ibkr.login }) : undefined}
       configured={kept}
-      state={ibkr.state === 'applying' ? 'Logging in, a minute or two…' : null}
+      state={ibkr.state === 'applying' ? 'Logging in, a minute or two…' : failed ? 'Not logged in' : null}
       given="Saved"
       fields={[
         { name: 'login', label: 'Username', shown: true },
@@ -53,6 +65,8 @@ export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
       needed
       failure={ibkr.error}
       onSave={(values) => send(API.stackIbkr, { login: values.login!, password: values.password! }).then(() => false)}
+      onRetry={failed ? retryLogin : undefined}
+      onRemove={forgetLogin}
       onFail={ignore}
     />
   );

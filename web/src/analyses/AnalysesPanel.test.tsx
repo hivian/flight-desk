@@ -45,7 +45,7 @@ describe('AnalysesPanel', () => {
     ];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/api/coaching') ? new Response(JSON.stringify(notes), { headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 }))));
     try {
-      render(<AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />);
+      render(<AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[]} error={null} asking={false} onAsk={() => undefined} onChart={() => false} waiting={0} onShowWaiting={() => undefined} onHide={() => undefined} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />);
       expect((await screen.findByText('Hermes’ notes on SPCX (1)')).closest('details')!.textContent).toContain('SPCX, 1D: waiting for the close.');
       expect(screen.queryByText('BTC.USD: nothing to do.')).toBeNull();
     } finally {
@@ -68,7 +68,10 @@ describe('AnalysesPanel', () => {
         error={null}
         asking={false}
         onAsk={onAsk}
-        shownId={done.id}
+        onChart={() => false}
+        waiting={0}
+        onShowWaiting={() => undefined}
+        onHide={() => undefined}
         onClear={onClear}
         onRemove={onRemove}
         onPlan={() => undefined}
@@ -120,7 +123,7 @@ describe('AnalysesPanel', () => {
     expect(detail.textContent).toContain('EWO −12.5');
     expect(screen.getAllByText('Hermes').length).toBeGreaterThan(0);
     expect(screen.getByText('bearish')).toBeTruthy();
-    expect(screen.getByText('RSI, BOLL in place of the indicators, 2 drawings shown')).toBeTruthy();
+    expect(screen.getByText('RSI, BOLL in place of the indicators, 2 drawings')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Show on the chart' }));
     expect(onShow).toHaveBeenCalledWith(done);
     // Read as a chat, the oldest first: the answered exchange, then the pending one.
@@ -137,17 +140,40 @@ describe('AnalysesPanel', () => {
     const onPlan = vi.fn();
     const planned = { ...done, id: 'a3', plan: { entry: 120, stop: 126.5, target: 105, invalidation: 'Close above 126.50.' } };
     render(
-      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[done, planned]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={onPlan} onShow={() => undefined} />,
+      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[done, planned]} error={null} asking={false} onAsk={() => undefined} onChart={() => false} waiting={0} onShowWaiting={() => undefined} onHide={() => undefined} onClear={() => undefined} onRemove={() => undefined} onPlan={onPlan} onShow={() => undefined} />,
     );
     expect(screen.getByText('Entry 120.00, stop 126.50, target 105.00')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Make a plan' }));
     expect(onPlan).toHaveBeenCalledWith(planned);
   });
 
+  // Pressed on a chart that already held it all, the button seemed dead (24 Dec. 2026).
+  it('offers to take an analysis off the chart that shows it whole, and to show what he drew as he answered', () => {
+    const onShow = vi.fn();
+    const onHide = vi.fn();
+    const onShowWaiting = vi.fn();
+    const panel = (shown: boolean, waiting: number, analysis: ChartAnalysis = done) => (
+      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[analysis]} error={null} asking={false} onAsk={() => undefined} onChart={() => shown} waiting={waiting} onShowWaiting={onShowWaiting} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={onShow} onHide={onHide} />
+    );
+    const { rerender } = render(panel(true, 0));
+    expect(screen.queryByRole('button', { name: 'Show on the chart' })).toBeNull();
+    screen.getByText('RSI, BOLL, 2 drawings');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide from the chart' }));
+    expect(onHide).toHaveBeenCalled();
+    // Nothing drawn, nothing to hide.
+    rerender(panel(true, 0, { ...done, drawingIds: [] }));
+    expect(screen.queryByRole('button', { name: /the chart$/ })).toBeNull();
+    rerender(panel(true, 2));
+    screen.getByText('2 drawings by Hermes');
+    fireEvent.click(screen.getByRole('button', { name: 'Show on the chart' }));
+    expect(onShowWaiting).toHaveBeenCalled();
+    expect(onShow).not.toHaveBeenCalled();
+  });
+
   it('shows a request given up as a failure, with its reason', () => {
     const failed: ChartAnalysis = { ...base, id: 'a4', status: 'failed', answer: 'Hermes did not answer within 30 minutes. Ask again.', answeredAt: base.requestedAt + 1 };
     render(
-      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[failed]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />,
+      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[failed]} error={null} asking={false} onAsk={() => undefined} onChart={() => false} waiting={0} onShowWaiting={() => undefined} onHide={() => undefined} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />,
     );
     expect(screen.getByRole('alert').textContent).toContain('Ask again.');
     expect(screen.queryByText('Show on the chart')).toBeNull();
@@ -215,7 +241,7 @@ describe('Hermes’ page on a phone', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const page = (open: boolean) => (
       <HermesWindow open={open} onClose={() => undefined}>
-        <AnalysesPanel hidden={!open} symbol="SPCX" period="1D" shownIndicators={0} list={[done]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} voice={<button type="button">Talk</button>} />
+        <AnalysesPanel hidden={!open} symbol="SPCX" period="1D" shownIndicators={0} list={[done]} error={null} asking={false} onAsk={() => undefined} onChart={() => false} waiting={0} onShowWaiting={() => undefined} onHide={() => undefined} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} voice={<button type="button">Talk</button>} />
       </HermesWindow>
     );
     const { rerender } = render(page(true));

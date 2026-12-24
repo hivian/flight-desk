@@ -153,7 +153,7 @@ export type LabRun = {
 // being the lab's own events. 'simulated', real in nothing, is a legacy label the desk no longer produces: the bars a
 // harvest read from the former invented-price Simulation (until 0.4.0), kept readable for the runs played on them, and
 // the showcase's generated ones (scripts/showcase/seed.ts). The CHECK of migration 051 still allows it.
-export const LAB_BAR_SOURCES = ['ibkr', 'alpaca', 'simulated'] as const;
+const LAB_BAR_SOURCES = ['ibkr', 'alpaca', 'simulated'] as const;
 export type LabBarSource = (typeof LAB_BAR_SOURCES)[number];
 // The liquidity floor on a run's bars. Alpaca's daily volume is the whole consolidated tape (odd lots, off-exchange
 // prints, the hours around the session); IBKR's historical volume leaves out the trades it filters, 1.8 times less in
@@ -245,7 +245,7 @@ export type LabTradeStep =
   | { kind: 'close'; at: number };
 
 // How a trade left the market, by the order that filled its last exit; or still open, at the clock or at the run's end.
-export const LAB_EXIT_REASONS = ['stop', 'target', 'closed', 'open', 'runEnded'] as const;
+const LAB_EXIT_REASONS = ['stop', 'target', 'closed', 'open', 'runEnded'] as const;
 export type LabExitReason = (typeof LAB_EXIT_REASONS)[number];
 
 // A trade as the lab page shows it: the summary, its plan, its life step by step, how it ended, and what the bars say.

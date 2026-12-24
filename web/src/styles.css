@@ -304,19 +304,6 @@
   .btn-danger:hover:not(:disabled) {
     background: color-mix(in oklab, var(--color-critical) 88%, black);
   }
-  /* An action that stops or flags something: drawn in red, filled once pointed at. */
-  .btn-alarm {
-    border-color: var(--color-critical);
-    color: var(--color-critical-ink);
-  }
-  .btn-alarm:hover:not(:disabled) {
-    background: var(--color-critical);
-    color: var(--color-on-critical);
-  }
-  .btn-alarm:disabled {
-    border-color: var(--color-rule);
-    color: var(--color-muted);
-  }
   .btn-ghost {
     color: var(--color-ink-2);
     font-weight: 400;
@@ -389,17 +376,6 @@
   .caution-title {
     color: var(--lamp);
     text-shadow: 0 0 10px color-mix(in oklab, var(--lamp) 45%, transparent);
-  }
-  .caution-action {
-    border: 1px solid var(--lamp);
-    border-radius: var(--radius-control);
-    padding: 3px 10px;
-    color: var(--lamp);
-    font-size: var(--text-2xs);
-    font-weight: 700;
-  }
-  .caution-action:hover {
-    background: color-mix(in oklab, var(--lamp) 15%, transparent);
   }
 
   /* A bar machined from the panel: a faint sheen at the top, a groove at the bottom. */

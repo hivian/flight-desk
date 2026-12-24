@@ -8,10 +8,11 @@ import { useChartAnalyses } from './use-chart-analyses.ts';
 // a banner until read); the one on the chart, the one picked, else the last answered, the others' drawings kept, not
 // shown; his window, opened from his bubble at the foot of the screen, the answers in while it was closed counted on
 // the bubble, whatever their stock. Closed, the focus goes back to the bubble. `reloadDrawings`: the chart asked for the
-// answer's drawings.
-export function useHermesDesk(shown: string | null, reloadDrawings: () => void) {
-  const [shownAnalysis, setShownAnalysis] = useState<string | null>(null);
-  useEffect(() => setShownAnalysis(null), [shown]);
+// answer's drawings. `draws`: the last answer's drawings land on the chart by themselves; else each waits to be shown.
+export function useHermesDesk(shown: string | null, reloadDrawings: () => void, draws: boolean) {
+  // Picked by the trader: an analysis, or none; undefined, the desk's own choice.
+  const [shownAnalysis, setShownAnalysis] = useState<string | null>();
+  useEffect(() => setShownAnalysis(undefined), [shown]);
   const [hermesOpen, setHermesOpen] = useState(false);
   const [unreadAnalyses, setUnreadAnalyses] = useState<readonly ChartAnalysis[]>([]);
   const bubble = useRef<HTMLButtonElement>(null);
@@ -23,7 +24,7 @@ export function useHermesDesk(shown: string | null, reloadDrawings: () => void) 
   const [banner, setBanner] = useState<ChartAnalysis | null>(null);
   const analyses = useChartAnalyses(shown, (answered) => {
     if (answered.symbol === shown) {
-      setShownAnalysis(null);
+      if (draws) setShownAnalysis(undefined);
       reloadDrawings();
     }
     if (!hermesOpen) setUnreadAnalyses((unread) => [...unread, answered]);
@@ -38,7 +39,7 @@ export function useHermesDesk(shown: string | null, reloadDrawings: () => void) 
     [shown, reloadDrawings],
   );
   const answeredAnalyses = analyses.list?.filter((a) => a.status === 'done') ?? [];
-  const shownAnalysisId = shownAnalysis ?? answeredAnalyses[0]?.id ?? null;
+  const shownAnalysisId = shownAnalysis === undefined ? ((draws && answeredAnalyses[0]?.id) || null) : shownAnalysis;
   const hiddenDrawingIds = useMemo(() => answeredAnalyses.filter((a) => a.id !== shownAnalysisId).flatMap((a) => a.drawingIds), [analyses.list, shownAnalysisId]);
   const hermesDrawingIds = useMemo(() => new Set(answeredAnalyses.flatMap((a) => a.drawingIds)), [analyses.list]);
   const hermesPending = analyses.list?.some((a) => a.status === 'pending') ?? false;

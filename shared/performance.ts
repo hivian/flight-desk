@@ -165,7 +165,7 @@ export function bySymbol(trades: readonly Closed[]): SymbolResult[] {
 
 // The trades under each key they carry (a setup, the mistakes tagged), with the statistics of each group, the most
 // traded first; a trade with none is in no group.
-export function byTag(trades: readonly Closed[], keysOf: (trade: Closed) => readonly string[]): { key: string; stats: Stats }[] {
+function byTag(trades: readonly Closed[], keysOf: (trade: Closed) => readonly string[]): { key: string; stats: Stats }[] {
   const groups = Map.groupBy(trades.flatMap((trade) => keysOf(trade).map((key) => ({ key, trade }))), (each) => each.key);
   return [...groups].map(([key, each]) => ({ key, stats: statsOf(each.map((e) => e.trade)) })).sort((a, b) => b.stats.trades - a.stats.trades);
 }

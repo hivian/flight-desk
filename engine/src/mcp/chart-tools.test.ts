@@ -47,6 +47,7 @@ function desk(patch: Partial<ChartDesk> = {}) {
     lastPrice: async () => 150,
     onDrawings,
     onPriceAlerts,
+    drawsAtOnce: () => true,
     now: () => NOW,
     ...patch,
   };

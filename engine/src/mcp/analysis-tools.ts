@@ -313,7 +313,7 @@ async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: P
 }
 
 // The drawings on a stock's chart with their author: the trader's, or Hermes' in an analysis or as he spoke, and
-// the set of the object tree each came from. `hidden`: not on screen, hidden in the object tree, or left by an analysis
+// the set of the object tree each came from. `hidden`: not on screen, hidden in the object tree, waiting to be shown, or left by an analysis
 // the page does not show (it shows one at a time: the one picked, `shownAnalysis`, else the last answered).
 function drawingsOf(desk: AnalysisDesk, symbol: string, shownAnalysis?: string | null) {
   const analyses = desk.analyses.forSymbol(symbol);
@@ -322,7 +322,7 @@ function drawingsOf(desk: AnalysisDesk, symbol: string, shownAnalysis?: string |
   const shown = shownAnalysis === undefined ? (answered[0]?.id ?? null) : shownAnalysis;
   const offScreen = new Set(answered.filter((a) => a.id !== shown).flatMap((a) => a.drawingIds));
   const sets = new Map(desk.drawingSets.list().map((set) => [set.id, set.name]));
-  return desk.drawings.forSymbol(symbol).map(({ id, tool, points, text, style, pane, name, hidden, set }) => ({
+  return desk.drawings.forSymbol(symbol).map(({ id, tool, points, text, style, pane, name, hidden, set, waiting }) => ({
     id,
     author: yours.has(id) ? 'hermes' : 'trader',
     tool,
@@ -332,7 +332,7 @@ function drawingsOf(desk: AnalysisDesk, symbol: string, shownAnalysis?: string |
     ...(style ? { style } : {}),
     ...(pane ? { pane } : {}),
     ...(set && sets.has(set) ? { set: sets.get(set) } : {}),
-    ...(hidden || offScreen.has(id) ? { hidden: true } : {}),
+    ...(hidden || waiting || offScreen.has(id) ? { hidden: true } : {}),
   }));
 }
 
@@ -486,7 +486,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'request_analysis',
     {
       description:
-        "Ask the desk for a full analysis of a stock it follows, as the trader's buttons do: standard (the chart's reading), elliott (the wave count, two scenarios) or fundamental (the business and its price), on a unit of time (1D when none), with a question to focus it or none. The analyst answers on the desk minutes later, and the desk tells the trader (the chart, Discord, the phone): say that it is launched, never wait for it nor run it here. Refused for a stock the desk does not follow.",
+        "Ask the desk for a full analysis of a stock it follows, as the trader's buttons do: standard (the chart's reading), elliott (the wave count, two scenarios) or fundamental (the business and its price), on a unit of time (1D when none), with a question to focus it or none. The analyst answers on the desk minutes later, and the desk tells the trader: say in one sentence that it is launched, nothing of the chart with it, never wait for it nor run it here. Refused for a stock the desk does not follow.",
       inputSchema: { symbol: Ticker, period: Period.default('1D'), kind: z.enum(['standard', 'elliott', 'fundamental']).default('standard'), question: z.string().trim().max(QUESTION_MAX).optional() },
     },
     async ({ symbol, period, kind, question }) => {
@@ -501,7 +501,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const asked = await desk.ask({ symbol, period, kind, question: question ?? '', indicators: shown?.indicators ?? [], visible: shown?.visible ?? null, session });
       if ('error' in asked) return refusal(asked.error);
       desk.told?.(t("{kind} of {symbol} on {period} asked: the answer will come in Hermes' window.", { kind: ANALYSIS_KIND_LABEL[kind], symbol, period }));
-      return readable({ asked: { id: asked.analysis.id, symbol, period, kind }, note: 'Hermes answers on the desk within minutes; the trader is told.' });
+      return readable({ asked: { id: asked.analysis.id, symbol, period, kind }, note: 'The answer comes in your window on the desk within minutes, and the trader is told. Say only that it is on its way: no reading of the chart now.' });
     },
   );
 

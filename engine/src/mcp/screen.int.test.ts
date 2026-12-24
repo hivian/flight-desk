@@ -65,7 +65,7 @@ describe('the screen Hermes reads', () => {
     desk.drawings.save(drawing('older-level', 180), SIMULATED_NOW);
     desk.drawings.save(drawing('last-level', 185), SIMULATED_NOW);
     // One he drew as he spoke.
-    desk.drawings.save(drawing('spoken', 188), SIMULATED_NOW, true);
+    desk.drawings.save(drawing('spoken', 188), SIMULATED_NOW, 'shown');
     desk.priceAlerts.add({ symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' }, 210, 190, SIMULATED_NOW, '1D');
 
     const screen = await desk.screen({ ...view, shownAnalysis: last.id });
