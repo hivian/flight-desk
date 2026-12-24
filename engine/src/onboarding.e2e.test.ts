@@ -176,7 +176,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // The summary, then the desk.
     const ready = step('C’est prêt, Ada.');
     await ready.getByText('Simulation').waitFor();
-    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0,5 %', 'Actives', 'Désactivés']);
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0,5 %', 'Actives', 'Désactivés', 'Pas encore relié']);
     await shot('07-ready');
     const onboarding = (method: string) => page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === method);
     // The summary's own PUT (step ready) may still be on its way under load: the one awaited is the last step's.
