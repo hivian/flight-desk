@@ -17,8 +17,8 @@ const INSTRUCTIONS =
   "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself.";
 const LAB_INSTRUCTIONS = ' The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.';
 
-// The desk's language, the one Hermes writes and speaks to the trader in (notes, verdicts, messages): read at each
-// session, so a change in the page lands at Hermes' next call.
+// The desk's language, for a client that reads a server's instructions. Hermes does not show them to his model: he
+// reads it in the tools' answers (`language` in get_account and get_analysis_request).
 const LANGUAGE_NOTE = {
   fr: "The desk is in French: write to the trader in French, with tu, a decimal comma and a space before %, € and $.",
   en: 'The desk is in English: write to the trader in English.',

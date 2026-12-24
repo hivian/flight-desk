@@ -58,7 +58,7 @@ async function connected(): Promise<Client> {
 const json = (result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as unknown;
 
 describe('MCP listener for Hermes', () => {
-  it("tells Hermes the desk's language at each session, the one he writes to the trader in", async () => {
+  it("tells a client the desk's language at each session, the one to write to the trader in", async () => {
     desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });

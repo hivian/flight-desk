@@ -27,7 +27,7 @@ import type { CoachingStore } from '../coaching/coaching-store.ts';
 import { MAX_PROPOSED, type RulesStore } from '../coaching/rules-store.ts';
 import { pricePath, type BarSource } from '../trades/price-path.ts';
 import { DAY_MS, deskTime, deskTimeZone } from '../../../shared/time.ts';
-import { t } from '../../../shared/i18n.ts';
+import { language, t } from '../../../shared/i18n.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
 import { DESK_CLOCK, READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
 import { DISCREET_NOTE, discreetAccount, discreetBehaviour, discreetPosition, discreetReport, discreetTrade, maskAmounts } from './discreet.ts';
@@ -210,18 +210,19 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'get_account',
     {
       description:
-        'The account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Réglages) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
+        'The desk\'s language (`language`: en or fr), the one you write to the trader in, and the account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Réglages) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
       inputSchema: { account: z.enum(['current', 'live']).default('current') },
       annotations: READ_ONLY,
     },
     async ({ account }) => {
       const current = desk.account();
       const discreet = desk.discreet();
-      if (account !== 'live' || current.mode === 'live') return readable({ ...(discreet ? { note: DISCREET_NOTE } : {}), account: discreet ? discreetAccount(current) : current, limits: desk.limits() });
+      if (account !== 'live' || current.mode === 'live') return readable({ language: language(), ...(discreet ? { note: DISCREET_NOTE } : {}), account: discreet ? discreetAccount(current) : current, limits: desk.limits() });
       const journal = liveJournalOr(desk);
       if ('error' in journal) return journal.error;
       const positions = journal.positions();
       return readable({
+        language: language(),
         source: 'journal',
         note: positions.confirmed
           ? t('Le poste est sur le compte {mode} : le compte réel d’après son journal et l’instantané de sa dernière session (positions et valeur telles qu’IBKR les listait), sans les ordres placés hors du poste ni les cours du jour.', { mode: current.mode })

@@ -6,6 +6,7 @@ import type { RulesStore } from '../coaching/rules-store.ts';
 import type { JournalReader } from '../trades/journal-reader.ts';
 import { registerDeskTools, type DeskReader } from './desk-tools.ts';
 import { fakeServer } from './fake-mcp-server.ts';
+import { setLanguage } from '../../../shared/i18n.ts';
 
 
 // 2 Nov 2026, 15:00 UTC: 16:00 in Paris.
@@ -214,8 +215,8 @@ describe('get_company and list_watchlists', () => {
 
 describe('get_account', () => {
   it('gives the account open with its limits, the same when asked the live one while on it', async () => {
-    expect(await fakeDesk().call('get_account')).toEqual({ account: expect.objectContaining({ mode: 'paper' }), limits: LIMITS });
-    expect(await fakeDesk({ account: () => account('live') }).call('get_account', { account: 'live' })).toEqual({ account: expect.objectContaining({ mode: 'live' }), limits: LIMITS });
+    expect(await fakeDesk().call('get_account')).toEqual({ language: 'fr', account: expect.objectContaining({ mode: 'paper' }), limits: LIMITS });
+    expect(await fakeDesk({ account: () => account('live') }).call('get_account', { account: 'live' })).toEqual({ language: 'fr', account: expect.objectContaining({ mode: 'live' }), limits: LIMITS });
     fakeDesk().rejects('get_account', { account: 'sim' });
   });
 
@@ -228,6 +229,17 @@ describe('get_account', () => {
     const guessed = (await fakeDesk({ liveJournal: journal(false) }).call('get_account', { account: 'live' })) as Record<string, unknown>;
     expect(guessed).toMatchObject({ positionsConfirmed: false, snapshotAt: null });
     expect(guessed.note).toContain('non confirmées');
+  });
+
+  // The daily signal went out in French on an English desk: Hermes shows his model the tools' answers, not the server's instructions.
+  it('names the language to write to the trader in, on the account open and on the journal', async () => {
+    setLanguage('en');
+    try {
+      expect(await fakeDesk().call('get_account')).toMatchObject({ language: 'en' });
+      expect(await fakeDesk({ liveJournal: journal(true) }).call('get_account', { account: 'live' })).toMatchObject({ language: 'en', source: 'journal' });
+    } finally {
+      setLanguage('fr');
+    }
   });
 
   it('writes the journal snapshot’s time as a Paris date, like every other timestamp', async () => {
