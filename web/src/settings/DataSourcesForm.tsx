@@ -8,7 +8,7 @@ import { useEngineData } from '../use-engine.ts';
 // What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
 const ALPACA = {
   adds: 'The Simulation, a practice account on real US stock prices (15 minutes delayed), and the News tab, with Benzinga headlines on your positions and lists.',
-  free: 'A free account is enough: US stocks only, 30 streaming symbols, 200 requests a minute. The keys never reach the browser.',
+  free: 'A free account is enough: US stocks only, 30 streaming symbols, 200 requests a minute.',
   where: 'https://alpaca.markets',
 };
 const FUNDAMENTALS = {
@@ -33,7 +33,8 @@ export function useDataSources(): DataSourcesStatus | null {
 // The keys of the optional data sources, Alpaca's (the Simulation, the news) and Eulerpool's
 // (fundamentals): each adds a feature, the desk runs without them. Entered here, kept by the engine and taken at once
 // (Alpaca's once tried on its market data); never shown again. only: one of the two, where a page asks for it alone.
-export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
+// forSimulation: Alpaca's keys asked under the Simulation picked at the setup, which says itself what it is.
+export function DataSourcesForm({ only, forSimulation = false }: { only?: 'alpaca' | 'eulerpool'; forSimulation?: boolean }) {
   const { data: status, error, set, fail } = useEngineData<DataSourcesStatus>(API.dataSettings);
   const send = (change: DataKeysChange) =>
     putJson<DataSourcesStatus>(API.dataSettings, change).then(
@@ -49,17 +50,18 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
     <div className={`grid gap-4 ${only ? '' : 'desk:grid-cols-2'}`}>
       {only !== 'eulerpool' && (
         <Source
-          title="Alpaca: US prices and news"
-          adds={ALPACA.adds}
-          free={ALPACA.free}
+          title={forSimulation ? 'Alpaca keys' : 'Alpaca: US prices and news'}
+          adds={forSimulation ? 'They also bring the News tab, with Benzinga headlines on your positions and lists.' : ALPACA.adds}
+          free={forSimulation ? 'A free account is enough. The keys stay on your machine.' : ALPACA.free}
           where={ALPACA.where}
           whereLabel="Open a free account"
           configured={status.news.configured}
           state={status.news.configured ? newsState(status.news) : null}
           fields={[
-            { name: 'key', label: 'Key ID' },
+            { name: 'key', label: 'Key ID', shown: true },
             { name: 'secret', label: 'Secret Key' },
           ]}
+          needed={forSimulation}
           onSave={(values) => send({ alpaca: { key: values.key!, secret: values.secret! } })}
           onRemove={() => send({ alpaca: null })}
           onFail={fail}
@@ -86,9 +88,9 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
 const newsState = ({ state, problem }: DataSourcesStatus['news']) =>
   state === 'live' ? null : problem ? t('Offline: {problem}', { problem }) : 'Connecting to the feed…';
 
-// The cards on a setup step: its Continue saves them, each giving here its save, true once there is nothing left to
-// save in it. Null outside the setup, where each card has its own Save.
-export const StepSaves = createContext<Set<() => Promise<boolean>> | null>(null);
+// The cards on a setup step: its one button, `goOn`, saves them, each giving here its save, true once there is nothing
+// left to save in it. Null outside the setup, where each card has its own Save.
+export const StepSaves = createContext<{ saves: Set<() => Promise<boolean>>; goOn: () => void } | null>(null);
 
 type SourceProps = {
   title: string;
@@ -101,11 +103,15 @@ type SourceProps = {
   configured: boolean;
   // A word on its state beyond set or not (the news stream offline); null when nothing to add.
   state: string | null;
-  // Shown as typed, not hidden (a login); kept as typed, not trimmed (a password).
+  // Shown as typed, not hidden (a login, a key's public half); kept as typed, not trimmed (a password).
   fields: { name: string; label: string; shown?: boolean; asTyped?: boolean }[];
   changeLabel?: string;
-  // The card's own button, on a setup step too, where what it does takes a while.
+  // The card's own button, outside the setup.
   action?: string;
+  // The setup's step cannot do without it: left empty, the browser points at it, and Enter presses the step's button.
+  needed?: boolean;
+  // Why what was given did not work, found after it was taken.
+  failure?: string | null;
   // Resolved false: under way, a setup step stays on it.
   onSave: (values: Record<string, string>) => Promise<unknown>;
   // Absent: what is kept cannot be taken off, only changed.
@@ -114,7 +120,7 @@ type SourceProps = {
 };
 
 // One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
-export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, action, onSave, onRemove, onFail }: SourceProps) {
+export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, action, needed = false, failure = null, onSave, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -124,7 +130,8 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
     setProblem(null);
     return request()
       .then((done) => {
-        setValues({});
+        // What is no secret stays, to correct the rest alone if it is refused later.
+        setValues((given) => Object.fromEntries(fields.filter(({ shown }) => shown).map(({ name }) => [name, given[name] ?? ''])));
         setEditing(false);
         return done !== false;
       })
@@ -142,13 +149,13 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
   // Nothing typed, nothing to save; a field left empty beside another, the browser points at it.
   useEffect(() => {
     if (!step) return;
-    const saveTyped = async () => !asking || fields.every(({ name }) => !values[name]) || (form.current!.reportValidity() && (await save()));
-    step.add(saveTyped);
-    return () => void step.delete(saveTyped);
+    const saveTyped = async () => !asking || (!needed && fields.every(({ name }) => !values[name])) || (form.current!.reportValidity() && (await save()));
+    step.saves.add(saveTyped);
+    return () => void step.saves.delete(saveTyped);
   });
   let badge: ReactNode;
   if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? 'On'}</Badge>;
-  else badge = <Badge tone="muted">Off</Badge>;
+  else badge = step ? null : <Badge tone="muted">Off</Badge>;
 
   return (
     <form
@@ -157,7 +164,8 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
       className="grid content-start gap-3 rounded-control border border-rule p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        if (needed && step) step.goOn();
+        else void save();
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -185,6 +193,8 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
                 type={shown ? 'text' : 'password'}
                 autoComplete={shown ? 'off' : 'new-password'}
                 spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
                 required
                 value={values[name] ?? ''}
                 onChange={(event) => setValues((current) => ({ ...current, [name]: event.target.value }))}
@@ -194,15 +204,15 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
           ))}
         </fieldset>
       )}
-      {problem && (
+      {(problem ?? failure) && (
         <p role="alert" className="text-2xs text-critical-ink">
-          {problem}
+          {problem ?? failure}
         </p>
       )}
       <div className="flex flex-wrap gap-2">
         {asking ? (
           <>
-            <button type="submit" hidden={step !== null && !action} disabled={busy} className="btn btn-primary btn-sm">
+            <button type="submit" hidden={step !== null} disabled={busy} className="btn btn-primary btn-sm">
               {busy ? 'Saving…' : (action ?? 'Save')}
             </button>
             {configured && (

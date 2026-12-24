@@ -34,6 +34,7 @@ export const API = {
   session: '/api/session',
   // POST: the desk's account created from the browser, on a desk without one, while its window is open.
   setup: '/api/setup',
+  deskAccount: '/api/desk-account',
   accountSwitch: '/api/account/switch',
   accountLogout: '/api/account/logout',
   gatewayScreen: '/api/ibkr/screen',

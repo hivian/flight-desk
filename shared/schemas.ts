@@ -971,6 +971,9 @@ export const SetupRequest = z.object({
   name: z.string().trim().min(1, { error: () => 'Your first name?' }).max(40, { error: () => 'A first name of 40 characters at most.' }),
   password: z.string().min(8, { error: () => 'At least 8 characters.' }).max(200),
 });
+// The same account corrected once signed in: its name, and its password for who knows the current one.
+export const DeskAccountChange = SetupRequest.partial({ password: true }).extend({ current: z.string().max(200).optional() });
+export type DeskAccountChange = z.infer<typeof DeskAccountChange>;
 
 // IBKR's Flex Web Service, which gives the account's value day by day. The token never travels back to the browser.
 // since: the first day of the account's history kept, null while none.

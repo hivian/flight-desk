@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -16,7 +16,7 @@ import { registerDrawingRoutes } from './drawings/drawing-routes.ts';
 import { registerDrawingSetRoutes } from './drawings/drawing-set-routes.ts';
 import { registerPriceAlertRoutes } from './monitor/price-alert-routes.ts';
 import { registerFortuneoRoutes } from './fortuneo/fortuneo-routes.ts';
-import { BEHIND_FAILED, INVALID_REQUEST, streamEvents, type LiveFeed } from './http.ts';
+import { BEHIND_FAILED, INVALID_REQUEST, parsed, streamEvents, type LiveFeed } from './http.ts';
 import { cookieValue, SESSION_COOKIE, SESSION_MS, type DeskAuth } from './settings/desk-auth.ts';
 import type { DataKeys } from './settings/data-keys.ts';
 import type { DockerStack } from './settings/docker-stack.ts';
@@ -102,6 +102,7 @@ const LOGIN_REQUIRED = 'Desk login required.';
 const ACCOUNT_FIRST = "Create the desk's account first.";
 const ACCOUNT_EXISTS = 'The desk’s account already exists: log in.';
 const NO_SESSION = 'No IBKR session to close.';
+const tooMany = (retryInMs: number) => t('Too many attempts: try again in {seconds} s.', { seconds: Math.ceil(retryInMs / 1000) });
 // Scripts and styles from the desk alone; nothing may frame it, so no other page can click its buttons.
 // Images: the desk's, the chart's own (data:) and its capture shown before it is saved (blob:).
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -278,12 +279,28 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     reply.header('set-cookie', sessionCookie(request, created.token, SESSION_MS));
     return reply.code(204).send();
   });
+  app.put(API.deskAccount, async (request, reply) => {
+    const body = parsed(DeskAccountChange, request.body, reply);
+    if (!body) return reply;
+    if (!auth) return reply.code(404).send({ error: INVALID_REQUEST });
+    const { name, password, current = '' } = body;
+    if (!password) {
+      auth.rename(name);
+      return reply.code(204).send();
+    }
+    // Tried as a login is, with its lock against guessing; not a 401, which would send the page to the login screen.
+    const tried = auth.login(current, request.ip);
+    if (tried.kind === 'locked') return reply.code(429).send({ error: tooMany(tried.retryInMs) });
+    if (tried.kind === 'wrong') return reply.code(422).send({ error: 'Wrong current password.' });
+    reply.header('set-cookie', sessionCookie(request, auth.replace(name, password), SESSION_MS));
+    return reply.code(204).send();
+  });
   app.post(API.session, async (request, reply) => {
     // Refused in a word: the schema's own messages are not the trader's words.
     const body = LoginRequest.safeParse(request.body);
     if (!body.success || !auth) return reply.code(400).send({ error: INVALID_REQUEST });
     const result = auth.login(body.data.password, request.ip);
-    if (result.kind === 'locked') return reply.code(429).send({ error: t('Too many attempts: try again in {seconds} s.', { seconds: Math.ceil(result.retryInMs / 1000) }) });
+    if (result.kind === 'locked') return reply.code(429).send({ error: tooMany(result.retryInMs) });
     if (result.kind === 'wrong') return reply.code(401).send({ error: 'Wrong password.' });
     reply.header('set-cookie', sessionCookie(request, result.token, SESSION_MS));
     return reply.code(204).send();

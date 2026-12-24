@@ -203,8 +203,8 @@ const shellOptions = {
   allowedHosts: localHostnames(config.extraAllowedHosts),
 };
 
-const LIVE_NOT_CONNECTED = 'Live account not connected: pick it in the account menu to open its IB Gateway window.';
-// Without a place: the page says where the keys go (below on the page with no account, Settings › Data elsewhere).
+const LIVE_NOT_CONNECTED = 'Live account not connected: pick it to log in to IBKR.';
+// Without a place: the page says where the keys go (under the account picked, Settings › Data elsewhere).
 const SIM_NEEDS_KEYS = 'The Simulation needs free Alpaca keys.';
 
 type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };

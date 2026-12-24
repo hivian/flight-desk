@@ -40,7 +40,7 @@ gateway window and approve on IBKR Mobile). A red line runs along the top of the
    npm install
    cp .env.template .env      # then set the VNC password path and the optional keys
    ```
-3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then Alpaca's keys, the broker, the limits and the optional data keys): the first to open a desk without its account creates it, so do it before exposing the desk beyond this machine (a tunnel, a reverse proxy). Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
+3. **Desk account**. Until it exists the desk answers nothing but its setup. Create it in the browser at the first opening (a first name and a password, then the broker, the limits and the optional keys): the first to open a desk without its account creates it, so do it before exposing the desk beyond this machine (a tunnel, a reverse proxy). Or set the password at the terminal, with no trace in the shell history (the page then skips the setup):
    ```bash
    read -rs p && printf '%s' "$p" | npm run -s set-password; unset p
    ```
@@ -53,9 +53,9 @@ gateway window and approve on IBKR Mobile). A red line runs along the top of the
    loginctl enable-linger "$USER"     # so the service starts without an open session
    ```
 
-Without IB Gateway or an IBKR account, give Alpaca's free keys (the setup asks for them, or Settings › Data) and the
-desk opens the Simulation. At the start the engine tries the account last chosen, then Paper, then the Simulation; when
-none opens (no gateway answering, no Alpaca keys), it still serves the page, which says why and offers the keys and the
+Without IB Gateway or an IBKR account, pick the Simulation at the setup and give it Alpaca's free keys
+(or in Settings › Data). At the start the engine tries the account last chosen, then Paper, then the Simulation; when
+none opens (no gateway answering, no Alpaca keys), it still serves the page, which says why and offers the three
 accounts: it never stops nor restarts in a loop.
 
 ## Opening the desk
@@ -119,7 +119,7 @@ The desk writes there itself, Hermes stopped or not: your alerts, his analyses i
 
 1. The desk account (step 3 above). Without it the desk will not open the login window.
 2. Optionally set a cap per order in `.env` with `DESK_MAX_ORDER_VALUE=<largest order, in the account currency>`.
-3. In the account menu (top right), pick Live. If the gateway is not connected, the IB Gateway window opens. Log in there and confirm on IBKR Mobile. A red line then marks the top of the screen.
+3. Pick the live account, at the setup or later in the account menu (top right). If the gateway is not connected, the IB Gateway window opens. Log in there and confirm on IBKR Mobile. A red line then marks the top of the screen.
 4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45 CET), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
 
 ## IB Gateway
