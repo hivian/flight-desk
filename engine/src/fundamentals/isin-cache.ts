@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DAY_MS, HOUR_MS, deskDay } from '../../../shared/time.ts';
-import { msg, t } from '../../../shared/i18n.ts';
 
 // What Eulerpool says of a stock, kept on disk by ISIN: fundamentals and company events change once a quarter, so a
 // copy serves a week and is asked again only when a chart or the monitor wants it past that, never in advance for
@@ -13,10 +12,10 @@ const RETRY_MS = HOUR_MS;
 // next month: the desk stops before it, on its own count, shared by every cache of the folder; the margin is for what
 // the desk does not count (a call made by hand with the key).
 export const MONTHLY_CAP = 90_000;
-export const BUDGET_SPENT = msg('Quota mensuel Eulerpool atteint : seules les données déjà reçues sont affichées.');
-export const NO_KEY = msg('Données indisponibles : pas de clé Eulerpool (Réglages › Données).');
-export const UNKNOWN_STOCK = msg('Eulerpool ne connaît pas cette valeur.');
-const NOT_FOUND = /répondu 404/;
+export const BUDGET_SPENT = 'Monthly Eulerpool quota reached: only data already received is shown.';
+export const NO_KEY = 'Data unavailable: no Eulerpool key (Settings › Data).';
+export const UNKNOWN_STOCK = 'Eulerpool does not know this stock.';
+const NOT_FOUND = /answered 404/;
 
 type Kept<T> = { fetchedAt: number; data: T | null };
 type Budget = { month: string; requests: number };
@@ -66,7 +65,7 @@ export function createIsinCache<T>(dir: string, key: string | null | (() => stri
   const kept = (isin: string) => readJson<Kept<T>>(fileOf(isin));
   const fresh = (copy: Kept<T> | null) => copy !== null && now() - copy.fetchedAt < KEEP_MS;
   const served = (copy: Kept<T>): T => {
-    if (copy.data === null) throw new Error(t(UNKNOWN_STOCK));
+    if (copy.data === null) throw new Error(UNKNOWN_STOCK);
     return copy.data;
   };
 
@@ -74,7 +73,7 @@ export function createIsinCache<T>(dir: string, key: string | null | (() => stri
   // Eulerpool although the copy is fresh: the day of a report, for its outcome.
   async function get(isin: string, renew = false): Promise<T> {
     const current = keyOf();
-    if (!current) throw new Error(t(NO_KEY));
+    if (!current) throw new Error(NO_KEY);
     const copy = kept(isin);
     const failed = failedAt.get(isin);
     const failedLately = failed !== undefined && failed.at > now() - RETRY_MS;
@@ -82,7 +81,7 @@ export function createIsinCache<T>(dir: string, key: string | null | (() => stri
     if (failedLately) throw failed.failure;
     if (!budget.allows(cost)) {
       if (copy) return served(copy);
-      throw new Error(t(BUDGET_SPENT));
+      throw new Error(BUDGET_SPENT);
     }
     const running = inFlight.get(isin);
     if (running) return running;
@@ -96,7 +95,7 @@ export function createIsinCache<T>(dir: string, key: string | null | (() => stri
       } catch (failure) {
         if (failure instanceof Error && NOT_FOUND.test(failure.message)) {
           writeFileSync(fileOf(isin), JSON.stringify({ fetchedAt: now(), data: null } satisfies Kept<T>));
-          throw new Error(t(UNKNOWN_STOCK), { cause: failure });
+          throw new Error(UNKNOWN_STOCK, { cause: failure });
         }
         failedAt.set(isin, { at: now(), failure });
         if (copy) return served(copy);

@@ -15,7 +15,7 @@ function scripted(...answers: string[]) {
   const get: FetchText = async (url) => {
     asked.push(url);
     const answer = answers.shift();
-    if (answer === undefined) throw new Error('Service Flex d’IBKR injoignable.');
+    if (answer === undefined) throw new Error('IBKR’s Flex service unreachable.');
     return answer;
   };
   return { get, asked };
@@ -90,7 +90,7 @@ describe('account history', () => {
     const { get } = scripted(SENT, other);
     const store = createAccountHistory(openDatabase(':memory:'), () => 1_000, { get, wait: async () => undefined, record: (e) => recorded.push(...e), account: () => 'DU111' });
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toMatch(/^Ce rapport Flex vient d’un autre compte IBKR/);
+    expect((await store.sync()).error).toMatch(/This Flex report comes from another IBKR account, so the desk reads nothing from it\./);
     expect(store.days()).toEqual([]);
     expect(recorded).toEqual([]);
   });
@@ -100,7 +100,7 @@ describe('account history', () => {
     const { get, asked } = scripted(refused, SENT, statement(day('20261103', 1)));
     const store = history(get);
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toBe('Ton jeton Flex a expiré : génères-en un nouveau dans le Client Portal.');
+    expect((await store.sync()).error).toBe('Your Flex token has expired: generate a new one in the Client Portal.');
     store.configure({ queryId: '111111' });
     expect(await store.sync()).toMatchObject({ error: null, queryId: '111111' });
     expect(asked[1]).toContain(`t=${TOKEN}&q=111111`);
@@ -171,12 +171,12 @@ describe('account history, when it asks by itself', () => {
 
   it('tries again an hour after IBKR’s block, and after any other passing failure', async () => {
     const { store, clock } = desk(refusal(1025), refusal(1001));
-    expect((await store.sync()).error).toMatch(/^IBKR bloque les demandes/);
+    expect((await store.sync()).error).toMatch(/IBKR blocks the requests after too many failures\./);
     clock.now = deskTime('2026-11-04', 9, 59);
     expect(store.due()).toBe(false);
     clock.now = at('2026-11-04', 10);
     expect(store.due()).toBe(true);
-    expect((await store.sync()).error).toBe('IBKR refuse la requête Flex : No.');
+    expect((await store.sync()).error).toBe('IBKR refuses the Flex query: No.');
     expect(store.due()).toBe(false);
     clock.now = at('2026-11-04', 11);
     expect(store.due()).toBe(true);
@@ -194,13 +194,13 @@ describe('account history, when IBKR does not deliver', () => {
   it('keeps the refusal of the statement itself, after the request was taken', async () => {
     const store = history(scripted(SENT, failed).get);
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toBe('IBKR refuse la requête Flex : Statement is not available.');
+    expect((await store.sync()).error).toBe('IBKR refuses the Flex query: Statement is not available.');
   });
 
   it('gives up after waiting its tries for a statement IBKR keeps preparing', async () => {
     const store = history(scripted(SENT, ...Array(18).fill(PENDING)).get);
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toMatch(/n’a pas fini le rapport Flex à temps/);
+    expect((await store.sync()).error).toMatch(/IBKR did not finish the Flex report in time: try again in a few minutes\./);
   });
 
   it('says once the cash types it does not count, and keeps the days', async () => {
@@ -209,7 +209,7 @@ describe('account history, when IBKR does not deliver', () => {
     const store = createAccountHistory(openDatabase(':memory:'), () => 1_000, { get: scripted(SENT, statement(day('20261103', 1000), odd)).get, wait: async () => undefined, log });
     store.configure({ queryId: '987654', token: TOKEN });
     await store.sync();
-    expect(log).toHaveBeenCalledWith('Rapport Flex : types de mouvement ignorés, Mystery Fee.');
+    expect(log).toHaveBeenCalledWith('Flex report: cash movement types ignored, Mystery Fee.');
     expect(store.days()).toHaveLength(1);
   });
 
@@ -217,7 +217,7 @@ describe('account history, when IBKR does not deliver', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
     const store = createAccountHistory(openDatabase(':memory:'), () => 1_000, { wait: async () => undefined });
     store.configure({ queryId: '987654', token: TOKEN });
-    expect((await store.sync()).error).toBe('Service Flex d’IBKR injoignable.');
+    expect((await store.sync()).error).toBe('IBKR’s Flex service unreachable.');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(new Response(SENT)).mockResolvedValueOnce(new Response(statement(day('20261103', 1000)))));
     expect((await store.sync()).error).toBeNull();
     expect(store.days()).toEqual([{ day: '2026-11-03', nav: 1000, flows: 0, other: 0 }]);

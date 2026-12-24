@@ -41,7 +41,7 @@ describe('fundamentals store', () => {
     const at = { now: Date.UTC(2026, 10, 13) };
     let failing = false;
     const fetch = vi.fn(async () => {
-      if (failing) throw new Error('Eulerpool a répondu 500.');
+      if (failing) throw new Error('Eulerpool answered 500.');
       return statements;
     });
     const store = storeWith(fetch, at);
@@ -65,8 +65,8 @@ describe('fundamentals store', () => {
     const at = { now: Date.UTC(2026, 10, 13) };
     let answer: 'down' | 'unknown' | 'ok' = 'down';
     const fetch = vi.fn(async () => {
-      if (answer === 'down') throw new Error('Eulerpool a répondu 500.');
-      if (answer === 'unknown') throw new Error('Eulerpool a répondu 404.');
+      if (answer === 'down') throw new Error('Eulerpool answered 500.');
+      if (answer === 'unknown') throw new Error('Eulerpool answered 404.');
       return statements;
     });
     const store = storeWith(fetch, at);
@@ -87,6 +87,6 @@ describe('fundamentals store', () => {
   it('needs a key', async () => {
     const store = storeWith(async () => statements, { now: 0 }, null);
     expect(store.configured).toBe(false);
-    await expect(store.get('NL0000235190')).rejects.toThrow('clé Eulerpool');
+    await expect(store.get('NL0000235190')).rejects.toThrow('Eulerpool key');
   });
 });

@@ -51,13 +51,13 @@ afterEach(() => {
 describe('the watchlists’ column', () => {
   it('opens the main list on the positions, each with its gain, not told again further down; a stock without a price says none', () => {
     const { onPick } = show();
-    const held = within(screen.getByRole('list', { name: 'Positions en cours' }));
-    expect(text(held.getByRole('button', { name: /NVDA/ }))).toMatch(/NVDA\+10\+10 %Nvidia110,00\+10,00\+10 %/);
+    const held = within(screen.getByRole('list', { name: 'Open positions' }));
+    expect(text(held.getByRole('button', { name: /NVDA/ }))).toMatch(/NVDA\+10\+10%Nvidia110\.00\+10\.00\+10%/);
     // A position leaves on its close, never by hand.
-    expect(held.queryByRole('button', { name: /Retirer/ })).toBeNull();
-    const rest = within(screen.getByRole('list', { name: 'Valeurs de Principale' }));
+    expect(held.queryByRole('button', { name: /Remove/ })).toBeNull();
+    const rest = within(screen.getByRole('list', { name: 'Symbols of Principale' }));
     expect(rest.queryByText('NVDA')).toBeNull();
-    expect(text(rest.getByRole('button', { name: /^AAPL|Apple/ }))).toMatch(/198,00-2,00-1 %$/);
+    expect(text(rest.getByRole('button', { name: /^AAPL|Apple/ }))).toMatch(/198\.00-2\.00-1%$/);
     expect(text(rest.getByRole('button', { name: /AMD Inc/ }))).toMatch(/(—|–|-){3}$/);
     fireEvent.click(rest.getByRole('button', { name: /AMD Inc/ }));
     expect(onPick).toHaveBeenCalledWith('AMD');
@@ -65,7 +65,7 @@ describe('the watchlists’ column', () => {
 
   it('moves a row by dragging, takes off a stock or a section, renames a section', async () => {
     show({ positions: [] });
-    const rows = () => within(screen.getByRole('list', { name: 'Valeurs de Principale' })).getAllByRole('listitem');
+    const rows = () => within(screen.getByRole('list', { name: 'Symbols of Principale' })).getAllByRole('listitem');
     const [apple, , , amd] = rows();
     fireEvent.dragStart(amd!);
     fireEvent.dragOver(apple!);
@@ -82,32 +82,32 @@ describe('the watchlists’ column', () => {
     fireEvent.dragEnd(apple!);
     expect(asked).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Retirer AMD de Principale' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Retirer la section Puces' }));
-    fireEvent.doubleClick(screen.getByTitle('Double-clic pour renommer la section'));
-    await named('Semi-conducteurs', 'Renommer');
-    expect(asked.slice(1)).toEqual([['removeItem', 'w0', 'AMD'], ['removeSection', 'w0', 's1'], ['renameSection', 'w0', 's1', 'Semi-conducteurs']]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove AMD from Principale' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove section Puces' }));
+    fireEvent.doubleClick(screen.getByTitle('Double-click to rename the section'));
+    await named('Semiconductors', 'Rename');
+    expect(asked.slice(1)).toEqual([['removeItem', 'w0', 'AMD'], ['removeSection', 'w0', 's1'], ['renameSection', 'w0', 's1', 'Semiconductors']]);
   });
 
   it('changes list, creates one and opens it, renames it, adds a section, and removes it only once confirmed', async () => {
     const { onActive, onAdd } = show();
     menu(/^Swing/, 'menuitemradio');
     expect(onActive).toHaveBeenLastCalledWith('w1');
-    fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(onAdd).toHaveBeenCalledTimes(1);
-    menu('Nouvelle watchlist');
-    await named('Europe', 'Créer');
+    menu('New watchlist');
+    await named('Europe', 'Create');
     expect(onActive).toHaveBeenLastCalledWith('w2');
-    menu('Renommer la watchlist');
-    await named('Longs', 'Renommer');
-    menu('Ajouter une section');
-    await named('Énergie', 'Ajouter');
-    menu('Supprimer la watchlist');
-    fireEvent.click(screen.getByRole('button', { name: 'Garder' }));
-    expect(asked).toEqual([['create', 'Europe'], ['rename', 'w0', 'Longs'], ['addSection', 'w0', 'Énergie']]);
-    menu('Supprimer la watchlist');
-    expect(screen.getByText('Supprimer « Principale » et ses 3 valeurs ? Les valeurs restent dans tes autres watchlists.')).toBeTruthy();
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Supprimer' })));
+    menu('Rename watchlist');
+    await named('Longs', 'Rename');
+    menu('Add a section');
+    await named('Energy', 'Add');
+    menu('Delete watchlist');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }));
+    expect(asked).toEqual([['create', 'Europe'], ['rename', 'w0', 'Longs'], ['addSection', 'w0', 'Energy']]);
+    menu('Delete watchlist');
+    expect(screen.getByText('Delete “Principale” and its 3 symbols? The symbols stay in your other watchlists.')).toBeTruthy();
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Delete' })));
     expect(asked.at(-1)).toEqual(['remove', 'w0']);
     // The list open is gone: the next one opens.
     expect(onActive).toHaveBeenLastCalledWith('w1');
@@ -119,35 +119,35 @@ describe('the watchlists’ column', () => {
       'fetch',
       vi.fn(async (url: string) => {
         scans.push(new URL(url, 'http://desk').search);
-        if (url.includes('XETRA')) return new Response(JSON.stringify({ error: 'Scanner indisponible.' }), { status: 502 });
+        if (url.includes('XETRA')) return new Response(JSON.stringify({ error: 'Scanner unavailable.' }), { status: 502 });
         const rows = url.includes('PARIS') ? [] : [{ rank: 1, symbol: 'TSLA', name: 'Tesla', exchange: 'NASDAQ', currency: 'USD' }, { rank: 2, symbol: 'AAPL', name: 'Apple', exchange: 'NASDAQ', currency: 'USD' }];
         return new Response(JSON.stringify(rows), { status: 200 });
       }),
     );
     const { onPick } = show();
     menu(/^Scanner/, 'menuitemradio');
-    const found = within(await screen.findByRole('list', { name: 'Résultats du scan' }));
+    const found = within(await screen.findByRole('list', { name: 'Scan results' }));
     // In the list already: a tick, no button.
-    expect(found.queryByRole('button', { name: 'Ajouter AAPL à Principale' })).toBeNull();
-    fireEvent.click(found.getByRole('button', { name: 'Ajouter TSLA à Principale' }));
-    await act(async () => void fireEvent.click(found.getByTitle('Ouvrir le graphique de TSLA')));
+    expect(found.queryByRole('button', { name: 'Add AAPL to Principale' })).toBeNull();
+    fireEvent.click(found.getByRole('button', { name: 'Add TSLA to Principale' }));
+    await act(async () => void fireEvent.click(found.getByTitle('Open the chart of TSLA')));
     expect(asked.map(([name]) => name)).toEqual(['add', 'follow']);
     expect(onPick).toHaveBeenLastCalledWith('TSLA');
     // Followed already: its chart at once.
-    await act(async () => void fireEvent.click(found.getByTitle('Ouvrir le graphique de AAPL')));
+    await act(async () => void fireEvent.click(found.getByTitle('Open the chart of AAPL')));
     expect(asked).toHaveLength(2);
     expect(onPick).toHaveBeenLastCalledWith('AAPL');
-    refuse = new Error('coupé');
+    refuse = new Error('cut');
     onPick.mockClear();
-    await act(async () => void fireEvent.click(found.getByTitle('Ouvrir le graphique de TSLA')));
+    await act(async () => void fireEvent.click(found.getByTitle('Open the chart of TSLA')));
     expect(screen.getByRole('alert')).toBeTruthy();
     expect(onPick).not.toHaveBeenCalled();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Marché' }), { target: { value: 'PARIS' } });
-    await screen.findByText('Aucune valeur pour ce scan.');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Market' }), { target: { value: 'PARIS' } });
+    await screen.findByText('No symbol matches this scan.');
     fireEvent.change(screen.getByRole('combobox', { name: 'Scan' }), { target: { value: 'MOST_ACTIVE' } });
     await waitFor(() => expect(scans.at(-1)).toBe('?scan=MOST_ACTIVE&market=PARIS'));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Marché' }), { target: { value: 'XETRA' } });
-    await screen.findByText('Scanner indisponible.');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Market' }), { target: { value: 'XETRA' } });
+    await screen.findByText('Scanner unavailable.');
   });
 });

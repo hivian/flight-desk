@@ -65,7 +65,7 @@ describe('Fortuneo statements', () => {
     expect(report.stats).toMatchObject({ trades: 1, wins: 1, winRate: 1, profitFactor: null, averageWin: 196, averageLoss: null, best: 196, worst: 196, averageDays: 239 });
     // The OST detachment is left out without a word; the OTHER purchase is not in the cash file, which is said.
     expect(report.warnings.map((w) => w.replace(/[\u00a0\u202f]/g, ' '))).toEqual([
-      'Relevé espèces incomplet : son solde (3 613 €) ne correspond pas aux versements et aux opérations sur titres (3 412 €). Versements et espèces restent incertains tant qu’il manque des lignes.',
+      'Cash statement incomplete: its balance (€3,613) does not match the deposits and securities operations (€3,412). Deposits and cash stay uncertain until the whole statement is imported.',
     ]);
     expect(report.files).toMatchObject([
       { id: 't', kind: 'titres', rows: 6, from: '2025-03-10', to: '2026-09-01' },
@@ -104,7 +104,7 @@ describe('Fortuneo statements', () => {
     const header = 'Date opération;Date valeur;libellé;Débit;Crédit';
     const cut = [header, ...Array.from({ length: 100 }, (_, i) => `${String((i % 28) + 1).padStart(2, '0')}/01/2026;01/01/2026;versement;;10,00`)].join('\n');
     const report = fortuneoReport([file('cut', cut, 'HistoriqueOperationsBourse.csv')]);
-    expect(report.warnings).toEqual(["HistoriqueOperationsBourse.csv : 100 lignes exactement, Fortuneo coupe sans doute l'export là. Exporte la suite par périodes plus courtes, elles peuvent se chevaucher."]);
+    expect(report.warnings).toEqual(["HistoriqueOperationsBourse.csv: exactly 100 rows, Fortuneo probably cuts the export there. Export the rest over shorter periods, they may overlap."]);
     expect(report.cash).toBe(1000);
     // Another export going on after the cut: the file is whole again.
     const rest = [header, '05/02/2026;05/02/2026;versement;;10,00'].join('\n');
@@ -138,7 +138,7 @@ describe('Fortuneo statements', () => {
     const sale = [header, 'TESTCO;Vente comptant;PAR;01/02/2026;10;110,00;1100,00;-2,00;1098,00;EUR'].join('\n');
     const report = fortuneoReport([file('s', sale), file('x', 'nope', 'notes.txt')]);
     expect(report.trades).toEqual([]);
-    expect(report.warnings).toEqual(['1 vente sans achat connu : relevé titres incomplet ?', 'notes.txt : pas un relevé Fortuneo.']);
+    expect(report.warnings).toEqual(['1 sale without a known purchase: securities statement incomplete?', 'notes.txt: not a Fortuneo statement.']);
     expect(report.totals.fees).toBe(2);
     expect(fortuneoReport([])).toMatchObject({ files: [], years: [], trades: [], positions: [], cash: null, operations: 0, from: null, to: null });
   });
@@ -194,7 +194,7 @@ describe('Fortuneo statements', () => {
     expect(report.totals.dividends).toBeCloseTo(4.25, 2);
     // The cash is the account's euro rows; no word on a cut file nor on the balance, DeGiro's files are whole.
     expect(report.cash).toBeCloseTo(-4500 + 4.25 - 2.5 + 5000, 2);
-    expect(report.warnings).toEqual(["1 vente sans achat connu : relevé titres incomplet ?"]);
+    expect(report.warnings).toEqual(["1 sale without a known purchase: securities statement incomplete?"]);
     expect(operationsCsv([file('t', DEGIRO_TRANSACTIONS)], 'degiro').name).toBe('DeGiro-operations-2026-08-13-2026-10-16.csv');
     // Its own format back, by date: the fee row has no stock, and stays a fee.
     const again = parseFortuneoFile(operationsCsv([file('a', DEGIRO_ACCOUNT)], 'degiro').body);

@@ -24,7 +24,7 @@ db = sqlite3.connect(DB, timeout=300)
 db.execute("PRAGMA journal_mode=WAL")
 db.execute("CREATE TABLE IF NOT EXISTS news_tone (id INTEGER PRIMARY KEY, tone REAL NOT NULL)")
 todo = db.execute("SELECT id, headline FROM news WHERE id NOT IN (SELECT id FROM news_tone) ORDER BY id").fetchall()
-print(f"{len(todo)} titres à noter", flush=True)
+print(f"{len(todo)} headlines to score", flush=True)
 tokenizer = AutoTokenizer.from_pretrained(MODEL)
 model = AutoModelForSequenceClassification.from_pretrained(MODEL).eval()
 labels = {v.lower(): k for k, v in model.config.id2label.items()}

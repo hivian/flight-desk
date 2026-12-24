@@ -8,7 +8,7 @@ const K_TYPES = { m: 'minute', h: 'hour', D: 'day', W: 'week', M: 'month', Y: 'y
 export const kPeriodOf = (period: Period): KPeriod => ({ span: partsOf(period).count, type: K_TYPES[partsOf(period).unit] });
 const periodOf = ({ span, type }: KPeriod) => `${span}${(Object.keys(K_TYPES) as PeriodUnit[]).find((unit) => K_TYPES[unit] === type)!}` as Period;
 
-const NO_ANSWER = 'Impossible de charger les bougies : le moteur ne répond pas.';
+const NO_ANSWER = 'The candles could not load: the engine is not answering.';
 
 const samePeriod = (a: KPeriod | null, b: KPeriod) => a?.type === b.type && a.span === b.span;
 export const toKLine = ({ time, ...bar }: Bar): KLineData => ({ timestamp: time, ...bar });

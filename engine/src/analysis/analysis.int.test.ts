@@ -20,7 +20,7 @@ import type { Bar, ChartSession, Period } from '../../../shared/schemas.ts';
 const HOST = '127.0.0.1';
 const PORT = 20_000 + Math.floor(Math.random() * 20_000);
 const TOKEN = 'a-token-long-enough-for-the-test';
-const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Où sont les supports ?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null, session: 'regular' };
+const request: AnalysisRequest = { symbol: 'AIR', period: '1D', kind: 'standard', question: 'Where are the supports?', indicators: [{ name: 'RSI', params: [14, 14] }], visible: null, session: 'regular' };
 const json = <T>(result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as T;
 
 let desk: Desk;
@@ -39,13 +39,13 @@ describe('chart analyses', () => {
     desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
-    const chat = desk.analyses.create({ ...request, kind: 'chat', question: 'Et le volume ?' }, SIMULATED_NOW);
+    const chat = desk.analyses.create({ ...request, kind: 'chat', question: 'And the volume?' }, SIMULATED_NOW);
     const framed = desk.analyses.create({ ...request, question: '' }, SIMULATED_NOW);
-    expect(analysisMessage(chat)).toContain('Réponds-lui simplement');
-    expect(analysisMessage(framed)).toContain('Analyse standard demandée');
+    expect(analysisMessage(chat)).toContain('Answer plainly, in a few lines, in the continuity of the exchanges, without a full analysis again; read the request with get_analysis_request and record your answer with record_chart_analysis, as free text.');
+    expect(analysisMessage(framed)).toContain('Standard analysis requested (id');
     const client = await connected();
-    const plain = { analysis: 'Oui : le volume des trois dernières séances reste sous sa moyenne, rien de neuf.', bias: 'haussier', indicators: [] };
-    expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: framed.id, ...plain } })).error).toContain('Détail');
+    const plain = { analysis: 'Yes: the last three sessions’ volume stays below its average, nothing new.', bias: 'haussier', indicators: [] };
+    expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: framed.id, ...plain } })).error).toContain('Detail');
     expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: chat.id, ...plain } })).error).toBeUndefined();
     expect(desk.analyses.get(chat.id)).toMatchObject({ status: 'done', answer: plain.analysis, bias: 'haussier' });
     await client.close();
@@ -55,7 +55,7 @@ describe('chart analyses', () => {
     const hoursAgo = (hours: number) => new Date(SIMULATED_NOW - hours * 3_600_000).toISOString();
     const item = (id: number, symbols: string[], hours: number) => ({ id, headline: `News ${id}`, summary: '', url: `https://news.test/${id}`, symbols, createdAt: hoursAgo(hours), category: 'markets' as const });
     let state: 'live' | 'offline' = 'live';
-    const news = () => ({ state, problem: state === 'offline' ? 'flux coupé' : null, items: [item(3, ['MSFT'], 1), item(2, ['AAPL', 'MSFT'], 2), item(1, ['AAPL'], 60)] });
+    const news = () => ({ state, problem: state === 'offline' ? 'stream cut' : null, items: [item(3, ['MSFT'], 1), item(2, ['AAPL', 'MSFT'], 2), item(1, ['AAPL'], 60)] });
     desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { news });
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
@@ -65,17 +65,17 @@ describe('chart analyses', () => {
     expect(await call('get_news', { limit: 2 })).toMatchObject({ count: 2, items: [{ headline: 'News 3' }, { headline: 'News 2' }] });
     // Cut from its source, the tab still holds what it had: given with why.
     state = 'offline';
-    expect(await call('get_news', { symbols: ['AAPL'] })).toMatchObject({ count: 2, feed: 'offline', problem: 'flux coupé' });
+    expect(await call('get_news', { symbols: ['AAPL'] })).toMatchObject({ count: 2, feed: 'offline', problem: 'stream cut' });
 
     // One bearish call, right by 10 % at five sessions, its twentieth not come: listed, no rate read from one call.
     const asked = desk.analyses.create({ ...request, question: '' }, SIMULATED_NOW - 9 * 86_400_000);
-    desk.analyses.record(asked.id, { answer: 'Baissier.', chosenIndicators: [], drawingIds: [], plan: null, bias: 'baissier' }, SIMULATED_NOW - 9 * 86_400_000);
+    desk.analyses.record(asked.id, { answer: 'Bearish.', chosenIndicators: [], drawingIds: [], plan: null, bias: 'baissier' }, SIMULATED_NOW - 9 * 86_400_000);
     desk.analyses.score(asked.id, { closeAt: 100, close5: 90, close20: null, planHit: null });
     const record = await call('get_analysis_record', {});
     expect(record.recent).toEqual([expect.objectContaining({ symbol: 'AIR', bias: 'baissier', move5Pct: 10, move20Pct: null, plan: null })]);
     expect(record.horizons).toMatchObject([{ calls: 1, right: null }, { calls: 0, right: null }]);
 
-    expect((await call('get_fundamentals', { symbol: 'AIR' })).error).toBe('Pas de fondamentaux pour AIR.');
+    expect((await call('get_fundamentals', { symbol: 'AIR' })).error).toBe('No fundamentals for AIR.');
     await client.close();
   });
 
@@ -92,7 +92,7 @@ describe('chart analyses', () => {
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     const asked = desk.analyses.create({ ...request, kind: 'fundamental', question: '' }, SIMULATED_NOW);
-    expect(analysisMessage(asked)).toContain('Analyse fondamentale demandée');
+    expect(analysisMessage(asked)).toContain(', with the Fonda template’s indicators.');
     const client = await connected();
     type Pack = { request: { guide: string; requiredIndicators: { name: string }[] }; fundamentals: { currency: string; today: { close: number; pe: number; ps: number; fcfYieldPct: number }; quarters: { grossMarginPct: number }[] } };
     const pack = json<Pack>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } }));
@@ -104,7 +104,7 @@ describe('chart analyses', () => {
     expect(pack.fundamentals.today).toEqual({ close: 50, pe: 12.5, ps: 1.25, fcfYieldPct: 8, evEbitda: 6.25 });
     expect(pack.fundamentals.quarters.at(-1)!.grossMarginPct).toBe(70);
     // Its indicators are the template's, whatever the analyst named.
-    const answer = { analysis: 'Croissance nulle, marges stables.\n## Détail\nP/S 1,25.', bias: 'neutre', indicators: [{ name: 'RSI' }] };
+    const answer = { analysis: 'No growth, stable margins.\n## Detail\nP/S 1.25.', bias: 'neutre', indicators: [{ name: 'RSI' }] };
     expect(json<{ error?: string }>(await client.callTool({ name: 'record_chart_analysis', arguments: { id: asked.id, ...answer } })).error).toBeUndefined();
     expect(desk.analyses.get(asked.id)!.chosenIndicators.map((i) => i.name)).toEqual(['PS', 'GM']);
     await client.close();
@@ -115,7 +115,7 @@ describe('chart analyses', () => {
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     const client = await connected();
-    expect(json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'NOPE' } })).error).toMatch(/bougie/);
+    expect(json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'NOPE' } })).error).toMatch(/No bars for NOPE/);
     // The stock is followed, the route is not set: refused with the desk's own words, nothing kept pending.
     expect(json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'AIR', kind: 'fundamental' } })).error).toBe(ANALYSIS_ROUTE_MISSING);
     expect(desk.analyses.pending()).toEqual([]);
@@ -127,12 +127,12 @@ describe('chart analyses', () => {
     const old = desk.analyses.create(request, SIMULATED_NOW - 31 * 60_000);
     const fresh = desk.analyses.create(request, SIMULATED_NOW - 60_000);
     expect(desk.analyses.stalePending(SIMULATED_NOW - 30 * 60_000).map((a) => a.id)).toEqual([old.id]);
-    expect(desk.analyses.fail(old.id, 'Sans réponse.', SIMULATED_NOW)).toMatchObject({ id: old.id, status: 'failed', answer: 'Sans réponse.', answeredAt: SIMULATED_NOW });
+    expect(desk.analyses.fail(old.id, 'No answer.', SIMULATED_NOW)).toMatchObject({ id: old.id, status: 'failed', answer: 'No answer.', answeredAt: SIMULATED_NOW });
     expect(desk.analyses.pending().map((a) => a.id)).toEqual([fresh.id]);
-    expect(desk.analyses.record(old.id, { answer: 'Tard.', bias: 'neutre', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW)).toBeNull();
+    expect(desk.analyses.record(old.id, { answer: 'Late.', bias: 'neutre', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW)).toBeNull();
     // Neither an exchange of the conversation nor a second failure.
     expect(desk.analyses.conversation('AIR', SIMULATED_NOW)).toEqual([]);
-    expect(desk.analyses.fail(old.id, 'Encore.', SIMULATED_NOW)).toBeNull();
+    expect(desk.analyses.fail(old.id, 'Again.', SIMULATED_NOW)).toBeNull();
     expect(desk.analyses.forSymbol('AIR').map((a) => a.status)).toEqual(['pending', 'failed']);
   });
 
@@ -148,8 +148,8 @@ describe('chart analyses', () => {
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     // An exchange before: the conversation Hermes reads with the question.
-    const earlier = desk.analyses.create({ ...request, question: 'Tendance ?' }, SIMULATED_NOW - 3_600_000);
-    desk.analyses.record(earlier.id, { answer: 'Haussière au-dessus de 140.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW - 3_000_000);
+    const earlier = desk.analyses.create({ ...request, question: 'Trend?' }, SIMULATED_NOW - 3_600_000);
+    desk.analyses.record(earlier.id, { answer: 'Bullish above 140.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW - 3_000_000);
     // An Elliott analysis: the template's indicators, the counting protocol, the two scenarios.
     const asked = desk.analyses.create({ ...request, kind: 'elliott' }, SIMULATED_NOW);
     desk.drawings.save({ id: '3f0c9a52-6f43-4bd4-9a3e-2d6f1c8b7e10', symbol: 'AIR', tool: 'horizontalStraightLine', points: [{ timestamp: SIMULATED_NOW, value: 150 }], text: null }, SIMULATED_NOW);
@@ -160,7 +160,7 @@ describe('chart analyses', () => {
       period: '1D',
       question: request.question,
       status: 'pending',
-      conversation: [{ question: 'Tendance ?', answer: 'Haussière au-dessus de 140.', bias: 'haussier' }],
+      conversation: [{ question: 'Trend?', answer: 'Bullish above 140.', bias: 'haussier' }],
     });
     // The bars as rows, their columns named once.
     const { columns, bars: rows } = json<{ columns: string[]; bars: [string, number, number, number, number, number][] }>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 5 } }));
@@ -182,19 +182,19 @@ describe('chart analyses', () => {
       await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 20, indicators: [{ name: 'RSI' }, { name: 'MACD', params: [8, 21, 5] }, { name: 'VRVP' }, { name: 'XYZ' }] } }),
     );
     expect(read.times).toHaveLength(20);
-    expect(Object.keys(read.indicators[0]!.lines!)).toEqual(['RSI', 'Moyenne']);
+    expect(Object.keys(read.indicators[0]!.lines!)).toEqual(['RSI', 'Average']);
     expect(read.indicators[0]!.lines!.RSI).toHaveLength(20);
-    expect(Object.keys(read.indicators[1]!.lines!)).toEqual(['MACD', 'Signal', 'Histogramme']);
-    expect(Object.keys(read.indicators[2]!.summary!)).toEqual(['POC', 'Zone de valeur haute', 'Zone de valeur basse']);
-    expect(read.indicators[3]!.error).toMatch(/Inconnu/);
+    expect(Object.keys(read.indicators[1]!.lines!)).toEqual(['MACD', 'Signal', 'Histogram']);
+    expect(Object.keys(read.indicators[2]!.summary!)).toEqual(['POC', 'Value area high', 'Value area low']);
+    expect(read.indicators[3]!.error).toMatch(/Unknown/);
     // The comparative strength against the benchmark asked, none against a stock the desk does not follow.
     const strength = json<{ indicators: { benchmark?: string; lines?: Record<string, (number | null)[]>; error?: string }[] }>(
       await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 5, indicators: [{ name: 'RS', benchmark: 'TTE' }, { name: 'RS', benchmark: 'ZZZ' }, { name: 'RVOL' }] } }),
     );
     expect(strength.indicators[0]).toMatchObject({ benchmark: 'TTE' });
-    expect(strength.indicators[0]!.lines!['Force relative']!.at(-1)).toBeGreaterThan(0);
-    expect(strength.indicators[1]!.error).toMatch(/Aucune bougie pour ZZZ/);
-    expect(strength.indicators[2]!.lines!['Volume relatif']).toHaveLength(5);
+    expect(strength.indicators[0]!.lines!['Relative strength']!.at(-1)).toBeGreaterThan(0);
+    expect(strength.indicators[1]!.error).toMatch(/No bars for ZZZ/);
+    expect(strength.indicators[2]!.lines!['Relative volume']).toHaveLength(5);
     // The crypto Fear & Greed Index at each bar's close, from its own source.
     const mood = json<{ indicators: { lines?: Record<string, (number | null)[]> }[] }>(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', count: 3, indicators: [{ name: 'FNG' }] } }));
     expect(mood.indicators[0]!.lines!['F&G']).toEqual([12, 12, 12]);
@@ -224,7 +224,7 @@ describe('chart analyses', () => {
     const day = bars.at(-1)!.time.slice(0, 10);
     const answer = {
       id: asked.id,
-      analysis: 'Haussier à un mois.\n## Niveaux\n- 140 — support\n## Détail\nRSI 55.',
+      analysis: 'Bullish over a month.\n## Levels\n- 140 — support\n## Detail\nRSI 55.',
       bias: 'haussier',
       indicators: [{ name: 'RSI' }, { name: 'RS', params: [50], benchmark: 'TTE' }],
       drawings: [
@@ -237,7 +237,7 @@ describe('chart analyses', () => {
     expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, drawings: [{ tool: 'segment', points: [{ time: day, price: 1 }] }] } })).toMatchObject({ isError: true });
     expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, indicators: [{ name: 'XYZ' }] } })).toMatchObject({ isError: true });
     // The technical reading goes under « Détail »: without the heading, the answer is refused.
-    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, analysis: '## Tendance\nSupport à 140.' } })).toMatchObject({ isError: true });
+    expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, analysis: '## Trend\nSupport at 140.' } })).toMatchObject({ isError: true });
     // A plan against its bias (a bullish stop above the entry), or with no bias, records nothing either.
     expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan: { entry: 150, stop: 155, target: 170 } } })).toMatchObject({ isError: true });
     expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, bias: 'neutre', plan: { entry: 150, stop: 145, target: 170 } } })).toMatchObject({ isError: true });
@@ -245,7 +245,7 @@ describe('chart analyses', () => {
     const impulse = { tool: 'elliottImpulse', points: [100, 120, 95, 150, 135, 160].map((price, i) => ({ time: addDays(day, i + 1), price })) };
     const broken = await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, drawings: [impulse] } });
     expect(broken).toMatchObject({ isError: true });
-    expect((broken.content as { text: string }[])[0]!.text).toMatch(/impulsion : 2\/1 en prix à 125\s%/u);
+    expect((broken.content as { text: string }[])[0]!.text).toMatch(/impulse: 2\/1 by price at 125%/u);
     // Every scenario checked before writing: the patterns each fits, the rules the others break, the guidelines.
     const ahead = (values: number[]) => values.map((price, i) => ({ time: addDays(day, i + 1), price }));
     const checked = json<{ counts: { name: string; fits: string[]; running: boolean; turns: { time: string }[]; patterns: { pattern: string; broken: string[] }[] }[] }>(
@@ -258,7 +258,7 @@ describe('chart analyses', () => {
     // Each count on both price scales: the zigzag holds on log too, the broken impulse breaks on log too.
     expect(checked.counts.map((c) => (c as unknown as { log: { fits: string[] } }).log.fits)).toEqual([['zigzag'], []]);
     expect(checked.counts[0]!.turns[0]!.time).toBe(`${addDays(day, 1)} 00:00`);
-    expect(checked.counts[0]!.patterns[1]).toMatchObject({ pattern: 'flat', broken: [expect.stringMatching(/^B\/A en prix à 50\s%/u)] });
+    expect(checked.counts[0]!.patterns[1]).toMatchObject({ pattern: 'flat', broken: [expect.stringMatching(/^B\/A by price at 50%/u)] });
     // A pattern that fits gives its guidelines met and missed with their ratios; a pattern refused, its broken rules only.
     expect(checked.counts[0]!.patterns[0]).toMatchObject({ pattern: 'zigzag', met: expect.any(Array), missed: expect.any(Array) });
     expect([...(checked.counts[0]!.patterns[0] as unknown as { met: string[]; missed: string[] }).met, ...(checked.counts[0]!.patterns[0] as unknown as { missed: string[] }).missed].some((g) => /\(\d/.test(g))).toBe(true);
@@ -275,28 +275,28 @@ describe('chart analyses', () => {
     const styles = [...reference!.text.matchAll(/`(\{ degree: [^`]+\})`/g)].map(([, style]) => JSON.parse(style!.replace(/(\w+):/g, '"$1":')) as unknown);
     expect(styles.map((style) => ElliottStyle.safeParse(style).success)).toEqual([true, true]);
     // The news tab's headlines: on a desk without Alpaca's keys, a feed off, never « no news ».
-    expect(json<{ error: string }>(await client.callTool({ name: 'get_news', arguments: { symbols: ['AIR'], hours: 24 } })).error).toMatch(/Le fil de news est éteint : pas de clé Alpaca/);
+    expect(json<{ error: string }>(await client.callTool({ name: 'get_news', arguments: { symbols: ['AIR'], hours: 24 } })).error).toMatch(/The news feed is off: no Alpaca key on the desk \(Settings › Data\)\./);
     expect(await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'MA', params: [50] }] } })).toMatchObject({ isError: true });
     expect((await client.callTool({ name: 'get_indicators', arguments: { symbol: 'AIR', period: '1D', indicators: [{ name: 'EWO', params: [5, 35] }] } })).isError).toBeFalsy();
-    const plan = { entry: 150, stop: 145, target: 170, invalidation: 'Clôture sous 145.' };
+    const plan = { entry: 150, stop: 145, target: 170, invalidation: 'Close below 145.' };
     const count = { tool: 'elliottCorrection', points: [{ time: bars[0]!.time, price: 150 }, { time: bars[1]!.time, price: 140 }, { time: bars[2]!.time, price: 145 }, { time: day, price: 135 }] };
     const scenarios = [
-      { name: 'haussier', drawings: [count, { tool: 'horizontalRayLine', points: [{ time: day, price: 160 }], style: { text: 'Objectif', textAlign: 'right', textPosition: 'above' } }] },
+      { name: 'haussier', drawings: [count, { tool: 'horizontalRayLine', points: [{ time: day, price: 160 }], style: { text: 'Target', textAlign: 'right', textPosition: 'above' } }] },
       { name: 'baissier', drawings: [{ tool: 'horizontalRayLine', points: [{ time: day, price: 130 }] }, count] },
     ];
     expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios: [scenarios[0], scenarios[0]] } })).toMatchObject({ isError: true });
     // A scenario without its count is no scenario.
     expect(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios: [{ name: 'haussier', drawings: [{ tool: 'horizontalRayLine', points: [{ time: day, price: 160 }] }] }] } })).toMatchObject({ isError: true });
     // The anchored VWAP the analyst drew is dropped: the trader anchors his own.
-    expect(json(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios } }))).toEqual({ recorded: true, drawings: 4, scenarios: ['haussier', 'baissier'], shown: 'haussier', dropped: 'anchoredVwap retirés : 1 (l’analyste n’en pose pas, le trader ancre la sienne).' });
+    expect(json(await client.callTool({ name: 'record_chart_analysis', arguments: { ...answer, plan, scenarios } }))).toEqual({ recorded: true, drawings: 4, scenarios: ['haussier', 'baissier'], shown: 'haussier', dropped: 'anchoredVwap dropped: 1 (the analyst draws none, the trader anchors his own).' });
     const answered = desk.analyses.get(asked.id)!;
     // The template's indicators, and only them: the RSI and the RS the analyst named are left out.
     expect(answered).toMatchObject({ status: 'done', bias: 'haussier', answer: answer.analysis, plan, chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VRVP', params: [150, 70, 30] }] });
-    expect(desk.drawingSets.list().map((set) => [set.name, set.symbol, set.count]).toSorted()).toEqual([[`Elliott baissier · AIR · ${day}`, 'AIR', 2], [`Elliott haussier · AIR · ${day}`, 'AIR', 2]]);
+    expect(desk.drawingSets.list().map((set) => [set.name, set.symbol, set.count]).toSorted()).toEqual([[`Elliott bearish · AIR · ${day}`, 'AIR', 2], [`Elliott bullish · AIR · ${day}`, 'AIR', 2]]);
     // The chart carries the analysis' drawings and the bullish scenario's, tagged with its set; the bearish one waits in the tree.
     const onChart = desk.drawings.forSymbol('AIR');
     expect(onChart.map((d) => d.tool)).toEqual(['horizontalStraightLine', 'horizontalRayLine', 'elliottCorrection', 'elliottCorrection', 'horizontalRayLine']);
-    expect(onChart.at(-1)).toMatchObject({ text: null, set: desk.drawingSets.list().find((s) => s.name.startsWith('Elliott haussier'))!.id, points: [{ value: 160 }] });
+    expect(onChart.at(-1)).toMatchObject({ text: null, set: desk.drawingSets.list().find((s) => s.name.startsWith('Elliott bullish'))!.id, points: [{ value: 160 }] });
     expect(answered.drawingIds).toHaveLength(4);
     expect(onAnalysis).toHaveBeenCalledWith(answered);
     // Once.
@@ -350,7 +350,7 @@ describe('chart analyses', () => {
 
       const drawing = { id: '9b1e2f30-7c4d-4e5f-8a6b-1c2d3e4f5a6b', symbol: 'AIR', tool: 'horizontalStraightLine' as const, points: [{ timestamp: SIMULATED_NOW, value: 140 }], text: null };
       desk.drawings.save(drawing, SIMULATED_NOW);
-      desk.analyses.record(analysis.id, { answer: 'Analyse', bias: 'neutre', chosenIndicators: [], drawingIds: [drawing.id], plan: null }, SIMULATED_NOW);
+      desk.analyses.record(analysis.id, { answer: 'Analysis', bias: 'neutre', chosenIndicators: [], drawingIds: [drawing.id], plan: null }, SIMULATED_NOW);
       expect((await app.inject({ method: 'DELETE', url: `${API.analyses}/${analysis.id}` })).statusCode).toBe(204);
       expect(desk.drawings.forSymbol('AIR')).toEqual([]);
       expect((await app.inject(`${API.analyses}?symbol=AIR`)).json()).toEqual([]);
@@ -359,7 +359,7 @@ describe('chart analyses', () => {
       desk.drawings.save(mine, SIMULATED_NOW);
       desk.drawings.save(drawing, SIMULATED_NOW);
       const answered = desk.analyses.create(request, SIMULATED_NOW);
-      desk.analyses.record(answered.id, { answer: 'Analyse', bias: 'neutre', chosenIndicators: [], drawingIds: [drawing.id], plan: null }, SIMULATED_NOW);
+      desk.analyses.record(answered.id, { answer: 'Analysis', bias: 'neutre', chosenIndicators: [], drawingIds: [drawing.id], plan: null }, SIMULATED_NOW);
       desk.analyses.create(request, SIMULATED_NOW + 1);
       expect((await app.inject({ method: 'DELETE', url: `${API.analyses}?symbol=AIR` })).statusCode).toBe(204);
       expect((await app.inject(`${API.analyses}?symbol=AIR`)).json()).toEqual([]);
@@ -380,7 +380,7 @@ class HoursGateway extends IbkrDouble {
   }
   override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
     this.sessions.push(session);
-    if (this.failing.has(period)) throw new Error('IBKR ne répond pas');
+    if (this.failing.has(period)) throw new Error('IBKR does not answer');
     return super.bars(symbol, period, to, session);
   }
 }
@@ -409,8 +409,8 @@ describe('the chart as the trader sees it', () => {
     expect(gateway.sessions[0]).toBe('extended');
     expect(gateway.sessions.at(-1)).toBe('regular');
     // The screen of the page talking with Hermes, while it talks; none out of a voice turn.
-    expect(json<{ error: string }>(await client.callTool({ name: 'get_screen', arguments: {} })).error).toMatch(/Aucune page ne parle avec toi/);
-    voice.begin('page-1', 'Et ce support ?', { symbol: 'AIR', period: '1D', session: 'regular', visible: null, indicators: [{ name: 'EWO', params: [5, 35] }], shownAnalysis: null });
+    expect(json<{ error: string }>(await client.callTool({ name: 'get_screen', arguments: {} })).error).toMatch(/No page is talking with you/);
+    voice.begin('page-1', 'And this support?', { symbol: 'AIR', period: '1D', session: 'regular', visible: null, indicators: [{ name: 'EWO', params: [5, 35] }], shownAnalysis: null });
     expect(json(await client.callTool({ name: 'get_screen', arguments: {} }))).toMatchObject({ symbol: 'AIR', session: 'regular', indicators: { items: [{ name: 'EWO', params: [5, 35] }] }, position: { available: true, held: { symbol: 'AIR', qty: 30 } } });
     voice.end('page-1');
     expect(await client.callTool({ name: 'get_screen', arguments: {} })).toMatchObject({ isError: true });
@@ -420,7 +420,7 @@ describe('the chart as the trader sees it', () => {
   it('says a part the broker or the data provider fails is unavailable, with why, and gives the rest', async () => {
     const gateway = new HoursGateway();
     const down = (what: string) => async () => {
-      throw new Error(`Eulerpool a répondu 503 (${what}).`);
+      throw new Error(`Eulerpool answered 503 (${what}).`);
     };
     desk = createDesk(openDatabase(':memory:'), gateway, () => SIMULATED_NOW, { company: down('company'), fundamentals: down('fundamentals') });
     desk.hermes.setToken(TOKEN);
@@ -429,20 +429,20 @@ describe('the chart as the trader sees it', () => {
     // The broker away on the unit asked: an analysis is not asked on bars it cannot read, and the reason is the broker's.
     gateway.failing.add('1D');
     const refused = json<{ error: string }>(await client.callTool({ name: 'request_analysis', arguments: { symbol: 'AIR', period: '1D' } }));
-    expect(refused.error).toBe('Bougies de AIR indisponibles : IBKR ne répond pas');
+    expect(refused.error).toBe('Bars of AIR unavailable: IBKR does not answer');
     // The pack of an Elliott analysis: the chart's unit failing, the others and the news, drawings, position stand.
     const elliott = desk.analyses.create({ ...request, kind: 'elliott' }, SIMULATED_NOW);
     const pack = json<Record<string, { available?: boolean; reason?: string; period?: string }>>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: elliott.id } }));
-    expect(pack.chart).toEqual({ available: false, source: "the desk's broker, regular hours", reason: 'IBKR ne répond pas' });
+    expect(pack.chart).toEqual({ available: false, source: "the desk's broker, regular hours", reason: 'IBKR does not answer' });
     expect(pack.above).toMatchObject({ available: true, period: '1W' });
     expect(pack.subwaves).toMatchObject({ available: true, period: '4h' });
-    expect(pack.earnings).toMatchObject({ available: false, reason: 'Eulerpool a répondu 503 (company).' });
+    expect(pack.earnings).toMatchObject({ available: false, reason: 'Eulerpool answered 503 (company).' });
     expect(pack).toMatchObject({ drawings: [], position: { available: true }, alerts: { available: true }, news: { available: false } });
     // The unit above failing, and a fundamental analysis' figures the data provider does not give.
     gateway.failing = new Set(['1W']);
-    expect(json<{ above: unknown }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: elliott.id } })).above).toMatchObject({ available: false, reason: 'IBKR ne répond pas' });
+    expect(json<{ above: unknown }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: elliott.id } })).above).toMatchObject({ available: false, reason: 'IBKR does not answer' });
     const fundamental = desk.analyses.create({ ...request, kind: 'fundamental' }, SIMULATED_NOW);
-    expect(json<{ fundamentals: unknown }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: fundamental.id } })).fundamentals).toMatchObject({ available: false, reason: 'Eulerpool a répondu 503 (fundamentals).' });
+    expect(json<{ fundamentals: unknown }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: fundamental.id } })).fundamentals).toMatchObject({ available: false, reason: 'Eulerpool answered 503 (fundamentals).' });
     await client.close();
   });
 });
@@ -458,7 +458,7 @@ class PagedGateway extends IbkrDouble {
   }
   override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
     this.asked.push(to);
-    if (this.asked.length === this.options.failPage) throw new Error('IBKR ne répond pas');
+    if (this.asked.length === this.options.failPage) throw new Error('IBKR does not answer');
     return (await super.bars(symbol, period, to, session)).slice(-this.options.pageBars).filter((bar) => bar.time >= (this.options.since ?? 0));
   }
 }
@@ -512,10 +512,10 @@ describe('history paged back as the chart does', () => {
     expect(capped).toMatchObject({ history: 'more', incomplete: { reason: 'cap', pages: MAX_PAGES, missingBefore: capped.from } });
     // A count reaching before what the desk can read is refused, not checked on bars that start after it.
     const old = all.at(-900)!;
-    const counts = [{ name: 'ancien', tool: 'elliottCorrection', points: [old, all.at(-700)!, all.at(-500)!, all.at(-300)!].map((bar, i) => ({ time: DESK_CLOCK.format(bar.time), price: i % 2 ? bar.low : bar.high })) }];
+    const counts = [{ name: 'old', tool: 'elliottCorrection', points: [old, all.at(-700)!, all.at(-500)!, all.at(-300)!].map((bar, i) => ({ time: DESK_CLOCK.format(bar.time), price: i % 2 ? bar.low : bar.high })) }];
     const refused = await client.callTool({ name: 'check_wave_counts', arguments: { symbol: 'AIR', period: '1D', counts } });
     expect(refused).toMatchObject({ isError: true });
-    expect((refused.content as { text: string }[])[0]!.text).toContain(`commencent au ${capped.from}`);
+    expect((refused.content as { text: string }[])[0]!.text).toContain(`start on ${capped.from}`);
     await client.close();
     await desk.mcp.close();
 
@@ -541,7 +541,7 @@ describe('history paged back as the chart does', () => {
     const client = await deskOn(new PagedGateway({ pageBars: 100, failPage: 3 }));
     const cut = json<BarsResult>(await client.callTool({ name: 'get_bars', arguments: { symbol: 'AIR', period: '1D', count: 450 } }));
     expect(cut.bars).toHaveLength(200);
-    expect(cut).toMatchObject({ from: DESK_CLOCK.format(all.at(-200)!.time), history: 'more', incomplete: { reason: 'failed', error: 'IBKR ne répond pas', missingBefore: DESK_CLOCK.format(all.at(-200)!.time) } });
+    expect(cut).toMatchObject({ from: DESK_CLOCK.format(all.at(-200)!.time), history: 'more', incomplete: { reason: 'failed', error: 'IBKR does not answer', missingBefore: DESK_CLOCK.format(all.at(-200)!.time) } });
     await client.close();
   });
 

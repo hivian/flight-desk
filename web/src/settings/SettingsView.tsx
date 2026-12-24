@@ -1,12 +1,11 @@
 import { useRef, useState } from 'react';
 import { API } from '../../../shared/api.ts';
+import { t } from '../../../shared/text.ts';
 import { NOTICE_KINDS, NOTICE_PLACES, type MailStatus, type NoticeKind, type NoticePlace, type SessionState } from '../../../shared/schemas.ts';
 import { DeviceForm, signOff } from './DeviceForm.tsx';
 import { useNotificationPrefs } from './notification-prefs.ts';
 import { useHermesPrefs } from './hermes-prefs.ts';
 import { closeSession, errorText } from '../api.ts';
-import { LANGUAGES, msg, t, translated, type Language } from '../../../shared/i18n.ts';
-import { setLanguageChoice, useLanguage } from '../language.ts';
 import { setThemeChoice, THEME_CHOICES, useThemeChoice, type ThemeChoice } from '../theme.ts';
 import { Block } from '../analysis/performance-pieces.tsx';
 import { AnchorNav } from '../shell/anchor-nav.tsx';
@@ -21,64 +20,49 @@ import { HermesKeysCards, IbkrLoginCard, useStack } from './StackForms.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
 import { VOICE_KEY } from '../voice/use-voice.ts';
 
-const themeOptions = () => (Object.keys(THEME_CHOICES) as ThemeChoice[]).map((value) => ({ value, label: THEME_CHOICES[value] }));
-// Each language in its own name: the one to come back to reads whatever is shown.
-const LANGUAGE_NAMES: Record<Language, string> = { fr: 'Français', en: 'English' };
-const LANGUAGE_OPTIONS = LANGUAGES.map((value) => ({ value, label: LANGUAGE_NAMES[value] }));
+const THEME_OPTIONS = (Object.keys(THEME_CHOICES) as ThemeChoice[]).map((value) => ({ value, label: THEME_CHOICES[value] }));
 
 // The page's blocks, in order, each reached from the row of anchors; within them, each setting in a frame of its own.
 // In the order of a desk set up: itself, its broker, its AI, what it tells, the optional sources.
-const BLOCKS = translated([
-  { id: 'settings-desk', label: msg('Le poste') },
-  { id: IBKR_SETTINGS_BLOCK, label: msg('Compte IBKR') },
-  { id: 'settings-hermes', label: msg('Hermes') },
-  { id: 'settings-notifications', label: msg('Notifications') },
-  { id: DATA_SETTINGS_BLOCK, label: msg('Données') },
-]);
+const BLOCKS = [
+  { id: 'settings-desk', label: 'The desk' },
+  { id: IBKR_SETTINGS_BLOCK, label: 'IBKR account' },
+  { id: 'settings-hermes', label: 'Hermes' },
+  { id: 'settings-notifications', label: 'Notifications' },
+  { id: DATA_SETTINGS_BLOCK, label: 'Data' },
+];
 
 export function SettingsView() {
   const theme = useThemeChoice();
-  const language = useLanguage();
   const stack = useStack();
   const hermes = useHermesSettings();
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl pt-5">
-        <ViewHeader title={t('Réglages')} />
+        <ViewHeader title="Settings" />
         <AnchorNav anchors={BLOCKS} scroller={scroller} />
         <div className="grid divide-y divide-rule-strong">
-          <Block id="settings-desk" title={t('Le poste')}>
-            <div className="grid gap-4 desk:grid-cols-2">
-              <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-                <div>
-                  <h3 className="font-bold text-ink">{t('Affichage')}</h3>
-                  <p className="mt-1 text-2xs text-muted">{t('Pour ce navigateur seulement.')}</p>
-                </div>
-                <div className="w-72 max-w-full">
-                  <Segmented label={t('Thème')} options={themeOptions()} value={theme} onChange={setThemeChoice} size="sm" />
-                </div>
-              </section>
-              <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-                <div>
-                  <h3 className="font-bold text-ink">{t('Langue')}</h3>
-                  <p className="mt-1 text-2xs text-muted">{t('Pour tout le poste, messages et alertes compris.')}</p>
-                </div>
-                <div className="w-72 max-w-full">
-                  <Segmented label={t('Langue')} options={LANGUAGE_OPTIONS} value={language} onChange={setLanguageChoice} size="sm" />
-                </div>
-              </section>
-            </div>
+          <Block id="settings-desk" title="The desk">
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-rule p-4">
+              <div>
+                <h3 className="font-bold text-ink">Theme</h3>
+                <p className="mt-1 text-2xs text-muted">For this browser only.</p>
+              </div>
+              <div className="w-72 max-w-full">
+                <Segmented label="Theme" options={THEME_OPTIONS} value={theme} onChange={setThemeChoice} size="sm" />
+              </div>
+            </section>
             <MantraSection />
           </Block>
-          <Block id={IBKR_SETTINGS_BLOCK} title={t('Compte IBKR')}>
+          <Block id={IBKR_SETTINGS_BLOCK} title="IBKR account">
             <IbkrLoginCard stack={stack} />
             <FlexSettingsForm />
           </Block>
           <Block
             id="settings-hermes"
-            title={t('Hermes')}
-            lead={stack.status ? t('L’assistant IA du poste. Il ne lui faut que ta clé API Claude.') : t('L’assistant IA du poste. Docker Compose ou ./setup.sh l’installe et le relie.')}
+            title="Hermes"
+            lead={stack.status ? 'The desk’s AI assistant. All he needs is your Claude API key.' : 'The desk’s AI assistant. Docker Compose or ./setup.sh installs and connects him.'}
           >
             <HermesKeysCards stack={stack} />
             <div className="grid gap-4 desk:grid-cols-2">
@@ -87,13 +71,13 @@ export function SettingsView() {
             </div>
             {/* Filled by setup.sh, or by the desk itself under Docker Compose: folded away until wanted. */}
             <details className="rounded-control border border-rule p-4">
-              <summary className="cursor-pointer font-bold text-ink">{t('Connexion au poste (MCP et webhooks)')}</summary>
+              <summary className="cursor-pointer font-bold text-ink">Connection to the desk (MCP and webhooks)</summary>
               <div className="mt-4">
                 <HermesSettingsForm part="link" hermes={hermes} />
               </div>
             </details>
           </Block>
-          <Block id="settings-notifications" title={t('Notifications')}>
+          <Block id="settings-notifications" title="Notifications">
             <div className="grid gap-4 desk:grid-cols-2">
               <NoticesSection />
               <DeviceForm />
@@ -102,7 +86,7 @@ export function SettingsView() {
               <HermesSettingsForm part="alerts" hermes={hermes} />
             </div>
           </Block>
-          <Block id={DATA_SETTINGS_BLOCK} title={t('Données')} lead={t('Facultatif : chaque clé est gratuite et ajoute une fonction. Elles restent sur cette machine et ne sont jamais réaffichées.')}>
+          <Block id={DATA_SETTINGS_BLOCK} title="Data" lead="Optional: each key is free and adds a feature. Keys stay on this machine and are never shown again.">
             <DataSourcesForm />
           </Block>
           <SessionSection />
@@ -118,28 +102,28 @@ function AlertsSection() {
   const [prefs, setPrefs] = useNotificationPrefs();
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-      <h3 className="font-bold text-ink">{t('Alertes à l’écran')}</h3>
+      <h3 className="font-bold text-ink">Alerts on screen</h3>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.alertSound} onChange={(event) => setPrefs((current) => ({ ...current, alertSound: event.target.checked }))} />
-        {t('Sonner à chaque alerte')}
+        Play a sound for each alert
       </label>
-      <p className="text-2xs text-muted">{t('Le navigateur reste muet tant que tu n’as pas cliqué dans la page.')}</p>
+      <p className="text-2xs text-muted">The browser stays silent until you click in the page.</p>
     </section>
   );
 }
 
-const KIND_COPY = translated<Record<NoticeKind, string>>({
-  fill: msg('Ordres exécutés'),
-  account: msg('Réserve de marge, perte du jour'),
-  events: msg('Résultats et dividendes'),
-  price: msg('Alertes de prix'),
-  analysis: msg('Analyses de Hermes'),
-  signal: msg('Signal du jour'),
-  weekly: msg('Revue de la semaine'),
-  note: msg('Notes par valeur'),
-  conversation: msg('Notes de conversation'),
-});
-const PLACE_COPY = translated<Record<NoticePlace, string>>({ phone: msg('Téléphone'), discord: 'Discord', mail: msg('Mail') });
+const KIND_COPY: Record<NoticeKind, string> = {
+  fill: 'Orders filled',
+  account: 'Margin cushion, day loss',
+  events: 'Earnings and dividends',
+  price: 'Price alerts',
+  analysis: 'Hermes’ analyses',
+  signal: 'Daily signal',
+  weekly: 'Weekly review',
+  note: 'Notes by stock',
+  conversation: 'Conversation notes',
+};
+const PLACE_COPY: Record<NoticePlace, string> = { phone: 'Phone', discord: 'Discord', mail: 'Email' };
 
 // What leaves the desk, kind by kind and place by place; nothing ticked, it stays on screen and in the journal.
 // ponytail: the mail's column comes once its account is set, at the next opening of the page.
@@ -152,8 +136,8 @@ function NoticesSection() {
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4 desk:col-span-2">
       <div>
-        <h3 className="font-bold text-ink">{t('Ce que tu reçois')}</h3>
-        <p className="mt-1 text-2xs text-muted">{t('Tout s’affiche à l’écran et reste au journal. Coche ce qui doit aussi t’arriver ailleurs.')}</p>
+        <h3 className="font-bold text-ink">What you receive</h3>
+        <p className="mt-1 text-2xs text-muted">Everything shows on screen and stays in the journal. Tick what should also reach you elsewhere.</p>
       </div>
       <table className="w-full max-w-prose">
         <thead className="text-2xs text-ink-2">
@@ -198,14 +182,14 @@ function DiscretionSection() {
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
-        <h3 className="font-bold text-ink">{t('Mode discret pour Hermes')}</h3>
+        <h3 className="font-bold text-ink">Discreet mode for Hermes</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t('L’œil de la barre du haut ne masque les montants qu’à l’écran. Ce réglage les cache à Hermes, donc au modèle d’IA derrière lui : il ne lit que des pourcentages et des R, jamais un montant ni une quantité. Les prix restent lisibles.')}
+          The eye in the top bar only hides amounts on your screen. This hides them from Hermes, and so from the AI model behind him: he reads percentages and R, never an amount or a quantity. Prices stay readable.
         </p>
       </div>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.discreet} onChange={(event) => setPrefs((current) => ({ ...current, discreet: event.target.checked }))} />
-        {t('Ne donner à Hermes que des pourcentages, jamais de montants')}
+        Give Hermes percentages only, never amounts
       </label>
     </section>
   );
@@ -216,20 +200,20 @@ function DiscretionSection() {
 function VoiceSection() {
   const [prefs, setPrefs] = useHermesPrefs();
   const endOptions = [
-    { value: 'key', label: t('Avec la touche'), title: t('Parle aussi longtemps que tu veux, pauses comprises, puis {key} envoie.', { key: VOICE_KEY }) },
-    { value: 'silence', label: t('Après un silence'), title: t('Une seconde de silence envoie ta phrase. Parler coupe Hermes.') },
+    { value: 'key', label: 'With the key', title: t('Talk as long as you like, pauses included, then {key} sends.', { key: VOICE_KEY }) },
+    { value: 'silence', label: 'After a pause', title: 'A one-second pause sends what you said. Speaking interrupts Hermes.' },
   ] as const;
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
-      <h3 className="font-bold text-ink">{t('Conversation vocale')}</h3>
+      <h3 className="font-bold text-ink">Voice conversation</h3>
       <label className="flex items-center gap-2">
         <input type="checkbox" checked={prefs.voice} onChange={(event) => setPrefs((current) => ({ ...current, voice: event.target.checked }))} />
-        {t('Parler à Hermes avec {key}', { key: VOICE_KEY })}
+        {t('Talk to Hermes with {key}', { key: VOICE_KEY })}
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <span>{t('Envoi de ta phrase')}</span>
+        <span>Send what you say</span>
         <div className="w-56 max-w-full">
-          <Segmented label={t('Envoi de ta phrase')} options={endOptions} value={prefs.voiceEnd} onChange={(voiceEnd) => setPrefs((current) => ({ ...current, voiceEnd }))} size="sm" />
+          <Segmented label="Send what you say" options={endOptions} value={prefs.voiceEnd} onChange={(voiceEnd) => setPrefs((current) => ({ ...current, voiceEnd }))} size="sm" />
         </div>
         <span className="text-2xs text-muted">{endOptions.find((option) => option.value === prefs.voiceEnd)?.title}</span>
       </div>
@@ -243,10 +227,10 @@ function SessionSection() {
   const [error, setError] = useState<string | null>(null);
   if (!session.data?.required) return null;
   return (
-    <Block id="settings-session" title={t('Session')} lead={t('Une fois déconnecté, ce navigateur redemande le mot de passe et ne reçoit plus les notifications.')}>
+    <Block id="settings-session" title="Session" lead="Once logged out, this browser asks for the password again and stops receiving notifications.">
       <div className="flex items-center gap-3">
         <button type="button" onClick={() => signOff().catch(() => undefined).then(closeSession).catch((failure: unknown) => setError(errorText(failure)))} className="btn btn-secondary">
-          {t('Se déconnecter')}
+          Log out
         </button>
         {error && (
           <p role="alert" className="text-2xs text-critical-ink">
@@ -264,16 +248,16 @@ function MantraSection() {
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4">
       <div>
-        <h3 className="font-bold text-ink">{t('Mantra du matin')}</h3>
+        <h3 className="font-bold text-ink">Morning mantra</h3>
         <p className="mt-1 text-2xs text-muted">
-          {t('Tes phrases, une par ligne, affichées à la première ouverture du poste chaque jour. Laisse vide pour t’en passer.')}
+          Your own words, one line each, shown when you first open the desk each day. Leave empty to skip it.
         </p>
       </div>
-      <textarea aria-label={t('Mantra du matin')} value={mantra} onChange={(event) => setMantra(event.target.value)} placeholder={exampleMantra()} rows={6} maxLength={1000} className="field max-w-xl resize-y px-2 py-1.5" />
+      <textarea aria-label="Morning mantra" value={mantra} onChange={(event) => setMantra(event.target.value)} placeholder={exampleMantra()} rows={6} maxLength={1000} className="field max-w-xl resize-y px-2 py-1.5" />
       <div className="flex flex-wrap gap-2">
         {mantra.trim() === '' && (
           <button type="button" onClick={() => setMantra(exampleMantra())} className="btn btn-secondary btn-sm">
-            {t('Partir de l’exemple')}
+            Start from the example
           </button>
         )}
         {/* Today's reading forgotten in this browser: the page opens again on the mantra. */}
@@ -289,7 +273,7 @@ function MantraSection() {
           }}
           className="btn btn-secondary btn-sm"
         >
-          {t('Relire maintenant')}
+          Read again now
         </button>
       </div>
     </section>

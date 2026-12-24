@@ -39,7 +39,7 @@ import type { DeskVoice } from './voice/desk-voice.ts';
 import { registerLabRoutes } from './lab/lab-routes.ts';
 import { registerTradingRoutes } from './trading/trading-routes.ts';
 import { registerWatchlistRoutes } from './watchlist/watchlist-routes.ts';
-import { msg, t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 import { DAY_MS, deskTimeZone } from '../../shared/time.ts';
 // A stock's logo rarely changes: a week in the browser's cache.
 const LOGO_CACHE_S = (7 * DAY_MS) / 1000;
@@ -92,13 +92,13 @@ type ServerOptions = Desk &
   deskVoice?: DeskVoice | null;
 };
 
-const SCREEN_NEEDS_PASSWORD = msg('Pose d’abord le mot de passe du poste (npm run set-password) : la fenêtre IB Gateway ne s’ouvre pas sans.');
-const INTERNAL_ERROR = msg('Erreur interne du moteur.');
-const FORBIDDEN_ORIGIN = msg('Origine de la requête refusée.');
-const LOGIN_REQUIRED = msg('Connexion au poste requise.');
-const ACCOUNT_FIRST = msg('Crée d’abord le compte du poste.');
-const ACCOUNT_EXISTS = msg('Le compte du poste existe déjà : connecte-toi.');
-const NO_SESSION = msg('Aucune session IBKR à fermer.');
+const SCREEN_NEEDS_PASSWORD = 'Set the desk’s password first (npm run set-password): the IB Gateway window does not open without it.';
+const INTERNAL_ERROR = 'Internal engine error.';
+const FORBIDDEN_ORIGIN = 'Request origin refused.';
+const LOGIN_REQUIRED = 'Desk login required.';
+const ACCOUNT_FIRST = "Create the desk's account first.";
+const ACCOUNT_EXISTS = 'The desk’s account already exists: log in.';
+const NO_SESSION = 'No IBKR session to close.';
 // Scripts and styles from the desk alone; nothing may frame it, so no other page can click its buttons.
 // Images: the desk's, the chart's own (data:) and its capture shown before it is saved (blob:).
 const CSP = "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
@@ -126,7 +126,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin;
     const trusted = allowedHosts.has(request.hostname) && (!origin || allowedHosts.has(hostnameOf(origin) ?? ''));
-    if (!trusted) return reply.code(403).send({ error: t(FORBIDDEN_ORIGIN) } satisfies ApiErrorBody);
+    if (!trusted) return reply.code(403).send({ error: FORBIDDEN_ORIGIN } satisfies ApiErrorBody);
   });
 
   // Every route of the API but the session's and the setup's needs a session; none opens before the account exists.
@@ -134,9 +134,9 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   const ownPath = (url: string) => [API.session, API.setup].includes(url.split('?')[0] as typeof API.session);
   app.addHook('onRequest', async (request, reply) => {
     if (!auth || !request.url.startsWith(API_PREFIX) || ownPath(request.url)) return;
-    if (!auth.required()) return reply.code(401).send({ error: t(ACCOUNT_FIRST) } satisfies ApiErrorBody);
+    if (!auth.required()) return reply.code(401).send({ error: ACCOUNT_FIRST } satisfies ApiErrorBody);
     const token = sessionOf(request);
-    if (!token || !auth.valid(token)) return reply.code(401).send({ error: t(LOGIN_REQUIRED) } satisfies ApiErrorBody);
+    if (!token || !auth.valid(token)) return reply.code(401).send({ error: LOGIN_REQUIRED } satisfies ApiErrorBody);
     // In use: renewed, with the cookie, before it ends.
     if (auth.renew(token)) reply.header('set-cookie', sessionCookie(request, token, SESSION_MS));
   });
@@ -144,7 +144,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   // reach the IBKR login of the real money.
   app.addHook('onRequest', async (request, reply) => {
     if (!request.url.startsWith(API.gatewayScreen) || auth?.required()) return;
-    return reply.code(403).send({ error: t(SCREEN_NEEDS_PASSWORD) } satisfies ApiErrorBody);
+    return reply.code(403).send({ error: SCREEN_NEEDS_PASSWORD } satisfies ApiErrorBody);
   });
   app.addHook('onSend', async (_request, reply) => {
     reply.header('x-content-type-options', 'nosniff');
@@ -170,7 +170,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.get(API.dataSettings, async () => status());
     app.put(API.dataSettings, async (request, reply) => {
       const body = DataKeysChange.safeParse(request.body);
-      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
       // Alpaca's keys tried first, read-only: a key refused is never kept.
       if (body.data.alpaca && dataSources.checkAlpaca) {
         try {
@@ -188,7 +188,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.get(API.mailSettings, async () => mail.settings.status());
     app.put(API.mailSettings, async (request, reply) => {
       const body = MailSettingsChange.safeParse(request.body);
-      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
       mail.settings.change(body.data);
       return mail.settings.status();
     });
@@ -198,12 +198,12 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     });
     app.post(API.mailTest, async (_request, reply) => {
       const account = mail.settings.account();
-      if (!account) return reply.code(409).send({ error: t('Aucun compte mail enregistré.') });
+      if (!account) return reply.code(409).send({ error: 'No email account saved.' });
       try {
-        await mail.notifier(account)({ key: 'mail-test', message: titled(t('Flight Desk : mail d’essai'), t('Les alertes du poste arriveront ainsi.')) });
+        await mail.notifier(account)({ key: 'mail-test', message: titled('Flight Desk: test email', "The desk's alerts will come like this.") });
         return reply.code(204).send();
       } catch (failure) {
-        return reply.code(BEHIND_FAILED).send({ error: t('Mail non envoyé : {error}', { error: messageOf(failure) }) });
+        return reply.code(BEHIND_FAILED).send({ error: t('Email not sent: {error}', { error: messageOf(failure) }) });
       }
     });
   }
@@ -212,11 +212,11 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.get(API.devices, async () => devices.status());
     app.post(API.devices, async (request, reply) => {
       const body = DeviceInput.safeParse(request.body);
-      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
       try {
         return await devices.add(body.data, deviceLabel(request.headers['user-agent'] ?? ''));
       } catch (failure) {
-        return reply.code(BEHIND_FAILED).send({ error: t('Notification non envoyée : {error}', { error: messageOf(failure) }) });
+        return reply.code(BEHIND_FAILED).send({ error: t('Notification not sent: {error}', { error: messageOf(failure) }) });
       }
     });
     app.delete<{ Params: { id: string } }>(`${API.devices}/:id`, async ({ params }) => {
@@ -229,13 +229,13 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.get(API.stackSettings, async () => stack.status());
     app.put(API.stackIbkr, async (request, reply) => {
       const body = IbkrLoginChange.safeParse(request.body);
-      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
       await stack.setIbkr(body.data);
       return stack.status();
     });
     app.put(API.stackHermes, async (request, reply) => {
       const body = HermesKeysChange.safeParse(request.body);
-      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
       if (body.data.anthropicKey !== undefined && checkAnthropic) {
         try {
           await checkAnthropic(body.data.anthropicKey);
@@ -249,23 +249,23 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   }
   // The first to open a desk without its account creates it; then no one else can.
   app.post(API.setup, async (request, reply) => {
-    if (!auth) return reply.code(404).send({ error: t(INVALID_REQUEST) });
-    if (auth.required()) return reply.code(409).send({ error: t(ACCOUNT_EXISTS) });
+    if (!auth) return reply.code(404).send({ error: INVALID_REQUEST });
+    if (auth.required()) return reply.code(409).send({ error: ACCOUNT_EXISTS });
     const body = SetupRequest.safeParse(request.body);
-    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+    if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
     const created = auth.create(body.data.name, body.data.password);
-    if (created.kind === 'exists') return reply.code(409).send({ error: t(ACCOUNT_EXISTS) });
-    request.log.info({ name: body.data.name }, 'Compte du poste créé depuis le navigateur');
+    if (created.kind === 'exists') return reply.code(409).send({ error: ACCOUNT_EXISTS });
+    request.log.info({ name: body.data.name }, 'Desk account created from the browser');
     reply.header('set-cookie', sessionCookie(request, created.token, SESSION_MS));
     return reply.code(204).send();
   });
   app.post(API.session, async (request, reply) => {
-    // Refused in a word: the schema's own messages are not the trader's language.
+    // Refused in a word: the schema's own messages are not the trader's words.
     const body = LoginRequest.safeParse(request.body);
-    if (!body.success || !auth) return reply.code(400).send({ error: t(INVALID_REQUEST) });
+    if (!body.success || !auth) return reply.code(400).send({ error: INVALID_REQUEST });
     const result = auth.login(body.data.password, request.ip);
-    if (result.kind === 'locked') return reply.code(429).send({ error: t("Trop d'essais : réessaie dans {seconds} s.", { seconds: Math.ceil(result.retryInMs / 1000) }) });
-    if (result.kind === 'wrong') return reply.code(401).send({ error: t('Mot de passe incorrect.') });
+    if (result.kind === 'locked') return reply.code(429).send({ error: t('Too many attempts: try again in {seconds} s.', { seconds: Math.ceil(result.retryInMs / 1000) }) });
+    if (result.kind === 'wrong') return reply.code(401).send({ error: 'Wrong password.' });
     reply.header('set-cookie', sessionCookie(request, result.token, SESSION_MS));
     return reply.code(204).send();
   });
@@ -278,19 +278,19 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   app.setErrorHandler((error: { statusCode?: number; message: string }, request, reply) => {
     request.log.error(error);
     const status = error.statusCode !== undefined && error.statusCode < 500 ? error.statusCode : 500;
-    return reply.code(status).send({ error: status < 500 ? t(INVALID_REQUEST) : t(INTERNAL_ERROR) } satisfies ApiErrorBody);
+    return reply.code(status).send({ error: status < 500 ? INVALID_REQUEST : INTERNAL_ERROR } satisfies ApiErrorBody);
   });
 
   // Live trading asks for an explicit yes in the request itself, not only in the page.
   app.post(API.accountSwitch, async (request, reply) => {
     const body = AccountSwitch.safeParse(request.body);
-    if (!body.success || !accountSwitch) return reply.code(400).send({ error: t(INVALID_REQUEST) });
-    if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: t('Le compte réel demande une confirmation explicite.') });
+    if (!body.success || !accountSwitch) return reply.code(400).send({ error: INVALID_REQUEST });
+    if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: 'The live account needs an explicit confirmation.' });
     const result = await accountSwitch.switchTo(body.data.mode);
     return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
   });
   app.post(API.accountLogout, async (_request, reply) => {
-    if (!accountSwitch) return reply.code(409).send({ error: t(NO_SESSION) });
+    if (!accountSwitch) return reply.code(409).send({ error: NO_SESSION });
     const result = await accountSwitch.logout();
     return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
   });
@@ -298,7 +298,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   // An SVG logo is a document: served from the desk's origin, it may run nothing, alone or opened by its address.
   app.get<{ Params: { symbol: string }; Querystring: { exchange?: string } }>(`${API.logos}/:symbol`, async (request, reply) => {
     const logo = logos && (await logos(request.params.symbol, request.query.exchange ?? ''));
-    if (!logo) return reply.code(404).send({ error: t('Pas de logo.') });
+    if (!logo) return reply.code(404).send({ error: 'No logo.' });
     return reply
       .header('content-type', logo.type)
       .header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
@@ -314,10 +314,10 @@ function servePage(app: ReturnType<typeof shell>, webRoot: string | undefined) {
   if (webRoot && existsSync(webRoot)) {
     app.register(fastifyStatic, { root: webRoot });
     app.setNotFoundHandler((request, reply) =>
-      request.url.startsWith(API_PREFIX) ? reply.code(404).send({ error: t('Route inconnue.') }) : reply.sendFile('index.html'),
+      request.url.startsWith(API_PREFIX) ? reply.code(404).send({ error: 'Unknown route.' }) : reply.sendFile('index.html'),
     );
   } else if (webRoot) {
-    app.log.warn(`Interface non servie : ${webRoot} introuvable (lancer npm run build).`);
+    app.log.warn(`Page not served: ${webRoot} not found (run npm run build).`);
   }
 }
 

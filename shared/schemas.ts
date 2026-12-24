@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LANGUAGES, msg, t } from './i18n.ts';
+import { t } from './text.ts';
 import { MAX_TAGS, TagId } from './journal-tags.ts';
 
 const SIDES = ['LONG', 'SHORT'] as const;
@@ -88,7 +88,7 @@ export type LimitChangeKind = LimitKind | typeof DAY_LOCK;
 export const TradingMode = z.enum(['paper', 'live']);
 export type TradingMode = z.infer<typeof TradingMode>;
 // Whole shares, at least one.
-const Qty = z.number().int().positive({ error: () => t('Il faut au moins une action.') });
+const Qty = z.number().int().positive({ error: () => 'At least one share is needed.' });
 // The account the desk opens: IBKR's paper or live one, or the Simulation (a simulated broker on the real US prices of
 // Alpaca, its own fills and journal). The Simulation trades as a paper account: its orders carry `paper`.
 export const ACCOUNT_CHOICES = ['paper', 'live', 'sim'] as const;
@@ -106,7 +106,7 @@ export const isCurrency = (value: unknown): value is Currency => CURRENCIES.incl
 export type ListingCurrency = Currency | (string & {});
 const CURRENCY_CODE = /^[A-Z]{3}$/;
 export const isCurrencyCode = (value: unknown): value is ListingCurrency => typeof value === 'string' && CURRENCY_CODE.test(value);
-const ListingCurrencySchema = z.string().regex(CURRENCY_CODE, { error: () => t('Devise inconnue.') });
+const ListingCurrencySchema = z.string().regex(CURRENCY_CODE, { error: () => 'Unknown currency.' });
 // Each traded currency's rate to the base one, absent or NaN until known.
 export type FxRates = Partial<Record<Currency, number>>;
 // alpaca: real prices 15 minutes late, the Simulation's market (its fills go on them); unavailable: a stock that market
@@ -131,7 +131,7 @@ export type Instrument = {
 };
 // The shares an order of it must be a multiple of.
 export const lotOf = (instrument: Pick<Instrument, 'lotSize'>) => instrument.lotSize ?? 1;
-export const lotMessage = (symbol: string, lot: number) => t('{symbol} se traite par lots de {lot} actions : la quantité doit en être un multiple.', { symbol, lot });
+export const lotMessage = (symbol: string, lot: number) => t('{symbol} trades in lots of {lot} shares: the quantity must be a multiple.', { symbol, lot });
 
 // A stock the broker knows, followed by the desk or not.
 // A continuous future, named as on TradingView (NQ1!, ES1!): its front month, chained from roll to roll. Charted only:
@@ -178,7 +178,7 @@ export const chartOnly = (symbol: string) => {
 // The US stock exchanges, as IBKR names a listing's primary one: their stocks trade before the open and after the close.
 const US_STOCK_EXCHANGES: ReadonlySet<string> = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS', 'IEX', 'NYSE AMERICAN']);
 // A stock with extended hours at IBKR (pre-market, after-hours): a US listing. Elsewhere (Euronext, Xetra, Hong Kong),
-// on a future, an index, a metal or a cryptocurrency, an order has no « outside regular hours » to ask for. A stock
+// on a future, an index, a metal or a cryptocurrency, an order has no "outside regular hours" to ask for. A stock
 // priced by Alpaca is a US one, its listing unknown when found by a typed search.
 export const hasExtendedHours = ({ symbol, currency, exchange, quotes }: { symbol: string; currency: string; exchange: string; quotes?: Quotes }) =>
   currency === 'USD' && (quotes === 'alpaca' || US_STOCK_EXCHANGES.has(exchange.toUpperCase())) && !chartOnly(symbol) && !isCryptoSymbol(symbol);
@@ -267,7 +267,7 @@ export type BrokerAccount = {
   cashByCurrency?: CurrencyCash[];
   fxToBase: FxRates;
   positions: OpenPosition[];
-  // False until IBKR has listed them, after each reconnection too: until then no position is not « none held ».
+  // False until IBKR has listed them, after each reconnection too: until then no position is not "none held".
   positionsKnown?: boolean;
   // The simulation's account, not IBKR's.
   simulated?: boolean;
@@ -420,20 +420,19 @@ export type CheckState = 'ok' | 'near' | 'breached';
 export type Check = { kind: LimitKind; measured: number; limit: number; state: CheckState };
 
 export const Ticker = z.string().trim().min(1).max(12);
-const Price = z.number({ error: () => t('Prix invalide.') }).positive({ error: () => t('Un prix doit être positif.') });
+const Price = z.number({ error: () => 'Invalid price.' }).positive({ error: () => 'A price must be positive.' });
 // A trailing stop: it starts at its stop price, then follows the price at this distance as it goes the position's way,
 // and never goes back. IBKR's TRAIL, the distance in its auxPrice or its trailingPercent.
 export const Trail = z
-  .object({ unit: TrailUnit, value: z.number().positive({ error: () => t('La distance d’un stop suiveur doit être positive.') }) })
-  .refine((trail) => trail.unit === 'amount' || trail.value < 100, { error: () => t('Un stop suiveur en % doit rester sous 100 %.') });
+  .object({ unit: TrailUnit, value: z.number().positive({ error: () => 'A trailing stop’s distance must be positive.' }) })
+  .refine((trail) => trail.unit === 'amount' || trail.value < 100, { error: () => 'A trailing stop in % must stay under 100%.' });
 export type Trail = z.infer<typeof Trail>;
-// tooShort and label in French (msg), said in the desk's language when the text is refused.
 const text = (tooShort: string, label: string) =>
   z
     .string()
     .trim()
-    .min(TEXT_LENGTH.min, { error: () => t(tooShort) })
-    .max(TEXT_LENGTH.max, { error: () => t('{label} dépasse {max} caractères.', { label: t(label), max: TEXT_LENGTH.max }) });
+    .min(TEXT_LENGTH.min, { error: () => tooShort })
+    .max(TEXT_LENGTH.max, { error: () => t('{label} exceeds {max} characters.', { label, max: TEXT_LENGTH.max }) });
 
 // The hours a chart shows: the exchange's regular session, or with the pre-market and the after-hours.
 const CHART_SESSIONS = ['regular', 'extended'] as const;
@@ -499,7 +498,7 @@ export type Company = {
 export const CompanyQuery = z.object({ symbol: Ticker });
 
 // A preference's key: the chart's settings, the layouts.
-export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => t('Clé de préférence invalide.') });
+export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => 'Invalid preference key.' });
 // What the desk tells away from its pages, by kind, and where each kind can go: `phone`, the signed-up devices;
 // `discord`, Hermes' alert route or his scheduled jobs; `mail`. The screen and the journal always have it all.
 export const NOTICE_PLACES = {
@@ -537,7 +536,7 @@ export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 const PUSH_SERVICE = /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[a-z0-9-]+\.(push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com))\/\S+$/;
 const Base64Url = (bytes: number) => z.base64url().refine((value) => Math.floor((value.length * 3) / 4) === bytes);
 export const DeviceInput = z.object({
-  endpoint: z.string().max(1000).regex(PUSH_SERVICE, { error: () => t('Ce navigateur passe par un service de notifications inconnu : le poste n’accepte que ceux d’Apple, Google, Mozilla et Microsoft.') }),
+  endpoint: z.string().max(1000).regex(PUSH_SERVICE, { error: () => 'This browser uses an unknown notification service: the desk only accepts Apple’s, Google’s, Mozilla’s and Microsoft’s.' }),
   keys: z.object({ p256dh: Base64Url(65), auth: Base64Url(16) }),
 });
 export type DeviceInput = z.infer<typeof DeviceInput>;
@@ -556,8 +555,6 @@ export type NoticeTarget = z.infer<typeof NoticeTarget>;
 // voiceEnd: how the trader's spoken turn ends, by Cmd+E again or at the pause after a sentence.
 export const HermesPrefs = z.object({ discreet: z.boolean().default(false), voice: z.boolean().default(true), voiceEnd: z.enum(['key', 'silence']).default('key') });
 export type HermesPrefs = z.infer<typeof HermesPrefs>;
-// The desk's language, kept under the preference `language`.
-export const LanguageSchema = z.enum(LANGUAGES);
 
 export const BarsQuery = z.object({
   symbol: Ticker,
@@ -593,9 +590,9 @@ export type FollowRequest = z.infer<typeof FollowRequest>;
 // account at DeGiro.
 const STATEMENT_BROKERS = ['fortuneo', 'degiro'] as const;
 export type StatementBroker = (typeof STATEMENT_BROKERS)[number];
-export const StatementBrokerParam = z.enum(STATEMENT_BROKERS, { error: () => t('Courtier inconnu.') });
+export const StatementBrokerParam = z.enum(STATEMENT_BROKERS, { error: () => 'Unknown broker.' });
 export const FORTUNEO_FILE_MAX = 4_000_000;
-export const FortuneoFileInput = z.object({ name: z.string().trim().min(1).max(200), content: z.string().min(1).max(FORTUNEO_FILE_MAX, { error: () => t('Relevé trop volumineux.') }) });
+export const FortuneoFileInput = z.object({ name: z.string().trim().min(1).max(200), content: z.string().min(1).max(FORTUNEO_FILE_MAX, { error: () => 'Statement too large.' }) });
 // kind: what the file holds, stock operations, the cash account, or both (the desk's own export).
 export type FortuneoFile = { id: string; name: string; importedAt: number; kind: 'titres' | 'cash' | 'standard' | 'unknown'; rows: number; from: string | null; to: string | null };
 // A sale, matched with the shares bought first; cost and proceeds net of fees.
@@ -636,7 +633,7 @@ export const PriceAlertChange = z.object({
   note: z
     .string()
     .trim()
-    .max(PRICE_ALERT_NOTE_MAX, { error: () => t('Message : {max} caractères maximum.', { max: PRICE_ALERT_NOTE_MAX }) })
+    .max(PRICE_ALERT_NOTE_MAX, { error: () => t('Message: {max} characters at most.', { max: PRICE_ALERT_NOTE_MAX }) })
     .transform((text) => text || null)
     .optional(),
   repeat: z.boolean().optional(),
@@ -645,11 +642,11 @@ export const PriceAlertChange = z.object({
 // A watchlist's name or a section's title.
 export const NAME_LENGTH = 40;
 export const WatchlistName = z.object({
-  name: z.string().trim().min(1, { error: () => t('Donne un nom à la liste.') }).max(NAME_LENGTH, { error: () => t('Nom trop long : {max} caractères au plus.', { max: NAME_LENGTH }) }),
+  name: z.string().trim().min(1, { error: () => 'Give the watchlist a name.' }).max(NAME_LENGTH, { error: () => t('Name too long: {max} characters at most.', { max: NAME_LENGTH }) }),
 });
 export const WatchlistOrder = z.object({ rows: z.array(z.string().trim().min(1).max(60)).max(600) });
 export const SectionTitle = z.object({
-  title: z.string().trim().min(1, { error: () => t('Donne un titre à la section.') }).max(NAME_LENGTH, { error: () => t('Titre trop long : {max} caractères au plus.', { max: NAME_LENGTH }) }),
+  title: z.string().trim().min(1, { error: () => 'Give the section a title.' }).max(NAME_LENGTH, { error: () => t('Title too long: {max} characters at most.', { max: NAME_LENGTH }) }),
 });
 
 // The most points a drawing holds: an Elliott impulse or triangle, its origin and five turns.
@@ -661,7 +658,7 @@ export const DrawingsQuery = z.object({ symbol: Ticker });
 export const DrawingSet = z.object({ id: z.uuid(), name: z.string(), symbol: Ticker, count: z.number().int(), lastPrice: z.number().nullable(), savedAt: z.number() });
 export type DrawingSet = z.infer<typeof DrawingSet>;
 export const DrawingSetInput = z.object({
-  name: z.string().trim().min(1, { error: () => t('Donne un nom au jeu de tracés.') }).max(NAME_LENGTH, { error: () => t('Nom trop long : {max} caractères au plus.', { max: NAME_LENGTH }) }),
+  name: z.string().trim().min(1, { error: () => 'Give the drawing set a name.' }).max(NAME_LENGTH, { error: () => t('Name too long: {max} characters at most.', { max: NAME_LENGTH }) }),
   symbol: Ticker,
   // The stock's last price as the set is saved: applied on another stock, the prices are scaled from it.
   lastPrice: z.number().positive().nullable(),
@@ -677,16 +674,16 @@ export const OrderMerge = z.object({ into: z.string().min(1) });
 // A desk order changed at the broker: its price, or its quantity.
 export const OrderChange = z.object({ price: Price }).or(z.object({ qty: Qty }));
 
-const LimitReason = text(msg('Écris pourquoi tu changes cette limite.'), msg('Le motif'));
+const LimitReason = text('Write why you change this limit.', 'The reason');
 export const LimitChange = z.discriminatedUnion('kind', [
   z
     .object({
       kind: LimitKind,
-      value: z.number({ error: () => t('Valeur invalide.') }).positive({ error: () => t('Une limite doit être positive.') }),
+      value: z.number({ error: () => 'Invalid value.' }).positive({ error: () => 'A limit must be positive.' }),
       reason: LimitReason,
     })
     .refine((change) => change.kind !== 'TRADES_PER_DAY' || Number.isInteger(change.value), {
-      error: () => t('Le nombre de trades doit être entier.'),
+      error: () => 'The number of trades must be a whole number.',
     }),
   z.object({ kind: z.literal(DAY_LOCK), value: z.union([z.literal(0), z.literal(1)]), reason: LimitReason }),
 ]);
@@ -764,8 +761,8 @@ export type DrawingTool = Drawing['tool'];
 // The ticket asks no thesis any more: a decision of the desk is the order itself, its stop and target, and the setup
 // picked if one was. The ones written before keep their thesis and invalidation.
 const Decision = z.object({
-  thesis: text(msg('Écris pourquoi tu prends ce trade.'), msg('La thèse')).optional(),
-  invalidation: text(msg("Écris ce qui invaliderait l'idée."), msg("L'invalidation")).optional(),
+  thesis: text('Write why you take this trade.', 'The thesis').optional(),
+  invalidation: text('Write what would invalidate the idea.', 'The invalidation').optional(),
   // A setup of the trader's list (shared/journal-tags.ts), by id.
   setup: TagId.optional(),
 });
@@ -795,7 +792,7 @@ export const OrderRequest = z.object({
   tif: Tif.optional(),
   // The stop as a trailing stop, from the stop price on: the risk is measured there, where it starts.
   trail: Trail.optional(),
-}).refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => t(MARKET_DAY_RULE) });
+}).refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => MARKET_DAY_RULE });
 export type OrderRequest = z.input<typeof OrderRequest>;
 export type ParsedOrderRequest = z.output<typeof OrderRequest>;
 
@@ -811,7 +808,7 @@ export const SimpleOrderRequest = z.object({
   // None at the market.
   price: Price.nullable(),
   // Whole shares; a cryptocurrency in fractions (IBKR takes 1e-8 of a coin).
-  qty: z.number().positive({ error: () => t('Il faut une quantité.') }),
+  qty: z.number().positive({ error: () => 'A quantity is needed.' }),
   // A cryptocurrency bought at the market is bought for an amount in its currency, as IBKR wants it; the quantity is
   // then what the amount is worth at the last price, for the page.
   cashQty: z.number().positive().nullable().default(null),
@@ -828,14 +825,14 @@ export const SimpleOrderRequest = z.object({
   // A stop as a trailing stop, from its price on.
   trail: Trail.optional(),
 })
-  .refine((order) => (order.orderType === 'MKT') === (order.price === null), { error: () => t(MARKET_PRICE_RULE) })
-  .refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => t(MARKET_DAY_RULE) })
-  .refine((order) => order.trail === undefined || order.orderType === 'STP', { error: () => t('Seul un stop peut être suiveur.') })
-  .refine((order) => (order.orderType === 'STPLMT') === (order.limitPrice !== null), { error: () => t('Un stop limite a une limite, les autres ordres n’en ont pas.') })
+  .refine((order) => (order.orderType === 'MKT') === (order.price === null), { error: () => MARKET_PRICE_RULE })
+  .refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => MARKET_DAY_RULE })
+  .refine((order) => order.trail === undefined || order.orderType === 'STP', { error: () => 'Only a stop can trail.' })
+  .refine((order) => (order.orderType === 'STPLMT') === (order.limitPrice !== null), { error: () => 'A stop limit has a limit, the other orders have none.' })
   .refine((order) => order.orderType !== 'STPLMT' || order.price === null || order.limitPrice === null || (order.action === 'SELL' ? order.limitPrice <= order.price : order.limitPrice >= order.price), {
-    error: () => t('La limite d’un stop limite va sous le stop pour une vente, au-dessus pour un achat.'),
+    error: () => 'A stop limit’s limit goes below the stop for a sale, above it for a purchase.',
   })
-  .refine((order) => isCryptoSymbol(order.symbol) || Number.isInteger(order.qty), { error: () => t('Il faut au moins une action.') });
+  .refine((order) => isCryptoSymbol(order.symbol) || Number.isInteger(order.qty), { error: () => 'At least one share is needed.' });
 export type SimpleOrderRequest = z.infer<typeof SimpleOrderRequest>;
 
 // What the orders route takes: told apart by `kind`, a bracket when none is given.
@@ -908,7 +905,7 @@ export type TradingRule = {
   broken: number;
 };
 export const RULE_LENGTH = { min: 3, max: 200 };
-const RuleText = z.string().trim().min(RULE_LENGTH.min, { error: () => t('Règle trop courte.') }).max(RULE_LENGTH.max, { error: () => t('Règle trop longue : {max} caractères au plus.', { max: RULE_LENGTH.max }) });
+const RuleText = z.string().trim().min(RULE_LENGTH.min, { error: () => 'Rule too short.' }).max(RULE_LENGTH.max, { error: () => t('Rule too long: {max} characters at most.', { max: RULE_LENGTH.max }) });
 export const RuleInput = z.object({ text: RuleText });
 export const RuleProposal = z.object({ text: RuleText, reason: z.string().trim().min(3).max(600) });
 // Proposed: adopted or rejected. Adopted: retired.
@@ -961,17 +958,17 @@ export type SessionState = {
 export const LoginRequest = z.object({ password: z.string().min(1).max(200) });
 // The desk's account created from the browser: a first name, and a password long enough not to be guessed.
 export const SetupRequest = z.object({
-  name: z.string().trim().min(1, { error: () => t('Ton prénom ?') }).max(40, { error: () => t('Un prénom de 40 caractères au plus.') }),
-  password: z.string().min(8, { error: () => t('Au moins 8 caractères.') }).max(200),
+  name: z.string().trim().min(1, { error: () => 'Your first name?' }).max(40, { error: () => 'A first name of 40 characters at most.' }),
+  password: z.string().min(8, { error: () => 'At least 8 characters.' }).max(200),
 });
 
 // IBKR's Flex Web Service, which gives the account's value day by day. The token never travels back to the browser.
 // since: the first day of the account's history kept, null while none.
 export type FlexStatus = { configured: boolean; queryId: string | null; lastSync: number | null; error: string | null; since: string | null };
 export const FlexChange = z.object({
-  queryId: z.string().trim().regex(/^\d{3,12}$/, { error: () => t('L’identifiant de la requête Flex est un nombre.') }),
+  queryId: z.string().trim().regex(/^\d{3,12}$/, { error: () => 'The Flex query id is a number.' }),
   // Absent: the stored token is kept.
-  token: z.string().trim().regex(/^[A-Za-z0-9]{10,64}$/, { error: () => t('Le jeton Flex est une suite de chiffres et de lettres.') }).optional(),
+  token: z.string().trim().regex(/^[A-Za-z0-9]{10,64}$/, { error: () => 'The Flex token is a string of digits and letters.' }).optional(),
 });
 export type FlexChange = z.infer<typeof FlexChange>;
 // flows: deposits less withdrawals that day; other: what else moved the cash that day besides the trades, interest on
@@ -992,9 +989,9 @@ const ALL_INTERFACES = '0.0.0.0';
 export const DOCKER_HOST_IP = '172.30.0.1';
 const RouteChange = z.object({
   enabled: z.boolean(),
-  url: z.url({ error: () => t('Adresse du webhook invalide.') }).nullable(),
+  url: z.url({ error: () => 'Invalid webhook address.' }).nullable(),
   // Left out to keep the stored one.
-  secret: z.string().trim().min(16, { error: () => t('Le secret du webhook fait au moins 16 caractères.') }).optional(),
+  secret: z.string().trim().min(16, { error: () => 'The webhook secret is at least 16 characters.' }).optional(),
 });
 export type RouteChange = z.infer<typeof RouteChange>;
 export const HermesSettingsChange = z.object({
@@ -1002,9 +999,9 @@ export const HermesSettingsChange = z.object({
   mcpHost: z
     .string()
     .trim()
-    .refine((host) => z.ipv4().safeParse(host).success || host === 'localhost', { error: () => t('Adresse IPv4 attendue, par exemple {ip}.', { ip: DOCKER_HOST_IP }) })
-    .refine((host) => host !== ALL_INTERFACES, { error: () => t('Choisis une adresse précise : 0.0.0.0 ouvrirait le poste à tout le réseau.') }),
-  mcpPort: z.number({ error: () => t('Port invalide.') }).int().min(1024, { error: () => t('Port entre 1024 et 65535.') }).max(65_535, { error: () => t('Port entre 1024 et 65535.') }),
+    .refine((host) => z.ipv4().safeParse(host).success || host === 'localhost', { error: () => t('An IPv4 address is expected, for example {ip}.', { ip: DOCKER_HOST_IP }) })
+    .refine((host) => host !== ALL_INTERFACES, { error: () => 'Pick a specific address: 0.0.0.0 would open the desk to the whole network.' }),
+  mcpPort: z.number({ error: () => 'Invalid port.' }).int().min(1024, { error: () => 'Port between 1024 and 65535.' }).max(65_535, { error: () => 'Port between 1024 and 65535.' }),
   alerts: RouteChange,
   reviews: RouteChange,
   // Added after the first two: a page from before it sends none, and the stored route stays as it is.
@@ -1018,8 +1015,8 @@ export type HermesSettingsChange = z.infer<typeof HermesSettingsChange>;
 // desk through its tools (bars, every indicator, the drawings, the company) and writes back its analysis, a bias and
 // drawings on the chart.
 // The one rule of an order's price, told the same way everywhere.
-export const MARKET_PRICE_RULE = msg('Un ordre au marché n’a pas de prix, un stop ou une limite en a un.');
-const MARKET_DAY_RULE = msg('Un ordre au marché vaut pour la journée.');
+export const MARKET_PRICE_RULE = 'A market order has no price; a stop or a limit has one.';
+const MARKET_DAY_RULE = 'A market order is valid for the day only.';
 export const ANALYSIS_BIASES = ['haussier', 'baissier', 'neutre'] as const;
 export type AnalysisBias = (typeof ANALYSIS_BIASES)[number];
 export const QUESTION_MAX = 2000;
@@ -1140,7 +1137,7 @@ export type ApiErrorBody = {
 };
 
 export const firstIssueMessage = (error: z.ZodError, fallback: string) => error.issues[0]?.message ?? fallback;
-// The same with the field it is about (« points.0.price: Invalid input »), for Hermes: a refusal he can correct.
+// The same with the field it is about ("points.0.price: Invalid input"), for Hermes: a refusal he can correct.
 export const firstIssueWithPath = (error: z.ZodError, fallback: string) => {
   const issue = error.issues[0];
   if (!issue) return fallback;
@@ -1187,7 +1184,7 @@ export type DataSourcesStatus = {
 const DataKey = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9_-]{10,128}$/, { error: () => t('Une clé est une suite de lettres et de chiffres, sans espace.') });
+  .regex(/^[A-Za-z0-9_-]{10,128}$/, { error: () => 'A key is a run of letters and digits, with no space.' });
 // A source's keys given (a key, or Alpaca's pair), or taken off (null); absent, left as they are.
 export const DataKeysChange = z.object({
   alpaca: z.object({ key: DataKey, secret: DataKey }).nullable().optional(),
@@ -1209,25 +1206,25 @@ const OneLine = (max: number) =>
     .string()
     .min(1)
     .max(max)
-    .regex(/^[^\r\n]+$/, { error: () => t('Sur une seule ligne.') });
-// The SMTP account the alerts are mailed with, given in the page (Réglages › Notifications): the trader's own mailbox,
+    .regex(/^[^\r\n]+$/, { error: () => 'On a single line.' });
+// The SMTP account the alerts are mailed with, given in the page (Settings › Notifications): the trader's own mailbox,
 // or a provider's. The password is never sent back; the rest is shown.
 const Hostname = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/, { error: () => t('Le serveur SMTP : un nom comme smtp.exemple.com.') });
+  .regex(/^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$/, { error: () => 'The SMTP server: a name such as smtp.example.com.' });
 export const MailSettingsChange = z.object({
   host: Hostname,
-  port: z.coerce.number({ error: () => t('Le port : un nombre, 587 ou 465 le plus souvent.') }).int().min(1).max(65_535),
+  port: z.coerce.number({ error: () => 'The port: a number, 587 or 465 most often.' }).int().min(1).max(65_535),
   user: z
     .string()
     .trim()
     .min(1)
     .max(200)
-    .regex(/^[^\r\n]+$/, { error: () => t('Sur une seule ligne.') }),
+    .regex(/^[^\r\n]+$/, { error: () => 'On a single line.' }),
   password: OneLine(200),
-  from: z.email({ error: () => t('L’expéditeur : une adresse mail.') }),
-  to: z.email({ error: () => t('Le destinataire : une adresse mail.') }),
+  from: z.email({ error: () => 'The sender: an email address.' }),
+  to: z.email({ error: () => 'The recipient: an email address.' }),
 });
 export type MailSettingsChange = z.infer<typeof MailSettingsChange>;
 export type MailStatus = { configured: boolean; host: string | null; port: number | null; user: string | null; from: string | null; to: string | null };
@@ -1237,14 +1234,14 @@ export const IbkrLoginChange = z.object({
   login: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9_.-]{1,64}$/, { error: () => t('L’identifiant IBKR : des lettres et des chiffres, sans espace.') }),
+    .regex(/^[A-Za-z0-9_.-]{1,64}$/, { error: () => 'The IBKR username: letters and digits, no space.' }),
   password: OneLine(128),
 });
 export type IbkrLoginChange = z.infer<typeof IbkrLoginChange>;
 const Snowflakes = z
   .string()
   .trim()
-  .regex(/^\d{5,25}(\s*,\s*\d{5,25})*$/, { error: () => t('Des identifiants Discord : des nombres, séparés par des virgules.') });
+  .regex(/^\d{5,25}(\s*,\s*\d{5,25})*$/, { error: () => 'Discord IDs: numbers, separated by commas.' });
 // The model's key given, or Discord given or taken off (null); absent, left as they are.
 export const HermesKeysChange = z.object({
   anthropicKey: DataKey.optional(),
@@ -1253,7 +1250,7 @@ export const HermesKeysChange = z.object({
       token: z
         .string()
         .trim()
-        .regex(/^[A-Za-z0-9._-]{20,200}$/, { error: () => t('Le jeton du bot Discord : une suite de lettres, de chiffres et de points.') }),
+        .regex(/^[A-Za-z0-9._-]{20,200}$/, { error: () => 'The Discord bot token: letters, digits and dots.' }),
       users: Snowflakes,
       channel: Snowflakes,
     })

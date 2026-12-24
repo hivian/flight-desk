@@ -1,11 +1,11 @@
 import type { AnalysisBias, ChartAnalysis } from '../../../shared/schemas.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { titled } from '../monitor/alerts.ts';
 
-const BIAS: Record<AnalysisBias, string> = translated({ haussier: msg('haussier'), baissier: msg('baissier'), neutre: msg('neutre') });
+const BIAS: Record<AnalysisBias, string> = { haussier: 'bullish', baissier: 'bearish', neutre: 'neutral' };
 // Discord takes 2 000 characters: the message is cut before, the desk holds the whole answer.
 const BRIEF_MAX = 1800;
-// The sections of the answer's fixed form sent along: « En bref » and « Niveaux »; the scenarios and the detail stay on
+// The sections of the answer's fixed form sent along: "In brief" and "Levels"; the scenarios and the detail stay on
 // the desk.
 const SECTIONS_SENT = 2;
 
@@ -21,6 +21,6 @@ export function analysisBrief({ symbol, period, bias, answer }: ChartAnalysis): 
       body.push(`**${line.replace(/^##\s+/, '')}**`);
     } else if (sections > 0 && line !== '') body.push(line);
   }
-  const text = titled(t('Analyse de {symbol} en {period} : {bias}', { symbol, period, bias: bias ? BIAS[bias] : t('sans biais') }), verdict, ...body, t('La suite dans la fenêtre de Hermes, sur le poste.'));
+  const text = titled(t('Analysis of {symbol} on {period}: {bias}', { symbol, period, bias: bias ? BIAS[bias] : 'no bias' }), verdict, ...body, 'The rest is in Hermes’ window, on the desk.');
   return text.length > BRIEF_MAX ? `${text.slice(0, BRIEF_MAX - 1)}…` : text;
 }

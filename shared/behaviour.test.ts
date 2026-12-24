@@ -15,7 +15,7 @@ describe('behaviour', () => {
       trade('TTE', deskTime('2026-11-19', 15), 200, -50), // another day
     ];
     const b = behaviourOf(trades);
-    expect(b.holds.map((c) => [c.label, c.trades, c.pnl])).toEqual([['< 15 min', 1, -10], ['15 min – 2 h', 1, 20], ['2 h – 1 j', 1, -50], ['1 – 5 j', 1, 100], ['> 5 j', 0, 0]]);
+    expect(b.holds.map((c) => [c.label, c.trades, c.pnl])).toEqual([['< 15 min', 1, -10], ['15 min – 2 h', 1, 20], ['2 h – 1 d', 1, -50], ['1 – 5 d', 1, 100], ['> 5 d', 0, 0]]);
     expect(b.hours.map((c) => [c.label, c.trades])).toEqual([['12', 2], ['13', 1], ['15', 1]]);
     expect(b.days).toMatchObject({ median: 3, max: 3 });
     expect(b.days.quiet.trades).toBe(4);
@@ -26,11 +26,11 @@ describe('behaviour', () => {
 
   it('warns before a re-entry right after a loss, and on an hour the record trails at', () => {
     const now = noon + 8 * MIN;
-    expect(tradeCautions([trade('AIR', noon, 5, -10)], 'AIR', now)).toEqual(['AIR : perte soldée il y a 3 min. Attends une nouvelle raison d’entrer.']);
+    expect(tradeCautions([trade('AIR', noon, 5, -10)], 'AIR', now)).toEqual(['AIR: a loss closed 3 min ago. Wait for a fresh reason to enter.']);
     expect(tradeCautions([trade('AIR', noon, 5, -10)], 'TTE', now)).toEqual([]);
     // Thirty losing trades at noon over as many days, thirty winners at 15 h: noon trails.
     const record = Array.from({ length: 30 }, (_, i) => [trade('X', deskTime(addDays('2026-10-01', i), 12), 10, -1), trade('X', deskTime(addDays('2026-10-01', i), 15), 10, 1)]).flat();
-    expect(tradeCautions(record, 'Y', noon)).toEqual(['Entrée à 12 h : 0 % de réussite sur 30 de tes trades, contre 50 % sur l’ensemble.']);
+    expect(tradeCautions(record, 'Y', noon)).toEqual(['Entry at 12:00: 0% win rate over 30 of your trades, against 50% overall.']);
     expect(tradeCautions(record, 'Y', deskTime('2026-11-18', 15))).toEqual([]);
   });
 });
@@ -60,7 +60,7 @@ describe('behaviour, at its edges', () => {
     expect(b.days.max).toBe(10);
     expect(b.days.busy.trades).toBe(10);
     expect(b.days.quiet.trades).toBe(6);
-    expect(b.days.busy.label).toBe('Journées à {count} trades et plus');
+    expect(b.days.busy.label).toBe('Days with {count} or more trades');
   });
 
   it('weighs the five percent largest wins and losses, one trade at least, and the result without the losses', () => {
@@ -91,8 +91,8 @@ describe('behaviour, at its edges', () => {
       return [trade('AIR', at, 5, -10), trade('AIR', at + 8 * MIN, 10, i % 2 === 0 ? 5 : -5)];
     }).flat();
     const lastLoss = deskTime(addDays('2026-09-01', 29), 10) + 18 * MIN;
-    expect(tradeCautions(record, 'AIR', lastLoss + 2 * MIN)).toEqual(['AIR : perte soldée il y a 2 min. Tes rentrées sous 15 min gagnent 50 % du temps, sur 30 trades.']);
-    expect(tradeCautions(record, 'AIR', lastLoss + 10_000)).toEqual(['AIR : perte soldée il y a 1 min. Tes rentrées sous 15 min gagnent 50 % du temps, sur 30 trades.']);
+    expect(tradeCautions(record, 'AIR', lastLoss + 2 * MIN)).toEqual(['AIR: a loss closed 2 min ago. Your re-entries within 15 min win 50% of the time, over 30 trades.']);
+    expect(tradeCautions(record, 'AIR', lastLoss + 10_000)).toEqual(['AIR: a loss closed 1 min ago. Your re-entries within 15 min win 50% of the time, over 30 trades.']);
     expect(tradeCautions(record, 'AIR', lastLoss + 15 * MIN)).toEqual([]);
   });
 
@@ -106,6 +106,6 @@ describe('behaviour, at its edges', () => {
     expect(tradeCautions(close, 'Y', noon)).toEqual([]);
     // Noon winning 40 %: a tenth under the half.
     const trailing = Array.from({ length: 30 }, (_, i) => [trade('X', at(i, 12), 10, i < 12 ? 1 : -1), trade('X', at(i, 15), 10, i < 18 ? 1 : -1)]).flat();
-    expect(tradeCautions(trailing, 'Y', noon)).toEqual(['Entrée à 12 h : 40 % de réussite sur 30 de tes trades, contre 50 % sur l’ensemble.']);
+    expect(tradeCautions(trailing, 'Y', noon)).toEqual(['Entry at 12:00: 40% win rate over 30 of your trades, against 50% overall.']);
   });
 });

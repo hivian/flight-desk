@@ -9,14 +9,14 @@ import { BEHIND_FAILED, parsed, type LiveFeed } from '../http.ts';
 import { listingConflict, releaseIfUnused } from './following.ts';
 import type { PriceAlertStore } from '../monitor/price-alerts.ts';
 import type { WatchlistStore } from './watchlists-store.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // The search of stocks at the broker and its scanner, the named lists and their quotes.
 // The lists and their routes; returns the quotes' feed, every quote at once then those changed, for the page's live stream.
 export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchlists, priceAlerts, quotes, scanner }: { gateway: BrokerGateway; watchlists: WatchlistStore; priceAlerts: PriceAlertStore; quotes: QuoteFeed; scanner: Scanner }): LiveFeed {
   const state = (): WatchlistsState => ({ watchlists: watchlists.all(), instruments: gateway.instruments() });
-  const missingList = (reply: FastifyReply) => reply.code(404).send({ error: t('Liste introuvable.') } satisfies ApiErrorBody);
-  const missingSection = (reply: FastifyReply) => reply.code(404).send({ error: t('Section introuvable.') } satisfies ApiErrorBody);
+  const missingList = (reply: FastifyReply) => reply.code(404).send({ error: 'List not found.' } satisfies ApiErrorBody);
+  const missingSection = (reply: FastifyReply) => reply.code(404).send({ error: 'Section not found.' } satisfies ApiErrorBody);
   const release = (symbol: string) => releaseIfUnused(gateway, (s) => watchlists.listed(s) || priceAlerts.waitingOn(s), symbol);
 
   app.get(API.symbols, async (request, reply) => {
@@ -26,7 +26,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
       return await gateway.searchSymbols(query.q);
     } catch (failure) {
       request.log.warn(failure);
-      return reply.code(503).send({ error: t('Recherche impossible : {error}', { error: messageOf(failure) }) });
+      return reply.code(503).send({ error: t('Search failed: {error}', { error: messageOf(failure) }) });
     }
   });
 
@@ -51,7 +51,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
       request.log.warn(failure);
       return reply.code(BEHIND_FAILED).send({ error: messageOf(failure) });
     }
-    if (!gateway.instruments().some((i) => i.symbol === body.symbol)) return reply.code(404).send({ error: t('{symbol} n’est dans aucun scan récent : relance le scan.', { symbol: body.symbol }) });
+    if (!gateway.instruments().some((i) => i.symbol === body.symbol)) return reply.code(404).send({ error: t('{symbol} is not in a recent scan: run the scan again.', { symbol: body.symbol }) });
     return state();
   });
 
@@ -76,7 +76,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
     const lists = watchlists.all();
     const list = lists.find((l) => l.id === request.params.id);
     if (!list) return missingList(reply);
-    if (lists.length === 1) return reply.code(409).send({ error: t('Garde au moins une watchlist.') });
+    if (lists.length === 1) return reply.code(409).send({ error: 'Keep at least one watchlist.' });
     watchlists.remove(list.id);
     for (const symbol of list.symbols) release(symbol);
     return state();
@@ -116,7 +116,7 @@ export function registerWatchlistRoutes(app: FastifyInstance, { gateway, watchli
     if (!body) return reply;
     const outcome = watchlists.reorder(request.params.id, body.rows);
     if (outcome === 'missing') return missingList(reply);
-    if (outcome === 'changed') return reply.code(409).send({ error: t('La watchlist a changé entre-temps : recharge la page.') });
+    if (outcome === 'changed') return reply.code(409).send({ error: 'The watchlist has changed in the meantime: reload the page.' });
     return state();
   });
 

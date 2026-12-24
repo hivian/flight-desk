@@ -11,7 +11,7 @@ import { cancelOrder, changeOrderPrice, changeOrderQty, closePosition, mergeOrde
 import { placeOrder, type PlaceOrderResult } from './place-order.ts';
 import { placeSimpleOrder } from './place-simple.ts';
 import { POSITIONS_UNKNOWN } from './order-guard.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 export const STATUS: Record<PlaceOrderResult['kind'], number> = {
   invalid: 400,
@@ -41,64 +41,64 @@ export function orderResponse(result: PlaceOrderResult, side: Side, simulated = 
       return placed;
     }
     case 'conflict':
-      return { error: t("Cette clé d'envoi a déjà servi pour un autre ordre.") };
+      return { error: 'This submission key already served another order.' };
     case 'wrong_account':
       return {
-        error: t('Ordre non envoyé : il a été préparé sur un autre compte ({account}). Repasse dessus pour le renvoyer, ou abandonne-le.', { account: MODE_COPY[result.ordered].account.toLowerCase() }),
+        error: t('Order not sent: it was prepared on another account ({account}). Switch back to it to resend the order, or drop it.', { account: MODE_COPY[result.ordered].account.toLowerCase() }),
       };
     case 'stale':
       return {
-        error: t('Ordre d’un autre jour, non renvoyé : IBKR ne peut plus dire s’il était déjà parti. Vérifie dans IBKR (TWS, mobile) s’il a été exécuté, puis abandonne-le.'),
+        error: 'Order from another day, not resent: IBKR can no longer say whether it was already sent. Check in IBKR (TWS, mobile) whether it filled, then drop it.',
       };
     case 'offline':
-      return { error: t("IBKR est déconnecté : l'ordre n'est pas parti.") };
+      return { error: 'IBKR is disconnected: the order was not sent.' };
     case 'positions_unknown':
-      return { error: t(POSITIONS_UNKNOWN) };
+      return { error: POSITIONS_UNKNOWN };
     case 'market':
-      return { error: `${marketRefusalMessage(result.refusal)} ${t("L'ordre n'est pas parti.")}` };
+      return { error: `${marketRefusalMessage(result.refusal)} The order was not sent.` };
     case 'no_price':
       return {
         error: simulated
-          ? t("{what} demande un cours, et la Simulation n'en a pas pour ce titre (Alpaca ne cote que les actions américaines) : l'ordre n'est pas parti.", { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') })
-          : t('{what} demande un cours en temps réel de moins d’une minute, et IBKR n’en donne pas (marché fermé, cotations différées ou titre sans échange). L’ordre n’est pas parti : prends un ordre limite.', { what: result.orderType === 'MKT' ? t('Un ordre au marché') : t('Une entrée stop') }),
+          ? t('{what} needs a price, and the Simulation has none for this stock (Alpaca quotes US stocks only): the order was not sent.', { what: result.orderType === 'MKT' ? 'A market order' : 'A stop entry' })
+          : t('{what} needs a real-time price less than a minute old, and IBKR gives none (market closed, delayed quotes or no trade on the stock). The order was not sent: use a limit order.', { what: result.orderType === 'MKT' ? 'A market order' : 'A stop entry' }),
       };
     case 'cap':
       return {
-        error: t('Cet ordre engagerait {notional}, au-delà du plafond de {cap} par ordre. Éloigne le stop ou baisse le risque.', { notional: formatMoney(result.notional, result.currency), cap: formatMoney(result.cap, result.currency) }),
+        error: t('This order would commit {notional}, beyond the cap of {cap} per order. Widen the stop or lower the risk.', { notional: formatMoney(result.notional, result.currency), cap: formatMoney(result.cap, result.currency) }),
       };
     case 'locked':
       return { error: dayLockMessage(result.reached)! };
     case 'refused':
       return {
-        error: `${simulated ? t("La Simulation a refusé l'ordre ({reason}) : il n'est pas parti.", { reason: result.reason }) : t("IBKR a refusé l'ordre ({reason}) : il n'est pas parti.", { reason: result.reason })}${result.journalError ? ` ${t("Échec d'écriture au journal : {error}", { error: result.journalError })}` : ''}`,
+        error: `${simulated ? t('The Simulation refused the order ({reason}): it was not sent.', { reason: result.reason }) : t('IBKR refused the order ({reason}): it was not sent.', { reason: result.reason })}${result.journalError ? ` ${t('Journal write failed: {error}', { error: result.journalError })}` : ''}`,
         notPlaced: true,
       };
     case 'exit_refused':
       return { error: result.reason, notPlaced: true };
     case 'exit_unconfirmed':
-      return { error: t('Clôture non confirmée ({reason}) : vérifie la position et ses ordres avant tout nouvel ordre.', { reason: result.reason }) };
+      return { error: t('Closing not confirmed ({reason}): check the position and its orders before any new order.', { reason: result.reason }) };
     case 'pair_failed':
       return {
         error: result.restored
-          ? t('Le stop et l’objectif n’ont pas pu être posés ensemble ({reason}). {what} seul est remis en place, à {price} ; rien d’autre n’est parti.', { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject, price: formatQuote(result.price) })
-          : t('Le stop et l’objectif n’ont pas pu être posés ensemble ({reason}). {what} n’a pas pu être remis en place : la position est sans protection, repose un stop.', { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject }),
+          ? t('The stop and target could not be placed together ({reason}). {what} alone is back in place, at {price}; nothing else was sent.', { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject, price: formatQuote(result.price) })
+          : t('The stop and target could not be placed together ({reason}). {what} could not be put back: the position is unprotected, place a new stop.', { reason: result.reason, what: LEVEL_COPY[result.what as PlanLevel].subject }),
         notPlaced: true,
       };
     case 'rest_failed':
       return {
-        error: t('Le stop et l’objectif sont posés ensemble. {what} manque sur les {qty} actions restantes ({reason}) : repose-le à {price}.', { what: LEVEL_COPY[result.what as PlanLevel].subject, qty: result.qty, reason: result.reason, price: formatQuote(result.price) }),
+        error: t('The stop and target are placed together. {what} is missing on the other {qty} shares ({reason}): place it again at {price}.', { what: LEVEL_COPY[result.what as PlanLevel].subject, qty: result.qty, reason: result.reason, price: formatQuote(result.price) }),
         notPlaced: false,
       };
     case 'broker_error':
       return {
-        error: `${t("Le courtier n'a pas confirmé l'ordre ({reason}). Il est peut-être parti : renvoie le même ordre, il ne sera pas doublé.", { reason: result.reason })}${
-          result.journalError ? ` ${t("Échec d'écriture au journal : {error}", { error: result.journalError })}` : ''
+        error: `${t('The broker did not confirm the order ({reason}). It may have been sent: resend the same order, it will not be placed twice.', { reason: result.reason })}${
+          result.journalError ? ` ${t('Journal write failed: {error}', { error: result.journalError })}` : ''
         }`,
       };
     case 'invalid':
       switch (result.issue) {
         case 'UNKNOWN_SYMBOL':
-          return { error: t('Symbole inconnu : {symbol}.', { symbol: result.symbol }) };
+          return { error: t('Unknown symbol: {symbol}.', { symbol: result.symbol }) };
         case 'CHART_ONLY':
           return { error: chartOnlyMessage(result.symbol) };
         case 'OFF_TICK':
@@ -108,7 +108,7 @@ export function orderResponse(result: PlaceOrderResult, side: Side, simulated = 
         case 'AGAINST_POSITION':
           return { error: againstPositionMessage(result.symbol, result.held) };
         case 'LEGS_ON_EXIT':
-          return { error: t("Un ordre qui ferme la position ne prend ni stop ni objectif : ils en ouvriraient une à l'envers.") };
+          return { error: 'An order that closes the position takes no stop or target: they would open one the other way.' };
         case 'CRYPTO_ORDER_TYPE':
           return { error: CRYPTO_RULES.orderType };
         case 'CRYPTO_LEGS':
@@ -135,15 +135,15 @@ export function changeError(result: OrderChangeResult): ApiErrorBody | undefined
     case 'done':
       return undefined;
     case 'unknown_order':
-      return { error: t("Ordre introuvable : il vient peut-être d'être exécuté ou annulé.") };
+      return { error: 'Order not found: it may just have filled or been cancelled.' };
     case 'not_owned':
-      return { error: t('Ordre passé hors du poste : change-le là où il a été passé (TWS, mobile, TradingView).') };
+      return { error: 'Order placed outside the desk: change it where it was placed (TWS, mobile, TradingView).' };
     case 'off_tick':
-      return { error: t("Ce prix n'est pas sur le pas de cotation ({tick}).", { tick: String(result.tick) }) };
+      return { error: t('This price is not on the tick size ({tick}).', { tick: String(result.tick) }) };
     case 'refused':
       return { error: result.reason };
     case 'broker_error':
-      return { error: t("Le courtier n'a pas confirmé ({reason}). Vérifie l'ordre sur le graphique avant de réessayer.", { reason: result.reason }) };
+      return { error: t('The broker did not confirm ({reason}). Check the order on the chart before trying again.', { reason: result.reason }) };
   }
 }
 
@@ -181,7 +181,7 @@ export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDe
     // The broker's own emit tells the page of the change; a refused order changes nothing.
     const answer = orderResponse(result, body.kind === 'simple' ? sideOf(body.action) : body.side, gateway.account().simulated);
     // Why an order did not go, in the journal: the trader's page may have missed it.
-    if (result.kind !== 'placed') request.log.warn({ order: body.symbol, refused: result.kind, reason: 'error' in answer ? answer.error : null }, 'Ordre non passé');
+    if (result.kind !== 'placed') request.log.warn({ order: body.symbol, refused: result.kind, reason: 'error' in answer ? answer.error : null }, 'Order not placed');
     return reply.code(STATUS[result.kind]).send(answer);
   });
 

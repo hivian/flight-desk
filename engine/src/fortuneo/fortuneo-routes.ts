@@ -4,15 +4,15 @@ import { FORTUNEO_FILE_MAX, FortuneoFileInput, StatementBrokerParam, type Fortun
 import { parsed } from '../http.ts';
 import { fortuneoReport, operationsCsv, prepareImport } from './fortuneo-statement.ts';
 import type { FortuneoStore } from './fortuneo-store.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // A statement travels as JSON text: room for the file and its quoting.
 const BODY_LIMIT = 2 * FORTUNEO_FILE_MAX;
 type BrokerRoute = { Params: { broker: string; id?: string } };
-const EXPECTED: Record<StatementBroker, string> = translated({
-  fortuneo: msg("Fortuneo : attendu l'historique des opérations sur titres, ou celui des espèces"),
-  degiro: msg('DeGiro : attendu les transactions, ou le relevé de compte'),
-});
+const EXPECTED: Record<StatementBroker, string> = {
+  fortuneo: 'Fortuneo: expected the securities operations history, or the cash one',
+  degiro: 'DeGiro: expected the transactions, or the account statement',
+};
 
 // The statements of a broker, Fortuneo or DeGiro: the report read from them, one imported, one taken out, every
 // operation in one CSV.
@@ -39,7 +39,7 @@ export function registerFortuneoRoutes(app: FastifyInstance, { fortuneo, now }: 
     if (!body) return reply;
     // Kept in the desk's format, and only when it brings an operation the desk does not have.
     const prepared = prepareImport(fortuneo.all(broker), body.content);
-    if (!prepared) return reply.code(400).send({ error: t("{name} n'est pas un relevé ({expected}), ou l'export du poste.", { name: body.name, expected: EXPECTED[broker] }) });
+    if (!prepared) return reply.code(400).send({ error: t('{name} is not a statement ({expected}), or the desk’s export.', { name: body.name, expected: EXPECTED[broker] }) });
     const added = prepared.fresh > 0 && fortuneo.add(broker, body.name, prepared.standard, now()).added;
     return reply.code(added ? 201 : 200).send({ added, report: report(broker) });
   });
@@ -47,6 +47,6 @@ export function registerFortuneoRoutes(app: FastifyInstance, { fortuneo, now }: 
   app.delete<BrokerRoute>(`${API.statements}/:broker/files/:id`, async (request, reply) => {
     const broker = brokerOf(request.params, reply);
     if (!broker) return reply;
-    return fortuneo.remove(broker, request.params.id!) ? report(broker) : reply.code(404).send({ error: t('Relevé introuvable.') });
+    return fortuneo.remove(broker, request.params.id!) ? report(broker) : reply.code(404).send({ error: 'Statement not found.' });
   });
 }

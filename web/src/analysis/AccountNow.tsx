@@ -4,7 +4,7 @@ import { formatFixed, formatMoney, formatPct, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { marginInterest, PACE_FROM_DAY } from './margin-interest.ts';
 import { Block, dash, RATIO_DECIMALS } from './performance-pieces.tsx';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type LedgerRow = { label: string; value: ReactNode; note?: string; tone?: string };
 
@@ -31,9 +31,9 @@ function Ledger({ title, rows }: { title: string; rows: LedgerRow[] }) {
 // How much room the margin leaves, by IBKR's cushion (the excess liquidity over the account's value): ample, to watch,
 // or thin, the word always beside the colour.
 const CUSHION_LOOK = [
-  { below: 0.1, bar: 'bg-critical', word: msg('faible') },
-  { below: 0.25, bar: 'bg-warning', word: msg('à surveiller') },
-  { below: Infinity, bar: 'bg-good', word: msg('confortable') },
+  { below: 0.1, bar: 'bg-critical', word: 'low' },
+  { below: 0.25, bar: 'bg-warning', word: 'to watch' },
+  { below: Infinity, bar: 'bg-good', word: 'comfortable' },
 ];
 
 // What stands between the account and IBKR's forced liquidation: the amount, and the cushion as a gauge. The Simulation
@@ -42,14 +42,14 @@ function LiquidationMeter({ excess, cushion, currency, simulated }: { excess: nu
   const known = Number.isFinite(cushion);
   const share = known ? Math.min(1, Math.max(0, cushion)) : 0;
   const look = CUSHION_LOOK.find((l) => share < l.below)!;
-  const said = known ? t('Réserve de marge {pct}, {word}', { pct: formatPct(cushion * 100, 0), word: t(look.word) }) : t('Réserve de marge inconnue');
+  const said = known ? t('Margin cushion {pct}, {word}', { pct: formatPct(cushion * 100, 0), word: look.word }) : 'Margin cushion unknown';
   return (
     <div className="grid content-start gap-1.5">
-      <span className="text-2xs text-muted">{t('Avant liquidation')}</span>
+      <span className="text-2xs text-muted">Before liquidation</span>
       <span className="text-figure font-bold tabular-nums text-ink">{excess === undefined || !Number.isFinite(excess) ? dash : <Money value={excess} currency={currency} />}</span>
       <div
         role="meter"
-        aria-label={t('Réserve de marge')}
+        aria-label="Margin cushion"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}
@@ -58,7 +58,7 @@ function LiquidationMeter({ excess, cushion, currency, simulated }: { excess: nu
         <span className={`block h-full rounded-full ${look.bar}`} style={{ width: `${share * 100}%` }} />
       </div>
       <span className="text-2xs text-ink-2">
-        {simulated ? t('{cushion} : à zéro, la Simulation refuse les ordres qui ajoutent du risque, sans rien vendre d’elle-même.', { cushion: said }) : t('{cushion} : à zéro, IBKR vend des positions de lui-même.', { cushion: said })}
+        {simulated ? t('{cushion}. At zero, the Simulation refuses any order that adds risk, but sells nothing on its own.', { cushion: said }) : t('{cushion}. When it reaches zero, IBKR sells positions on its own.', { cushion: said })}
       </span>
     </div>
   );
@@ -82,69 +82,69 @@ export function AccountNow({ account, now = Date.now() }: { account: Account; no
   const split = currencies.length > 1 || currencies.some((c) => c.currency !== currency);
   const cashRows: LedgerRow[] = split
     ? currencies.map((c) => ({
-        label: t('dont {currency}', { currency: c.currency }),
+        label: t('of which {currency}', { currency: c.currency }),
         value: <Money value={c.amount} currency={c.currency} />,
         ...(c.amount < 0
-          ? { note: Number.isFinite(c.base) && c.currency !== currency ? t('Emprunté sur marge, avec intérêts : {base}', { base: formatMoney(c.base, currency) }) : t('Emprunté sur marge, avec intérêts') }
+          ? { note: Number.isFinite(c.base) && c.currency !== currency ? t('Borrowed on margin, with interest: {base}', { base: formatMoney(c.base, currency) }) : 'Borrowed on margin, with interest' }
           : c.currency !== currency && Number.isFinite(c.base)
-            ? { note: t('Soit {base}', { base: formatMoney(c.base, currency) }) }
+            ? { note: t('That is {base}', { base: formatMoney(c.base, currency) }) }
             : {}),
       }))
     : [];
   return (
-    <Block id="account-now" title={t('Ton compte aujourd’hui')} lead={account.simulated ? t('En direct, quelle que soit la période choisie plus bas. La marge suit la règle d’IBKR pour les actions (Reg T), mais la Simulation ne compte ni intérêts ni frais d’emprunt de titres, et n’a pas le levier ×4 du day trading. Elle ne liquide rien : sous la marge de maintenance, elle refuse tout ordre qui ajoute du risque.') : t('Les chiffres d’IBKR en direct, quelle que soit la période choisie plus bas.')}>
+    <Block id="account-now" title="Your account today" lead={account.simulated ? 'Live, whatever period you pick below. Margin follows IBKR’s rule for stocks (Reg T), but the Simulation charges no interest or borrow fees and has no 4× day-trading leverage. It never liquidates: below the maintenance margin, it refuses any order that adds risk.' : 'IBKR’s live figures, whatever the period picked below.'}>
       <div className="grid gap-6 desk:grid-cols-2">
         <div className="grid content-start gap-0.5">
-          <span className="text-2xs text-muted">{t('Valeur nette de liquidation')}</span>
+          <span className="text-2xs text-muted">Net liquidation value</span>
           <span className="text-4xl font-bold tabular-nums text-ink">{money(nav)}</span>
-          <span className="text-2xs text-ink-2">{t('Le compte tout vendu, cash compris')}</span>
+          <span className="text-2xs text-ink-2">If everything were sold, cash included</span>
         </div>
         <LiquidationMeter excess={balances?.excessLiquidity} cushion={account.marginCushion} currency={currency} simulated={account.simulated === true} />
       </div>
       <div className="grid gap-6 desk:grid-cols-2">
         <Ledger
-          title={t('Avoirs')}
+          title="Holdings"
           rows={[
             split
-              ? { label: t('Cash'), value: money(cash), note: t('Toutes devises, en {currency}', { currency }) }
-              : { label: t('Cash'), value: money(cash), ...(known(cash) && cash < 0 && { note: t('Négatif : emprunté sur marge, avec intérêts') }) },
+              ? { label: 'Cash', value: money(cash), note: t('All currencies, in {currency}', { currency }) }
+              : { label: 'Cash', value: money(cash), ...(known(cash) && cash < 0 && { note: 'Negative: borrowed on margin, with interest' }) },
             ...cashRows,
             // Leverage starts past the capital: under it, the figure is the share of the capital invested, the rest is cash.
-            { label: t('Valeur des positions'), value: money(gross), ...(Number.isFinite(leverage) && { note: leverage >= 1 ? t('Levier {x}×', { x: formatFixed(leverage, RATIO_DECIMALS) }) : t('{pct} du capital investi', { pct: formatPct(leverage * 100, 0) }) }) },
+            { label: 'Positions value', value: money(gross), ...(Number.isFinite(leverage) && { note: leverage >= 1 ? t('Leverage {x}×', { x: formatFixed(leverage, RATIO_DECIMALS) }) : t('{pct} of equity invested', { pct: formatPct(leverage * 100, 0) }) }) },
             ...(interest
               ? [
                   interest.perMonth !== null
                     ? {
-                        label: t('Intérêts de l’emprunt'),
+                        label: 'Margin loan interest',
                         value: (
                           <>
-                            <Money value={interest.perMonth} currency={currency} /> {t('par mois')}
+                            <Money value={interest.perMonth} currency={currency} /> a month
                           </>
                         ),
-                        note: t('Estimé : {amount} courus depuis le 1er du mois', { amount: formatMoney(interest.accrued, currency) }),
+                        note: t('Estimated: {amount} accrued since the 1st of the month', { amount: formatMoney(interest.accrued, currency) }),
                       }
-                    : { label: t('Intérêts de l’emprunt'), value: money(interest.accrued), note: t('Courus, pas encore prélevés : IBKR les prend vers le 3e jour ouvré du mois suivant. Le coût mensuel s’estime à partir du {day}.', { day: PACE_FROM_DAY }) },
+                    : { label: 'Margin loan interest', value: money(interest.accrued), note: t('Accrued, not charged yet: IBKR takes them around the 3rd business day of the next month. The monthly cost is estimated from the {day}th.', { day: PACE_FROM_DAY }) },
                 ]
               : []),
-            { label: t('P&L latent'), value: signed(balances?.unrealizedPnl), tone: known(balances?.unrealizedPnl) ? signClass(balances.unrealizedPnl) : undefined },
+            { label: 'Unrealized P&L', value: signed(balances?.unrealizedPnl), tone: known(balances?.unrealizedPnl) ? signClass(balances.unrealizedPnl) : undefined },
             ...(dayRealized !== undefined
-              ? [{ label: t('Réalisé du jour'), value: signed(dayRealized), note: t('Achats et ventes du jour rapprochés entre eux, frais déduits'), tone: signClass(dayRealized) }]
+              ? [{ label: 'Day realized', value: signed(dayRealized), note: 'The day’s buys and sales matched together, fees deducted', tone: signClass(dayRealized) }]
               : []),
             {
-              label: account.simulated ? t('Réalisé') : t('Réalisé IBKR'),
+              label: account.simulated ? 'Realized' : 'IBKR realized',
               value: signed(balances?.realizedPnl),
-              note: t('Ventes valorisées au coût moyen de la position'),
+              note: 'Sales valued at the position’s average cost',
               tone: known(balances?.realizedPnl) ? signClass(balances.realizedPnl) : undefined,
             },
           ]}
         />
         <Ledger
-          title={t('Marge')}
+          title="Margin"
           rows={[
-            { label: t('Fonds disponibles'), value: money(balances?.availableFunds), note: t('Libres pour un nouvel ordre') },
-            { label: t('Pouvoir d’achat'), value: money(balances?.buyingPower), note: t('Ce que la marge permet d’acheter') },
-            { label: t('Marge initiale'), value: money(balances?.initMargin) },
-            { label: t('Marge de maintenance'), value: money(balances?.maintMargin), note: t('Le minimum à garder') },
+            { label: 'Available funds', value: money(balances?.availableFunds), note: 'Free for a new order' },
+            { label: 'Buying power', value: money(balances?.buyingPower), note: 'What the margin lets you buy' },
+            { label: 'Initial margin', value: money(balances?.initMargin) },
+            { label: 'Maintenance margin', value: money(balances?.maintMargin), note: 'The minimum to keep' },
           ]}
         />
       </div>

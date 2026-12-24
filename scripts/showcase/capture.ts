@@ -9,21 +9,13 @@ import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-
 import { CHART_STORAGE_KEY } from '../../web/src/chart/chart-prefs.ts';
 import type { IndicatorSetting } from '../../web/src/chart/indicator-catalog.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
-import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { MANTRA_READ_KEY, exampleMantra } from '../../web/src/shell/mantra.ts';
 import { deskDay } from '../../shared/time.ts';
 import { formatPct } from '../../shared/format.ts';
 import { LAB_ENABLED } from '../../shared/lab.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../shared/risk.ts';
-import { isLanguage, setLanguage, t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 import { LAB_RUN_NAME, monthsBackToSeededWeek } from './seed.ts';
-
-// The desk's language in the pictures and the film (SHOWCASE_LANG=en for the English ones): the labels clicked here are
-// read in it too.
-export const SHOWCASE_LANG = isLanguage(process.env.SHOWCASE_LANG) ? process.env.SHOWCASE_LANG : 'fr';
-setLanguage(SHOWCASE_LANG);
-// The demo's own words (drawings, alerts), not the desk's: in the showcase's language too.
-export const say = (fr: string, en: string) => (SHOWCASE_LANG === 'en' ? en : fr);
 
 // The showcase's pictures, shot on the demo engine (the Simulation on the fake Alpaca's generated prices, seeded
 // trades), in the dark theme, the site's and the film's. Never confirms an order: the recap is shown, then left.
@@ -34,9 +26,9 @@ export const DEMO_PASSWORD = 'poste-demo';
 export const VIEWPORT = { width: 1600, height: 1000 };
 // Pixels per CSS pixel of the still pictures: sharp on a Retina screen.
 const STILL_SCALE = 2;
-// The stock button's label, up to its symbol: « Valeur : » in French, « Symbol: » in English.
-const VALUE_LABEL = new RegExp(`^${t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: '', name: '' }).split(',')[0]}`);
-const PLAN_BUTTON = t('Poser une {plan}', { plan: t('Position longue').toLowerCase() });
+// The stock button's label, up to its symbol.
+const VALUE_LABEL = new RegExp(`^${t('Symbol: {symbol}, {name}. Change symbol', { symbol: '', name: '' }).split(',')[0]}`);
+const PLAN_BUTTON = t('Place a {plan}', { plan: 'Long position'.toLowerCase() });
 // Out of the chart, so that no crosshair crosses a still picture.
 const RESTING_MOUSE = { x: 1590, y: 990 };
 // The candles pulled left by a drag, as on TradingView: room on the right for the volume profile and the last bar.
@@ -57,9 +49,8 @@ export const PROFILE = line('VRVP', [150, 70, 16], ['profile', 'profile', 'profi
 // account's annunciator), the pictures and the film say demo prices instead, so that none passes for a real quote.
 // It has no report dates either: said in two words, not as something the Simulation lacks (it reads them from Eulerpool).
 const DEMO_LABELS: Record<string, string> = {
-  [t('Différé 15 min')]: say('Cours de démo', 'Demo prices'),
-  [t('différé 15 min')]: say('cours de démo', 'demo prices'),
-  [t('Résultats : n. d.')]: say('Pas de résultats', 'No reports'),
+  'Delayed 15 min': 'Demo prices',
+  'Earnings: n/a': 'No reports',
 };
 export const labelDemoPrices = (page: Page) =>
   page.addInitScript((labels: Record<string, string>) => {
@@ -90,30 +81,27 @@ async function open(browser: Browser, url: string, indicators: Setting[], option
   const api = (path: string) => new URL(`/api/${path}`, url).href;
   await context.request.post(api('session'), { data: { password: DEMO_PASSWORD } });
   await context.request.put(api('prefs/chart'), { data: { version: CHART_PREFS_VERSION, period: '15m', indicators } });
-  await context.request.put(api('prefs/language'), { data: JSON.stringify(SHOWCASE_LANG), headers: { 'content-type': 'application/json' } });
   // Off until written: the example, for the mantra's own picture.
   await context.request.put(api('prefs/mantra'), { data: JSON.stringify(options.mantra ? exampleMantra() : ''), headers: { 'content-type': 'application/json' } });
   await context.clearCookies();
   const page = await context.newPage();
-  page.on('pageerror', (failure) => console.error('Erreur de la page :', failure.message));
+  page.on('pageerror', (failure) => console.error('Page error:', failure.message));
   await labelDemoPrices(page);
   await page.addInitScript(
-    ([prefs, chartKey, themeKey, theme, mantraKey, mantraRead, languageKey, lang]) => {
+    ([prefs, chartKey, themeKey, theme, mantraKey, mantraRead]) => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
       localStorage.setItem(chartKey, JSON.stringify(prefs));
       localStorage.setItem(themeKey, theme);
-      // The login screen comes before the engine's choice: in the showcase's language from the start.
-      localStorage.setItem(languageKey, lang);
       if (mantraRead) localStorage.setItem(mantraKey, mantraRead);
     },
-    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'dark', MANTRA_READ_KEY, options.mantra ? '' : deskDay(Date.now()), LANGUAGE_STORAGE_KEY, SHOWCASE_LANG] as const,
+    [{ version: CHART_PREFS_VERSION, period: '15m', indicators }, CHART_STORAGE_KEY, THEME_STORAGE_KEY, 'dark', MANTRA_READ_KEY, options.mantra ? '' : deskDay(Date.now())] as const,
   );
   await page.goto(url, { waitUntil: 'networkidle' });
-  const gate = page.getByRole('button', { name: t('Ouvrir le poste') });
+  const gate = page.getByRole('button', { name: 'Open the desk' });
   await gate.waitFor();
   await options.atGate?.(page);
-  await page.getByLabel(t('Mot de passe')).fill(DEMO_PASSWORD);
+  await page.getByLabel('Password').fill(DEMO_PASSWORD);
   await gate.click();
   await page.getByRole('button', { name: PLAN_BUTTON }).waitFor();
   // The chart's settings come from the engine, which keeps the first context's: this one's go there, then the page
@@ -139,25 +127,25 @@ async function breathe(page: Page) {
 
 // The calendar opens on the current month; the seeded trades may sit in the one before.
 async function toSeededMonth(page: Page) {
-  for (let i = 0; i < monthsBackToSeededWeek(); i++) await page.getByRole('button', { name: t('Mois précédent') }).click();
+  for (let i = 0; i < monthsBackToSeededWeek(); i++) await page.getByRole('button', { name: 'Previous month' }).click();
 }
 
-const nav = (page: Page, view: string) => page.getByRole('radio', { name: t(view), exact: true }).first().click();
-const heading = (page: Page, title: string | RegExp) => page.getByRole('heading', { name: typeof title === 'string' ? t(title) : title }).first().waitFor();
+const nav = (page: Page, view: string) => page.getByRole('radio', { name: view, exact: true }).first().click();
+const heading = (page: Page, title: string | RegExp) => page.getByRole('heading', { name: typeof title === 'string' ? title : title }).first().waitFor();
 
 // The steps the pictures and the film share, each waiting for what it shows. Only the chart's own redraws, which leave
 // nothing to wait for, take a fixed pause.
 const CHART_SETTLE_MS = 500;
 
 async function openWatchlist(page: Page) {
-  await page.getByText(t('Watchlists'), { exact: true }).click();
-  await page.getByRole('list', { name: t('Positions en cours') }).waitFor();
+  await page.getByText('Watchlists', { exact: true }).click();
+  await page.getByRole('list', { name: 'Open positions' }).waitFor();
 }
 
 // The chart's buy button opens the ticket; the bracket choice poses the plan on the chart, sized by the risk.
 async function posePlan(page: Page) {
-  await page.getByRole('button', { name: t('Achat'), exact: true }).click();
-  await page.getByLabel(t('Ordre avec stop et objectif')).check();
+  await page.getByRole('button', { name: 'Buy', exact: true }).click();
+  await page.getByLabel('Order with stop and target').check();
   await page.waitForTimeout(CHART_SETTLE_MS);
 }
 
@@ -170,30 +158,30 @@ async function hoverPlan(page: Page) {
 
 // The send button opens the recap; it is shown once its confirmation is armed.
 async function openRecap(page: Page) {
-  await page.getByRole('button', { name: new RegExp(`^${t('Acheter')} \\d+ `) }).click();
-  await page.getByRole('button', { name: t("Confirmer l'envoi"), exact: true }).waitFor();
+  await page.getByRole('button', { name: new RegExp(`^Buy \\d+ `) }).click();
+  await page.getByRole('button', { name: 'Confirm and send', exact: true }).waitFor();
 }
 
 // The performance page, scrolled to one of its blocks.
-async function openAnalysis(page: Page, block: 'Performance' | 'Par setup' | 'Calendrier') {
+async function openAnalysis(page: Page, block: 'Performance' | 'By setup' | 'Calendar') {
   await nav(page, 'Performance');
   await heading(page, 'Performance');
   if (block === 'Performance') return;
   // The setups' section has no anchor under the page's sticky tabs: centred, its heading stays in view.
-  await page.getByRole('heading', { name: t(block) }).evaluate((h, at) => h.closest('section')!.scrollIntoView({ block: at }), block === 'Par setup' ? ('center' as const) : ('start' as const));
-  if (block === 'Calendrier') await toSeededMonth(page);
+  await page.getByRole('heading', { name: block }).evaluate((h, at) => h.closest('section')!.scrollIntoView({ block: at }), block === 'By setup' ? ('center' as const) : ('start' as const));
+  if (block === 'Calendar') await toSeededMonth(page);
   await page.waitForTimeout(CHART_SETTLE_MS);
 }
 
 async function startObservation(page: Page) {
-  await nav(page, 'Règles');
-  await page.getByRole('button', { name: t('Démarrer') }).click();
-  await page.getByRole('button', { name: t("Arrêter l'observation") }).waitFor();
+  await nav(page, 'Rules');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByRole('button', { name: 'Stop the observation' }).waitFor();
 }
 
 // Within the limits: the recap opens without the consent a breach asks for.
 async function chooseRisk(page: Page) {
-  await page.getByRole('radiogroup', { name: t('Risque') }).getByRole('radio', { name: formatPct(0.25, 2) }).click();
+  await page.getByRole('radiogroup', { name: 'Risk' }).getByRole('radio', { name: formatPct(0.25, 2) }).click();
 }
 
 // Waits for a condition the engine fulfils a moment after a click, a second at most.
@@ -203,7 +191,7 @@ async function expectPoll(condition: () => Promise<boolean>, timeoutMs = 10_000)
     if (await condition()) return;
     await new Promise((wait) => setTimeout(wait, 100));
   }
-  throw new Error('Condition non remplie à temps.');
+  throw new Error('Condition not met in time.');
 }
 
 export async function stills(browser: Browser, url: string, out: string): Promise<void> {
@@ -212,7 +200,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     const { page, context } = await open(browser, url, [MA, BOLL, RSI, VOLUME_BARS], {
       scale: STILL_SCALE,
       atGate: async (gate) => {
-        await gate.getByLabel(t('Mot de passe')).fill(DEMO_PASSWORD);
+        await gate.getByLabel('Password').fill(DEMO_PASSWORD);
         await shot(gate, '12-connexion');
       },
     });
@@ -225,12 +213,12 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await page.screenshot({ path: join(out, '02-plan-et-ticket.png') });
     await openRecap(page);
     await shot(page, '03-recapitulatif-avant-envoi');
-    await page.getByRole('button', { name: t('Revenir au ticket') }).click();
+    await page.getByRole('button', { name: 'Back to the ticket' }).click();
     // The same entry at a limit, until cancelled, its stop trailing by a percent.
-    await page.getByRole('dialog', { name: t('Ordre'), exact: true }).getByRole('radio', { name: t('Limite'), exact: true }).click();
-    await page.getByRole('radiogroup', { name: t('Validité') }).getByRole('radio', { name: t('À révocation') }).click();
-    await page.getByRole('checkbox', { name: new RegExp(`^${t('Stop suiveur')}`) }).check();
-    await page.getByRole('radiogroup', { name: t('Distance du stop suiveur') }).getByRole('radio', { name: t('Écart en %') }).click();
+    await page.getByRole('dialog', { name: 'Order', exact: true }).getByRole('radio', { name: 'Limit', exact: true }).click();
+    await page.getByRole('radiogroup', { name: 'Time in force' }).getByRole('radio', { name: 'Good till cancelled' }).click();
+    await page.getByRole('checkbox', { name: new RegExp(`^Trailing stop`) }).check();
+    await page.getByRole('radiogroup', { name: 'Trailing stop distance' }).getByRole('radio', { name: 'Distance in %' }).click();
     await shot(page, '22-stop-suiveur');
     await context.close();
   }
@@ -240,9 +228,9 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await openWatchlist(page);
     await shot(page, '04-oscillateurs');
     // The scanner in the list's place: Alpaca's movers, the day's largest rises in the US.
-    await page.getByRole('button', { name: t('Changer de watchlist') }).click();
-    await page.getByRole('menuitemradio', { name: new RegExp(`^${t('Scanner')}`) }).click();
-    const found = page.getByRole('list', { name: t('Résultats du scan') });
+    await page.getByRole('button', { name: 'Switch watchlist' }).click();
+    await page.getByRole('menuitemradio', { name: new RegExp(`^Scanner`) }).click();
+    const found = page.getByRole('list', { name: 'Scan results' });
     await found.getByRole('listitem').first().waitFor();
     // Each logo in, or its initials in its place.
     await found.evaluate((list) => Promise.all([...list.querySelectorAll('img')].map((img) => img.decode().catch(() => undefined))));
@@ -260,8 +248,8 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     const { page, context } = await open(browser, url, [MA], { scale: STILL_SCALE });
     const pictures = [
       ['Performance', '06-analyse-performance'],
-      ['Par setup', '21-setups'],
-      ['Calendrier', '08-calendrier'],
+      ['By setup', '21-setups'],
+      ['Calendar', '08-calendrier'],
     ] as const;
     for (const [tab, name] of pictures) {
       await openAnalysis(page, tab);
@@ -273,10 +261,10 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await shot(page, '07-trades');
     await startObservation(page);
     // The month's own section, as its link in the page's row brings it: what it measures, and Hermes' review at the end.
-    await page.getByRole('navigation', { name: t('Parties de la page') }).getByRole('link', { name: t("Mois d'observation") }).click();
+    await page.getByRole('navigation', { name: 'Parts of the page' }).getByRole('link', { name: 'Observation month' }).click();
     await page.waitForTimeout(CHART_SETTLE_MS * 2);
     await shot(page, '11-limites-mois-observation');
-    await page.getByRole('button', { name: t("Arrêter l'observation") }).click();
+    await page.getByRole('button', { name: 'Stop the observation' }).click();
     await context.close();
   }
   {
@@ -287,16 +275,16 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     const box = (await page.locator('canvas').first().boundingBox())!;
     const at = { x: box.x + box.width * 0.6, y: Math.round(box.y + box.height * 0.3) };
     await page.mouse.click(at.x, at.y, { button: 'right' });
-    await page.getByRole('menu', { name: t('Menu du graphique') }).getByRole('menuitem', { name: new RegExp(`^${t('Créer une alerte à {price}', { price: '' })}\\d`) }).click();
+    await page.getByRole('menu', { name: 'Chart menu' }).getByRole('menuitem', { name: new RegExp(`^${t('Create an alert at {price}', { price: '' })}\\d`) }).click();
     // Through the page, which holds the session.
     const alerts = () => page.evaluate(() => fetch('/api/price-alerts').then((r) => r.json() as Promise<unknown[]>));
     await expectPoll(async () => (await alerts()).length === 1);
     await page.mouse.dblclick(at.x, at.y);
-    const dialog = page.getByRole('dialog', { name: t('Alerte de prix') });
+    const dialog = page.getByRole('dialog', { name: 'Price alert' });
     await dialog.waitFor();
-    await dialog.getByLabel(t('Message')).fill(say('Cassure du range, revoir le plan', 'Range breakout, review the plan'));
+    await dialog.getByLabel('Message').fill('Range breakout, review the plan');
     // Only once an hourly bar closes past it, not on a touch.
-    await dialog.getByLabel(t('Condition')).selectOption('1h');
+    await dialog.getByLabel('Condition').selectOption('1h');
     await shot(page, '13-alerte-prix');
     await context.close();
   }
@@ -306,10 +294,10 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     const { page, context } = await open(browser, url, [MA, VOLUME_BARS], { scale: STILL_SCALE });
     await breathe(page);
     const symbol = (await page.getByRole('button', { name: VALUE_LABEL }).first().getAttribute('aria-label'))!.replace(new RegExp(`${VALUE_LABEL.source}([A-Z0-9.!]+).*$`), '$1');
-    const names = { support: say('Support du range', 'Range support'), zone: say('Zone de vente', 'Sell zone'), middle: say('Milieu du range', 'Range midpoint'), set: say('Range de novembre', 'November range') };
+    const names = { support: 'Range support', zone: 'Sell zone', middle: 'Range midpoint', set: 'November range' };
     await page.evaluate(async ([stock, names]) => {
       const bars = (await fetch(`/api/bars?symbol=${encodeURIComponent(stock)}&period=15m`).then((r) => r.json())) as { time: number; high: number; low: number; close: number }[];
-      if (!Array.isArray(bars) || bars.length === 0) throw new Error(`Pas de bougies pour ${stock}`);
+      if (!Array.isArray(bars) || bars.length === 0) throw new Error(`No bars for ${stock}`);
       const at = (back: number) => bars[Math.max(0, bars.length - 1 - back)]!;
       const low = Math.min(...bars.slice(-120).map((b) => b.low));
       const high = Math.max(...bars.slice(-120).map((b) => b.high));
@@ -324,8 +312,8 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: PLAN_BUTTON }).waitFor();
     await breathe(page);
-    await page.getByRole('radiogroup', { name: t('Colonne de droite') }).getByRole('radio', { name: t('Objets') }).click();
-    await page.getByText(say('Range de novembre', 'November range')).waitFor();
+    await page.getByRole('radiogroup', { name: 'Right column' }).getByRole('radio', { name: 'Objects' }).click();
+    await page.getByText('November range').waitFor();
     await page.waitForTimeout(CHART_SETTLE_MS);
     await shot(page, '14-arbre-des-objets');
     // Left as the other pictures expect the chart: no drawing, no set.
@@ -343,11 +331,11 @@ export async function stills(browser: Browser, url: string, out: string): Promis
     await page.keyboard.type('NVDA');
     await page.getByRole('option', { name: /Nvidia/ }).click();
     await page.getByRole('button', { name: new RegExp(`${VALUE_LABEL.source}NVDA`) }).waitFor();
-    await page.getByRole('button', { name: t('Demander à Hermes') }).click();
-    await page.getByText(t('Niveaux'), { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Ask Hermes' }).click();
+    await page.getByText('Levels', { exact: true }).waitFor();
     await page.waitForTimeout(CHART_SETTLE_MS);
     // His notes on the stock come in after the window scrolled to its end, and push it under the question field.
-    await page.getByRole('button', { name: t('Faire un plan') }).last().scrollIntoViewIfNeeded();
+    await page.getByRole('button', { name: 'Make a plan' }).last().scrollIntoViewIfNeeded();
     await shot(page, '17-analyse-ia');
     await context.close();
   }
@@ -371,7 +359,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
   {
     // The morning mantra, as the desk's first opening of the day shows it, with the example offered in Settings.
     const { page, context } = await open(browser, url, [MA, VOLUME_BARS], { scale: STILL_SCALE, mantra: true });
-    const mantra = page.getByRole('dialog', { name: t('Mantra du matin') });
+    const mantra = page.getByRole('dialog', { name: 'Morning mantra' });
     await mantra.waitFor();
     await shot(page, '16-mantra');
     await context.close();
@@ -390,28 +378,28 @@ export async function stills(browser: Browser, url: string, out: string): Promis
           const price = (share: number) => Math.round(last * share);
           const order = { kind: 'bracket', clientOrderId: crypto.randomUUID(), mode: 'paper', symbol, side: 'LONG', orderType: 'LMT', entry: price(0.97), stop: price(0.95), target: price(1.03), qty: 1 };
           const placed = await fetch('/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
-          if (!placed.ok) return `${symbol} : ${await placed.text()}`;
+          if (!placed.ok) return `${symbol}: ${await placed.text()}`;
         }
         const lock = await fetch('/api/limits', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'DAY_LOCK', value: 1, reason }) });
         return lock.ok ? null : await lock.text();
       },
-      [['AAPL', 'MSFT', 'NVDA', 'AMZN', 'META'].filter((symbol) => symbol !== shown).slice(0, DEFAULT_LIMIT_CONFIG.limits.TRADES_PER_DAY), say('Quatre trades par jour, pas un de plus', 'Four trades a day, not one more')] as const,
+      [['AAPL', 'MSFT', 'NVDA', 'AMZN', 'META'].filter((symbol) => symbol !== shown).slice(0, DEFAULT_LIMIT_CONFIG.limits.TRADES_PER_DAY), 'Four trades a day, not one more'] as const,
     );
-    if (sent) throw new Error(`Verrou du jour : ${sent}`);
+    if (sent) throw new Error(`Daily lock: ${sent}`);
     await page.reload({ waitUntil: 'networkidle' });
     await page.getByRole('button', { name: PLAN_BUTTON }).waitFor();
     await breathe(page);
     await posePlan(page);
     await chooseRisk(page);
-    await page.getByText(new RegExp(t('Verrou du jour'))).first().waitFor();
+    await page.getByText(new RegExp('Day lock')).first().waitFor();
     // The ticket's limits in view, above its send bar: the day's trades past theirs.
-    await page.getByRole('heading', { name: t('Limites'), exact: true }).evaluate((h) => h.closest('section')!.scrollIntoView({ block: 'start' }));
+    await page.getByRole('heading', { name: 'Limits', exact: true }).evaluate((h) => h.closest('section')!.scrollIntoView({ block: 'start' }));
     await shot(page, '23-verrou-du-jour');
     await context.close();
   }
 }
 
-// A caption over the film, in the showcase's language: what the step shows, read at a glance. A popover, in the top
+// A caption over the film: what the step shows, read at a glance. A popover, in the top
 // layer: raised again at each caption, it stays above the dialogs opened since. Null puts it away. `spoken`: words said
 // aloud, as a subtitle over two lines at most, left of Hermes' voice bar.
 export async function caption(page: Page, text: string | null, spoken = false) {
@@ -480,7 +468,7 @@ const H264 = ['-an', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '20', '-p
 export function toMp4(webm: string, start: number): string {
   const ffmpeg = ffmpegPath();
   if (!ffmpeg) {
-    console.warn('Pas de ffmpeg : la vidéo reste en WebM.');
+    console.warn('No ffmpeg: the video stays in WebM.');
     return webm;
   }
   const mp4 = webm.replace(/\.webm$/, '.mp4');

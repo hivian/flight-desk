@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { atBroker } from '../../../shared/copy.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { deleteJson, errorText, patchJson, postJson } from '../api.ts';
 
 // How long the outcome of an action stays on the chart.
@@ -29,9 +29,9 @@ export function useOrderActions(symbol: string, onOrderSettled: (orderId: string
   return {
     outcome,
     setOutcome,
-    confirmPrice: (orderId: string, price: number) => act(patchJson(orderPath(orderId), { price }), t('Ordre déplacé {where}.', { where: atBroker(simulated) }), () => onOrderSettled(orderId)),
-    cancel: (orderId: string) => act(deleteJson(orderPath(orderId)), t('Ordre supprimé {where}.', { where: atBroker(simulated) }), () => onOrderSettled(orderId)),
-    merge: (fromId: string, intoId: string, qty: number) => act(postJson(`${orderPath(fromId)}/merge`, { into: intoId }), t('Ordres fusionnés : {qty} actions.', { qty })),
-    closePosition: () => act(postJson(`${API.positions}/${encodeURIComponent(symbol)}/close`, {}), t('Position {symbol} clôturée au marché.', { symbol })),
+    confirmPrice: (orderId: string, price: number) => act(patchJson(orderPath(orderId), { price }), t('Order moved {where}.', { where: atBroker(simulated) }), () => onOrderSettled(orderId)),
+    cancel: (orderId: string) => act(deleteJson(orderPath(orderId)), t('Order cancelled {where}.', { where: atBroker(simulated) }), () => onOrderSettled(orderId)),
+    merge: (fromId: string, intoId: string, qty: number) => act(postJson(`${orderPath(fromId)}/merge`, { into: intoId }), t('Orders merged: {qty} shares.', { qty })),
+    closePosition: () => act(postJson(`${API.positions}/${encodeURIComponent(symbol)}/close`, {}), t('{symbol} position closed at market.', { symbol })),
   };
 }

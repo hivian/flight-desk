@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { FundamentalQuarter, Fundamentals } from '../../../shared/schemas.ts';
 
 // Eulerpool's statements of a stock, by ISIN (https://eulerpool.com/developers): the quarters of its income statement,
@@ -51,7 +51,7 @@ export async function fetchJson(url: string, key: string, retryAfterMs = RETRY_A
     await new Promise((wait) => setTimeout(wait, retryAfterMs));
     response = await once();
   }
-  if (!response.ok) throw new Error(t('Eulerpool a répondu {status}.', { status: response.status }));
+  if (!response.ok) throw new Error(t('Eulerpool answered {status}.', { status: response.status }));
   return response.json();
 }
 

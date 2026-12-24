@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { useState } from 'react';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { CLOSE_UNIT_COPY } from '../../../shared/copy.ts';
@@ -20,7 +20,7 @@ type Props = {
 // or the alert removed.
 export function AlertEdit({ alert, ...props }: Props) {
   return (
-    <Dialog open={alert !== null} label={t('Alerte de prix')} onClose={props.onClose} movable className="mt-[18vh] w-[min(400px,calc(100vw-32px))]">
+    <Dialog open={alert !== null} label="Price alert" onClose={props.onClose} movable className="mt-[18vh] w-[min(400px,calc(100vw-32px))]">
       {alert && <AlertForm key={alert.id} alert={alert} {...props} />}
     </Dialog>
   );
@@ -43,40 +43,40 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
       }}
       className="grid gap-4 p-4"
     >
-      <h2 className="font-bold">{t('Alerte {symbol}', { symbol: alert.symbol })}</h2>
+      <h2 className="font-bold">{t('Alert on {symbol}', { symbol: alert.symbol })}</h2>
       <div className="grid gap-1.5">
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">{t('Niveau')}</span>
+          <span className="text-ink-2">Level</span>
           <input autoFocus inputMode="decimal" value={priceText} onChange={(event) => setPriceText(event.target.value)} className="field px-2 py-1 text-right tabular-nums" />
         </label>
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">{t('Message')}</span>
-          <input maxLength={PRICE_ALERT_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('Facultatif')} className="field px-2 py-1" />
+          <span className="text-ink-2">Message</span>
+          <input maxLength={PRICE_ALERT_NOTE_MAX} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Optional" className="field px-2 py-1" />
         </label>
         <label className="grid grid-cols-[80px_minmax(0,1fr)] items-center gap-2">
-          <span className="text-ink-2">{t('Condition')}</span>
+          <span className="text-ink-2">Condition</span>
           <select value={closeUnit ?? ''} onChange={(event) => setCloseUnit(CloseUnit.safeParse(event.target.value).data ?? null)} className="field px-2 py-1">
-            <option value="">{t('Au franchissement')}</option>
+            <option value="">On crossing</option>
             {CLOSE_UNITS.map((unit) => (
               <option key={unit} value={unit}>
-                {t('À la clôture {unit}', { unit: CLOSE_UNIT_COPY[unit] })}
+                {t('On the {unit} close', { unit: CLOSE_UNIT_COPY[unit] })}
               </option>
             ))}
           </select>
         </label>
       </div>
       <fieldset className="grid gap-1.5">
-        <legend className="mb-1.5 text-ink-2">{t('Déclenchement')}</legend>
+        <legend className="mb-1.5 text-ink-2">Trigger</legend>
         {[
-          { value: false, label: t('Unique') },
-          { value: true, label: t('À chaque franchissement') },
+          { value: false, label: 'Once' },
+          { value: true, label: 'Every crossing' },
         ].map((option) => (
           <label key={option.label} className="flex items-center gap-2">
             <input type="radio" name="repeat" checked={repeat === option.value} onChange={() => setRepeat(option.value)} />
             {option.label}
           </label>
         ))}
-        {repeat && closeUnit === null && <p className="text-2xs text-muted">{t('Au plus une fois toutes les 15 min.')}</p>}
+        {repeat && closeUnit === null && <p className="text-2xs text-muted">At most once every 15 min.</p>}
       </fieldset>
       <div className="flex justify-end gap-2">
         <button
@@ -87,13 +87,13 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
           }}
           className="btn btn-danger mr-auto"
         >
-          {t('Supprimer')}
+          Delete
         </button>
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          {t('Annuler')}
+          Cancel
         </button>
         <button type="submit" disabled={price === null} className="btn btn-primary">
-          {t('Enregistrer')}
+          Save
         </button>
       </div>
     </form>

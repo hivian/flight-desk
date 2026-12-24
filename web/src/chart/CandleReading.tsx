@@ -2,7 +2,7 @@ import { useEffect, useState, type RefObject } from 'react';
 import type { Chart, KLineData, Point } from 'klinecharts';
 import { snapToTick, type TickRule } from '../../../shared/risk.ts';
 import { formatPrice } from '../format.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { CANDLE_PANE } from './theme.ts';
 
 type Reading = { bar: KLineData; price: number | null };
@@ -41,11 +41,11 @@ export function CandleReading({ chart, container, tickOf, canAlert, onAlert }: {
   );
   return (
     <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 border-b border-rule bg-panel px-3 py-1 text-2xs">
-      <div role="status" aria-label={t('Bougie choisie')} className="grid grid-cols-2 gap-x-4">
-        {figure(t('Ouv.'), bar.open)}
-        {figure(t('Haut'), bar.high)}
-        {figure(t('Clôt.'), bar.close, bar.close >= bar.open ? 'text-good-ink' : 'text-critical-ink')}
-        {figure(t('Bas'), bar.low)}
+      <div role="status" aria-label="Selected candle" className="grid grid-cols-2 gap-x-4">
+        {figure('Open', bar.open)}
+        {figure('High', bar.high)}
+        {figure('Close', bar.close, bar.close >= bar.open ? 'text-good-ink' : 'text-critical-ink')}
+        {figure('Low', bar.low)}
       </div>
       {canAlert && alertAt !== null && (
         <button
@@ -56,7 +56,7 @@ export function CandleReading({ chart, container, tickOf, canAlert, onAlert }: {
           }}
           className="btn btn-secondary shrink-0 px-2.5 text-2xs"
         >
-          {t('Alerte à {price}', { price: formatPrice(alertAt, tickOf) })}
+          {t('Alert at {price}', { price: formatPrice(alertAt, tickOf) })}
         </button>
       )}
     </div>

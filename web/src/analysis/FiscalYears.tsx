@@ -3,7 +3,7 @@ import { DAY_SHORT_MONTH, formatPct, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { Block, dash } from './performance-pieces.tsx';
 import type { YearReturn } from '../../../shared/performance.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const yearCell = 'px-2 py-2 text-right tabular-nums';
 
@@ -15,21 +15,21 @@ export function FiscalYears({ years, currency }: { years: YearReturn[]; currency
   const thisYear = new Date().getFullYear();
   // The opening year says when the first money came; the current one runs to the last close.
   const span = (y: YearReturn) =>
-    y.start === 0 ? t('ouvert le {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.from)) }) : y.year === thisYear ? t('au {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.to)) }) : null;
+    y.start === 0 ? t('opened on {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.from)) }) : y.year === thisYear ? t('to {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.to)) }) : null;
   return (
-    <Block id="fiscal-years" title={t('Année par année')} lead={t('D’après l’historique Flex d’IBKR.')}>
+    <Block id="fiscal-years" title="Year by year" lead="From IBKR’s Flex history.">
       <div className="overflow-x-auto">
         <table className="w-full border-collapse whitespace-nowrap">
           <thead className="text-2xs text-muted">
             <tr className="border-b border-rule">
-              <th className="py-2 pr-2 text-left font-normal">{t('Année')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Début')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Dépôts')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Retraits')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Fin')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Gain')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Hors trading')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Gain %')}</th>
+              <th className="py-2 pr-2 text-left font-normal">Year</th>
+                          <th className={`${yearCell} font-normal`}>Start</th>
+                          <th className={`${yearCell} font-normal`}>Deposits</th>
+                          <th className={`${yearCell} font-normal`}>Withdrawals</th>
+                          <th className={`${yearCell} font-normal`}>End</th>
+                          <th className={`${yearCell} font-normal`}>Gain</th>
+                          <th className={`${yearCell} font-normal`}>Non-trading</th>
+                          <th className={`${yearCell} font-normal`}>Gain %</th>
               <th className={`${yearCell} font-normal`}>TWR</th>
               <th className={`${yearCell} pr-0 font-normal`}>IRR</th>
             </tr>
@@ -56,14 +56,14 @@ export function FiscalYears({ years, currency }: { years: YearReturn[]; currency
         </table>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-2xs">
-        <dt className="font-bold text-ink">{t('Hors trading')}</dt>
-        <dd className="text-ink-2">{t('Ce que le compte a gagné ou payé sans trade : intérêts de l’emprunt sur marge, dividendes, frais IBKR. Compris dans le gain.')}</dd>
-        <dt className="font-bold text-ink">{t('Gain %')}</dt>
-        <dd className="text-ink-2">{t('Le gain rapporté à ce que tu as engagé : la valeur de début, plus les dépôts, moins les retraits.')}</dd>
+        <dt className="font-bold text-ink">Non-trading</dt>
+        <dd className="text-ink-2">What the account earned or paid without a trade: interest on the margin loan, dividends, IBKR fees. Included in the gain.</dd>
+        <dt className="font-bold text-ink">Gain %</dt>
+        <dd className="text-ink-2">The gain as a share of what you put in: the starting value, plus deposits, minus withdrawals.</dd>
         <dt className="font-bold text-ink">TWR</dt>
-        <dd className="text-ink-2">{t('Les rendements de chaque jour mis bout à bout, sans l’effet des dépôts : le résultat de ton trading.')}</dd>
+        <dd className="text-ink-2">Daily returns chained together, without the effect of deposits: how your trading did.</dd>
         <dt className="font-bold text-ink">IRR</dt>
-        <dd className="text-ink-2">{t('Tient compte de la date des dépôts et des retraits : le résultat de ton argent. Sur l’année, sans annualiser.')}</dd>
+        <dd className="text-ink-2">Counts when you deposited and withdrew: how your money did. Over the year, not annualised.</dd>
       </dl>
     </Block>
   );

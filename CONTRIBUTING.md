@@ -34,7 +34,7 @@ Everything runs on the trader's machine and listens on it only: in Docker on mac
 a service on a Linux machine. [How it works](https://hivian.github.io/flight-desk/#architecture) shows what talks to what.
 
 ```
-shared/   contract between engine and page (zod), risk maths, texts (French source, English in i18n-en.ts)
+shared/   contract between engine and page (zod), risk maths, texts
 engine/   Fastify: routes, live stream (SSE), the trading module (the only writer at the broker),
           SQLite journal, IBKR connector and the Simulation on Alpaca, MCP server for Hermes, the lab
 web/      React + Vite + Tailwind: chart, ticket, views
@@ -64,8 +64,8 @@ database, socket or server, `*.e2e.test.ts` for the browser, `*.paper.test.ts` f
 - **Every environment variable** is read and validated once, in `engine/src/config.ts`.
 - **The journal is insert-only**. Orders, executions and notes are never updated or deleted; the database enforces it
   with triggers. A schema change is a new numbered file in `engine/src/db/migrations/`.
-- **Two languages**. The interface is written in French and translated through `t()` and `msg()`; every new French
-  text needs its English entry in `shared/i18n-en.ts`. A test fails when one is missing.
+- **English only**. A text is written where it is shown; `t()` (`shared/text.ts`) fills in its `{names}`. One with a
+  `{count}` needs its singular in `SINGULAR`.
 - **Safety checks warn, they do not block**, and they are recorded with the order. Do not turn a warning into a silent
   block, and do not remove one.
 - **Comments say why**, not what. Small focused pull requests, titled as a Conventional Commit (`feat(trades): …`,

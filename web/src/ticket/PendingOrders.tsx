@@ -8,7 +8,7 @@ import { formatCount, formatPrice, parseDecimal } from '../format.ts';
 import { Section } from '../ui.tsx';
 import { CancelOrderDialog } from './CancelOrderDialog.tsx';
 import { LineKey } from './PriceField.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type Outcome = { ok: boolean; message: string };
 type Change = (call: () => Promise<void>, done: string, after?: () => void) => void;
@@ -39,7 +39,7 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
   }, [draft]);
   const proposal = draft ?? null;
   const changed = proposal !== null && proposal !== order.price;
-  const label = order.role === 'entry' ? SIDE_COPY[order.action === 'BUY' ? 'LONG' : 'SHORT'].label : order.trail ? t(TRAILING_STOP) : LEVEL_COPY[order.role].label;
+  const label = order.role === 'entry' ? SIDE_COPY[order.action === 'BUY' ? 'LONG' : 'SHORT'].label : order.trail ? TRAILING_STOP : LEVEL_COPY[order.role].label;
   const type = (text: string) => {
     setTyping(text);
     const price = typedPrice(text);
@@ -54,7 +54,7 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
     if (!changed) return;
     onChange(
       () => patchJson(orderUrl(order.id), { price: proposal }),
-      t('{level} passe à {price}.', { level: LEVEL_COPY[order.role].subject, price: formatPrice(proposal, tickOf) }),
+      t('{level} moves to {price}.', { level: LEVEL_COPY[order.role].subject, price: formatPrice(proposal, tickOf) }),
       discard,
     );
   };
@@ -68,19 +68,19 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
       </span>
       {order.price === null ? (
         <>
-          <span className="text-right text-ink-2" title={t("Au marché : il partira à l'ouverture, au cours d'alors")}>{t('au marché')}</span>
+          <span className="text-right text-ink-2" title="At market: it fills at the open, at the price then">at market</span>
           {order.ownedByDesk ? (
-            <button type="button" disabled={busy} title={t('Annule aussi son stop et son objectif')} onClick={() => onAskCancel(order)} className={actionClass}>
-                              {t('Annuler')}
+            <button type="button" disabled={busy} title="Also cancels its stop and target" onClick={() => onAskCancel(order)} className={actionClass}>
+                              Cancel
             </button>
           ) : (
-            <span className="text-2xs text-muted">{t('passé hors du poste (TWS)')}</span>
+            <span className="text-2xs text-muted">placed outside the desk (TWS)</span>
           )}
         </>
       ) : order.ownedByDesk ? (
         <>
           <input
-            aria-label={t('Prix {level}', { level: LEVEL_COPY[order.role].label.toLowerCase() })}
+            aria-label={t('{level} price', { level: LEVEL_COPY[order.role].label.toLowerCase() })}
             inputMode="decimal"
             disabled={busy}
             value={typing ?? formatPrice(proposal ?? order.price, tickOf)}
@@ -96,29 +96,29 @@ function PendingOrder({ order, draft, tickOf, busy, onChange, onDraft, onAskCanc
           {changed ? (
             <span className="flex gap-1">
               <button type="button" disabled={busy} onClick={apply} className={actionClass}>
-                {t('Appliquer')}
+                Apply
               </button>
               <button type="button" disabled={busy} onClick={discard} className={actionClass}>
-                {t('Rétablir')}
+                Revert
               </button>
             </span>
           ) : (
             <button
               type="button"
               disabled={busy}
-              title={order.role === 'entry' ? t('Annule aussi son stop et son objectif') : undefined}
+              title={order.role === 'entry' ? 'Also cancels its stop and target' : undefined}
               onClick={() => onAskCancel(order)}
               className={actionClass}
             >
-              {t('Annuler')}
+              Cancel
             </button>
           )}
         </>
       ) : (
         <>
           <span className="text-right tabular-nums">{formatPrice(order.price, tickOf)}</span>
-          <span className="text-2xs text-muted" title={t("IBKR ne laisse modifier un ordre que depuis l'outil qui l'a passé")}>
-            {t('passé hors du poste (TWS)')}
+          <span className="text-2xs text-muted" title="IBKR only lets you change an order from the tool that placed it">
+            placed outside the desk (TWS)
           </span>
         </>
       )}
@@ -173,7 +173,7 @@ export function PendingOrders({ orders, account, drafts, tickOf, onDraft, cancel
   };
 
   return (
-    <Section title={t('Ordres en attente')}>
+    <Section title="Working orders">
       <ul className="grid gap-1.5">
         {orders.map((order) => (
           <PendingOrder
@@ -192,7 +192,7 @@ export function PendingOrders({ orders, account, drafts, tickOf, onDraft, cancel
         order={asking}
         account={account}
         tickOf={tickOf}
-        onConfirm={(order) => change(() => deleteJson(orderUrl(order.id)), t('Ordre annulé.'))}
+        onConfirm={(order) => change(() => deleteJson(orderUrl(order.id)), 'Order cancelled.')}
         onClose={() => setAsking(null)}
       />
       {outcome && (

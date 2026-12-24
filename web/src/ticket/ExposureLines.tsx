@@ -3,7 +3,7 @@ import type { ListingCurrency } from '../../../shared/schemas.ts';
 import type { ReactNode } from 'react';
 import { formatMoney, formatPct, formatR } from '../format.ts';
 import { Money } from '../Money.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // One figure of an order: its label, its value and what it means against the plan or the capital.
 export function Line({ label, value, hint, strong, warn }: { label: string; value: ReactNode; hint: string; strong?: boolean; warn?: boolean }) {
@@ -31,9 +31,9 @@ export function PositionSize({ notional, pct, currency, local }: { notional: num
   const own = apart && local.fxToBase > 0 ? `${formatMoney(notional / local.fxToBase, local.currency)}, ` : '';
   return (
     <Line
-      label={t('Taille de la position')}
+      label="Position size"
       value={<Money value={notional} currency={currency} />}
-      hint={pct > ON_MARGIN_PCT ? t('({own}{pct} du capital, sur marge)', { own, pct: formatPct(pct, 0) }) : t('({own}{pct} du capital)', { own, pct: formatPct(pct, 0) })}
+      hint={pct > ON_MARGIN_PCT ? t('({own}{pct} of equity, on margin)', { own, pct: formatPct(pct, 0) }) : t('({own}{pct} of equity)', { own, pct: formatPct(pct, 0) })}
       warn={pct > ON_MARGIN_PCT}
     />
   );
@@ -45,8 +45,8 @@ export function ExposureLines({ exposure, currency, local, strongLoss = false }:
   const money = (value: number) => <Money value={value} currency={currency} />;
   return (
     <>
-      <Line label={t('Risque au stop')} value={money(exposure.riskAmount)} hint={t('({pct} du capital)', { pct: formatPct(exposure.riskPct, 2) })} strong={strongLoss} />
-      <Line label={t("Gain à l'objectif")} value={money(exposure.rewardAmount)} hint={`(${formatR(exposure.rewardR)})`} />
+      <Line label="Risk at stop" value={money(exposure.riskAmount)} hint={t('({pct} of equity)', { pct: formatPct(exposure.riskPct, 2) })} strong={strongLoss} />
+      <Line label="Reward at target" value={money(exposure.rewardAmount)} hint={`(${formatR(exposure.rewardR)})`} />
       <PositionSize notional={exposure.notional} pct={exposure.notionalPct} currency={currency} local={local} />
     </>
   );

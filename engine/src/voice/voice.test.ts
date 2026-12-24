@@ -14,7 +14,7 @@ describe('Wyoming events', () => {
   });
 
   it('take their data inline too, as older servers write it', () => {
-    expect(eventReader()(Buffer.from('{"type":"transcript","data":{"text":"bonjour"}}\n'))[0]!.data).toEqual({ text: 'bonjour' });
+    expect(eventReader()(Buffer.from('{"type":"transcript","data":{"text":"hello"}}\n'))[0]!.data).toEqual({ text: 'hello' });
   });
 });
 
@@ -24,19 +24,19 @@ describe('a conversation', () => {
   it('gives Hermes the chart first, then the words in order; unanswered words are not asked twice', () => {
     let now = 0;
     const talks = createConversations(() => now);
-    talks.messages('s', 'graphique', 'bonjour');
-    talks.answered('s', 'salut');
-    talks.messages('s', 'graphique', 'tu es là ?');
+    talks.messages('s', 'chart', 'hello');
+    talks.answered('s', 'hi');
+    talks.messages('s', 'chart', 'are you there?');
     talks.answered('s', '');
-    const messages = talks.messages('s', 'graphique 2', 'et le RSI ?');
+    const messages = talks.messages('s', 'chart 2', 'and the RSI?');
     expect(messages).toEqual([
-      { role: 'system', content: 'graphique 2' },
-      { role: 'user', content: 'bonjour' },
-      { role: 'assistant', content: 'salut' },
-      { role: 'user', content: 'et le RSI ?' },
+      { role: 'system', content: 'chart 2' },
+      { role: 'user', content: 'hello' },
+      { role: 'assistant', content: 'hi' },
+      { role: 'user', content: 'and the RSI?' },
     ]);
     now += 31 * 60_000 + DAY;
-    expect(talks.messages('s', 'g', 'encore')).toHaveLength(2);
+    expect(talks.messages('s', 'g', 'again')).toHaveLength(2);
   });
 });
 

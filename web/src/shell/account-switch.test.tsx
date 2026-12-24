@@ -23,15 +23,15 @@ function engine(onPost: (posted: Posted) => Response | Promise<Response>, sessio
       }
       if (url === API.dataSettings) return json({ news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: false } });
       const told = session();
-      return told === null ? json({ error: 'éteint' }, 502) : json(told);
+      return told === null ? json({ error: 'off' }, 502) : json(told);
     }),
   );
   return posts;
 }
 const settle = (ms = 0) => act(() => vi.advanceTimersByTimeAsync(ms));
 const pick = (name: RegExp) => fireEvent.click(screen.getByRole('menuitemradio', { name, hidden: true }));
-const badge = () => screen.getByRole('button', { name: /Changer de compte/ }).textContent;
-const NEEDS_LOGIN = () => json({ error: 'IBKR attend ton identification.', needsLogin: true }, 409);
+const badge = () => screen.getByRole('button', { name: /Switch account/ }).textContent;
+const NEEDS_LOGIN = () => json({ error: 'IBKR is waiting for your login.', needsLogin: true }, 409);
 const modes = (posts: Posted[]) => posts.map((p) => [p.body.mode, p.body.confirmLive]);
 
 let reload: ReturnType<typeof vi.fn>;
@@ -54,7 +54,7 @@ describe('opening another account', () => {
     await settle();
     pick(/Simulation/);
     await settle();
-    expect(badge()).toBe('Changement…');
+    expect(badge()).toBe('Switching…');
     await settle(2000);
     expect(reload).not.toHaveBeenCalled();
     await settle(1000);
@@ -62,17 +62,17 @@ describe('opening another account', () => {
   });
 
   it('says why an account did not open, the desk still on the one it had', async () => {
-    engine(() => json({ switching: 'sim' }), () => ({ mode: 'paper', switching: null, failure: 'Alpaca refuse ces clés.' }));
+    engine(() => json({ switching: 'sim' }), () => ({ mode: 'paper', switching: null, failure: 'Alpaca refuses these keys.' }));
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
     pick(/Simulation/);
     await settle();
     await settle(1000);
-    expect(screen.getByRole('alert').textContent).toContain('Alpaca refuse ces clés.');
+    expect(screen.getByRole('alert').textContent).toContain('Alpaca refuses these keys.');
     expect(reload).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Fermer le message' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the message' }));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(badge()).toBe('Compte démo');
+    expect(badge()).toBe('Paper account');
   });
 
   it('brings up the login window when IBKR asks for it, and goes through once the trader is in', async () => {
@@ -81,7 +81,7 @@ describe('opening another account', () => {
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
     expect(screen.queryByTestId('gateway')).toBeNull();
-    pick(/Compte réel/);
+    pick(/Live account/);
     await settle();
     expect(screen.getByTestId('gateway')).toBeTruthy();
     await settle(3000);
@@ -98,7 +98,7 @@ describe('opening another account', () => {
     let busy = 1;
     const posts = engine(
       ({ body }) => {
-        if (body.mode === 'paper') return busy-- > 0 ? json({ error: 'Un changement est en cours.', busy: true }, 409) : json({ switching: 'paper' });
+        if (body.mode === 'paper') return busy-- > 0 ? json({ error: 'A switch is under way.', busy: true }, 409) : json({ switching: 'paper' });
         // The first asks for the login; the next is held, as IBKR letting the trader in.
         return posts.length === 1 ? NEEDS_LOGIN() : new Promise<Response>((resolve) => answers.push(resolve));
       },
@@ -106,46 +106,46 @@ describe('opening another account', () => {
     );
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
-    pick(/Compte réel/);
+    pick(/Live account/);
     await settle();
     await settle(3000);
     expect(answers).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Rester en démo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
     expect(screen.queryByTestId('gateway')).toBeNull();
     answers[0]!(json({ switching: 'live' }));
     // Refused while the engine still swaps, asked again: the real account is not left open behind the trader's back.
     await settle(1000);
     await settle(1000);
     expect(modes(posts)).toEqual([['live', true], ['live', true], ['paper', false], ['paper', false]]);
-    expect(badge()).toBe('Changement…');
+    expect(badge()).toBe('Switching…');
   });
 
   it('asks nothing more once the login window is closed with no try under way', async () => {
     const posts = engine(NEEDS_LOGIN);
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
-    pick(/Compte réel/);
+    pick(/Live account/);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Rester en démo' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
     await settle(10_000);
     expect(modes(posts)).toEqual([['live', true]]);
-    expect(badge()).toBe('Compte démo');
+    expect(badge()).toBe('Paper account');
   });
 
   it('closes the IBKR session, and says when it could not', async () => {
     let refused = false;
-    const posts = engine(() => (refused ? json({ error: 'Aucune session IBKR à fermer.' }, 409) : json({})));
+    const posts = engine(() => (refused ? json({ error: 'No IBKR session to close.' }, 409) : json({})));
     const { rerender } = render(<AccountSwitcher mode="live" connected />);
     await settle();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Se déconnecter', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out', hidden: true }));
     await settle();
     expect(posts.map((p) => p.url)).toEqual([API.accountLogout]);
     refused = true;
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Se déconnecter', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Log out', hidden: true }));
     await settle();
-    expect(screen.getByRole('alert').textContent).toContain('Aucune session IBKR à fermer.');
+    expect(screen.getByRole('alert').textContent).toContain('No IBKR session to close.');
     // No session to close on the Simulation.
     rerender(<AccountSwitcher mode="sim" connected />);
-    expect(screen.queryByRole('menuitem', { name: 'Se déconnecter', hidden: true })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Log out', hidden: true })).toBeNull();
   });
 });

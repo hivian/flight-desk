@@ -25,12 +25,12 @@ describe('stopGateway', () => {
 
   it('fails on an IBC refusal', async () => {
     const port = await listening((socket) => socket.end('ERROR Command invalid\n'));
-    await expect(stopGateway('127.0.0.1', port)).rejects.toThrow(/refuse la déconnexion : ERROR Command invalid/);
+    await expect(stopGateway('127.0.0.1', port)).rejects.toThrow(/refuses the logout: ERROR Command invalid/);
   });
 
   it('fails when the relay closes without an answer, IBC not listening yet', async () => {
     const port = await listening((socket) => socket.end());
-    await expect(stopGateway('127.0.0.1', port)).rejects.toThrow(/ne répond pas/);
+    await expect(stopGateway('127.0.0.1', port)).rejects.toThrow(/does not answer/);
   });
 });
 
@@ -39,7 +39,7 @@ describe('stopGateway, silent', () => {
     const sockets: Socket[] = [];
     // Kept open, never answered: the client's own timeout closes it.
     const port = await listening((socket) => sockets.push(socket));
-    await expect(stopGateway('127.0.0.1', port)).rejects.toThrow('ne répond pas');
+    await expect(stopGateway('127.0.0.1', port)).rejects.toThrow('does not answer');
     for (const socket of sockets) socket.destroy();
   }, 10_000);
 });

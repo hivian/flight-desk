@@ -8,7 +8,7 @@ The repository includes its own Hermes instance in `hermes/`. It serves this pro
 
 A job file marked `direct: yes` is delivered as written, with no model, at each run.
 
-The daily signal (`signal-du-jour`) waits for IBKR: every quarter of an hour (:15, :30, :45) from 08:15 to 21:45 on weekdays, Hermes runs its monitor script (`hermes/prompts/scripts/signal-due.py`, header `monitor:`), which asks the desk whether its account is connected to IBKR and whether today's signal is recorded, and keeps its last due line beside it (`scripts/signal-due.state` in Hermes' data). The model runs only when the signal is due, so a quiet tick costs nothing. A run where IBKR stops answering records and posts nothing, and is tried again the next hour. A weekday with no IBKR at all in that window gets no signal.
+The daily signal (`daily-signal`) waits for IBKR: every quarter of an hour (:15, :30, :45) from 08:15 to 21:45 on weekdays, Hermes runs its monitor script (`hermes/prompts/scripts/signal-due.py`, header `monitor:`), which asks the desk whether its account is connected to IBKR and whether today's signal is recorded, and keeps its last due line beside it (`scripts/signal-due.state` in Hermes' data). The model runs only when the signal is due, so a quiet tick costs nothing. A run where IBKR stops answering records and posts nothing, and is tried again the next hour. A weekday with no IBKR at all in that window gets no signal.
 
 A file named `*.local.md` is yours alone: git ignores it and `hermes/setup.sh` applies it like the others, which is where a personal daily message belongs.
 
@@ -46,7 +46,7 @@ The desk supports Claude only. Hermes Agent itself runs on other providers, and 
 | Variable | What it holds |
 |---|---|
 | `HERMES_PROVIDER` | the provider's id, as `docker exec -it flight-desk-hermes hermes model` lists them: `openrouter`, `openai-api`, `custom` for a server of yours… |
-| `HERMES_MODEL` | the model, for every task, as that provider names it (`HERMES_MODEL_ANALYST`, `_DESK`, `_VOICE`: one of its own for a task) |
+| `HERMES_MODEL` | the model, for every task, as that provider names it (`HERMES_MODEL_ANALYST`, `_DESK`: one of its own for a task) |
 | `HERMES_PROVIDER_KEY` | its API key, if it takes one |
 | `HERMES_PROVIDER_URL` | the address of your server, for `custom` (Ollama on the same machine: `http://host.docker.internal:11434/v1`) |
 
@@ -78,7 +78,7 @@ Three webhook routes (alerts, observation review, chart analyses; a fourth for t
          Authorization: "Bearer ${FLIGHT_DESK_MCP_TOKEN}"
    ```
 3. **Observation review**. Route `flight-desk-coach`, with a model and the `flight-desk-coach` skill. Enter its address and secret in Settings. It receives one request at the end of an observation month, and nothing per trade.
-4. **Chart analyses**. Route `flight-desk-analyst`, with a model and the `flight-desk-analyst` skill, bound to the Hermes profile `analyst` that runs on Claude Opus 5.5 at the `high` reasoning effort, the desk's tools loaded with the session (no tool search) (`profile:`, `model:` and `reasoning:` in the route file; `hermes/setup.sh` creates the profile, cloned from the main one, and binds the route; its URL is `/p/analyst/webhooks/flight-desk-analyst`). Enter its address and secret in Settings. Each request of the AI tab goes there with its kind: **standard** (the « Analyse standard » button), where the chart as the trader sees it is the whole brief, its indicators the only ones readable and recorded as they are, its drawings, its unit, its hours and the bars in view; a message typed in the tab when the desk has no `HERMES_API_KEY` (with it, the `desk` profile answers, see « Writing to Hermes »), whose request carries the same screen as the voice's; or **Elliott** (the « Analyse Elliott » button). The skill holds what every analysis needs; the desk gives the rest to the analysis that calls for it: the counting method and the wave rules through `get_wave_reference`, how to judge a business with a fundamental request. An analysis is a reading to test against yours, never a forecast: it says what speaks against its lean, and what would prove it wrong. Hermes answers in the desk language through `record_chart_analysis`, in one shape: the verdict, « En bref », « Niveaux » as price and meaning, « Scénarios », « À surveiller », and the technical reading under « ## Détail », which the engine requires and the desk folds. An Elliott analysis reads and carries the indicators of the chart's « Elliott Wave » template (the EWO, the volume bars, the volume profile, with the trader's settings; the EWO alone without such a template), the engine adding them when the analyst leaves them out, and ends on two scenarios, bullish and bearish, each saved as a drawing set in the object tree for the trader to apply in one click. The AI tab's « Analyse Elliott » button asks for it without a word to type. A wave count on the chart, or a question about waves, is checked against those rules and guidelines: a rule broken makes the count wrong, and says which. Hermes counts from the top down on the market's turns that `get_swings` finds over the whole history, at three degrees, and draws every pattern whole. Before writing, it checks every scenario with `check_wave_counts`: each count is held to every pattern its tool draws (impulse or diagonal, zigzag or flat, and so on), by price and by time, on both the linear and the logarithmic price scales, and comes back with the patterns it fits on each, the rules broken with their ratios, and the guidelines met; a count confirmed on one scale alone is named with its scale, the log one trusted on large or long moves. The engine sets each turn on the high or low of the bar nearby, and refuses a drawn count that fits no pattern, so Hermes counts again. The structure inside each wave is left to Hermes' reading of the reference. A hook of the profile tells the desk when a run is over: an analysis he did not record is closed at once with the reason, no credit left at the provider for one.
+4. **Chart analyses**. Route `flight-desk-analyst`, with a model and the `flight-desk-analyst` skill, bound to the Hermes profile `analyst` that runs on Claude Opus 5.5 at the `high` reasoning effort, the desk's tools loaded with the session (no tool search) (`profile:`, `model:` and `reasoning:` in the route file; `hermes/setup.sh` creates the profile, cloned from the main one, and binds the route; its URL is `/p/analyst/webhooks/flight-desk-analyst`). Enter its address and secret in Settings. Each request of the AI tab goes there with its kind: **standard** (the "Standard analysis" button), where the chart as the trader sees it is the whole brief, its indicators the only ones readable and recorded as they are, its drawings, its unit, its hours and the bars in view; a message typed in the tab when the desk has no `HERMES_API_KEY` (with it, the `desk` profile answers, see "Writing to Hermes"), whose request carries the same screen as the voice's; or **Elliott** (the "Elliott analysis" button). The skill holds what every analysis needs; the desk gives the rest to the analysis that calls for it: the counting method and the wave rules through `get_wave_reference`, how to judge a business with a fundamental request. An analysis is a reading to test against yours, never a forecast: it says what speaks against its lean, and what would prove it wrong. Hermes answers in English through `record_chart_analysis`, in one shape: the verdict, "In brief", "Levels" as price and meaning, "Scenarios", "Watch", and the technical reading under "## Detail", which the engine requires and the desk folds. An Elliott analysis reads and carries the indicators of the chart's "Elliott Wave" template (the EWO, the volume bars, the volume profile, with the trader's settings; the EWO alone without such a template), the engine adding them when the analyst leaves them out, and ends on two scenarios, bullish and bearish, each saved as a drawing set in the object tree for the trader to apply in one click. The AI tab's "Elliott analysis" button asks for it without a word to type. A wave count on the chart, or a question about waves, is checked against those rules and guidelines: a rule broken makes the count wrong, and says which. Hermes counts from the top down on the market's turns that `get_swings` finds over the whole history, at three degrees, and draws every pattern whole. Before writing, it checks every scenario with `check_wave_counts`: each count is held to every pattern its tool draws (impulse or diagonal, zigzag or flat, and so on), by price and by time, on both the linear and the logarithmic price scales, and comes back with the patterns it fits on each, the rules broken with their ratios, and the guidelines met; a count confirmed on one scale alone is named with its scale, the log one trusted on large or long moves. The engine sets each turn on the high or low of the bar nearby, and refuses a drawn count that fits no pattern, so Hermes counts again. The structure inside each wave is left to Hermes' reading of the reference. A hook of the profile tells the desk when a run is over: an analysis he did not record is closed at once with the reason, no credit left at the provider for one.
 5. **Lab**, off for now (`LAB_ENABLED` in `shared/lab.ts`): no Lab view, no `lab_*` tools, and `setup.sh` leaves its route and its daily job out. What follows is how it works once on. Route `flight-desk-trader`, with a model and the `flight-desk-trader` skill. Enter its address and secret in Settings. In the Lab view Hermes trades alone, replaying the real daily history of forty US stocks (harvested from IBKR, or from Alpaca once its keys are set; each run pins its source at creation and plays on it to the end, and `lab_list_runs` and `lab_get_run` give its `barSource` and `companyEvents`) on a ledger of its own, from a capital, within the desk's risk limits (no waiver). Each turn, the engine posts the run's state to this route; Hermes reads and acts through the `lab_*` MCP tools (bars up to the clock, indicators, swings, a screen of the universe, orders, a versioned strategy, notes, drawings) and ends with `lab_end_turn`, saying when to be woken (after so many bars, at a fill, at a level). The run plays on until its cap of turns, a pause, its last day or the end of the history; a turn without an answer in 15 minutes leaves it stuck. The engine enforces the lab's own rules: a review of the statistics every 20 closed trades or after a 5 % fall of the NAV before any new entry, a liquidity floor, no entry in the three days before a report (company events read from Eulerpool by the universe's ISINs, dividends paid to the lab's cash on their ex-date; a run reads only the events known when it was created), IBKR's commissions and a tick of slippage. Nothing of the lab reaches a broker: the `lab_*` tools are the one place Hermes places orders, on the lab's ledger only. From a strategy the lab has proved (60 closed trades, drawdown within 10 %), Hermes may write *proposals* for the paper account (`lab_propose_trade`, the daily job `Propositions Flight Desk` at 15:00 on weekdays, in Hermes' zone: `TZ` of `hermes/.env`): the trader opens one in the ticket, where every guard applies, or dismisses it; a proposal is never an order. The Lab view shows each trade in full (its plan at entry, every stop move and cancel Hermes made, why it left, its result in R with its excursions, and the trade on its chart), each strategy version's rules beside its research note, and where the version stands on the way to proposals.
 
 ## Voice at the desk
@@ -86,17 +86,17 @@ Three webhook routes (alerts, observation review, chart analyses; a fourth for t
 Cmd+E (Ctrl+E on Linux and Windows), on any page, opens a spoken conversation with Hermes about the chart, and is the
 one key of it: press it, talk as long as you need, pauses included, press it again to send, and Hermes answers; pressed
 while he thinks or speaks, it cuts him off and listens. Escape closes the conversation. The voice bar has the same two
-as buttons, and « Parler à Hermes », beside Hermes' bubble on the chart, opens it without a keyboard; the bar then takes
+as buttons, and "Talk to Hermes", beside Hermes' bubble on the chart, opens it without a keyboard; the bar then takes
 its place at the foot of the screen, over the side column, clear of the chart (under the thumb on a phone). A microphone the browser does not give is said plainly: refused, none
 found, or a page reached in plain HTTP over the network (browsers open the microphone only over HTTPS or on localhost). Settings › Hermes turns the voice off, or makes the end of a pause of about a second send your sentence
-instead of the key (« Fin de phrase : au silence »), your voice over Hermes then cutting him off.
+instead of the key (Settings › Hermes, "After a pause"), your voice over Hermes then cutting him off.
 `./setup.sh` sets it up when you say yes to the voice: it starts two speech servers with Hermes (the `voice` profile of
 `hermes/docker-compose.yml`: NVIDIA's Canary 1B v2 to hear you, Kyutai's Pocket TTS to speak, both on the CPU, about
-4 GB of memory, the models downloaded at the first start) and gives the desk the key of Hermes' API. Its voice speaks
-`VOICE_LANGUAGE` of `hermes/.env`, the desk's language, with the voice `VOICE_NAME` (`charles` by default): any voice of
-[Pocket TTS's catalogue](https://huggingface.co/kyutai/tts-voices), each under its own licence. Change them there, run
+4 GB of memory, the models downloaded at the first start) and gives the desk the key of Hermes' API. Its voice is
+`VOICE_NAME` of `hermes/.env` (`charles` by default): any voice of
+[Pocket TTS's catalogue](https://huggingface.co/kyutai/tts-voices), each under its own licence. Change it there, run
 `./setup.sh` again (it gives the voice's name to the desk), then `./desk hermes start`. With the one compose file, set
-`VOICE_LANGUAGE` and `VOICE_NAME` in the `.env` beside it. By hand, the engine needs three things, set in `.env`:
+`VOICE_NAME` in the `.env` beside it. By hand, the engine needs three things, set in `.env`:
 
 - `HERMES_API_KEY`: the key of Hermes' OpenAI-format API (the one in `hermes/.env`). Without it the voice is off.
 - `VOICE_STT`: a [Wyoming](https://github.com/rhasspy/wyoming) speech-to-text server, `host:port` (default
@@ -105,8 +105,7 @@ instead of the key (« Fin de phrase : au silence »), your voice over Hermes th
   [wyoming-piper](https://github.com/rhasspy/wyoming-piper), with `VOICE_NAME` the voice to read with
   (default `charles`, a Pocket TTS voice). A server that takes its text as it streams starts speaking sooner.
 
-The conversation is in the desk's language, English or French: the speech-to-text server is told which, Hermes
-answers in it, and the text-to-speech voice should speak it.
+The conversation is in English: the speech-to-text server is told so, and the text-to-speech voice should speak it.
 
 The page sends each turn as 16 kHz audio, a minute at most (sent as it is when it reaches that), with the chart as you
 see it; the engine transcribes it, in pieces of 15 s at most cut at your pauses (Canary drops words past some 30 s at
@@ -132,7 +131,7 @@ too.
 ## Writing to Hermes, and what he knows of you
 
 A message typed in Hermes' window is answered by the same Hermes as the voice (the `desk` profile), with the same chart
-and the same tools; the buttons « Analyse » still go to the analyst. Without `HERMES_API_KEY`, a typed message goes to
+and the same tools; the analysis buttons still go to the analyst. Without `HERMES_API_KEY`, a typed message goes to
 the analyst as well.
 
 Each exchange, spoken or typed, carries your record on the account: the rules you adopted, the last four weekly reviews
@@ -140,12 +139,6 @@ Each exchange, spoken or typed, carries your record on the account: the rules yo
 limit over 30 days, your day so far and the ticket's own warning on the stock. Before a trade he gives the one objection
 that record or the chart holds, once, then his view; he never argues against an exit or a stop. In discreet mode the
 record reaches him without amounts.
-
-## Home Assistant (optional)
-
-Off until you set it:
-
-- **Hermes in Assist.** The route `flight-desk-voice` runs on the profile `voice` (Claude Haiku, no reasoning), reached through Hermes' OpenAI-format API (`/p/voice/v1`, key `HERMES_API_KEY`): give that address, model and key to Home Assistant's OpenAI-compatible conversation agent. With `HOMEASSISTANT_TOKEN` (a plain user's long-lived token, not an admin's) in `hermes/.env`, the profile also reaches Home Assistant's MCP server and drives what Assist exposes. Your own wording of that profile goes in `hermes/prompts/profiles/voice.local.md`, never committed.
 
 ## What it costs
 
@@ -155,18 +148,17 @@ The desk is free; Hermes is billed by Anthropic, per token, to [your key](#the-c
 |---|---|---|
 | Chart analyses (`analyst`) | each one you ask for | Claude Opus 5.5, high reasoning: the dearest call of the desk |
 | Talking or writing at the desk (`desk`) | each exchange | Claude Sonnet 5.5, no reasoning |
-| Home Assistant voice (`voice`) | each exchange | Claude Haiku 5.5, no reasoning |
 | Coaching and verdicts (`flight-desk-coach`) | each trade closed | the main profile: Claude Opus 5.5 |
 | The lab (`trader`), off for now | each lab session | its profile, cloned from the main one: Claude Opus 5.5 |
-| `signal-du-jour`: the morning's candidates | weekdays, once IBKR answers from 08:15 | the main profile |
+| `daily-signal`: the morning's candidates | weekdays, once IBKR answers from 08:15 | the main profile |
 | `flight-desk-trader-live`: paper trades from a proved strategy | weekdays 15:00 | the main profile |
 | `flight-desk-weekly`: the week's review | Fridays 22:30 | the main profile |
-| `dossiers-flight-desk`: the week ahead's files | Sundays 18:00 | the main profile |
+| `weekly-dossier`: the week ahead's files | Sundays 18:00 | the main profile |
 | Alerts to Discord (`flight-desk`) | each alert | none: delivered as written |
 
 To spend less, in `hermes/.env`, then run `hermes/setup.sh` again:
 
-- `HERMES_JOBS_OFF="signal-du-jour dossiers-flight-desk"`: the scheduled jobs you do not want, by their file's name in `hermes/prompts/jobs` (paused if Hermes has them).
+- `HERMES_JOBS_OFF="daily-signal weekly-dossier"`: the scheduled jobs you do not want, by their file's name in `hermes/prompts/jobs` (paused if Hermes has them).
 - `HERMES_MODEL_ANALYST=claude-sonnet-5-5`, `HERMES_REASONING_ANALYST=medium`: a cheaper model or effort for a route's profile (`ANALYST`, `DESK`, `VOICE`, `TRADER`).
 - `HERMES_MODEL=claude-sonnet-5-5`: the main profile's model.
 

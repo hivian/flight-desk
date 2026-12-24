@@ -31,16 +31,16 @@ describe('the settings of a drawing', () => {
     const onLook = vi.fn<(look: LineLook) => void>();
     const on = spies();
     render(<Held start={DEFAULT_LINE} onLook={onLook}>{(look, change) => <LineSettings look={look} tool="segment" onChange={change} {...on} />}</Held>);
-    fireEvent.change(screen.getByLabelText('Texte'), { target: { value: 'Cassure' } });
-    pick('Position du texte', 'Droite');
-    pick('Côté', 'En dessous');
-    expect(onLook).toHaveBeenLastCalledWith({ text: 'Cassure', textAlign: 'right', textPosition: 'below' });
-    press('Enregistrer par défaut');
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Breakout' } });
+    pick('Text position', 'Right');
+    pick('Side', 'Below');
+    expect(onLook).toHaveBeenLastCalledWith({ text: 'Breakout', textAlign: 'right', textPosition: 'below' });
+    press('Save as default');
     expect(on.onSaveDefault).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status').textContent).toMatch(/Style enregistré pour les prochains tracés/);
-    press('Valider');
+    expect(screen.getByRole('status').textContent).toMatch(/Style saved for the next “.*” drawings\./);
+    press('OK');
     expect([on.onDone.mock.calls.length, on.onCancel.mock.calls.length]).toEqual([1, 0]);
-    press('Annuler');
+    press('Cancel');
     expect(on.onCancel).toHaveBeenCalledTimes(1);
   });
 
@@ -48,12 +48,12 @@ describe('the settings of a drawing', () => {
     const onLook = vi.fn<(look: RectLook) => void>();
     const on = spies();
     render(<Held start={DEFAULT_RECT} onLook={onLook}>{(look, change) => <RectSettings look={look} tool="rect" onChange={change} {...on} />}</Held>);
-    pick('Prolonger le rectangle', 'À droite');
-    fireEvent.change(screen.getByLabelText('Texte'), { target: { value: 'Demande' } });
-    pick('Position du texte', 'Gauche');
-    pick('Hauteur', 'En haut');
-    expect(onLook).toHaveBeenLastCalledWith({ extend: 'right', text: 'Demande', textAlign: 'left', textBaseline: 'top' });
-    press('Valider');
+    pick('Extend the rectangle', 'Right');
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Supply' } });
+    pick('Text position', 'Left');
+    pick('Height', 'Top');
+    expect(onLook).toHaveBeenLastCalledWith({ extend: 'right', text: 'Supply', textAlign: 'left', textBaseline: 'top' });
+    press('OK');
     expect(on.onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -67,31 +67,31 @@ describe('the settings of a drawing', () => {
     fireEvent.click(screen.getByLabelText('±2σ'));
     expect(onLook).toHaveBeenLastCalledWith({ bands: [1] });
     // A drawing with no tool of its own has no default to keep.
-    expect(screen.queryByRole('button', { name: 'Enregistrer par défaut' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save as default' })).toBeNull();
   });
 
   it('of an Elliott wave: its degree, colour, width and path, a template kept and applied', () => {
     const onLook = vi.fn<(look: ElliottLook) => void>();
     const onTemplates = vi.fn();
     const on = spies();
-    const saved: ToolTemplate = { tool: 'elliott', name: 'Primaire', style: { ...DEFAULT_ELLIOTT, degree: 'primary', width: 3 } };
+    const saved: ToolTemplate = { tool: 'elliott', name: 'Primary', style: { ...DEFAULT_ELLIOTT, degree: 'primary', width: 3 } };
     render(
       <Held start={DEFAULT_ELLIOTT} onLook={onLook}>
         {(look, change) => <ElliottSettings look={look} tool="elliottImpulse" onChange={change} templates={[saved]} onTemplates={onTemplates} {...on} />}
       </Held>,
     );
-    fireEvent.change(screen.getByLabelText('Degré'), { target: { value: 'minor' } });
-    pick('Épaisseur de la ligne', '2');
-    fireEvent.click(screen.getByLabelText('Tracer la ligne entre les sommets'));
-    fireEvent.click(screen.getByRole('radio', { name: 'jaune', hidden: true }));
+    fireEvent.change(screen.getByLabelText('Degree'), { target: { value: 'minor' } });
+    pick('Line width', '2');
+    fireEvent.click(screen.getByLabelText('Draw the line between the pivots'));
+    fireEvent.click(screen.getByRole('radio', { name: 'yellow', hidden: true }));
     expect(onLook).toHaveBeenLastCalledWith({ degree: 'minor', width: 2, line: false, color: 'series-2' });
-    fireEvent.click(screen.getByRole('button', { name: 'Primaire', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Primary', hidden: true }));
     expect(onLook).toHaveBeenLastCalledWith(saved.style);
-    fireEvent.click(screen.getByRole('button', { name: 'Valeurs par défaut', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Defaults', hidden: true }));
     expect(onLook).toHaveBeenLastCalledWith(DEFAULT_ELLIOTT);
-    fireEvent.click(screen.getByRole('button', { name: 'Supprimer le modèle Primaire', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete template Primary', hidden: true }));
     expect(onTemplates).toHaveBeenLastCalledWith([]);
-    press('Valider');
+    press('OK');
     expect(on.onDone).toHaveBeenCalledTimes(1);
   });
 });
@@ -114,15 +114,15 @@ describe('the settings of the Fibonacci tools', () => {
 
   it('change a level: shown or not, its ratio typed with a comma, its colour; a ratio half typed changes nothing', () => {
     const { last } = setUp();
-    fireEvent.click(screen.getByLabelText('Afficher le niveau 2,618'));
+    fireEvent.click(screen.getByLabelText('Show level 2.618'));
     expect(last().retracement.levels[8]).toMatchObject({ value: 2.618, visible: true });
-    const ratio = screen.getByLabelText('Ratio du niveau 6') as HTMLInputElement;
-    fireEvent.change(ratio, { target: { value: '0,65' } });
+    const ratio = screen.getByLabelText('Ratio of level 6') as HTMLInputElement;
+    fireEvent.change(ratio, { target: { value: '0.65' } });
     expect(last().retracement.levels[5]!.value).toBe(0.65);
     fireEvent.change(ratio, { target: { value: '' } });
     expect(ratio.value).toBe('');
     expect(last().retracement.levels[5]!.value).toBe(0.65);
-    fireEvent.change(screen.getByLabelText('Couleur du niveau 0 : autre couleur'), { target: { value: '#112233' } });
+    fireEvent.change(screen.getByLabelText('Colour of level 0: other colour'), { target: { value: '#112233' } });
     expect(last().retracement.levels[0]!.color).toBe('#112233');
     // The other tool's settings are its own.
     expect(last().extension).toEqual(DEFAULT_FIB.extension);
@@ -130,11 +130,11 @@ describe('the settings of the Fibonacci tools', () => {
 
   it('change the bands, labels, width and reach, and put back what they were on cancelling', () => {
     const { last, onClose } = setUp();
-    for (const label of ['Fond entre les niveaux', 'Ratios', 'Prix']) fireEvent.click(screen.getByLabelText(label));
-    pick('Prolonger les lignes', 'Des deux côtés');
-    pick('Épaisseur des lignes', '1,5');
+    for (const label of ['Fill between the levels', 'Ratios', 'Price']) fireEvent.click(screen.getByLabelText(label));
+    pick('Extend the lines', 'Both sides');
+    pick('Line width', '1.5');
     expect(last().retracement).toMatchObject({ fill: false, ratios: false, prices: false, extend: 'both', width: 1.5 });
-    press('Annuler');
+    press('Cancel');
     expect(last().retracement).toEqual(DEFAULT_FIB.retracement);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { type TradeSummary } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { errorText, getJson } from '../api.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const REFRESH_MS = 15_000;
 
@@ -19,7 +19,7 @@ export function useTrades() {
           setTrades(loaded);
           setError(null);
         },
-        (failure: unknown) => !cancelled && setError(t('Trades non chargés : {error}', { error: errorText(failure) })),
+        (failure: unknown) => !cancelled && setError(t('Trades not loaded: {error}', { error: errorText(failure) })),
       );
     void load();
     const timer = setInterval(load, REFRESH_MS);

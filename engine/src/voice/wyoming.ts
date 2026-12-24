@@ -1,6 +1,6 @@
 import { connect, type Socket } from 'node:net';
 
-// Wyoming, the protocol of the house's speech servers (Canary for the ears, Pocket TTS for the voice): an event is a
+// Wyoming, the protocol of the speech servers (Canary for the ears, Pocket TTS for the voice): an event is a
 // JSON line, its data in JSON after it when `data_length` says so, then its binary payload (`payload_length`).
 type WyomingEvent = { type: string; data: Record<string, unknown>; payload: Buffer | null };
 
@@ -53,7 +53,7 @@ export function wyoming({ host, port }: WyomingAddress, signal: AbortSignal) {
     nudge();
   });
   socket.on('close', () => {
-    failure ??= new Error(`Wyoming ${host}:${port} a coupé la connexion.`);
+    failure ??= new Error(`Wyoming ${host}:${port} closed the connection.`);
     nudge();
   });
   const abort = () => socket.destroy();

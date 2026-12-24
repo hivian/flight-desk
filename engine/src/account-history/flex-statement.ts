@@ -1,7 +1,7 @@
 import { listingSymbol, type AccountDay } from '../../../shared/schemas.ts';
 import { brokerExecution, type BrokerExecution } from '../broker/gateway.ts';
 import { zonedTime } from '../../../shared/time.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // IBKR's Flex Web Service, read as plain text: its answers are flat XML, one element per row with the values in
 // attributes. ponytail: regular expressions, not an XML parser; one is warranted if a section ever nests values.
@@ -29,7 +29,7 @@ function isoDay(value: string | undefined): string {
   const date = value?.split(';')[0]?.trim() ?? '';
   if (/^\d{8}$/.test(date)) return `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}`;
   if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
-  throw new Error(t('Date « {date} » illisible : règle le format de date du rapport Flex sur yyyyMMdd.', { date }));
+  throw new Error(t('Date “{date}” unreadable: set the Flex report’s date format to yyyyMMdd.', { date }));
 }
 
 // The answer to SendRequest or to a GetStatement still in progress.
@@ -39,7 +39,7 @@ export function readAnswer(xml: string): FlexAnswer {
   if (status === 'Success' && reference) return { status: 'ok', reference };
   const code = tag(xml, 'ErrorCode');
   if (code === IN_PROGRESS) return { status: 'pending' };
-  return { status: 'failed', code, message: tag(xml, 'ErrorMessage') ?? t('réponse inattendue du service Flex') };
+  return { status: 'failed', code, message: tag(xml, 'ErrorMessage') ?? 'unexpected answer from the Flex service' };
 }
 
 // The accounts a statement covers, as IBKR names them.
@@ -58,7 +58,7 @@ const TRADE_CASH: ReadonlySet<string> = new Set(['Commissions', 'Commission Adju
 export function readStatement(xml: string, unknownType: (type: string) => void = () => undefined): AccountDay[] {
   const equity = rows(xml, 'EquitySummaryByReportDateInBase');
   // The section there but empty: days before the account opened.
-  if (equity.length === 0 && !xml.includes('<EquitySummaryInBase')) throw new Error(t('Le rapport Flex n’a pas la section Net Asset Value (NAV) Summary in Base : ajoute-la à la requête.'));
+  if (equity.length === 0 && !xml.includes('<EquitySummaryInBase')) throw new Error('The Flex report lacks the Net Asset Value (NAV) Summary in Base section: add it to the query.');
   const flows = new Map<string, number>();
   const other = new Map<string, number>();
   for (const cash of rows(xml, 'CashTransaction')) {

@@ -6,11 +6,11 @@ import { useTrades } from '../trades/use-trades.ts';
 import { monthCalendar, monthOf, deskDay, shiftMonth, TRADING_DAYS, type CalendarDay, type Month, type Total } from './calendar.ts';
 import { LoadState } from '../ui.tsx';
 import { Block } from './performance-pieces.tsx';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const MONTH_TITLE = dateFormat({ timeZone: 'UTC', month: 'long', year: 'numeric' });
 const DAY_TITLE = dateFormat({ timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
-const WEEKDAYS = [msg('Lun'), msg('Mar'), msg('Mer'), msg('Jeu'), msg('Ven')].slice(0, TRADING_DAYS);
+const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].slice(0, TRADING_DAYS);
 // A column per trading day, then the week's total, which a phone puts under its days.
 const columns = {
   className: 'grid gap-1.5 [grid-template-columns:var(--days)_minmax(0,0.9fr)] max-desk:gap-1 max-desk:[grid-template-columns:var(--days)]',
@@ -28,7 +28,7 @@ function Figures({ total, currency, strong, wraps }: { total: Total; currency: L
       </span>
       <span className="text-2xs text-ink-2 tabular-nums">
         {total.r === null ? '' : `${formatR(total.r, true)}, `}
-        <span className="whitespace-nowrap">{t('{count} trade', { count: total.trades.length })}</span>
+        <span className="whitespace-nowrap">{t('{count} trades', { count: total.trades.length })}</span>
       </span>
     </>
   );
@@ -44,7 +44,7 @@ function DayCell({ day, today, future, selected, currency, onSelect }: DayProps)
       <span className="flex items-center justify-between text-2xs text-muted">
         {day.day}
         {day.bestOfWeek && (
-          <span className="text-warning" title={t('Meilleur jour de la semaine')}>
+          <span className="text-warning" title="Best day of the week">
             ★
           </span>
         )}
@@ -79,19 +79,19 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
   return (
     <Block
       id="calendar"
-      title={t('Calendrier')}
-      lead={t('Le résultat net des trades clôturés chaque jour. Clique sur un jour pour les voir.')}
+      title="Calendar"
+      lead="The net result of the trades closed each day. Click a day to see them."
       controls={
         <div className="flex flex-wrap items-center gap-4">
           <p className="flex items-baseline gap-3">
-            {calendar?.total ? <Figures total={calendar.total} currency={baseCurrency} strong /> : <span className="text-2xs text-ink-2">{t('Aucun trade clôturé ce mois-ci.')}</span>}
+            {calendar?.total ? <Figures total={calendar.total} currency={baseCurrency} strong /> : <span className="text-2xs text-ink-2">No trade closed this month.</span>}
           </p>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label={t('Mois précédent')} onClick={() => go(-1)} className={nav}>
+            <button type="button" aria-label="Previous month" onClick={() => go(-1)} className={nav}>
               ‹
             </button>
             <h3 className="w-36 text-center font-bold text-ink first-letter:uppercase">{MONTH_TITLE.format(Date.UTC(month.year, month.month))}</h3>
-            <button type="button" aria-label={t('Mois suivant')} onClick={() => go(1)} className={nav}>
+            <button type="button" aria-label="Next month" onClick={() => go(1)} className={nav}>
               ›
             </button>
           </div>
@@ -99,16 +99,16 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
       }
     >
       {!calendar ? (
-        <LoadState error={error} waiting={t('Chargement des trades…')} />
+        <LoadState error={error} waiting="Loading the trades…" />
       ) : (
-        <div className="grid gap-1.5" aria-label={t('Calendrier du mois')}>
+        <div className="grid gap-1.5" aria-label="Month calendar">
           <div className={`${columns.className} text-2xs text-muted`} style={columns.style}>
             {WEEKDAYS.map((label) => (
               <span key={label} className="px-2">
-                {t(label)}
+                {label}
               </span>
             ))}
-            <span className="px-2 max-desk:hidden">{t('Semaine')}</span>
+            <span className="px-2 max-desk:hidden">Week</span>
           </div>
           {calendar.weeks.map((week) => (
             <div key={week.days[0]!.date} {...columns}>
@@ -124,7 +124,7 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
                 />
               ))}
               <div className="grid min-h-14 content-center gap-0.5 rounded-control bg-panel px-2 py-1.5 max-desk:col-span-full max-desk:flex max-desk:min-h-0 max-desk:items-baseline max-desk:gap-3">
-                <span className="text-2xs text-muted desk:hidden">{t('Semaine')}</span>
+                <span className="text-2xs text-muted desk:hidden">Week</span>
                 {week.total ? <Figures total={week.total} currency={baseCurrency} /> : <span className="text-2xs text-muted">—</span>}
               </div>
             </div>

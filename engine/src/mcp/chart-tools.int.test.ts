@@ -38,7 +38,7 @@ describe('draw_on_chart, to illustrate what he says', () => {
     const { call, levels } = illustrated();
     await call('draw_on_chart', { symbol: 'AIR', drawings: [level(150)], illustrates: true });
     expect((await call('draw_on_chart', { symbol: 'AIR', drawings: [1, 2, 3, 4, 5].map(level), illustrates: true })).error).toContain('4');
-    expect((await call('draw_on_chart', { symbol: 'AIR', drawings: [{ tool: 'segment', points: [{ time: '2026-11-02', price: 1 }] }], illustrates: true })).error).toContain('Tracé 1');
+    expect((await call('draw_on_chart', { symbol: 'AIR', drawings: [{ tool: 'segment', points: [{ time: '2026-11-02', price: 1 }] }], illustrates: true })).error).toContain('Drawing 1');
     expect(levels()).toEqual([150]);
   });
 });

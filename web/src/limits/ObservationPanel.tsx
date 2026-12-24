@@ -8,7 +8,7 @@ import { NO_VALUE, DAY_MONTH, formatCount, formatPct, formatR, LIMIT_FORMAT } fr
 import { Money } from '../Money.tsx';
 import { Block } from '../analysis/performance-pieces.tsx';
 import type { useEngineData } from '../use-engine.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // Two weeks, a month, two months.
 const DURATIONS = [2 * WEEK_DAYS, OBSERVATION_DAYS.default, 2 * OBSERVATION_DAYS.default];
@@ -30,27 +30,27 @@ function Report({ report, currency }: { report: ObservationReport; currency: Lis
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-2 gap-x-6 gap-y-3 desk:grid-cols-3">
-        <Figure label={t('Ordres envoyés')} value={formatCount(report.orders)} detail={t("{count} au-delà d'une limite", { count: report.ordersBreaching })} />
+        <Figure label="Orders sent" value={formatCount(report.orders)} detail={t('{count} beyond a limit', { count: report.ordersBreaching })} />
         <Figure
-          label={t('Risque par trade')}
+          label="Risk per trade"
           value={report.riskPerTrade.average === null ? NO_VALUE : formatPct(report.riskPerTrade.average, 2)}
-          detail={report.riskPerTrade.max === null ? undefined : t('au plus {pct}', { pct: formatPct(report.riskPerTrade.max, 2) })}
+          detail={report.riskPerTrade.max === null ? undefined : t('at most {pct}', { pct: formatPct(report.riskPerTrade.max, 2) })}
         />
-        <Figure label={t('Journée la plus chargée')} value={t('{count} ordre', { count: report.busiestDay })} />
-        <Figure label={t('Stops déplacés')} value={formatCount(report.stopMoves)} detail={t('{count} annulés', { count: report.stopCancels })} />
+        <Figure label="Busiest day" value={t('{count} orders', { count: report.busiestDay })} />
+        <Figure label="Stops moved" value={formatCount(report.stopMoves)} detail={t('{count} cancelled', { count: report.stopCancels })} />
         <Figure
-          label={t('Trades clôturés')}
+          label="Trades closed"
           value={formatCount(trades.closed)}
-          detail={`${t('{count} gagnant', { count: trades.wins })}, ${t('{count} perdant', { count: trades.losses })}`}
+          detail={`${t('{count} winners', { count: trades.wins })}, ${t('{count} losers', { count: trades.losses })}`}
         />
-        <Figure label={t('Résultat')} value={trades.closed ? <Money value={trades.pnl} currency={currency} signed /> : NO_VALUE} />
+        <Figure label="Result" value={trades.closed ? <Money value={trades.pnl} currency={currency} signed /> : NO_VALUE} />
         <Figure
-          label={t('R moyen')}
+          label="Average R"
           value={trades.averageR === null ? NO_VALUE : formatR(trades.averageR, true)}
-          detail={trades.worstR === null ? undefined : t('pire {r}', { r: formatR(trades.worstR, true) })}
+          detail={trades.worstR === null ? undefined : t('worst {r}', { r: formatR(trades.worstR, true) })}
         />
-        <Figure label={t('Sans décision')} value={formatCount(report.undecided)} />
-        <Figure label={t('Limites modifiées')} value={formatCount(report.limitChanges.length)} />
+        <Figure label="Without a decision" value={formatCount(report.undecided)} />
+        <Figure label="Limits changed" value={formatCount(report.limitChanges.length)} />
       </div>
       {report.breaches.length > 0 && (
         <ul className="grid gap-1 border-t border-rule pt-3">
@@ -58,8 +58,8 @@ function Report({ report, currency }: { report: ObservationReport; currency: Lis
             <li key={breach.kind} className="flex items-baseline justify-between gap-4">
               <span className="text-ink-2">{LIMIT_COPY[breach.kind]}</span>
               <span className="text-2xs tabular-nums text-ink-2">
-                {t('{count} ordre, jusqu’à {worst}', { count: breach.orders, worst: LIMIT_FORMAT[breach.kind](breach.worst) })}
-                <span className="text-muted"> {t('pour {limit}', { limit: LIMIT_FORMAT[breach.kind](breach.limit) })}</span>
+                {t('{count} orders, up to {worst}', { count: breach.orders, worst: LIMIT_FORMAT[breach.kind](breach.worst) })}
+                <span className="text-muted"> {t('for {limit}', { limit: LIMIT_FORMAT[breach.kind](breach.limit) })}</span>
               </span>
             </li>
           ))}
@@ -107,12 +107,12 @@ export function ObservationBanner({ observation }: { observation: Observation })
   return (
     <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-control border-l-2 border-warning bg-panel py-2 pr-2 pl-3">
       <p className="min-w-0 text-ink-2">
-        <span className="font-bold text-ink">{report ? t("Mois d'observation, jour {day} sur {days}", { day: report.day, days: report.days }) : t("Mois d'observation")}</span>
+        <span className="font-bold text-ink">{report ? t('Observation month, day {day} of {days}', { day: report.day, days: report.days }) : 'Observation month'}</span>
         {' · '}
-        {t("Jusqu'au {until}, aucune limite ne bloque d'ordre.", { until: DAY_MONTH.format(active.until) })}
+        {t('Until {until}, no limit blocks an order.', { until: DAY_MONTH.format(active.until) })}
       </p>
       <button type="button" disabled={busy} onClick={() => run(() => deleteJson<ObservationState>(API.observation))} className="btn btn-secondary btn-sm">
-        {t("Arrêter l'observation")}
+        Stop the observation
       </button>
     </div>
   );
@@ -129,26 +129,26 @@ export function ObservationSection({ observation, currency }: { observation: Obs
   const last = state?.last;
   const start = state && !active && (
     <div className="flex items-center gap-2">
-      <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label={t('Durée')} className="field py-0.5 text-2xs">
+      <select value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Duration" className="field py-0.5 text-2xs">
         {DURATIONS.map((d) => (
           <option key={d} value={d}>
-            {t('{days} jours', { days: d })}
+            {t('{days} days', { days: d })}
           </option>
         ))}
       </select>
       <button type="button" disabled={busy} onClick={() => run(() => postJson<ObservationState>(API.observation, { days }))} className="btn btn-secondary btn-sm">
-        {t('Démarrer')}
+        Start
       </button>
     </div>
   );
   return (
     <Block
       id="rules-observation"
-      title={active && report ? t("Mois d'observation, jour {day} sur {days}", { day: report.day, days: report.days }) : t("Mois d'observation")}
+      title={active && report ? t('Observation month, day {day} of {days}', { day: report.day, days: report.days }) : 'Observation month'}
       lead={
         !active && last
-          ? t('Observation du {since} au {until}. Hermes écrit son bilan dans son journal, avec les limites et les règles qu’il te conseille, si « Bilan d’observation » est activé dans Réglages.', { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
-          : t('Pendant ce temps, aucune limite ne bloque : chaque ordre est seulement mesuré. À la fin, Hermes en fait le bilan et te conseille des limites et des règles.')
+          ? t('Observation from {since} to {until}. Hermes writes his review in his journal, with the limits and rules he recommends, if “Observation review” is on in Settings.', { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
+          : 'During this time, no limit blocks: every order is only measured. At the end, Hermes reviews it and recommends limits and rules.'
       }
       controls={start || undefined}
     >

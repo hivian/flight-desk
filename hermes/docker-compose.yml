@@ -3,7 +3,7 @@
 # the dossiers, and speaks on Discord with its own bot. Everything it reads from the project is in ./prompts (skills, routes
 # and jobs, applied by setup.sh); its data (configuration, sessions, memory, cron state) lives in ./data, ignored by git.
 # First start: ./setup.sh, which seeds the configuration, creates the webhook routes and the scheduled jobs, and prints
-# what the desk's Réglages › Hermes view takes (the routes' URLs and secrets, the MCP address).
+# what the desk's Settings › Hermes view takes (the routes' URLs and secrets, the MCP address).
 services:
   hermes:
     image: nousresearch/hermes-agent:latest
@@ -52,8 +52,7 @@ services:
   # speaks Hermes' answer through the second, on the loopback alone. Started with the profile `voice`
   # (COMPOSE_PROFILES=voice in .env, which ../setup.sh writes when asked); the models land in their volumes at the
   # first start (2 GB for speech recognition).
-  # Speech to text: NVIDIA's Canary 1B v2 (int8, CPU, about 2 GB of memory), in the language each request names: the
-  # desk's, English or French.
+  # Speech to text: NVIDIA's Canary 1B v2 (int8, CPU, about 2 GB of memory).
   stt:
     image: rhasspy/wyoming-whisper:3.10.1
     container_name: flight-desk-stt
@@ -72,14 +71,13 @@ services:
       resources:
         limits:
           memory: 3G
-  # Text to speech: Kyutai's Pocket TTS (CPU), the voice VOICE_NAME (charles by default), the model of VOICE_LANGUAGE
-  # (en or fr: the desk's language), and the text streamed in by voice/pocket_tts_streaming.py, which patches this
+  # Text to speech: Kyutai's Pocket TTS (CPU), the voice VOICE_NAME (charles by default), and the text streamed in by voice/pocket_tts_streaming.py, which patches this
   # image's version: keep it pinned. The file is mounted on its own: recreate the container after changing it.
   tts:
     image: ghcr.io/araa47/wyoming_pocket_tts:1.4.11
     container_name: flight-desk-tts
     profiles: [voice]
-    command: python3 /pocket_tts_streaming.py --host 0.0.0.0 --port 10200 --language ${VOICE_LANGUAGE:-en} --voices ${VOICE_NAME:-charles}
+    command: python3 /pocket_tts_streaming.py --host 0.0.0.0 --port 10200 --language en --voices ${VOICE_NAME:-charles}
     volumes:
       - tts-models:/root/.cache
       - ./voice/pocket_tts_streaming.py:/pocket_tts_streaming.py:ro
@@ -100,7 +98,7 @@ volumes:
   tts-models:
 
 # Its own network: the engine's MCP listener binds this network's gateway (HERMES_SUBNET's first address, 172.30.0.1
-# by default), which is the desk's Réglages › Hermes › MCP host.
+# by default), which is the desk's Settings › Hermes › MCP host.
 networks:
   flight-desk:
     name: flight-desk

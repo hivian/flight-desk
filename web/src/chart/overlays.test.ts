@@ -44,31 +44,31 @@ registerPositionOverlay();
 
 describe('event marks', () => {
   it('writes a dividend or a split at the foot of its candle, nothing off screen', () => {
-    const overlay = { extendData: { text: 'D 3,20', tone: 'muted', tokens } };
+    const overlay = { extendData: { text: 'D 3.20', tone: 'muted', tokens } };
     const [mark] = figuresOf(EVENT_MARK_OVERLAY, { coordinates: [{ x: 100, y: 0 }], overlay });
-    expect(mark).toMatchObject({ ignoreEvent: true, attrs: { text: 'D 3,20', x: 100, y: 396 } });
+    expect(mark).toMatchObject({ ignoreEvent: true, attrs: { text: 'D 3.20', x: 100, y: 396 } });
     expect(figuresOf(EVENT_MARK_OVERLAY, { coordinates: [{ x: 900, y: 0 }], overlay })).toEqual([]);
     expect(figuresOf(EVENT_MARK_OVERLAY, { coordinates: [{ x: 10, y: 0 }], overlay: { extendData: { text: 'R', tone: 'good', tokens } } })).toHaveLength(1);
   });
 });
 
 describe('session line', () => {
-  const overlay = { extendData: { tag: 'PRÉ', priceText: '153,20', tokens } };
+  const overlay = { extendData: { tag: 'PRE', priceText: '153.20', tokens } };
   it('draws a dashed line with its tag at the right edge, nothing out of the prices shown', () => {
     const figures = figuresOf(SESSION_LINE_OVERLAY, { coordinates: [{ x: 0, y: 120 }], overlay });
     expect(figures[0]).toMatchObject({ type: 'line', attrs: { coordinates: [{ y: 120 }, { y: 120 }] } });
-    expect(texts(figures)).toEqual(['PRÉ']);
+    expect(texts(figures)).toEqual(['PRE']);
     expect(figuresOf(SESSION_LINE_OVERLAY, { coordinates: [{ x: 0, y: -5 }], overlay })).toEqual([]);
   });
 
   it('tags the axis with its price in the grey of its line, stacked with the others (axis-tags.ts)', () => {
-    expect(sessionLineAxisTags({ ...overlay, points: [{ value: 153.2 }] } as never)).toEqual([{ value: 153.2, text: '153,20', colors: { fill: tokens.muted, ink: tokens.night } }]);
+    expect(sessionLineAxisTags({ ...overlay, points: [{ value: 153.2 }] } as never)).toEqual([{ value: 153.2, text: '153.20', colors: { fill: tokens.muted, ink: tokens.night } }]);
   });
 });
 
 describe('account lines', () => {
   const line = (patch: Record<string, unknown>) => ({
-    extendData: { id: 'o1', kind: 'stop', price: 149, priceText: '149,00', label: 'Stop', pnl: null, orderId: 'o1', editable: true, drafted: false, closable: false, tokens, ...patch },
+    extendData: { id: 'o1', kind: 'stop', price: 149, priceText: '149.00', label: 'Stop', pnl: null, orderId: 'o1', editable: true, drafted: false, closable: false, tokens, ...patch },
   });
 
   it("draws a desk order's line grabbable, with its cancel button, and a drafted one with confirm and discard", () => {
@@ -82,20 +82,20 @@ describe('account lines', () => {
   it('draws the position with its P&L and its close button, an order placed elsewhere without handle', () => {
     const position = figuresOf(ACCOUNT_LINE_OVERLAY, {
       coordinates: [{ x: 0, y: 200 }],
-      overlay: line({ kind: 'position', label: '▲ Long 40', pnl: { text: '+120 €', gain: true }, orderId: null, editable: false, closable: true }),
+      overlay: line({ kind: 'position', label: '▲ Long 40', pnl: { text: '+€120', gain: true }, orderId: null, editable: false, closable: true }),
     });
-    expect(texts(position)).toEqual(['▲ Long 40', '+120 €', 'Solder']);
+    expect(texts(position)).toEqual(['▲ Long 40', '+€120', 'Close']);
     const elsewhere = figuresOf(ACCOUNT_LINE_OVERLAY, { coordinates: [{ x: 0, y: 200 }], overlay: line({ editable: false }) });
     expect(elsewhere.some((f) => f.type === 'rect')).toBe(false);
   });
 
   it('keeps an off-screen line at the edge it went past, pointing there, and tags the axis with its price', () => {
     const above = figuresOf(ACCOUNT_LINE_OVERLAY, { coordinates: [{ x: 0, y: -50 }], overlay: line({}) });
-    expect(texts(above)).toEqual(['▲ Stop 149,00']);
+    expect(texts(above)).toEqual(['▲ Stop 149.00']);
     const below = figuresOf(ACCOUNT_LINE_OVERLAY, { coordinates: [{ x: 0, y: 500 }], overlay: line({}) });
-    expect(texts(below)).toEqual(['▼ Stop 149,00']);
+    expect(texts(below)).toEqual(['▼ Stop 149.00']);
     // On the axis its price, at its line's level; none at the axis' edge, where the pane's tag already waits.
-    expect(accountLineAxisTags({ ...line({}), points: [{ value: 149 }] } as never)).toMatchObject([{ value: 149, text: '149,00', edge: false }]);
+    expect(accountLineAxisTags({ ...line({}), points: [{ value: 149 }] } as never)).toMatchObject([{ value: 149, text: '149.00', edge: false }]);
   });
 });
 
@@ -129,8 +129,8 @@ describe('position box', () => {
     const figures = figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay() });
     const written = texts(figures);
     expect(written).toHaveLength(3);
-    expect(written.some((t) => t!.startsWith('▲ Achat 152,00'))).toBe(true);
-    expect(written.some((t) => t!.includes('actions'))).toBe(true);
+    expect(written.some((t) => t!.startsWith('▲ Buy 152.00'))).toBe(true);
+    expect(written.some((t) => t!.includes('shares'))).toBe(true);
     expect(figures.slice(-3).map((f) => f.key)).toEqual(['grab:target', 'grab:stop', 'grab:entry']);
   });
 
@@ -138,7 +138,7 @@ describe('position box', () => {
     expect(texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay({ figures: false }) }))).toEqual([]);
     const incoherent = { points: pointsFromPlan({ ...plan, stop: 155 }, 1), extendData: data({ info: { prices: false, amounts: false, r: false, percent: false, shares: false } }) };
     // What is wrong with it, in the ticket's words: here a stop over the entry of a purchase.
-    expect(texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: incoherent })).join(' ')).toMatch(/stop doit être sous/i);
+    expect(texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: incoherent })).join(' ')).toMatch(/stop must be below/i);
     expect(figuresOf(POSITION_OVERLAY, { coordinates: coordinates.slice(0, 2), overlay: overlay() })).toEqual([]);
   });
 
@@ -146,27 +146,27 @@ describe('position box', () => {
     const atMarket = { points: pointsFromPlan(plan, 1), extendData: data({ orderType: 'MKT', lastPrice: 153, sizing: { riskPct: 0.5, nav: 100_000, fxToBase: 1, shares: 30 } }) };
     const written = texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: atMarket })).join(' ').replace(/\s/g, ' ');
     // 30 shares at 153 with the stop at 149: 120 € at risk, said at the market.
-    expect(written).toMatch(/au marché ≈ 153,00/);
-    expect(written).toMatch(/120 €/);
+    expect(written).toMatch(/at market ≈ 153\.00/);
+    expect(written).toMatch(/€120/);
   });
 
   it('tells the stop and the target distances in ATR and ADR, none while the volatility is unknown', () => {
     // Entry 152, stop 149 (3 away), target 160 (8 away); ATR 2, ADR 4.
     const written = texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay({ volatility: { atr: 2, adr: 4 } }) })).join(' ');
-    expect(written).toContain('1,5 ATR · 0,75 ADR');
-    expect(written).toContain('4,0 ATR · 2,0 ADR');
+    expect(written).toContain('1.5 ATR · 0.75 ADR');
+    expect(written).toContain('4.0 ATR · 2.0 ADR');
     expect(texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay({ volatility: { atr: 2, adr: null } }) })).join(' ')).not.toContain('ADR');
     expect(texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay() })).join(' ')).not.toContain('ATR');
     // Each shown or not on its own.
     const adrOnly = texts(figuresOf(POSITION_OVERLAY, { coordinates, overlay: overlay({ volatility: { atr: 2, adr: 4 }, info: { ...overlay().extendData.info, atr: false } }) })).join(' ');
-    expect(adrOnly).toContain('0,75 ADR');
+    expect(adrOnly).toContain('0.75 ADR');
     expect(adrOnly).not.toContain('ATR');
   });
 
   it('tags each level on the axis with its price', () => {
     const points = [{ value: 152.004 }, { value: 149 }, { value: 160 }];
     // At its line's level, its price to the tick as the ticket writes it.
-    expect(planAxisTags({ ...overlay(), points } as never).map(({ value, text }) => [value, text])).toEqual([[152.004, '152,00'], [149, '149,00'], [160, '160,00']]);
+    expect(planAxisTags({ ...overlay(), points } as never).map(({ value, text }) => [value, text])).toEqual([[152.004, '152.00'], [149, '149.00'], [160, '160.00']]);
   });
 });
 
@@ -186,9 +186,9 @@ describe('drawing tools', () => {
     const data = Array.from({ length: 10 }, (_, i) => ({ timestamp: i * 3_600_000 }));
     const overlay = { points: [{ value: 100, timestamp: 0, dataIndex: 0 }, { value: 110, timestamp: 5 * 3_600_000 + 30 * 60_000, dataIndex: 5 }] };
     const written = texts(figuresOf('priceRange', { chart: chart(data), overlay, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 290 }] }));
-    expect(written.map((t) => t!.replace(/\s/g, ' '))).toEqual(['+10,00 (+10 %)', '5 bougies, 5 h 30']);
+    expect(written.map((t) => t!.replace(/\s/g, ' '))).toEqual(['+10.00 (+10%)', '5 bars, 5 h 30 min']);
     const days = { points: [{ value: 100, timestamp: 0 }, { value: 90, timestamp: 3 * 86_400_000 }] };
-    expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: days, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 310 }] }))[1]).toMatch(/3 j$/);
+    expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: days, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 310 }] }))[1]).toMatch(/3 d$/);
     const minutes = { points: [{ value: 100, timestamp: 0 }, { value: 100, timestamp: 20 * 60_000 }] };
     expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: minutes, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 300 }] }))[1]).toMatch(/20 min$/);
   });
@@ -205,10 +205,10 @@ describe('drawing tools', () => {
     const line = figures[0] as unknown as { attrs: { coordinates: { x: number; y: number }[] } };
     // From the second bar: its typical price, then weighted with the third's.
     expect(line.attrs.coordinates).toEqual([{ x: 1, y: 10 }, { x: 2, y: (10 * 100 + 13 * 300) / 400 }]);
-    expect(texts(figures)).toEqual(['VWAP ancré']);
+    expect(texts(figures)).toEqual(['Anchored VWAP']);
     // The bands asked for: one deviation each side of the average, named at their end.
     const banded = figuresOf('anchoredVwap', { chart: anchored, xAxis: axis, yAxis: axis, overlay: { points: [{ timestamp: 2, value: 50 }], extendData: { bands: [1] } } });
-    expect(texts(banded)).toEqual(['VWAP ancré', '+1σ', '−1σ']);
+    expect(texts(banded)).toEqual(['Anchored VWAP', '+1σ', '−1σ']);
     const sigma = Math.sqrt(151.75 - 12.25 * 12.25);
     const ends = banded.filter((f) => f.type === 'line').map((f) => (f as unknown as { attrs: { coordinates: { y: number }[] } }).attrs.coordinates.at(-1)!.y);
     expect(ends.map((y) => Number(y.toFixed(6)))).toEqual([12.25, Number((12.25 + sigma).toFixed(6)), Number((12.25 - sigma).toFixed(6))]);
@@ -224,8 +224,8 @@ describe('drawing tools', () => {
   });
 
   it('draws the annotation and the tag so that a click catches them: selected, moved, retyped or deleted', () => {
-    const note = figuresOf('simpleAnnotation', { overlay: { extendData: 'Sommet' }, coordinates: [{ x: 120, y: 200 }] });
-    expect(texts(note)).toEqual(['Sommet']);
+    const note = figuresOf('simpleAnnotation', { overlay: { extendData: 'Top' }, coordinates: [{ x: 120, y: 200 }] });
+    expect(texts(note)).toEqual(['Top']);
     expect(note.some((f) => (f as { ignoreEvent?: boolean }).ignoreEvent)).toBe(false);
     expect(registered.get('simpleAnnotation')!.needDefaultPointFigure).toBe(true);
     const tag = figuresOf('simpleTag', { overlay: { points: [{ value: 150 }] }, coordinates: [{ x: 120, y: 200 }] });
@@ -241,7 +241,7 @@ describe('drawing tools', () => {
     const ray = at('horizontalRayLine', { text: 'Support', textAlign: 'right', textPosition: 'below' }, [{ x: 120, y: 80 }]);
     // Along the stretch drawn, to the pane's right edge.
     expect(ray?.attrs).toMatchObject({ x: 794, y: 86, text: 'Support', align: 'right', baseline: 'top' });
-    const arrow = at('arrow', { text: 'Cassure', textAlign: 'center', textPosition: 'above' }, [{ x: 100, y: 200 }, { x: 300, y: 100 }]);
+    const arrow = at('arrow', { text: 'Breakout', textAlign: 'center', textPosition: 'above' }, [{ x: 100, y: 200 }, { x: 300, y: 100 }]);
     expect(arrow?.attrs).toMatchObject({ x: 200, y: 144, align: 'center', baseline: 'bottom' });
     expect(at('arrow', { text: '', textAlign: 'center', textPosition: 'above' }, [{ x: 100, y: 200 }, { x: 300, y: 100 }])).toBeUndefined();
     const zone = at('rect', { extend: 'none', text: 'Zone', textAlign: 'left', textBaseline: 'top' }, [{ x: 100, y: 50 }, { x: 300, y: 150 }]);
@@ -306,7 +306,7 @@ describe('drawing tools', () => {
     const retracement = figuresOf(FIB_RETRACEMENT, { chart: chart(), yAxis, overlay: { points: [{ value: 100 }, { value: 200 }] }, coordinates: [{ x: 100, y: 300 }, { x: 300, y: 200 }] });
     const shown = DEFAULT_FIB.retracement.levels.filter((l) => l.visible).length;
     expect(retracement.filter((f) => f.type === 'line')).toHaveLength(shown + 1);
-    expect(texts(retracement).some((t) => t!.includes('(161,80)') || t!.includes('(150,00)'))).toBe(true);
+    expect(texts(retracement).some((t) => t!.includes('(161.80)') || t!.includes('(150.00)'))).toBe(true);
     const drawing = figuresOf(FIB_EXTENSION, { chart: chart(), yAxis, overlay: { points: [{ value: 100 }, { value: 200 }] }, coordinates: [{ x: 100, y: 300 }, { x: 300, y: 200 }] });
     expect(drawing).toHaveLength(1);
     const extension = figuresOf(FIB_EXTENSION, {
@@ -373,13 +373,13 @@ describe('drawing tools, at their edges', () => {
     expect(duration(59 * MIN)).toBe('59 min');
     expect(duration(60 * MIN)).toBe('1 h');
     expect(duration(5 * 60 * MIN)).toBe('5 h');
-    expect(duration(23 * 60 * MIN + 59 * MIN)).toBe('23 h 59');
-    expect(duration(5 * 60 * MIN + 5 * MIN)).toBe('5 h 05');
-    expect(duration(24 * 60 * MIN)).toBe('1 j');
+    expect(duration(23 * 60 * MIN + 59 * MIN)).toBe('23 h 59 min');
+    expect(duration(5 * 60 * MIN + 5 * MIN)).toBe('5 h 05 min');
+    expect(duration(24 * 60 * MIN)).toBe('1 d');
     expect(duration(0)).toBe('0 min');
     // Whole days, rounded.
-    expect(duration(2 * 24 * 60 * MIN + 11 * 60 * MIN)).toBe('2 j');
-    expect(duration(2 * 24 * 60 * MIN + 13 * 60 * MIN)).toBe('3 j');
+    expect(duration(2 * 24 * 60 * MIN + 11 * 60 * MIN)).toBe('2 d');
+    expect(duration(2 * 24 * 60 * MIN + 13 * 60 * MIN)).toBe('3 d');
   });
 
   it('measures nothing before its second point or without its prices, and counts the bars from the timestamps read back', () => {
@@ -388,21 +388,21 @@ describe('drawing tools, at their edges', () => {
     expect(figuresOf('priceRange', { chart: chart(data), overlay: { points: [{}, { value: 110 }] }, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 290 }] })).toEqual([]);
     // A point without a timestamp nor an index lands past the last bar: no bar matches.
     const unplaced = { points: [{ value: 100 }, { value: 110, timestamp: 2 * 3_600_000 }] };
-    expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: unplaced, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 290 }] }))[1]).toMatch(/^3 bougies/);
+    expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: unplaced, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 290 }] }))[1]).toMatch(/^3 bars/);
     // A falling move bears no plus, and a one-bar move is said in the singular.
     const down = { points: [{ value: 100, timestamp: 0, dataIndex: 0 }, { value: 95, timestamp: 3_600_000, dataIndex: 1 }] };
-    expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: down, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 305 }] })).map((t) => t!.replace(/\s/g, ' '))).toEqual(['-5,00 (-5 %)', '1 bougie, 1 h']);
+    expect(texts(figuresOf('priceRange', { chart: chart(data), overlay: down, coordinates: [{ x: 10, y: 300 }, { x: 60, y: 305 }] })).map((t) => t!.replace(/\s/g, ' '))).toEqual(['-5.00 (-5%)', '1 bar, 1 h']);
   });
 
   it('tags the axis with the note, or the price to the stock’s precision, on the side the axis reads from', () => {
     const tag = (args: Record<string, unknown>) => figuresOf('simpleTag', args, 'createYAxisFigures');
     const base = { chart: chart([], 3), overlay: { points: [{ value: 150.1234 }], extendData: '' }, coordinates: [{ x: 120, y: 200 }] };
-    expect(tag(base)).toEqual([{ type: 'text', attrs: { x: 800, y: 200, text: '150,123', align: 'right', baseline: 'middle' } }]);
+    expect(tag(base)).toEqual([{ type: 'text', attrs: { x: 800, y: 200, text: '150.123', align: 'right', baseline: 'middle' } }]);
     expect(tag({ ...base, overlay: { ...base.overlay, extendData: 'Pivot' } })[0]!.attrs.text).toBe('Pivot');
     expect(tag({ ...base, yAxis: { isFromZero: () => true } })[0]!.attrs).toMatchObject({ x: 0, align: 'left' });
     expect(tag({ ...base, yAxis: { isFromZero: () => false } })[0]!.attrs).toMatchObject({ x: 800, align: 'right' });
     // Before the stock's tick is known: two decimals.
-    expect(tag({ ...base, chart: chart([], null) })[0]!.attrs.text).toBe('150,12');
+    expect(tag({ ...base, chart: chart([], null) })[0]!.attrs.text).toBe('150.12');
     expect(tag({ ...base, overlay: { points: [] } })[0]!.attrs.text).toBe('');
     expect(tag({ ...base, coordinates: [] })).toEqual([]);
     expect(figuresOf('simpleTag', { ...base, coordinates: [] })).toEqual([]);
@@ -462,7 +462,7 @@ describe('drawing tools, at their edges', () => {
     expect(centre!.attrs.coordinates.map((c) => [c.x, Number((400 - c.y).toFixed(2))])).toEqual([[0, 100], [400, 104.8]]);
     expect(upper!.attrs.coordinates[0]!.y).toBeLessThan(centre!.attrs.coordinates[0]!.y);
     expect(lower!.attrs.coordinates[0]!.y).toBeGreaterThan(centre!.attrs.coordinates[0]!.y);
-    expect(texts(drawn)[0]).toBe('R² 0,84');
+    expect(texts(drawn)[0]).toBe('R² 0.84');
     // Points drawn past the data, or in the other order: clamped and sorted.
     const clamped = figuresOf('regressionChannel', { ...full, overlay: { points: [{ dataIndex: 9 }, { dataIndex: -3 }] } }) as unknown as Line[];
     expect(clamped[1]!.attrs.coordinates.map((c) => c.x)).toEqual([0, 400]);
@@ -471,9 +471,9 @@ describe('drawing tools, at their edges', () => {
   it('draws a retracement’s levels in ratio on a logarithmic axis, in price on a linear one', () => {
     const logAxis = { ...yAxis, name: 'logarithm' };
     const args = (axis: object) => ({ chart: chart(), yAxis: axis, overlay: { points: [{ value: 10 }, { value: 40 }], extendData: { ...DEFAULT_FIB.retracement, fill: false, ratios: false } }, coordinates: [{ x: 100, y: 390 }, { x: 300, y: 360 }] });
-    expect(texts(figuresOf(FIB_RETRACEMENT, args(yAxis)))).toContain('(25,00)');
-    expect(texts(figuresOf(FIB_RETRACEMENT, args(logAxis)))).toContain('(20,00)');
-    expect(texts(figuresOf(FIB_RETRACEMENT, args(logAxis)))).not.toContain('(25,00)');
+    expect(texts(figuresOf(FIB_RETRACEMENT, args(yAxis)))).toContain('(25.00)');
+    expect(texts(figuresOf(FIB_RETRACEMENT, args(logAxis)))).toContain('(20.00)');
+    expect(texts(figuresOf(FIB_RETRACEMENT, args(logAxis)))).not.toContain('(25.00)');
   });
 
   it('draws no retracement without its prices or its axis, and takes the default look when the drawing carries none', () => {
@@ -491,9 +491,9 @@ describe('drawing tools, at their edges', () => {
     const coordinates = [{ x: 100, y: 300 }, { x: 300, y: 200 }];
     const one = { ...DEFAULT_FIB.retracement, levels: [{ value: 0.5, color: '#4caf50', visible: true }, { value: 9, color: '#4caf50', visible: false }], fill: false };
     const drawn = (patch: Partial<typeof one>) => figuresOf(FIB_RETRACEMENT, { chart: chart(), yAxis, overlay: { points: [{ value: 100 }, { value: 200 }], extendData: { ...one, ...patch } }, coordinates });
-    expect(texts(drawn({}))).toEqual(['0,5 (150,00)']);
-    expect(texts(drawn({ prices: false }))).toEqual(['0,5']);
-    expect(texts(drawn({ ratios: false }))).toEqual(['(150,00)']);
+    expect(texts(drawn({}))).toEqual(['0.5 (150.00)']);
+    expect(texts(drawn({ prices: false }))).toEqual(['0.5']);
+    expect(texts(drawn({ ratios: false }))).toEqual(['(150.00)']);
     expect(texts(drawn({ ratios: false, prices: false }))).toEqual([]);
     // The level at 150 lies at y = 250: a one-pixel line sits on the half pixel, a two-pixel one on the whole.
     expect(lines(drawn({ width: 1 }))[1]!.attrs.coordinates[0]!.y).toBe(250.5);
@@ -508,8 +508,8 @@ describe('drawing tools, at their edges', () => {
     const look = { ...DEFAULT_FIB.extension, levels: [{ value: 1, color: '#787b86', visible: true }], fill: false, ratios: false };
     const level = (axis: object) => figuresOf(FIB_EXTENSION, { chart: chart(), yAxis: axis, overlay: { points: [{ value: 10 }, { value: 40 }, { value: 20 }], extendData: look }, coordinates });
     // A to B is 30: the level at 1 lies 30 over C on a linear axis, four times C on a logarithmic one.
-    expect(texts(level(yAxis))).toEqual(['(50,00)']);
-    expect(texts(level({ ...yAxis, name: 'logarithm' }))).toEqual(['(80,00)']);
+    expect(texts(level(yAxis))).toEqual(['(50.00)']);
+    expect(texts(level({ ...yAxis, name: 'logarithm' }))).toEqual(['(80.00)']);
     // The levels run from C over the longer leg (A to B, 200 px).
     expect(lines(level(yAxis))[1]!.attrs.coordinates.map((c) => c.x)).toEqual([350, 550]);
     expect(figuresOf(FIB_EXTENSION, { chart: chart(), yAxis, overlay: { points: [{ value: 10 }] }, coordinates: [{ x: 100, y: 300 }] })).toEqual([]);
@@ -567,7 +567,7 @@ describe('drawing tools, at their edges', () => {
     expect((scrolled[0] as unknown as Line).attrs.coordinates.map((c) => c.x)).toEqual([1, 2]);
     // Both bands: a line and a name each side, twice.
     const banded = draw({ overlay: { points: [{ timestamp: 1 }], extendData: { bands: [1, 2] } } });
-    expect(texts(banded)).toEqual(['VWAP ancré', '+1σ', '−1σ', '+2σ', '−2σ']);
+    expect(texts(banded)).toEqual(['Anchored VWAP', '+1σ', '−1σ', '+2σ', '−2σ']);
     expect(lines(banded)).toHaveLength(5);
   });
 });

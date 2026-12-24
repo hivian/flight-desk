@@ -20,7 +20,7 @@ import {
 import { OrderRefused, type BrokerGateway, type PlacedOrder } from '../broker/gateway.ts';
 import { accountView } from './account-view.ts';
 import { canonicalOrder, type DecisionStore } from './decision-store.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type InvalidOrder =
   | { issue: PlanIssue }
@@ -203,6 +203,6 @@ export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): 
     brokerOrderId: placed.brokerOrderId,
     checks,
     replayed: false,
-    ...(journalError ? { journalWarning: t('Ordre passé, mais pas inscrit au journal : {error}', { error: journalError }) } : {}),
+    ...(journalError ? { journalWarning: t('Order placed, but not written to the journal: {error}', { error: journalError }) } : {}),
   };
 }

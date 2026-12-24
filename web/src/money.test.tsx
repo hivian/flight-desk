@@ -17,7 +17,7 @@ describe('Money', () => {
         </SimulatedAmounts>
       </>,
     );
-    expect(screen.getByText((_, el) => plain(el?.textContent ?? '') === '48 231 €' && el?.tagName === 'SPAN').className).toBe('money');
-    expect(screen.getByText((_, el) => plain(el?.textContent ?? '') === '10 250 €' && el?.tagName === 'SPAN').className).toBe('');
+    expect(screen.getByText((_, el) => plain(el?.textContent ?? '') === '€48,231' && el?.tagName === 'SPAN').className).toBe('money');
+    expect(screen.getByText((_, el) => plain(el?.textContent ?? '') === '€10,250' && el?.tagName === 'SPAN').className).toBe('');
   });
 });

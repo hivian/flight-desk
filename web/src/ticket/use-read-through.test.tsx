@@ -33,13 +33,13 @@ const open = (holds: number) => {
   };
   render(
     <div data-testid="pane" data-read-through ref={measured}>
-      <SendBar blocker={null} ready="Ferme 30 des 30 actions." label="Vendre 30 AIR" mode="paper" submission={submission} onReview={onReview} />
+      <SendBar blocker={null} ready="Closes 30 of the 30 shares." label="Sell 30 AIR" mode="paper" submission={submission} onReview={onReview} />
     </div>,
   );
   const pane = screen.getByTestId('pane');
   return {
     onReview,
-    send: () => screen.getByRole<HTMLButtonElement>('button', { name: /^Vendre 30 AIR/ }),
+    send: () => screen.getByRole<HTMLButtonElement>('button', { name: /^Sell 30 AIR/ }),
     scrollTo: (top: number) => {
       pane.scrollTop = top;
       fireEvent.scroll(pane);
@@ -54,12 +54,12 @@ const open = (holds: number) => {
 it('holds the send button on a phone until the order was scrolled to its end, and says so', () => {
   const { send, scrollTo, onReview } = open(700);
   expect(send().disabled).toBe(true);
-  expect(send().textContent).toContain('Fais défiler jusqu’en bas');
+  expect(send().textContent).toContain('Scroll to the end');
   scrollTo(200);
   fireEvent.click(send());
   expect(onReview).not.toHaveBeenCalled();
   scrollTo(400);
-  expect(send().textContent).toBe('Vendre 30 AIR');
+  expect(send().textContent).toBe('Sell 30 AIR');
   // Back up to change the price: it was read.
   scrollTo(0);
   fireEvent.click(send());

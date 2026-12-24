@@ -70,12 +70,12 @@ describe('bar feed', () => {
   });
 
   it('says why the bars did not load, and forgets an answer for a chart no longer on screen', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'IBKR ne répond pas' }), { status: 503 })));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'IBKR does not answer' }), { status: 503 })));
     await load('init');
-    expect(events.errors).toEqual(['IBKR ne répond pas']);
+    expect(events.errors).toEqual(['IBKR does not answer']);
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
     await load('init');
-    expect(events.errors.at(-1)).toMatch(/le moteur ne répond pas/);
+    expect(events.errors.at(-1)).toMatch(/the engine is not answering\./);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([bar(1, 150)]))));
     current = { ticker: 'TTE', period: FIVE };
     let called = false;

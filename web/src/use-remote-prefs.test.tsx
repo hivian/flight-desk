@@ -44,7 +44,7 @@ describe('useRemotePrefs', () => {
   });
 
   it("seeds the engine with the browser's copy when it holds none", async () => {
-    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : json({ error: 'Aucune préférence sous ce nom.' }, 404))));
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : json({ error: 'No preference under this name.' }, 404))));
     localStorage.setItem('k', JSON.stringify({ n: 3 }));
     const { result } = renderHook(() => useRemotePrefs<Pref>('thing', 'k', () => parse(JSON.parse(localStorage.getItem('k') ?? 'null')), parse));
     await waitFor(() => expect(calls()).toEqual(['GET /api/prefs/thing', 'PUT /api/prefs/thing {"n":3}']));

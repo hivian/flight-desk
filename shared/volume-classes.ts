@@ -1,4 +1,3 @@
-import { msg } from './i18n.ts';
 
 // Volume bars after Leviathan × Tradingriot, rebuilt from the settings it exposes: each bar's volume against its
 // moving average (relative volume) and, for churn, the volume spent per unit of range.
@@ -20,7 +19,7 @@ export type VolumeBarsSettings = {
 // The chart's own hues, so the bars read with the rest of it: high volume in teal (series-4) when rising and red
 // (series-6) when falling, churn in sky blue, low volume in the levels' grey (dimmed), ordinary bars in the market
 // greys of the theme. All are theme tokens, set for each theme. In the order of VOLUME_SLOTS.
-export const VOLUME_SLOTS = [msg('Fort, hausse'), msg('Fort, baisse'), msg('Faible'), msg('Churn, hausse'), msg('Churn, baisse'), msg('Normal, hausse'), msg('Normal, baisse')] as const;
+export const VOLUME_SLOTS = ['High, up', 'High, down', 'Low', 'Churn, up', 'Churn, down', 'Normal, up', 'Normal, down'] as const;
 export const VOLUME_PALETTE = ['series-4', 'series-6', 'level', 'series-3', 'series-3', 'volume-up', 'volume-down'] as const;
 const SLOT: Record<VolumeKind, { up: number; down: number }> = { high: { up: 0, down: 1 }, low: { up: 2, down: 2 }, churn: { up: 3, down: 4 }, normal: { up: 5, down: 6 } };
 export const volumeSlot = (bar: VolumeBar) => SLOT[bar.kind][bar.up ? 'up' : 'down'];

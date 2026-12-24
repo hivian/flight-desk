@@ -10,13 +10,13 @@ import { registerDrawingOverlays } from '../chart/drawing-overlays.ts';
 import { dashStyles, pointsOf, savedLookOf } from '../chart/drawing-look.ts';
 import { FILL_MARK_OVERLAY, registerFillMarkOverlay, type FillMarkData } from '../chart/fill-mark-overlay.ts';
 import { fillMarks } from '../chart/fill-marks.ts';
-import { chartOptions, registerFrenchLocale } from '../chart/theme.ts';
+import { chartOptions } from '../chart/theme.ts';
 import { formatQty, formatQuote } from '../format.ts';
 import { useTheme } from '../theme.ts';
 import { readTokens, type Tokens } from '../tokens.ts';
 import { usePolled } from './use-lab.ts';
 import { planSegments, registerTradePlanOverlay, TRADE_PLAN_OVERLAY, type TradePlanData } from './trade-overlay.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const GROUP = 'lab';
 const CANDLE_PANE = 'candle_pane';
@@ -55,7 +55,6 @@ export function LabChart({ run, symbol, trades, focus }: Props) {
     const element = container.current;
     if (!element) return;
     const read = readTokens();
-    registerFrenchLocale();
     registerDrawingOverlays(read);
     registerFillMarkOverlay();
     registerTradePlanOverlay();
@@ -106,14 +105,14 @@ export function LabChart({ run, symbol, trades, focus }: Props) {
     }
     if (focus?.plan) {
       const segments = planSegments(focus, bars.map((bar) => bar.time), bars.at(-1)?.time ?? clock, {
-        entry: (price) => t('Entrée moyenne {price}', { price: formatQuote(price) }),
+        entry: (price) => t('Average entry {price}', { price: formatQuote(price) }),
         level: (level, price) => {
-          const text = level === 'stop' ? t('Stop {price}', { price: formatQuote(price) }) : t('Objectif {price}', { price: formatQuote(price) });
+          const text = level === 'stop' ? t('Stop {price}', { price: formatQuote(price) }) : t('Target {price}', { price: formatQuote(price) });
           const source = level === 'stop' ? focus.plan!.stopSource : focus.plan!.targetSource;
-          return source === 'risk' || source === 'order' ? `${text} · ${t('reconstitué')}` : text;
+          return source === 'risk' || source === 'order' ? `${text} · rebuilt` : text;
         },
         moved: (price) => `→ ${formatQuote(price)}`,
-        undated: (level, price) => (level === 'stop' ? t('Stop {price}, déplacé à une date non enregistrée', { price: formatQuote(price) }) : t('Objectif {price}, déplacé à une date non enregistrée', { price: formatQuote(price) })),
+        undated: (level, price) => (level === 'stop' ? t('Stop {price}, moved on a date not recorded', { price: formatQuote(price) }) : t('Target {price}, moved on a date not recorded', { price: formatQuote(price) })),
       }).map((segment) => ({ ...segment, from: real(segment.from), to: real(segment.to) }));
       const data: TradePlanData = { segments, tokens };
       // The price scale reaches every level of the plan, not only the bars: a stop under every low stays in sight.
@@ -140,7 +139,7 @@ export function LabChart({ run, symbol, trades, focus }: Props) {
   return (
     <div className={`relative ${focus ? 'h-[min(460px,60vh)]' : 'h-[420px]'} min-h-0 w-full overflow-hidden rounded-control border border-rule`}>
       <div ref={container} className="h-full w-full" />
-      {bars !== null && bars.length === 0 && <p className="absolute inset-0 grid place-items-center text-ink-2">{t('Aucune bougie pour {symbol} dans le labo.', { symbol })}</p>}
+      {bars !== null && bars.length === 0 && <p className="absolute inset-0 grid place-items-center text-ink-2">{t('No bar for {symbol} in the lab.', { symbol })}</p>}
     </div>
   );
 }

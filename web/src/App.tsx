@@ -10,7 +10,6 @@ import { usePriceAlerts } from './use-price-alerts.ts';
 import { downloadImage, type Snapshot } from './chart/snapshot.ts';
 import { SnapshotPreview } from './chart/SnapshotPreview.tsx';
 import { showList } from './api.ts';
-import { syncLanguageWithEngine } from './language.ts';
 import { AnalysisView } from './analysis/AnalysisView.tsx';
 import { Caution } from './shell/Caution.tsx';
 import type { Span } from './chart/price-axis.ts';
@@ -59,7 +58,7 @@ import { useSnapshot } from './chart/use-snapshot.ts';
 import type { AnalysisBridge } from './chart/Chart.tsx';
 import { ObjectsPanel } from './chart/ObjectsPanel.tsx';
 import { useDrawingSets } from './chart/use-drawing-sets.ts';
-import { msg, t, translated } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 import { useIncognito } from './incognito.ts';
 import { useHermesPrefs } from './settings/hermes-prefs.ts';
 import { usePageCommands, useVoice, useVoiceKeys } from './voice/use-voice.ts';
@@ -76,7 +75,7 @@ const FULL_DOCK = 49;
 const SEND_DOCK = 64;
 // How long the ticket stays lit when an order is prepared in it by voice.
 const VOICE_GLOW_MS = 2_400;
-const ASIDE_LABEL: Record<Exclude<Aside, 'news'>, string> = translated({ watchlist: msg('Watchlists'), objects: msg('Objets') });
+const ASIDE_LABEL: Record<Exclude<Aside, 'news'>, string> = { watchlist: 'Watchlists', objects: 'Objects' };
 type Search = { query: string; mode: 'open' | 'add' };
 
 // The foot notice's border tells its kind: a fill or an order sent, a stop hit or a refusal, a price alert reached.
@@ -118,7 +117,7 @@ export function App() {
   // The plan's order type, one for the chart's box and the ticket.
   const [planOrderType, setPlanOrderType] = useState<OrderType>('MKT');
   const [view, setShownView] = useState<View>('chart');
-  // On a phone, one thing at a time: what stands in the chart's place, « Maintenant » first, or the lists' column when
+  // On a phone, one thing at a time: what stands in the chart's place, "Now" first, or the lists' column when
   // asked for (Hermes' page is his window, open); gone once anything else is brought up. On the desk the chart and the
   // column are always there.
   const [front, setFront] = useState<'now' | 'lists' | null>(unknown === null ? 'now' : null);
@@ -150,8 +149,6 @@ export function App() {
   const [search, setSearch] = useState<Search | null>(null);
   const activeList = lists.watchlists?.find((l) => l.id === layout.watchlist) ?? lists.watchlists?.[0] ?? null;
   // Its stocks quoted live by the engine, the others' quotes stopped: IBKR serves an account about 100 lines.
-  // The desk's language, as the engine keeps it, over this browser's copy.
-  useEffect(() => void syncLanguageWithEngine(), []);
   useEffect(() => showList(activeList?.id ?? null), [activeList?.id]);
   const showAside = (aside: Aside) => setLayout((current) => ({ ...current, aside }));
   const aside = layout.aside;
@@ -255,7 +252,7 @@ export function App() {
   // The trade it was about, its line open on a phone.
   const [tradeOpened, setTradeOpened] = useState<string>();
   // Asked by voice, each at its moment: an order alone's shares, a working order's cancel, the ticket lit as it opens.
-  // The stock whose stop alone is prepared, from « Maintenant »: the order's window opens on its price.
+  // The stock whose stop alone is prepared, from "Now": the order's window opens on its price.
   const [stopFor, setStopFor] = useState<string | null>(null);
   const [voiceQty, setVoiceQty] = useState<{ symbol: string; qty: number | null; at: number } | null>(null);
   const [cancelAsked, setCancelAsked] = useState<{ orderId: string; at: number } | null>(null);
@@ -265,7 +262,7 @@ export function App() {
     const off = setTimeout(() => setVoiceGlow(0), VOICE_GLOW_MS);
     return () => clearTimeout(off);
   }, [voiceGlow]);
-  // A link to a block of Réglages from elsewhere on the page: the view, then the block once drawn, kept in view while
+  // A link to a block of Settings from elsewhere on the page: the view, then the block once drawn, kept in view while
   // the blocks above it fill in as their settings arrive.
   // ponytail: kept for a fixed 2 s; watch the loads themselves if a block ever takes longer.
   useEffect(() => {
@@ -292,7 +289,7 @@ export function App() {
   }, [voiceOn, voice, voiceAllowed]);
 
   if (!instrument || !limitConfig) {
-    return <main className="grid h-full place-items-center text-ink-2">{error ?? t('Connexion au moteur…')}</main>;
+    return <main className="grid h-full place-items-center text-ink-2">{error ?? 'Connecting to the engine…'}</main>;
   }
 
   const baseCurrency = account?.baseCurrency ?? DEFAULT_CURRENCY;
@@ -493,7 +490,7 @@ export function App() {
       case 'plan': {
         const { symbol: stock, side, entry, stop, target, riskPct: risk, shares, thesis } = command;
         pickSymbol(stock);
-        openHermesPlan({ side, entry, stop, target, ...(shares ? { shares } : {}) }, { symbol: stock, thesis, invalidation: t('Le stop à {stop}.', { stop }) }, risk);
+        openHermesPlan({ side, entry, stop, target, ...(shares ? { shares } : {}) }, { symbol: stock, thesis, invalidation: t('The stop at {stop}.', { stop }) }, risk);
         return prepared();
       }
       case 'order':
@@ -556,7 +553,7 @@ export function App() {
           // rather than the chart left on the stock before in silence.
           const stock = saved.page.symbol;
           if (stock && instruments.some((i) => i.symbol === stock)) pickSymbol(stock);
-          else if (stock) setFootNotice({ text: t('{symbol} n’est pas suivi par le poste : « {layout} » appliquée sans changer de valeur.', { symbol: stock, layout: saved.name }), tone: 'critical' });
+          else if (stock) setFootNotice({ text: t('The desk does not follow {symbol}: “{layout}” applied, symbol unchanged.', { symbol: stock, layout: saved.name }), tone: 'critical' });
         },
         onRemove: layouts.remove,
       }}
@@ -567,13 +564,13 @@ export function App() {
   );
   // The views beside the chart, each over the whole width.
   const views: Record<Exclude<View, 'chart'>, { label: string; content: () => ReactNode }> = {
-    trades: { label: t('Trades'), content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} quotes={quotes} opened={tradeOpened} /> },
+    trades: { label: 'Trades', content: () => <TradesView baseCurrency={baseCurrency} account={account} instruments={instruments} quotes={quotes} opened={tradeOpened} /> },
     analysis: {
-      label: t('Performance'),
+      label: 'Performance',
       content: () => <AnalysisView baseCurrency={baseCurrency} account={account} />,
     },
     journal: {
-      label: t('Journal'),
+      label: 'Journal',
       content: () => (
         <JournalView
           onSymbol={(stock) => {
@@ -588,21 +585,21 @@ export function App() {
       ),
     },
     lab: {
-      label: t('Labo'),
+      label: 'Lab',
       content: () => (
         <LabView
           // Hermes' proposal from the lab: its plan on the chart and in the ticket, its thesis as the order's decision.
           // At the market it has no entry: the plan takes the midpoint, to be set by the trader.
           onProposal={(proposal) => {
             pickSymbol(proposal.symbol);
-            openHermesPlan({ side: proposal.side, entry: proposal.entry ?? (proposal.stop + proposal.target) / 2, stop: proposal.stop, target: proposal.target }, { symbol: proposal.symbol, thesis: t('Proposition de Hermes (labo, run « {name} », setup {setup}) : {thesis}', { name: proposal.runName, setup: proposal.setup, thesis: proposal.thesis }), invalidation: proposal.invalidation });
+            openHermesPlan({ side: proposal.side, entry: proposal.entry ?? (proposal.stop + proposal.target) / 2, stop: proposal.stop, target: proposal.target }, { symbol: proposal.symbol, thesis: t('Hermes’ proposal (lab, run “{name}”, setup {setup}): {thesis}', { name: proposal.runName, setup: proposal.setup, thesis: proposal.thesis }), invalidation: proposal.invalidation });
             setView('chart');
           }}
         />
       ),
     },
-    settings: { label: t('Réglages'), content: () => <SettingsView /> },
-    limits: { label: t('Règles'), content: () => <LimitsView config={limitConfig} onChanged={replaceLimits} currency={baseCurrency} /> },
+    settings: { label: 'Settings', content: () => <SettingsView /> },
+    limits: { label: 'Rules', content: () => <LimitsView config={limitConfig} onChanged={replaceLimits} currency={baseCurrency} /> },
   };
   const other = view === 'chart' ? null : views[view];
   // The window holds the stop alone while there is a position for it to close.
@@ -645,7 +642,7 @@ export function App() {
         instruments={instruments}
         account={account}
         onPick={pickSymbol}
-        onAddToList={(stock) => (activeList ? lists.add(activeList.id, stock) : Promise.reject(new Error(t('Aucune watchlist.'))))}
+        onAddToList={(stock) => (activeList ? lists.add(activeList.id, stock) : Promise.reject(new Error('No watchlist.')))}
         onClose={() => setSearch(null)}
       />
       <IndicatorSettings {...indicatorPrefs.settings} benchmarks={instruments} />
@@ -663,10 +660,10 @@ export function App() {
       {other && (
         <section aria-label={other.label} className={`relative col-span-2 flex min-h-0 min-w-0 flex-col max-desk:col-span-1 max-desk:col-start-1 max-desk:row-start-2 ${inBook(view) ? 'max-desk:[&_header:has(h1)]:sr-only' : ''}`}>
           <VoiceBar voice={voice} onOpen={setView} />
-          {/* The « Carnet » of a phone: what the desk has as three views, their names in the place of their titles. */}
+          {/* The Journal tab of a phone: what the desk has as three views, their names in the place of their titles. */}
           {phone && inBook(view) && (
             <div className="px-4 pt-3">
-              <Segmented label={t('Carnet')} options={BOOK.map((each) => ({ value: each, label: each !== 'journal' ? views[each].label : notesUnread > 0 ? `${t('Notes')} (${notesUnread})` : t('Notes') }))} value={view} onChange={openView} />
+              <Segmented label="Logbook" options={BOOK.map((each) => ({ value: each, label: each !== 'journal' ? views[each].label : notesUnread > 0 ? `Notes (${notesUnread})` : 'Notes' }))} value={view} onChange={openView} />
             </div>
           )}
           {other.content()}
@@ -674,7 +671,7 @@ export function App() {
       )}
 
       {nowOpen && (
-        <section aria-label={t('Maintenant')} className="col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto">
+        <section aria-label="Now" className="col-start-1 row-start-2 min-h-0 min-w-0 overflow-y-auto">
           <NowView
             account={account}
             quotes={quotes}
@@ -745,12 +742,12 @@ export function App() {
       </main>
 
       <aside
-        aria-label={t('Colonne de droite')}
+        aria-label="Right column"
         className={view === 'chart' ? `relative flex min-h-0 flex-col border-l border-rule bg-aside max-desk:col-start-1 max-desk:row-start-2 max-desk:border-l-0 ${listsOpen ? '' : 'max-desk:hidden'}` : 'hidden'}
       >
         <AsideHandle width={layout.asideWidth} onWidth={(asideWidth) => setLayout((current) => ({ ...current, asideWidth }))} />
         <div className="border-b border-rule px-3 py-2">
-          <Segmented label={t('Colonne de droite')} options={asideOptions} value={aside} onChange={showAside} size="sm" />
+          <Segmented label="Right column" options={asideOptions} value={aside} onChange={showAside} size="sm" />
         </div>
         {aside === 'watchlist' && (
           <WatchlistPanel
@@ -834,7 +831,7 @@ export function App() {
             const { entry, stop, target, invalidation } = analysis.plan;
             openHermesPlan({ side: analysis.bias === 'haussier' ? 'LONG' : 'SHORT', entry, stop, target }, {
               symbol: analysis.symbol,
-              thesis: t('Analyse de Hermes du {when}, biais {bias} : {reading}', { when: DATE_TIME.format(analysis.requestedAt), bias: BIAS_LABEL[analysis.bias], reading: (analysis.answer ?? '').split('\n')[0] ?? '' }),
+              thesis: t('Hermes’ analysis of {when}, {bias} bias: {reading}', { when: DATE_TIME.format(analysis.requestedAt), bias: BIAS_LABEL[analysis.bias], reading: (analysis.answer ?? '').split('\n')[0] ?? '' }),
               invalidation,
             });
           }}
@@ -849,7 +846,7 @@ export function App() {
         modal={false}
         keepMounted
         movable={!phone}
-        label={t('Ordre')}
+        label="Order"
         // Closed by leaving the chart too: its plan stays for the way back.
         onClose={() => setTicketOpen(false)}
         // Beside the rail, over the oldest candles: the price axis and the lines' tags on the right stay free to grab.
@@ -866,17 +863,17 @@ export function App() {
                 <circle cx="2" cy="2" r="1" /><circle cx="2" cy="5" r="1" /><circle cx="2" cy="8" r="1" />
                 <circle cx="6" cy="2" r="1" /><circle cx="6" cy="5" r="1" /><circle cx="6" cy="8" r="1" />
               </svg>
-              {stopAlone ? t('Préparer un stop') : t('Ordre')}
+              {stopAlone ? 'Prepare a stop' : 'Order'}
             </h2>
             {/* Pulled open, the window covers the chart and its price axis. */}
             {phone && lastPrice !== null && (
-              <p aria-label={t('Dernier prix')} className="mr-1 ml-auto font-bold tabular-nums">
+              <p aria-label="Last price" className="mr-1 ml-auto font-bold tabular-nums">
                 {formatPrice(lastPrice, tickOf)}
               </p>
             )}
             <button
               type="button"
-              aria-label={t("Fermer l'ordre")}
+              aria-label="Close the order"
               disabled={unknown !== null}
               onClick={closeTicket}
               className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink disabled:invisible"
@@ -891,7 +888,7 @@ export function App() {
               company={company}
               lastPrice={lastPrice}
               account={account}
-              frozen={engineReachable ? null : t('Moteur injoignable : les cours sont figés et aucun ordre ne part avant son retour.')}
+              frozen={engineReachable ? null : 'Engine unreachable: prices are frozen and no order is sent until it is back.'}
               sizing={sizing}
               limitConfig={limitConfig}
               plan={plan.plan}
@@ -959,12 +956,12 @@ function AsideHandle({ width, onWidth }: { width: number; onWidth: (width: numbe
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label={t('Largeur de la colonne de droite')}
+      aria-label="Right column width"
       aria-valuenow={width}
       aria-valuemin={ASIDE_WIDTH.min}
       aria-valuemax={ASIDE_WIDTH.max}
       tabIndex={0}
-      title={t('Glisse pour changer la largeur, double-clic pour revenir à celle d’origine')}
+      title="Drag to resize, double-click to reset"
       onPointerDown={(event) => {
         const handle = event.currentTarget;
         handle.setPointerCapture(event.pointerId);

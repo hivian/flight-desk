@@ -4,7 +4,7 @@ import { actionOf, roleOf } from '../../../shared/orders.ts';
 import type { Account, OpenPosition, OrderType, PlanLevel, PriceAlert, Side, WorkingOrder } from '../../../shared/schemas.ts';
 import { formatCount, formatMoney, formatPct, formatPrice } from '../format.ts';
 import type { Tokens } from '../tokens.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 // Between the figures of one label.
 export const FIGURE_SEPARATOR = '   ';
 
@@ -64,12 +64,12 @@ export type AccountLineData = AccountLine & { tokens: Tokens };
 type Money = Pick<Account, 'fxToBase' | 'baseCurrency'>;
 
 // The side reads at a glance: a short position must never pass for a long one.
-const positionTag = (qty: number) => `${qty > 0 ? t('▲ Long') : t('▼ Short')} ${formatCount(Math.abs(qty))}`;
+const positionTag = (qty: number) => `${qty > 0 ? '▲ Long' : '▼ Short'} ${formatCount(Math.abs(qty))}`;
 const ORDER_TAG: Record<PlanLevel, (order: WorkingOrder) => string> = {
   // A trailing stop at the level IBKR has moved it to, said as such.
-  stop: (order) => (order.trail ? t(TRAILING_STOP) : LEVEL_COPY.stop.label),
+  stop: (order) => (order.trail ? TRAILING_STOP : LEVEL_COPY.stop.label),
   target: () => LEVEL_COPY.target.label,
-  entry: (order) => (order.action === 'BUY' ? t('Achat') : t('Vente')),
+  entry: (order) => (order.action === 'BUY' ? 'Buy' : 'Sell'),
 };
 
 function pnlAt(position: OpenPosition, mark: number, account: Money) {
@@ -97,9 +97,9 @@ type Input = {
 
 // An alert that triggers at each crossing reads so on its line, one on a bar's close its unit.
 function alertLabel({ repeat, closeUnit }: PriceAlert): string {
-  if (closeUnit === null) return repeat ? t('Alerte récurrente') : t('Alerte');
+  if (closeUnit === null) return repeat ? 'Recurring alert' : 'Alert';
   const unit = CLOSE_UNIT_COPY[closeUnit];
-  return repeat ? t('Alerte récurrente, clôture {unit}', { unit }) : t('Alerte, clôture {unit}', { unit });
+  return repeat ? t('Recurring alert, {unit} close', { unit }) : t('Alert, {unit} close', { unit });
 }
 
 export function accountLines({ symbol, account, lastPrice, tickOf, drafts = {}, previews = [], alerts = [] }: Input): AccountLine[] {

@@ -1,6 +1,6 @@
 import type { LabEquityPoint } from '../../../shared/lab.ts';
 import type { TradeSummary } from '../../../shared/schemas.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { dash } from '../analysis/performance-pieces.tsx';
 
 export type SessionCounter = (from: number, to: number) => number | null;
@@ -22,9 +22,9 @@ export function closedHolds(trades: readonly TradeSummary[], sessions: SessionCo
 }
 
 // How a hold is counted, in the title of every figure that shows one.
-export const HELD_HOW = msg('En séances, de la bougie d’entrée à celle de sortie, comptées sur les bougies du run ; un trade ouvert, jusqu’à l’horloge. 0 : sorti sur sa bougie d’entrée.');
-export const MEAN_HELD_HOW = msg('La moyenne des trades clôturés, en séances de la bougie d’entrée à celle de sortie, comptées sur les bougies du run.');
+export const HELD_HOW = 'In sessions, from the entry bar to the exit bar, counted on the run’s bars; an open trade, up to the clock. 0: out on its entry bar.';
+export const MEAN_HELD_HOW = 'The mean of the closed trades, in sessions from the entry bar to the exit bar, counted on the run’s bars.';
 
 // One decimal, for a mean of sessions.
 export const tenths = (value: number) => Math.round(value * 10) / 10;
-export const sessionsText = (count: number | null) => (count === null ? dash : t('{count} séance', { count }));
+export const sessionsText = (count: number | null) => (count === null ? dash : t('{count} sessions', { count }));

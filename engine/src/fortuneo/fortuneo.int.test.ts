@@ -61,7 +61,7 @@ describe('Fortuneo statements through the routes', () => {
 
     const refused = await post('notes.txt', 'rien à voir');
     expect(refused.statusCode).toBe(400);
-    expect(refused.json().error).toMatch(/notes\.txt n'est pas un relevé \(Fortuneo/);
+    expect(refused.json().error).toMatch(/notes\.txt is not a statement \(Fortuneo/);
     expect((await post('', TITRES)).statusCode).toBe(400);
 
     const [first] = (await app.inject(`${API.statements}/fortuneo`)).json<FortuneoReport>().files;

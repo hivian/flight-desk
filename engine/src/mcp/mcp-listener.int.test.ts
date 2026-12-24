@@ -10,7 +10,6 @@ import { airbusOrder, SIMULATED_NOW } from '../test-fixtures.ts';
 import { canonicalOrder } from '../trading/decision-store.ts';
 import { OrderRequest } from '../../../shared/schemas.ts';
 import { MCP_PATH, RUN_ENDED_PATH } from '../../../shared/api.ts';
-import { setLanguage } from '../../../shared/i18n.ts';
 import { createJournalReader } from '../trades/journal-reader.ts';
 
 const HOST = '127.0.0.1';
@@ -58,21 +57,13 @@ async function connected(): Promise<Client> {
 const json = (result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as unknown;
 
 describe('MCP listener for Hermes', () => {
-  it("tells a client the desk's language at each session, the one to write to the trader in", async () => {
+  it("tells a client at each session to write to the trader in English", async () => {
     desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
-    const french = await connected();
-    expect(french.getInstructions()).toContain('The desk is in French');
-    await french.close();
-    setLanguage('en');
-    try {
-      const english = await connected();
-      expect(english.getInstructions()).toContain('The desk is in English');
-      await english.close();
-    } finally {
-      setLanguage('fr');
-    }
+    const client = await connected();
+    expect(client.getInstructions()).toContain('Write to the trader in English');
+    await client.close();
   });
 
   it('serves the desk to a token holder, offers no order tool, and takes one verdict per trade', async () => {
@@ -99,11 +90,11 @@ describe('MCP listener for Hermes', () => {
     expect(listed).toMatchObject({ baseCurrency: 'EUR', trades: [{ id: 'open-1', openedAt: '2026-11-02 15:00' }] });
 
     // A proposal is not yet a rule: a verdict cannot cite it until the trader adopts it.
-    const proposed = json(await client.callTool({ name: 'propose_rule', arguments: { text: 'Stop posé avant d’envoyer', reason: 'Deux trades sans stop la semaine passée.' } })) as { id: string };
-    const review = { trade_id: 'open-1', verdict: 'plan_followed', reasons: 'Sortie avant la clôture sous 148, thèse tenue.' };
+    const proposed = json(await client.callTool({ name: 'propose_rule', arguments: { text: 'Stop placed before sending', reason: 'Two trades without a stop last week.' } })) as { id: string };
+    const review = { trade_id: 'open-1', verdict: 'plan_followed', reasons: 'Out before the close below 148, thesis held.' };
     expect(await client.callTool({ name: 'record_review', arguments: { ...review, broken_rules: [proposed.id] } })).toMatchObject({ isError: true });
     desk.rules.decide(proposed.id, 'adopted', SIMULATED_NOW);
-    expect(json(await client.callTool({ name: 'list_rules', arguments: {} }))).toMatchObject({ rules: [{ id: proposed.id, status: 'adopted' }], setups: expect.arrayContaining([{ id: 'breakout', name: 'Cassure', retired: false }]) });
+    expect(json(await client.callTool({ name: 'list_rules', arguments: {} }))).toMatchObject({ rules: [{ id: proposed.id, status: 'adopted' }], setups: expect.arrayContaining([{ id: 'breakout', name: 'Breakout', retired: false }]) });
     expect(json(await client.callTool({ name: 'record_review', arguments: { ...review, broken_rules: [proposed.id] } }))).toMatchObject({ recorded: true });
     expect(desk.trades()[0]!.review?.brokenRules).toEqual([proposed.id]);
     expect(await client.callTool({ name: 'record_review', arguments: { ...review, verdict: 'lucky_win' } })).toMatchObject({ isError: true });
@@ -123,7 +114,7 @@ describe('MCP listener for Hermes', () => {
       fetch(`http://${HOST}:${PORT}${RUN_ENDED_PATH}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((answer) => answer.status);
     const [broke, silent, answered] = [asked(), asked(), asked()];
     for (const id of [broke, silent, answered]) desk.analyses.sent(id, delivered(id));
-    desk.analyses.record(answered, { answer: 'Haussier.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW);
+    desk.analyses.record(answered, { answer: 'Bullish.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW);
     expect(await ended({ delivery: delivered(broke), said: '' }, 'wrong')).toBe(401);
     expect(await ended({ said: '' })).toBe(400);
     // A run on something else than an analysis: the weekly review, an alert.
@@ -131,15 +122,15 @@ describe('MCP listener for Hermes', () => {
     expect(told).toEqual([]);
     for (const [id, said] of [[broke, 'Billing or credits exhausted: HTTP 402'], [silent, 'Pick a different model with /model.\n\nProvider said: HTTP 400: not a valid model ID'], [answered, 'Recorded.']] as const) expect(await ended({ delivery: delivered(id), said })).toBe(204);
     expect(told).toEqual([
-      expect.objectContaining({ id: broke, status: 'failed', answer: expect.stringContaining('plus de crédit') }),
-      expect.objectContaining({ id: silent, status: 'failed', answer: 'Hermes s’est arrêté sans analyse : HTTP 400: not a valid model ID' }),
+      expect.objectContaining({ id: broke, status: 'failed', answer: expect.stringContaining('your AI provider is out of credit.') }),
+      expect.objectContaining({ id: silent, status: 'failed', answer: 'Hermes stopped without an analysis: HTTP 400: not a valid model ID' }),
     ]);
-    expect(desk.analyses.get(answered)).toMatchObject({ status: 'done', answer: 'Haussier.' });
+    expect(desk.analyses.get(answered)).toMatchObject({ status: 'done', answer: 'Bullish.' });
   });
 
   it('stays closed until a token exists, and closes again when the settings say so', async () => {
     desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
-    expect(await desk.mcp.apply({ enabled: true, host: HOST, port: PORT })).toMatchObject({ state: 'off', error: expect.stringContaining('jeton') });
+    expect(await desk.mcp.apply({ enabled: true, host: HOST, port: PORT })).toMatchObject({ state: 'off', error: expect.stringContaining('token') });
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     expect(await desk.mcp.apply({ enabled: false, host: HOST, port: PORT })).toMatchObject({ state: 'off', error: null });
@@ -157,7 +148,7 @@ describe('MCP tools for Hermes, each one', () => {
     desk.hermes.setToken(TOKEN);
     await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
     desk.observation.start(30);
-    desk.alertLog.record({ key: 'margin-low', message: 'Réserve de marge basse' }, null, SIMULATED_NOW - 3_600_000);
+    desk.alertLog.record({ key: 'margin-low', message: 'Low margin cushion' }, null, SIMULATED_NOW - 3_600_000);
     const client = await connected();
     const call = async (name: string, args: Record<string, unknown> = {}) => json(await client.callTool({ name, arguments: args }));
 
@@ -169,9 +160,9 @@ describe('MCP tools for Hermes, each one', () => {
     expect(await call('get_company', { symbol: ' air ' })).toEqual(company);
     expect(await call('get_company', { symbol: 'TTE' })).toBeNull();
     expect(await call('get_observation_report')).toMatchObject({ active: true, window: { since: expect.any(String) }, report: { orders: 0, limitChanges: [] } });
-    expect(await call('list_alerts', { days: 1 })).toMatchObject([{ message: 'Réserve de marge basse' }]);
-    expect(await call('record_coaching_note', { kind: 'note', body: 'Trop de trades le vendredi.' })).toMatchObject({ recorded: true, id: expect.any(Number) });
-    expect(await call('list_coaching_notes', { limit: 5 })).toMatchObject([{ kind: 'note', body: 'Trop de trades le vendredi.' }]);
+    expect(await call('list_alerts', { days: 1 })).toMatchObject([{ message: 'Low margin cushion' }]);
+    expect(await call('record_coaching_note', { kind: 'note', body: 'Too many trades on Friday.' })).toMatchObject({ recorded: true, id: expect.any(Number) });
+    expect(await call('list_coaching_notes', { limit: 5 })).toMatchObject([{ kind: 'note', body: 'Too many trades on Friday.' }]);
     await client.close();
   });
 
@@ -197,7 +188,7 @@ describe('MCP tools for Hermes, each one', () => {
     expect((await fetch(`http://${HOST}:${PORT}/elsewhere`, { method: 'POST', headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(404);
     const other = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     other.hermes.setToken(TOKEN);
-    expect(await other.mcp.apply({ enabled: true, host: HOST, port: PORT })).toMatchObject({ state: 'error', error: expect.stringContaining('Écoute impossible') });
+    expect(await other.mcp.apply({ enabled: true, host: HOST, port: PORT })).toMatchObject({ state: 'error', error: expect.stringContaining('Cannot listen on') });
     await other.mcp.close();
   });
 });

@@ -7,17 +7,16 @@ import { PriceField } from '../ticket/PriceField.tsx';
 import { sideOptions, SizeSection } from '../ticket/TicketSections.tsx';
 import { Dialog, Segmented } from '../ui.tsx';
 import { PLAN_FIGURES, type PlanFigure, type PlanInfo } from './chart-prefs.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
 
-const FIGURE_LABEL: Record<PlanFigure, string> = translated({
-  prices: msg('Prix'),
-  amounts: msg('Gain et perte prévus'),
+const FIGURE_LABEL: Record<PlanFigure, string> = {
+  prices: 'Price',
+  amounts: 'Planned gain and loss',
   r: 'R',
-  percent: msg('% depuis l’entrée'),
-  atr: msg('Écart en ATR'),
-  adr: msg('Écart en ADR'),
-  shares: msg('Nombre d’actions'),
-});
+  percent: '% from entry',
+  atr: 'Distance in ATR',
+  adr: 'Distance in ADR',
+  shares: 'Number of shares',
+};
 
 type Props = {
   open: boolean;
@@ -57,7 +56,7 @@ export function PlanSettings({ open, plan, sizing, tickOf, currency, locked, onP
     onClose();
   };
   return (
-    <Dialog open={open && plan !== null && sizing !== null} label={t('Plan de trade')} onClose={cancel} movable className="mt-[8vh] w-[min(420px,calc(100vw-32px))]">
+    <Dialog open={open && plan !== null && sizing !== null} label="Trade plan" onClose={cancel} movable className="mt-[8vh] w-[min(420px,calc(100vw-32px))]">
       {plan && sizing && (
         <form
           onSubmit={(event) => {
@@ -66,9 +65,9 @@ export function PlanSettings({ open, plan, sizing, tickOf, currency, locked, onP
           }}
           className="grid gap-4 p-4"
         >
-          <h2 className="font-bold">{t('Plan de trade')}</h2>
+          <h2 className="font-bold">Trade plan</h2>
           <fieldset disabled={locked} className="grid gap-3">
-            <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={onSideChange} />
+            <Segmented label="Side" options={sideOptions()} value={plan.side} onChange={onSideChange} />
             <div className="grid gap-1.5">
               {LEVELS_TOP_DOWN[plan.side].map((level) => (
                 <PriceField
@@ -87,7 +86,7 @@ export function PlanSettings({ open, plan, sizing, tickOf, currency, locked, onP
             </div>
           </fieldset>
           <fieldset className="grid gap-1.5">
-            <legend className="mb-1.5 font-bold">{t('Infos sur le graphique')}</legend>
+            <legend className="mb-1.5 font-bold">Info on the chart</legend>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
               {PLAN_FIGURES.map((figure) => (
                 <label key={figure} className="flex items-center gap-2 text-ink-2">
@@ -104,10 +103,10 @@ export function PlanSettings({ open, plan, sizing, tickOf, currency, locked, onP
           </fieldset>
           <div className="flex justify-end gap-2">
             <button type="button" onClick={cancel} className="btn btn-secondary">
-              {t('Annuler')}
+              Cancel
             </button>
             <button type="submit" className="btn btn-primary">
-              {t('Valider')}
+              OK
             </button>
           </div>
         </form>

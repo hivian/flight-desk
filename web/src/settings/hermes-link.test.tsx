@@ -23,7 +23,7 @@ const setUp = (part: 'alerts' | 'link', refuse: () => string | null = () => null
       if (url === API.testAlert) return json({});
       if (url === API.mcpToken) {
         settings = { ...settings, mcp: { ...settings.mcp, tokenSet: init!.method === 'POST' } };
-        return json(init!.method === 'POST' ? { token: `jeton-${asked.length}`, settings } : settings);
+        return json(init!.method === 'POST' ? { token: `token-${asked.length}`, settings } : settings);
       }
       if (init?.method === 'PUT') saved.push(JSON.parse(init.body as string));
       return json(settings);
@@ -45,22 +45,22 @@ describe('the link with Hermes', () => {
     const written = vi.fn();
     vi.stubGlobal('navigator', { language: 'fr-FR', languages: ['fr-FR'], clipboard: { writeText: written } });
     const { asked, container } = setUp('link');
-    await screen.findByText('Aucun : la connexion reste fermée.');
+    await screen.findByText('None: the connection stays closed.');
     // The first one takes nothing away: no question.
-    await press('Générer un jeton');
-    expect((screen.getByLabelText('Nouveau jeton') as HTMLInputElement).value).toBe('jeton-1');
-    await press('Copier');
-    expect(written).toHaveBeenCalledWith('jeton-1');
+    await press('Generate a token');
+    expect((screen.getByLabelText('New token') as HTMLInputElement).value).toBe('token-1');
+    await press('Copy');
+    expect(written).toHaveBeenCalledWith('token-1');
 
-    await press('Remplacer le jeton');
+    await press('Replace the token');
     expect(asked).toHaveLength(1);
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Annuler' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     expect(asked).toHaveLength(1);
-    await press('Révoquer');
-    expect(screen.getByText('Hermes perd tout accès au poste.')).toBeTruthy();
-    await press('Révoquer le jeton');
+    await press('Revoke');
+    expect(screen.getByText('Hermes loses all access to the desk.')).toBeTruthy();
+    await press('Revoke the token');
     expect(asked).toEqual([`POST ${API.mcpToken}`, `DELETE ${API.mcpToken}`]);
-    expect(screen.queryByLabelText('Nouveau jeton')).toBeNull();
+    expect(screen.queryByLabelText('New token')).toBeNull();
     // What goes in Hermes' configuration names the variable, never the token.
     expect(container.querySelector('pre')!.textContent).toContain('url: http://172.30.0.1:8652/mcp');
     expect(container.querySelector('pre')!.textContent).toContain('Bearer ${FLIGHT_DESK_MCP_TOKEN}');
@@ -69,11 +69,11 @@ describe('the link with Hermes', () => {
   it('saves its own part, the alerts’ route sent back as stored and a secret left empty kept', async () => {
     const { saved } = setUp('link');
     fireEvent.change(await screen.findByLabelText('Port'), { target: { value: '8700' } });
-    fireEvent.change(screen.getByLabelText('Adresse'), { target: { value: ' 127.0.0.1 ' } });
-    fireEvent.click(screen.getByLabelText(/Envoyer mes questions à Hermes/));
-    fireEvent.change(screen.getAllByLabelText('Adresse du webhook')[0]!, { target: { value: ' http://127.0.0.1:8645/webhooks/analyst ' } });
-    fireEvent.click(screen.getByLabelText(/Demander le bilan à Hermes/));
-    await press('Enregistrer');
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: ' 127.0.0.1 ' } });
+    fireEvent.click(screen.getByLabelText(/Send my questions to Hermes/));
+    fireEvent.change(screen.getAllByLabelText('Webhook address')[0]!, { target: { value: ' http://127.0.0.1:8645/webhooks/analyst ' } });
+    fireEvent.click(screen.getByLabelText(/Ask Hermes for a review when the observation ends/));
+    await press('Save');
     expect(saved).toEqual([
       {
         mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort: 8700,
@@ -83,19 +83,19 @@ describe('the link with Hermes', () => {
         trader: { enabled: false, url: null },
       },
     ]);
-    expect(screen.getByText('Enregistré.')).toBeTruthy();
+    expect(screen.getByText('Saved.')).toBeTruthy();
   });
 
   it('tries the alerts’ route, and says why it failed', async () => {
     let refuse: string | null = null;
     const { asked } = setUp('alerts', () => refuse);
-    await screen.findByRole('button', { name: "Envoyer une alerte d'essai" });
-    await press("Envoyer une alerte d'essai");
+    await screen.findByRole('button', { name: "Send a test alert" });
+    await press("Send a test alert");
     expect(asked).toEqual([`POST ${API.testAlert}`]);
-    expect(screen.getByText('Envoyée : regarde ton salon Discord.')).toBeTruthy();
-    refuse = 'Hermes a répondu 401.';
-    await press("Envoyer une alerte d'essai");
-    await waitFor(() => expect(screen.getByText('Hermes a répondu 401.')).toBeTruthy());
-    expect(screen.queryByText('Envoyée : regarde ton salon Discord.')).toBeNull();
+    expect(screen.getByText('Sent: check your Discord channel.')).toBeTruthy();
+    refuse = 'Hermes answered 401.';
+    await press("Send a test alert");
+    await waitFor(() => expect(screen.getByText('Hermes answered 401.')).toBeTruthy());
+    expect(screen.queryByText('Sent: check your Discord channel.')).toBeNull();
   });
 });

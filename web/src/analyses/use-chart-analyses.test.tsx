@@ -16,7 +16,7 @@ vi.mock('../api.ts', async (importOriginal) => ({
 }));
 
 const analysis = (id: string, symbol: string): ChartAnalysis =>
-  ({ id, symbol, period: '15m', kind: 'standard', question: '', indicators: [], visible: null, status: 'done', answer: 'Lecture.', bias: 'neutre', drawingIds: [] }) as unknown as ChartAnalysis;
+  ({ id, symbol, period: '15m', kind: 'standard', question: '', indicators: [], visible: null, status: 'done', answer: 'Reading.', bias: 'neutral', drawingIds: [] }) as unknown as ChartAnalysis;
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
 
 describe('useChartAnalyses', () => {
@@ -43,7 +43,7 @@ describe('useChartAnalyses', () => {
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         if (init?.method) asked.push(`${init.method} ${url}`);
-        if (refuse) return new Response(JSON.stringify({ error: 'Hermes ne répond pas.' }), { status: 502, headers: { 'content-type': 'application/json' } });
+        if (refuse) return new Response(JSON.stringify({ error: 'Hermes does not answer.' }), { status: 502, headers: { 'content-type': 'application/json' } });
         if (init?.method === 'POST') return json({ ...analysis('new', 'NVDA'), status: 'pending' });
         return init?.method === 'DELETE' ? new Response(null, { status: 204 }) : json([{ ...analysis('a', 'NVDA'), drawingIds: ['d1'] }, { ...analysis('b', 'NVDA'), drawingIds: ['d2', 'd3'] }]);
       }),
@@ -53,11 +53,11 @@ describe('useChartAnalyses', () => {
     const ids = () => result.current.list?.map((a) => a.id);
     const taken = vi.fn();
     refuse = true;
-    const question = { symbol: 'NVDA', period: '15m', kind: 'chat', question: 'Tendance ?', indicators: [], visible: null } as unknown as Parameters<typeof result.current.ask>[0];
+    const question = { symbol: 'NVDA', period: '15m', kind: 'chat', question: 'Trend?', indicators: [], visible: null } as unknown as Parameters<typeof result.current.ask>[0];
     await act(() => result.current.ask(question));
     await act(() => result.current.remove(result.current.list![0]!, taken));
     await act(() => result.current.clear(taken));
-    expect(result.current.error).toBe('Hermes ne répond pas.');
+    expect(result.current.error).toBe('Hermes does not answer.');
     expect(result.current.asking).toBe(false);
     expect(ids()).toEqual(['a', 'b']);
     expect(taken).not.toHaveBeenCalled();

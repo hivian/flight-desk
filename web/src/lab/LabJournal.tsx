@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { LabNote, LabNoteKind, LabRun, LabStrategy, LabTurn } from '../../../shared/lab.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { Block } from '../analysis/performance-pieces.tsx';
 import { dateFormat, type DateFormat } from '../format.ts';
 // The shared formatter, never masked: a turn's cost is no account's money.
@@ -18,7 +18,7 @@ export const DAY: DateFormat = { format: (at) => dateFormat({ timeZone: deskTime
 const SLOW_MS = 15_000;
 const TURNS_SHOWN = 12;
 const REVIEWS_SHOWN = 30;
-const NOTE_KIND: Record<LabNoteKind, string> = translated({ turn: msg('Tour'), review: msg('Revue'), lesson: msg('Leçon') });
+const NOTE_KIND: Record<LabNoteKind, string> = { turn: 'Turn', review: 'Review', lesson: 'Lesson' };
 const TABS = ['turns', 'strategy', 'reviews'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -48,16 +48,16 @@ export function LabJournal({ base, revision, run, sessions, turnCost, controls, 
   const { data: strategies } = usePolled<LabStrategy[]>(`${base}/strategy`, SLOW_MS, revision);
   const { data: reviews } = usePolled<LabNote[]>(`${base}/notes?kind=review,lesson&limit=${REVIEWS_SHOWN}`, SLOW_MS, revision);
   const labels: Record<Tab, string> = {
-    turns: t('Tours · {count}', { count: run.turns }),
-    strategy: t('Stratégie · {version}', { version: run.strategyVersion === 0 ? '—' : `v${run.strategyVersion}` }),
-    reviews: t('Revues et leçons · {count}', { count: reviews?.length ?? 0 }),
+    turns: t('Turns · {count}', { count: run.turns }),
+    strategy: t('Strategy · {version}', { version: run.strategyVersion === 0 ? '—' : `v${run.strategyVersion}` }),
+    reviews: t('Reviews and lessons · {count}', { count: reviews?.length ?? 0 }),
   };
   return (
     <Block
       id="lab-journal"
-      title={t('Le journal de Hermes')}
-      lead={t('Chaque tour avec ce qu’il y a écrit, sa stratégie et ses versions, ses revues et ses leçons.')}
-      controls={<Segmented label={t('Partie du journal')} options={TABS.map((value) => ({ value, label: labels[value] }))} value={tab} onChange={setTab} size="sm" />}
+      title="Hermes’ journal"
+      lead="Each turn with what it wrote in it, its strategy and its versions, its reviews and its lessons."
+      controls={<Segmented label="Part of the journal" options={TABS.map((value) => ({ value, label: labels[value] }))} value={tab} onChange={setTab} size="sm" />}
     >
       {tab === 'turns' && <Turns turns={turns} notes={turnNotes ?? []} run={run} sessions={sessions} turnCost={turnCost} controls={controls} limits={limits} />}
       {tab === 'strategy' && <Strategies strategies={strategies} run={run} />}
@@ -75,12 +75,12 @@ function Turns({ turns, notes, run, sessions, turnCost, controls, limits }: { tu
       {controls}
       <p className="text-2xs text-muted">{limits}</p>
       <p className="text-2xs text-ink-2">
-        {t('{count} tour joué', { count: run.turns })}, {t('≈ {cost} au prix réglé', { cost: formatMoney(run.turns * turnCost, 'EUR') })}
-        {minutesPerTurn !== null && `, ${t('{minutes} min par tour en moyenne', { minutes: minutesPerTurn.toFixed(1) })}`}
-        {`, ${t('{cost} si le plafond est atteint', { cost: formatMoney(run.maxTurns * turnCost, 'EUR') })}`}
+        {t('{count} turns played', { count: run.turns })}, {t('≈ {cost} at the price set', { cost: formatMoney(run.turns * turnCost, 'EUR') })}
+        {minutesPerTurn !== null && `, ${t('{minutes} min a turn on average', { minutes: minutesPerTurn.toFixed(1) })}`}
+        {`, ${t('{cost} if the cap is reached', { cost: formatMoney(run.maxTurns * turnCost, 'EUR') })}`}
       </p>
       {!turns || turns.length === 0 ? (
-        <p className="text-ink-2">{t('Aucun tour joué.')}</p>
+        <p className="text-ink-2">No turn played.</p>
       ) : (
         <ol className="grid gap-2 text-2xs">
           {turns.map((turn, i) => {
@@ -92,11 +92,11 @@ function Turns({ turns, notes, run, sessions, turnCost, controls, limits }: { tu
                 <details open={i === 0}>
                   <summary className="cursor-pointer marker:text-muted">
                     <span className="text-ink-2">
-                      <span className="font-bold text-ink">{t('Tour {n}', { n: turn.n })}</span> · {day(turn.clockStart)}
+                      <span className="font-bold text-ink">{t('Turn {n}', { n: turn.n })}</span> · {day(turn.clockStart)}
                       {turn.clockEnd !== null && turn.clockEnd !== turn.clockStart && ` → ${day(turn.clockEnd)}`}
-                      {ran !== null && <span title={t('Les séances que l’horloge a passées à ce réveil, une par bougie du run.')}>{` · ${t('{count} séance', { count: ran })}`}</span>}
-                      {turn.wake && ` · ${t('réveil')} ${turn.wake.bars !== undefined ? t('{count} séance', { count: turn.wake.bars }) : ''}${turn.wake.onFill ? ` ${t('à l’exécution')}` : ''}${turn.wake.levels?.length ? ` ${t('à un niveau')}` : ''}`}
-                      {turn.endedAt === null && ` · ${t('en cours')}`}
+                      {ran !== null && <span title="The sessions the clock passed on this wake, one per bar of the run.">{` · ${t('{count} sessions', { count: ran })}`}</span>}
+                      {turn.wake && ` · wake ${turn.wake.bars !== undefined ? t('{count} sessions', { count: turn.wake.bars }) : ''}${turn.wake.onFill ? ` on a fill` : ''}${turn.wake.levels?.length ? ` on a level` : ''}`}
+                      {turn.endedAt === null && ` · open`}
                     </span>
                     {turn.summary && <span className="mt-0.5 block max-w-prose text-ink">{turn.summary}</span>}
                   </summary>
@@ -108,17 +108,17 @@ function Turns({ turns, notes, run, sessions, turnCost, controls, limits }: { tu
                     ))}
                     {turn.events.length > 0 && (
                       <div className="grid gap-0.5">
-                        <p className="text-muted">{t('Pendant le réveil')}</p>
+                        <p className="text-muted">During the wake</p>
                         <ul className="grid gap-0.5 text-ink-2">
                           {turn.events.map((e, j) => (
                             <li key={j}>
-                              {t('{label} :', { label: day(e.at) })} {e.text}
+                              {t('{label}:', { label: day(e.at) })} {e.text}
                             </li>
                           ))}
                         </ul>
                       </div>
                     )}
-                    {written.length === 0 && turn.events.length === 0 && <p className="text-muted">{t('Rien d’autre à ce tour.')}</p>}
+                    {written.length === 0 && turn.events.length === 0 && <p className="text-muted">Nothing else in this turn.</p>}
                   </div>
                 </details>
               </li>
@@ -131,13 +131,13 @@ function Turns({ turns, notes, run, sessions, turnCost, controls, limits }: { tu
 }
 
 function Strategies({ strategies, run }: { strategies: LabStrategy[] | null; run: LabRun }) {
-  if (!strategies || strategies.length === 0) return <p className="text-ink-2">{t('Pas encore de stratégie : Hermes l’écrit à son premier tour.')}</p>;
+  if (!strategies || strategies.length === 0) return <p className="text-ink-2">No strategy yet: Hermes writes it on its first turn.</p>;
   const [current, ...before] = strategies;
   return (
     <div className="grid gap-4">
       <article className="grid gap-3">
         <p className="text-2xs text-muted">
-          <span className="font-bold text-ink-2">{t('v{version}, en vigueur', { version: current!.version })}</span>, {DAY.format(realTime(run, current!.writtenAt))} — {current!.reason}
+          <span className="font-bold text-ink-2">{t('v{version}, in force', { version: current!.version })}</span>, {DAY.format(realTime(run, current!.writtenAt))} — {current!.reason}
         </p>
         <Version strategy={current!} />
       </article>
@@ -165,8 +165,8 @@ function Strategies({ strategies, run }: { strategies: LabStrategy[] | null; run
 const Version = ({ strategy }: { strategy: LabStrategy }) => (
   <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
     <RulesCard strategy={strategy} />
-    <section aria-label={t('Note de recherche de Hermes')} className="grid gap-1.5 border-l-2 border-rule-strong pl-4">
-      <h3 className="text-2xs font-bold tracking-wide text-muted uppercase">{t('Note de recherche')}</h3>
+    <section aria-label="Hermes’ research note" className="grid gap-1.5 border-l-2 border-rule-strong pl-4">
+      <h3 className="text-2xs font-bold tracking-wide text-muted uppercase">Research note</h3>
       <div className="max-w-prose">
         <Markdown text={strategy.body} />
       </div>
@@ -175,7 +175,7 @@ const Version = ({ strategy }: { strategy: LabStrategy }) => (
 );
 
 function Reviews({ notes, run }: { notes: LabNote[] | null; run: LabRun }) {
-  if (!notes || notes.length === 0) return <p className="text-ink-2">{t('Pas encore de revue ni de leçon : le moteur exige une revue tous les 10 trades clos ou à 5 % de perte de valeur depuis la version, et Hermes écrit une leçon quand un trade lui en apprend une.')}</p>;
+  if (!notes || notes.length === 0) return <p className="text-ink-2">No review or lesson yet: the engine demands a review every 10 closed trades or at a 5% loss of value since the version, and Hermes writes a lesson when a trade teaches it one.</p>;
   return (
     <ol className="grid gap-4">
       {notes.map((note) => (

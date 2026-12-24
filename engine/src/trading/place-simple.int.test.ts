@@ -63,14 +63,14 @@ describe('placeSimpleOrder', () => {
     // Long 30 at the market, then a stop alone.
     expect(await placeSimpleOrder(deps, tte({ action: 'BUY', orderType: 'MKT', price: null }))).toMatchObject({ kind: 'placed' });
     // A stop limit with its limit above the stop, for a sale: refused by the contract itself.
-    expect(() => tte({ orderType: 'STPLMT', price: cents(last * 0.8), limitPrice: cents(last * 0.81) })).toThrow(/sous le stop pour une vente/);
+    expect(() => tte({ orderType: 'STPLMT', price: cents(last * 0.8), limitPrice: cents(last * 0.81) })).toThrow(/below the stop for a sale/);
     expect(await placeSimpleOrder(deps, tte())).toMatchObject({ kind: 'placed' });
     // A target on a third of the long that has its stop alone: a pair of ten (the one filled takes the other with it)
     // and the stop on the twenty others alone, at its price.
     expect(await placeSimpleOrder(deps, tte({ orderType: 'LMT', price: cents(last * 1.3), qty: 10 }))).toMatchObject({ kind: 'placed' });
     expect(mine().map((o) => [o.role, o.price, o.qty, o.bracket !== null])).toEqual([['target', cents(last * 1.3), 10, true], ['stop', cents(last * 0.8), 10, true], ['stop', cents(last * 0.8), 20, false]]);
     // A second target, on more than the stop alone covers: the exits would sell more than the position.
-    expect(await placeSimpleOrder(deps, tte({ orderType: 'LMT', price: cents(last * 1.4), qty: 25 }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('couvre déjà 30 actions') });
+    expect(await placeSimpleOrder(deps, tte({ orderType: 'LMT', price: cents(last * 1.4), qty: 25 }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('already covers 30 shares') });
     // The target reached: ten sold, its stop gone with it, the stop on the twenty left as it was.
     broker.setPrice('TTE', cents(last * 1.3));
     expect(broker.account().positions.find((p) => p.symbol === 'TTE')).toMatchObject({ qty: 20 });
@@ -94,12 +94,12 @@ describe('placeSimpleOrder', () => {
       return { broker, deps, mine };
     };
     const refuse = async () => {
-      throw new OrderRefused('marge');
+      throw new OrderRefused('margin');
     };
     // The stop was cancelled to join the pair: the pair refused, it stands again as it was.
     const back = await withStop();
     back.broker.placeExitPair = refuse;
-    expect(await placeSimpleOrder(back.deps, target())).toEqual({ kind: 'pair_failed', reason: 'marge', what: 'stop', price: 96, restored: true });
+    expect(await placeSimpleOrder(back.deps, target())).toEqual({ kind: 'pair_failed', reason: 'margin', what: 'stop', price: 96, restored: true });
     expect(back.mine()).toEqual([['stop', 96, 30]]);
     // Refused too: the position has no stop left, and it is said.
     const bare = await withStop();
@@ -110,7 +110,7 @@ describe('placeSimpleOrder', () => {
     // The pair placed, the stop on the twenty others refused: how many shares have none, and at what price.
     const short = await withStop();
     short.broker.placeSingle = refuse;
-    expect(await placeSimpleOrder(short.deps, target())).toEqual({ kind: 'rest_failed', reason: 'marge', what: 'stop', price: 96, qty: 20 });
+    expect(await placeSimpleOrder(short.deps, target())).toEqual({ kind: 'rest_failed', reason: 'margin', what: 'stop', price: 96, qty: 20 });
     expect(short.mine()).toEqual([['target', 80, 10], ['stop', 96, 10]]);
   });
 
@@ -132,7 +132,7 @@ describe('placeSimpleOrder', () => {
     const { broker, deps } = setUp();
     const trail = { unit: 'percent', value: 3 } as const;
     const mine = () => broker.account().orders.filter((o) => o.symbol === 'SAN' && o.ownedByDesk);
-    expect(() => stopOfShort({ orderType: 'LMT', price: 80, trail })).toThrow(/suiveur/);
+    expect(() => stopOfShort({ orderType: 'LMT', price: 80, trail })).toThrow(/trail/);
     // The short's stop, trailing from 96: an exit stays until cancelled, whatever time in force it asks.
     expect(await placeSimpleOrder(deps, stopOfShort({ trail, tif: 'DAY' }))).toMatchObject({ kind: 'placed' });
     expect(mine().map((o) => [o.role, o.price, o.trail, o.tif])).toEqual([['stop', 96, trail, 'GTC']]);
@@ -181,7 +181,7 @@ describe('placeSimpleOrder', () => {
     expect(await placeSimpleOrder({ ...deps, gateway: broker }, market)).toMatchObject({ kind: 'placed' });
     expect(broker.account().positions.find((p) => p.symbol === 'SAN')).toMatchObject({ qty: -20 });
     // The whole position at the market is the close itself: refused while an order from elsewhere sits on the stock.
-    expect(await placeSimpleOrder({ ...deps, gateway: broker }, stopOfShort({ orderType: 'MKT', price: null, qty: 20 }))).toMatchObject({ kind: 'exit_refused', reason: expect.stringContaining('hors du poste') });
+    expect(await placeSimpleOrder({ ...deps, gateway: broker }, stopOfShort({ orderType: 'MKT', price: null, qty: 20 }))).toMatchObject({ kind: 'exit_refused', reason: expect.stringContaining('outside the desk') });
     expect(() => stopOfShort({ orderType: 'MKT' })).toThrow();
   });
 

@@ -9,7 +9,7 @@ import { FIGURE_SEPARATOR } from './account-lines.ts';
 import type { AxisTag } from './axis-tags.ts';
 import type { PlanInfo } from './chart-prefs.ts';
 import { LABEL_INSET, LABEL_PADDING, tagFigure, tagHeight } from './theme.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 export const POSITION_OVERLAY = 'position';
 export const OVERLAY_LEVELS = ['entry', 'stop', 'target'] as const satisfies readonly PlanLevel[];
@@ -112,7 +112,7 @@ export function registerPositionOverlay(): void {
         return { type: 'rect', key: `${GRAB_PREFIX}${level}`, attrs: { x: left, y: top, width: Math.max(right - left, 0), height: Math.max(y + GRAB_HALF, chipFar) - top }, styles: { style: 'fill', color: 'transparent' } };
       };
       const price = (level: PlanLevel) => `${LEVEL_COPY[level].label} ${formatPrice(plan[level], tickOf)}`;
-      const fromEntry = (level: PlanLevel) => t('à {pct}', { pct: formatPct(distancePct(measured, level), 1, true) });
+      const fromEntry = (level: PlanLevel) => t('at {pct}', { pct: formatPct(distancePct(measured, level), 1, true) });
       // The same distance in the stock's volatility: is the stop beyond its noise, the target within a day's range.
       // Two decimals under one: a tight stop is a fraction of a day's range, not nothing.
       const { info } = data;
@@ -148,8 +148,8 @@ export function registerPositionOverlay(): void {
         // An incoherent plan says what is wrong with it, whatever is shown: the ticket's words.
         ...chipOf('entry', entry.y + rewardDirection * LABEL_GAP, towards(rewardDirection), [
           // The side first: the colours alone would not say which way the trade goes.
-          `${plan.side === 'LONG' ? t('▲ Achat') : t('▼ Vente')}${info.prices ? (atMarket ? ` ${ORDER_TYPE_COPY.MKT.word} ≈ ${formatPrice(measured.entry, tickOf)}` : ` ${formatPrice(plan.entry, tickOf)}`) : ''}`,
-          issue ? planIssueMessage(issue, plan.side).replace(/\.$/, '') : sized && !unsized(data.sizing) && info.shares && t('{count} action', { count: sized.qty }),
+          `${plan.side === 'LONG' ? '▲ Buy' : '▼ Sell'}${info.prices ? (atMarket ? ` ${ORDER_TYPE_COPY.MKT.word} ≈ ${formatPrice(measured.entry, tickOf)}` : ` ${formatPrice(plan.entry, tickOf)}`) : ''}`,
+          issue ? planIssueMessage(issue, plan.side).replace(/\.$/, '') : sized && !unsized(data.sizing) && info.shares && t('{count} shares', { count: sized.qty }),
         ]),
         // On the far side of the stop line, away from the entry: a tight stop would put it over the entry's chip.
         ...chipOf('stop', stop.y - rewardDirection * LABEL_GAP, towards(-rewardDirection), [

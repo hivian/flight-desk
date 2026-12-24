@@ -153,7 +153,7 @@ describe('Alpaca market data', () => {
       ['MC', 'unavailable'],
     ]);
     expect(market.quote('MC')).toBeUndefined();
-    await expect(market.bars('MC', '1D')).rejects.toThrow(/actions américaines/);
+    await expect(market.bars('MC', '1D')).rejects.toThrow(/US stocks/);
     expect(subscriptions(socket)).toEqual(['subscribe AAPL,MSFT']);
 
     // The chart on NVDA, MC in a list: NVDA takes the first place, MSFT goes to the poll.
@@ -175,7 +175,7 @@ describe('Alpaca market data', () => {
 
     // A plan's refusal is said, in the desk's words.
     socket.hear({ T: 'error', code: 405, msg: 'symbol limit exceeded' });
-    expect(market.state().problem).toMatch(/30 valeurs/);
+    expect(market.state().problem).toMatch(/30 symbols/);
     market.close();
   });
 
@@ -292,7 +292,7 @@ describe('Alpaca market data', () => {
     expect(asked).toHaveLength(4);
 
     refused = true;
-    await expect(market.scan('MOST_ACTIVE', 'US')).rejects.toThrow(/429 : too many requests/);
+    await expect(market.scan('MOST_ACTIVE', 'US')).rejects.toThrow(/429: too many requests/);
     await expect(market.search('PLTR', [])).rejects.toThrow(/429/);
     // Two weeks are made of Alpaca's weeks: its refusal is said there too.
     await expect(market.bars('AAPL', '2W')).rejects.toThrow(/429/);
@@ -309,7 +309,7 @@ describe('Alpaca market data', () => {
     const off = market.onState(() => told++);
     down = true;
     await vi.advanceTimersByTimeAsync(POLL_MS);
-    expect([market.state().problem, told]).toEqual([expect.stringMatching(/503 : down/), 1]);
+    expect([market.state().problem, told]).toEqual([expect.stringMatching(/503: down/), 1]);
     // The last price read stays, never replaced by an invented one.
     expect(market.quote('MSFT')).toMatchObject({ last: 480 });
     down = false;
@@ -373,7 +373,7 @@ describe('Simulation on real prices', () => {
     gateway.onQuote((quote) => told.push(`${quote.symbol} ${quote.last}`));
     expect(told).toEqual(['AAPL 270', 'MSFT 480']);
     expect(gateway.account()).toMatchObject({ simulated: true, baseCurrency: 'USD', nav: SIM_CASH_USD, positions: [], feed: { source: 'alpaca', state: 'live' } });
-    await expect(gateway.placeSingle({ ref: 'mc', symbol: 'MC', action: 'BUY', qty: 1, orderType: 'MKT', price: null })).rejects.toThrow(/Pas de cours/);
+    await expect(gateway.placeSingle({ ref: 'mc', symbol: 'MC', action: 'BUY', qty: 1, orderType: 'MKT', price: null })).rejects.toThrow(/No price/);
 
     // A limit under the market waits; the real price coming through it fills it at that price, IBKR's commission on it.
     await gateway.placeSingle({ ref: 'buy', symbol: 'AAPL', action: 'BUY', qty: 10, orderType: 'LMT', price: 268 });

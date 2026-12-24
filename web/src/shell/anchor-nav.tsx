@@ -1,5 +1,4 @@
 import { useId, useRef, type RefObject } from 'react';
-import { t } from '../../../shared/i18n.ts';
 import { Menu, toolClass, toolRow } from '../ui.tsx';
 import { usePhone } from './use-phone.ts';
 
@@ -35,14 +34,14 @@ export function AnchorNav({ anchors, scroller }: { anchors: readonly { id: strin
   };
   if (phone) {
     return (
-      <nav ref={row} aria-label={t('Parties de la page')} className="sticky top-0 z-10 border-b border-rule bg-night py-1">
+      <nav ref={row} aria-label="Parts of the page" className="sticky top-0 z-10 border-b border-rule bg-night py-1">
         <Menu
           id={menu}
-          label={t('Parties de la page')}
+          label="Parts of the page"
           className={`${toolClass} -ml-2`}
           button={
             <>
-              {t('Parties de la page')}
+              Parts of the page
               <svg viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
                 <path d="M2 3.5l3 3 3-3" />
               </svg>
@@ -59,7 +58,7 @@ export function AnchorNav({ anchors, scroller }: { anchors: readonly { id: strin
     );
   }
   return (
-    <nav ref={row} aria-label={t('Parties de la page')} className="sticky top-0 z-10 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule bg-night py-2">
+    <nav ref={row} aria-label="Parts of the page" className="sticky top-0 z-10 flex gap-1 overflow-x-auto whitespace-nowrap border-b border-rule bg-night py-2">
       {anchors.map((a) => (
         <a
           key={a.id}

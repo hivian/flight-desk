@@ -19,16 +19,16 @@ describe('the Simulation as a margin account', () => {
     expect(broker.account().balances).toMatchObject({ availableFunds: SIM_CASH_USD, buyingPower: 2 * SIM_CASH_USD, initMargin: 0, maintMargin: 0, excessLiquidity: SIM_CASH_USD });
     // Its initial margin, half of what it buys, past the account's value: refused, nothing placed.
     const big = Math.ceil((2 * SIM_CASH_USD) / last) + 1;
-    await expect(broker.placeSingle({ ref: 'big', symbol: 'AAPL', action: 'BUY', orderType: 'LMT', price: last, qty: big })).rejects.toThrow(/ne couvre pas la marge de/);
+    await expect(broker.placeSingle({ ref: 'big', symbol: 'AAPL', action: 'BUY', orderType: 'LMT', price: last, qty: big })).rejects.toThrow(/your equity of .* does not cover the .* margin it needs/);
     expect(broker.account().orders).toEqual([]);
     // Within it: placed. A second one, the first still waiting, is counted with it.
     const half = Math.floor(SIM_CASH_USD / last);
     await broker.placeSingle({ ref: 'half', symbol: 'AAPL', action: 'BUY', orderType: 'LMT', price: last, qty: half });
-    await expect(broker.placeSingle({ ref: 'again', symbol: 'AAPL', action: 'BUY', orderType: 'LMT', price: last, qty: half + 2 })).rejects.toThrow(/ne couvre pas la marge de/);
+    await expect(broker.placeSingle({ ref: 'again', symbol: 'AAPL', action: 'BUY', orderType: 'LMT', price: last, qty: half + 2 })).rejects.toThrow(/your equity of .* does not cover the .* margin it needs/);
     broker.close();
   });
 
-  it('sells short, the proceeds in cash and 30 % of the short to keep, against a quarter of a long', async () => {
+  it('sells short, the proceeds in cash and 30% of the short to keep, against a quarter of a long', async () => {
     const { broker, alpaca } = await fakeSimulation({ now: () => NOW, follow: [stock('TSLA')] });
     // A limit under the market sells at once, at the last price.
     const last = broker.lastPrice('TSLA')!;
@@ -64,7 +64,7 @@ describe('the Simulation as a margin account', () => {
     expect(account.balances).toMatchObject({ cash: -30_000, initMargin: 30_000, maintMargin: 15_000, availableFunds: 0, excessLiquidity: 15_000, buyingPower: 0 });
     expect(account.marginCushion).toBeCloseTo(0.5, 6);
     // No room left: a new position refused, half of the one held sold.
-    await expect(broker.placeSingle({ ref: 'more', symbol: 'MSFT', action: 'BUY', orderType: 'LMT', price: 400, qty: 1 })).rejects.toThrow(/ne couvre pas la marge de/);
+    await expect(broker.placeSingle({ ref: 'more', symbol: 'MSFT', action: 'BUY', orderType: 'LMT', price: 400, qty: 1 })).rejects.toThrow(/your equity of .* does not cover the .* margin it needs/);
     await broker.placeSingle({ ref: 'less', symbol: 'AAPL', action: 'SELL', orderType: 'LMT', price: 151, qty: 200 });
     expect(broker.account().orders.map((o) => o.symbol)).toEqual(['AAPL']);
     broker.close();
@@ -138,7 +138,7 @@ describe('the orders of the Simulation', () => {
     expect(orders()).toEqual([['entry', 98, 10], ['target', 106, 4], ['stop', 96, 10]]);
     await broker.cancelOrder(id('entry'));
     expect(orders()).toEqual([]);
-    await expect(broker.cancelOrder('elsewhere')).rejects.toThrow('Ordre introuvable');
+    await expect(broker.cancelOrder('elsewhere')).rejects.toThrow('Order not found');
     broker.close();
   });
 
@@ -165,7 +165,7 @@ describe('the orders of the Simulation', () => {
     await broker.closePosition('AAPL');
     expect(held()).toBe(0);
     expect(orders()).toEqual([]);
-    await expect(broker.closePosition('AAPL')).rejects.toThrow('Aucune position AAPL');
+    await expect(broker.closePosition('AAPL')).rejects.toThrow('No AAPL position');
     broker.close();
   });
 

@@ -12,7 +12,7 @@ metadata:
 
 # Flight Desk weekly dossier
 
-A scheduled job, Sunday evening, without a chart request. You read the desk through the `flight-desk` MCP tools; you cannot place, change or cancel orders. Write in the desk's language, `language` in `get_account`'s answer (`en` or `fr`), whatever language your earlier notes are in: plain sentences, in English prices with a decimal point, in French tutoiement and a decimal comma.
+A scheduled job, Sunday evening, without a chart request. You read the desk through the `flight-desk` MCP tools; you cannot place, change or cancel orders. Write in English, whatever language your earlier notes are in: plain sentences, prices with a decimal point.
 
 A part a tool says it cannot read (`available: false`, a refusal) is a part you do not see: say so with its reason, never fill it in, never say there is none.
 
@@ -23,7 +23,7 @@ For each stock, read `get_bars` on 1D (120 bars) and 1W, `get_market_context`, `
 Then one Discord message, in this order:
 - the account in one line: value and the week's result;
 - one line per stock: the position (side, size) and the thing to watch, in words, without R nor risk;
-- "Context" (« Contexte » on a French desk), four or five lines: the market's week (`get_market_context`: regime, the S&P 500 against its averages, the VIX and its direction over the week, and the weekly bar of the indices the desk follows), the sentiment in one word with what says it (the VIX, the indices' move, the crypto Fear & Greed from `get_indicators` FNG when the desk follows a crypto), and the two or three headlines of the week that matter for the stocks held, from `get_news` without a symbol;
-- "Agenda" (« Agenda »): the reports and ex-dividends of the stocks held in the coming week.
+- "Context", four or five lines: the market's week (`get_market_context`: regime, the S&P 500 against its averages, the VIX and its direction over the week, and the weekly bar of the indices the desk follows), the sentiment in one word with what says it (the VIX, the indices' move, the crypto Fear & Greed from `get_indicators` FNG when the desk follows a crypto), and the two or three headlines of the week that matter for the stocks held, from `get_news` without a symbol;
+- "Agenda": the reports and ex-dividends of the stocks held in the coming week.
 
 Nothing held and nothing traded: one line saying so, then "Context" and "Agenda" all the same.

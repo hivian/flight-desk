@@ -109,7 +109,7 @@ describe('news feed', () => {
     expect(pushes[1]).toEqual(['live', '3', '1']);
 
     socket.hear({ T: 'error', code: 406, msg: 'connection limit exceeded' });
-    expect(feed.state().problem).toMatch(/utilise déjà ces clés Alpaca/);
+    expect(feed.state().problem).toMatch(/already using these Alpaca keys/);
     socket.close();
     expect(feed.state().state).toBe('offline');
     vi.advanceTimersByTime(1_000);
@@ -120,7 +120,7 @@ describe('news feed', () => {
     const next = open();
     expect(next.state().items.map((i) => i.id)).toEqual([3, 1]);
     next.close();
-    expect(log.mock.calls.map(([message]) => message)).toEqual(['flux ouvert', expect.stringMatching(/utilise déjà ces clés Alpaca/), 'flux coupé, reconnexion']);
+    expect(log.mock.calls.map(([message]) => message)).toEqual(['stream open', expect.stringMatching(/already using these Alpaca keys/), 'stream cut, reconnecting']);
   });
 
   it('fills the tab back from the latest pages as an account opens, then reads the first one regularly', async () => {
@@ -136,7 +136,7 @@ describe('news feed', () => {
     const log = vi.fn();
     const fetchNews = vi.fn(async (page: string | null) => {
       const answer = answers.shift();
-      if (!answer) throw new Error('Alpaca a répondu 500');
+      if (!answer) throw new Error('Alpaca answered 500');
       expect(page).toBe(answer.page);
       return answer;
     });
@@ -149,7 +149,7 @@ describe('news feed', () => {
     expect(feed.state().items.map((i) => i.id)).toEqual([3, 2, 4]);
     // A failing pass is told once.
     await vi.advanceTimersByTimeAsync(POLL_MS * 2);
-    expect(log.mock.calls).toEqual([['news non relues : Alpaca a répondu 500']]);
+    expect(log.mock.calls).toEqual([['news not read again: Alpaca answered 500']]);
     feed.close();
   });
 });
@@ -174,10 +174,10 @@ describe('news feed, the rough edges', () => {
     // A folder that does not exist: the headlines stay in memory.
     const feed = createNewsFeed({ key: 'k', secret: 's', file: join(dir, 'missing', 'news.json'), now, log, connect: () => socket as unknown as WebSocket, fetchNews: async () => ({ news: [], next: null }) });
     socket.onmessage?.({ data: '{not json' });
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/message d'Alpaca illisible/));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/Alpaca message unreadable/));
     socket.hear({ T: 'subscription', news: ['*'] }, { unexpected: true });
     socket.hear(news(1, 'https://www.benzinga.com/markets/market-summary/1'));
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/news non gardées sur disque/));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/news not kept on disk/));
     expect(feed.state().items.map((i) => i.id)).toEqual([1]);
     feed.close();
   });
@@ -213,7 +213,7 @@ describe('news feed, the rough edges', () => {
     expect(feed.state().items.map((i) => i.id)).toEqual([5]);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 401 })));
     await feed.refill();
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/Alpaca a répondu 401/));
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/Alpaca answered 401/));
     feed.close();
   });
 
@@ -241,7 +241,7 @@ describe('news feed, the rough edges', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ news: [], next_page_token: 'next' }))));
     expect((await stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).since).toBe(NOW);
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 403 })));
-    await expect(stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).rejects.toThrow(/Alpaca a répondu 403/);
+    await expect(stockNews({ key: 'k', secret: 's' }, 'AAPL', from, NOW, now)).rejects.toThrow(/Alpaca answered 403/);
   });
 
   it('goes from off to live as the keys are given, the page told at each change, and back off without them', () => {

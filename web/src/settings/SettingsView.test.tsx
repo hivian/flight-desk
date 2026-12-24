@@ -41,13 +41,13 @@ afterEach(() => {
 describe('the settings', () => {
   it('keeps at the engine what Hermes may read, how he is spoken to, and what rings', async () => {
     render(<SettingsView />);
-    await screen.findByRole('button', { name: 'Se déconnecter' });
+    await screen.findByRole('button', { name: 'Log out' });
     const flip = (name: RegExp) => fireEvent.click(screen.getByRole('checkbox', { name }));
-    flip(/jamais de montants/);
-    flip(/^Parler à Hermes avec/);
-    fireEvent.click(screen.getByRole('radio', { name: 'Après un silence' }));
-    expect(screen.getByText('Une seconde de silence envoie ta phrase. Parler coupe Hermes.')).toBeTruthy();
-    flip(/^Sonner à chaque alerte/);
+    flip(/Give Hermes percentages only, never amounts/);
+    flip(/Talk to Hermes with .*/);
+    fireEvent.click(screen.getByRole('radio', { name: 'After a pause' }));
+    expect(screen.getByText('A one-second pause sends what you said. Speaking interrupts Hermes.')).toBeTruthy();
+    flip(/^Play a sound for each alert/);
     await waitFor(() => {
       expect(saved.hermes).toEqual({ ...HERMES, discreet: !HERMES.discreet, voice: !HERMES.voice, voiceEnd: 'silence' });
       expect(saved.notifications).toEqual({ ...NOTIFICATIONS, alertSound: !NOTIFICATIONS.alertSound });
@@ -56,23 +56,23 @@ describe('the settings', () => {
 
   it('chooses what the phone and Discord get, kind by kind, and offers mail once it has an account', async () => {
     const { unmount } = render(<SettingsView />);
-    await screen.findByRole('button', { name: 'Se déconnecter' });
+    await screen.findByRole('button', { name: 'Log out' });
     const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
     // As before the choice existed: all on the phone, all Discord can take but the analyses.
-    expect(box('Notes de conversation, Téléphone').checked).toBe(true);
-    expect([box('Signal du jour, Discord').checked, box('Analyses de Hermes, Discord').checked]).toEqual([true, false]);
+    expect(box('Conversation notes, Phone').checked).toBe(true);
+    expect([box('Daily signal, Discord').checked, box('Hermes’ analyses, Discord').checked]).toEqual([true, false]);
     // A fill never went to Discord.
-    expect(screen.queryByRole('checkbox', { name: 'Ordres exécutés, Discord' })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Mail' })).toBeNull();
-    fireEvent.click(box('Signal du jour, Téléphone'));
-    fireEvent.click(box('Signal du jour, Discord'));
-    fireEvent.click(box('Analyses de Hermes, Discord'));
+    expect(screen.queryByRole('checkbox', { name: 'Orders filled, Discord' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Email' })).toBeNull();
+    fireEvent.click(box('Daily signal, Phone'));
+    fireEvent.click(box('Daily signal, Discord'));
+    fireEvent.click(box('Hermes’ analyses, Discord'));
     await waitFor(() => expect(saved.notifications).toEqual({ ...NOTIFICATIONS, phone: NOTIFICATIONS.phone.filter((kind) => kind !== 'signal'), discord: [...NOTIFICATIONS.discord.filter((kind) => kind !== 'signal'), 'analysis'] }));
     unmount();
     mail = { configured: true, host: 'smtp.example.org', port: 587, user: 'u', from: 'a@example.org', to: 'a@example.org' };
     render(<SettingsView />);
-    expect(await screen.findByRole('columnheader', { name: 'Mail' })).toBeTruthy();
-    fireEvent.click(box('Alertes de prix, Mail'));
+    expect(await screen.findByRole('columnheader', { name: 'Email' })).toBeTruthy();
+    fireEvent.click(box('Price alerts, Email'));
     await waitFor(() => expect(saved.notifications).toMatchObject({ mail: ['account', 'events'] }));
   });
 
@@ -81,13 +81,13 @@ describe('the settings', () => {
     vi.stubGlobal('location', { href: window.location.href, reload });
     localStorage.setItem(MANTRA_READ_KEY, '2026-12-23');
     render(<SettingsView />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Partir de l’exemple' }));
-    const words = screen.getByLabelText<HTMLTextAreaElement>('Mantra du matin');
+    fireEvent.click(await screen.findByRole('button', { name: 'Start from the example' }));
+    const words = screen.getByLabelText<HTMLTextAreaElement>('Morning mantra');
     expect(words.value).toMatch(/Warren Buffett/);
-    expect(screen.queryByRole('button', { name: 'Partir de l’exemple' })).toBeNull();
-    fireEvent.change(words, { target: { value: 'Je suis mon plan.' } });
-    await waitFor(() => expect(saved.mantra).toBe('Je suis mon plan.'));
-    fireEvent.click(screen.getByRole('button', { name: 'Relire maintenant' }));
+    expect(screen.queryByRole('button', { name: 'Start from the example' })).toBeNull();
+    fireEvent.change(words, { target: { value: 'I follow my plan.' } });
+    await waitFor(() => expect(saved.mantra).toBe('I follow my plan.'));
+    fireEvent.click(screen.getByRole('button', { name: 'Read again now' }));
     expect([localStorage.getItem(MANTRA_READ_KEY), reload.mock.calls.length]).toEqual([null, 1]);
   });
 
@@ -95,10 +95,10 @@ describe('the settings', () => {
     const closed = vi.fn();
     window.addEventListener(SESSION_CLOSED, closed);
     render(<SettingsView />);
-    sessionRefusal = 'Le moteur redémarre.';
-    const leave = await screen.findByRole('button', { name: 'Se déconnecter' });
+    sessionRefusal = 'The engine is restarting.';
+    const leave = await screen.findByRole('button', { name: 'Log out' });
     await act(async () => void fireEvent.click(leave));
-    expect((await screen.findByText('Le moteur redémarre.')).getAttribute('role')).toBe('alert');
+    expect((await screen.findByText('The engine is restarting.')).getAttribute('role')).toBe('alert');
     expect(closed).not.toHaveBeenCalled();
     sessionRefusal = null;
     await act(async () => void fireEvent.click(leave));

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The English showcase turned into the README's and the site's media: screens in WebP at 1600 px, a GIF of the voice
 # film for the README, and the social preview. The site's trailer is made apart (a film of its own, site/media).
-#   npm run build && SHOWCASE_LANG=en npm run showcase /tmp/showcase-en && scripts/showcase/publish-media.sh /tmp/showcase-en [gif-start] [gif-seconds]
+#   npm run build && npm run showcase /tmp/showcase-en && scripts/showcase/publish-media.sh /tmp/showcase-en [gif-start] [gif-seconds]
 set -euo pipefail
 
 from=${1:?the showcase folder}

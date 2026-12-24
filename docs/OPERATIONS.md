@@ -227,14 +227,14 @@ API. Measured on 20 Dec. 2026 with a free (Basic) key:
   each time (1 s up to 30 s), and subscribes the same symbols again.
 - **History.** Daily bars from 2016-01-04 (UBER from its listing, 2019-05-10), adjusted here for splits only.
 
-**The lab's bars** (the lab is off for now, `LAB_ENABLED` in `shared/lab.ts`). With the keys, *Récolter l'historique* reads the daily bars from Alpaca, without the gateway and on
+**The lab's bars** (the lab is off for now, `LAB_ENABLED` in `shared/lab.ts`). With the keys, *Harvest the history* reads the daily bars from Alpaca, without the gateway and on
 any account; without them, from IBKR through the paper gateway, as before. Alpaca's bars are adjusted for splits only,
 as IBKR's TRADES bars: the lab pays the dividends itself, so nothing is counted twice. Each stock records its source
-and adjustment. Stocks already harvested are never rewritten: *Récolter à nouveau depuis Alpaca*, offered once the keys
+and adjustment. Stocks already harvested are never rewritten: *Harvest again from Alpaca*, offered once the keys
 are set, replaces IBKR's bars after a confirmation, and is refused while a run plays. The old bars are kept in
 `lab_bar_replaced`. A stock's new bars and its source are written in one transaction, never one without the other, and
 one harvest runs at a time whichever account started it. A stock Alpaca refuses keeps its IBKR bars whole, usable by the
-runs on them, listed among the refused, and is asked again at the next *Récolter à nouveau*.
+runs on them, listed among the refused, and is asked again at the next *Harvest again*.
 
 **One source per run.** A run pins its bar source when it is created (`lab_run.bar_source`) and reads only that
 source's bars for its whole life: its turns, its fills, its trade charts, its NAV and Hermes' `lab_*` tools read the
@@ -260,7 +260,7 @@ run's `barSource`. Runs made after a re-harvest play on Alpaca's bars.
 - *Volume.* Alpaca's daily volume is 1.24 to 2.53 times IBKR's by stock (median 1.8). Alpaca's is the whole
   consolidated tape: odd lots, off-exchange prints reported to the FINRA TRF (a quarter to a half of the regular session on
   PEP, KO and DIS), the closing cross, and the extended hours. IBKR's historical volume is filtered: IBKR says its
-  history leaves out trades away from the NBBO (combos, blocks, derivatives) and counts its « last » ticks only. Its
+  history leaves out trades away from the NBBO (combos, blocks, derivatives) and counts its "last" ticks only. Its
   units are shares, not lots (the ratio would be 100). On one day of PEP, DIS and KO no simple slice of the tape
   (regular hours, round lots, lit venues) gives IBKR's figure, so the floor is calibrated, not rebuilt: the liquidity
   floor is 50 M$ a day on IBKR's bars and 90 M$ (1.8 times) on Alpaca's. All 40 stocks pass it every day of 2020 to
@@ -274,18 +274,18 @@ their bars untouched; Eulerpool knows no fund, so SPY and QQQ have none. The lab
 the desk's last two years, and drops a dividend Eulerpool lists twice within 20 days (5 of 923 since 2019). A run
 pins this too: each event records when it entered the lab (`lab_company_event.known_at`, kept when it is read again),
 and a run reads only those known at its creation, never one harvested while it plays. The runs made before any
-(`lab_run.company_events` false) play on without them, and the Lab view says « Sans dividendes ni blocage avant les
-résultats » on them.
+(`lab_run.company_events` false) play on without them, and the Lab view says "No dividends and no earnings
+blackout" on them.
 
 ### The Simulation
 
-*Simulation* in the account menu (« actions US, Alpaca, différé 15 min ») trades play money on Alpaca's prices: it
+*Simulation* in the account menu ("US stocks, Alpaca, 15 min delayed") trades play money on Alpaca's prices: it
 fills your orders on them, with IBKR's fixed pricing as commission, from $50,000 in dollars, in a cash account. It needs
 Alpaca's free keys: without them its entry stays in the menu, says so, and opens Settings › Data; the keys are tried
 read-only on Alpaca's market data when saved, and refused keys are never kept. It has its own journal
 (`desk-sim-alpaca.db` beside `DESK_SIM_DB_PATH`), and works on the same watchlists as Paper and Live. The top bar says
-« Différé 15 min ». A stock Alpaca
-does not price (a Paris or Hong Kong one in your lists) stays listed, marked « Indisponible », and takes no order: a
+"Delayed 15 min". A stock Alpaca
+does not price (a Paris or Hong Kong one in your lists) stays listed, marked "Unavailable", and takes no order: a
 simulated price beside real ones would be fiction. Prices and fills come from the last sales only, as the consolidated
 tape counts them: a trade whose sale conditions keep it out of the last sale (odd lot, average price, derivatively
 priced, contingent, prior reference, sold out of sequence…) moves neither the price, the fills nor the live bar, the
@@ -299,7 +299,7 @@ on a gap becomes its limit and waits there. The working orders are kept in the j
 `sim-alpaca-book`) and come back after a restart or an account switch, with the positions; a stock held or with an
 order is followed for its price even off the lists. If Alpaca stops answering, the prices stop and the account menu
 says the stream is cut; nothing simulated fills the gap. Down or refusing the keys as the account opens, the account
-opens all the same, its stocks « Indisponible » and asked again each minute until Alpaca answers. Search finds any US ticker typed whole, in any case, a share class too
+opens all the same, its stocks "Unavailable" and asked again each minute until Alpaca answers. Search finds any US ticker typed whole, in any case, a share class too
 (BRK.B), and the stocks of your lists by name; Alpaca's market data has no search by name for the others. The scanner
 offers the day's movers and most active US stocks (no 52-week scans).
 
@@ -313,7 +313,7 @@ longer opened by the desk.
 | `npm run engine` | engine with automatic reload |
 | `npm run web` | development interface (Vite, port 5180, reloaded on every change) |
 | `npm test` | unit and integration tests together |
-| `npm run test:unit` | unit tests (`*.test.ts`). Pure logic, no database, disk, network or broker. Engine side: risk, schemas, indicators, Fibonacci, Flex parsing, dates, alerts, order outcome messages, completeness of the English texts. Interface side: formats, preferences, API client and its stream, chart overlays and custom indicators (KLineChart is replaced by a recorder that keeps each model and calls it with chosen coordinates). Hooks and views (`*.test.tsx`) are rendered in jsdom with the engine replaced: order submission and retry, plan, single order, cancellation, preferences, watchlists, engine data, login, earnings menu, Trades, language |
+| `npm run test:unit` | unit tests (`*.test.ts`). Pure logic, no database, disk, network or broker. Engine side: risk, schemas, indicators, Fibonacci, Flex parsing, dates, alerts, order outcome messages. Interface side: formats, preferences, API client and its stream, chart overlays and custom indicators (KLineChart is replaced by a recorder that keeps each model and calls it with chosen coordinates). Hooks and views (`*.test.tsx`) are rendered in jsdom with the engine replaced: order submission and retry, plan, single order, cancellation, preferences, watchlists, engine data, login, earnings menu, Trades |
 | `npm run test:integration` | integration tests (`*.int.test.ts`). The engine started as the service starts it (`main.ts`, including account switch), SQLite in memory, disk, sockets, server through `inject`, the tests' broker and a fake Alpaca market, MCP server on a real port, the full life cycle of a trade, each route and its refusals, the IBKR gateway against a fake IB API (connection, account, quotes, search, brackets, refusals, changes, close, fills), the password script as run at the terminal |
 | `npm run test:coverage` | coverage of the two suites above (the e2e suite is not counted) |
 | `npm run test:e2e` | builds the interface, then runs Chromium against the engine on the Simulation (the fake Alpaca, US stocks) and, for what only an IBKR account has (positions and orders placed elsewhere, ISIN search, indices and futures, Eulerpool's reports), on the IBKR double; never the live account. Covers the first opening (account, Alpaca's keys, broker, limits, data keys, the closed window), the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the Simulation (a fake Alpaca market on this machine) and the alerts route of the paper account. One Discord message per run, skipped without a route |
@@ -327,7 +327,7 @@ longer opened by the desk.
 
 Every variable is optional and validated at startup (`engine/src/config.ts`). The engine also reads a `.env` file at the root if there is one (ignored by git). Hermes settings live in the Settings view, not here.
 
-The desk language, English or French, is chosen in the Settings view; a new desk starts in the browser's (French for a French browser, English otherwise). The page, the engine messages, the alerts and the Hermes analyses follow it, including number formats (1,234.56 or 1 234,56). The morning mantra is optional and off by default: write your own lines in the same view (Settings › The desk ›
+The morning mantra is optional and off by default: write your own lines in the Settings view (Settings › The desk ›
 Morning mantra), or start from the example offered there. They are shown the first time the desk is opened each day,
 before the chart. Emptied, nothing is shown. The text is
 kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`, never in the code.

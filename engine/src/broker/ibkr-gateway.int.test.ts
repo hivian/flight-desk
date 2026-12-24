@@ -1,7 +1,6 @@
 import { ConnectionState, IBApiTickType, SecType, type Contract, type ContractDetails, type IBApiNext, type OpenOrder, type Order, type Position } from '@stoqey/ib';
 import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setLanguage } from '../../../shared/i18n.ts';
 import { positionPnl, quantityFor, sizingFor } from '../../../shared/risk.ts';
 import { OrderRefused } from './gateway.ts';
 import { IbkrGateway } from './ibkr-gateway.ts';
@@ -15,7 +14,7 @@ const AIR_DETAILS = {
   contract: AIR,
   longName: 'AIRBUS SE',
   validExchanges: 'SMART,SBF',
-  marketRuleIds: '26,26',
+  marketRuleIds: '26.26',
   minTick: 0.01,
   // Open all week round the clock: whatever the hour the tests run, a trade is in the regular session.
   liquidHours: Array.from({ length: 21 }, (_, i) => {
@@ -326,14 +325,14 @@ describe('IBKR gateway', () => {
   it('refuses a session managing several accounts or none, and a gateway nobody is logged into', async () => {
     const several = new FakeIb();
     several.accounts = [ACCOUNT, 'DU7654321'];
-    await expect(open(several)).rejects.toThrow('gère 2 comptes');
+    await expect(open(several)).rejects.toThrow('manages 2 accounts');
     expect(several.disconnected).toBe(true);
     const none = new FakeIb();
     none.accounts = [];
-    await expect(open(none)).rejects.toThrow('Aucun compte');
+    await expect(open(none)).rejects.toThrow('No IBKR account');
     const away = new FakeIb();
     away.reachable = false;
-    await expect(open(away, { failFast: true })).rejects.toThrow('IB Gateway injoignable');
+    await expect(open(away, { failFast: true })).rejects.toThrow('IB Gateway unreachable');
   });
 
   it('follows a stock with its tick, its ISIN and its quotes, and publishes each last price with its session', async () => {
@@ -359,7 +358,7 @@ describe('IBKR gateway', () => {
     await gateway.scan('HOT_BY_VOLUME', 'US');
     expect(ib.scans.at(-1)).toMatchObject({ locationCode: 'STK.US.MAJOR', scanCode: 43, abovePrice: 5 });
     ib.scanRefusal = { code: 162, error: new Error('API scanner subscription cancelled') };
-    await expect(gateway.scan('MOST_ACTIVE', 'HK')).rejects.toThrow(/IBKR refuse ce scan \(API scanner subscription cancelled\) : .*abonnement aux données de marché/);
+    await expect(gateway.scan('MOST_ACTIVE', 'HK')).rejects.toThrow(/IBKR refuses this scan \(API scanner subscription cancelled\): .*market data subscription/);
   });
 
   it('asks IBKR once for the same history asked again before it answered, as a quarter and its live bar do', async () => {
@@ -406,7 +405,7 @@ describe('IBKR gateway', () => {
       { contract: { symbol: 'AIRX', secType: SecType.STK, currency: 'GBP', primaryExch: 'LSE' } },
     ];
     expect(await gateway.searchSymbols('air')).toEqual([
-      { symbol: 'SX5E.IND', name: 'Euro Stoxx 50 (indice)', currency: 'EUR', exchange: 'EUREX' },
+      { symbol: 'SX5E.IND', name: 'Euro Stoxx 50 (index)', currency: 'EUR', exchange: 'EUREX' },
       { symbol: 'AIR', name: 'AIRBUS SE', currency: 'EUR', exchange: 'SBF' },
       // In pounds: traded, under its currency, as any listing outside the euro, the dollar and the Hong Kong dollar.
       { symbol: 'AIRX.GBP', name: 'AIRX', currency: 'GBP', exchange: 'LSE' },
@@ -583,7 +582,7 @@ describe('IBKR gateway', () => {
     const { gateway, ib } = await open();
     ib.refuse = true;
     await expect(gateway.placeBracket({ ref: 'ref-2', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 })).rejects.toBeInstanceOf(OrderRefused);
-    await expect(gateway.placeSingle({ ref: 'ref-3', symbol: 'MC', action: 'BUY', orderType: 'MKT', price: null, qty: 1 } as never)).rejects.toThrow('Valeur non suivie');
+    await expect(gateway.placeSingle({ ref: 'ref-3', symbol: 'MC', action: 'BUY', orderType: 'MKT', price: null, qty: 1 } as never)).rejects.toThrow('Stock not followed');
   });
 
   it("moves an order's price and quantity, and cancels it", async () => {
@@ -600,7 +599,7 @@ describe('IBKR gateway', () => {
     await gateway.cancelOrder(stop.id);
     await gateway.syncOrders();
     expect(gateway.account().orders.some((o) => o.id === stop.id)).toBe(false);
-    await expect(gateway.cancelOrder('nope')).rejects.toThrow('Ordre introuvable');
+    await expect(gateway.cancelOrder('nope')).rejects.toThrow('Order not found');
   });
 
   it('acknowledges an order at the market by its fills, within a second', async () => {
@@ -620,7 +619,7 @@ describe('IBKR gateway', () => {
     const stop = gateway.account().orders.find((o) => o.role === 'stop')!;
     ib.refuseChange = true;
     const started = Date.now();
-    await expect(gateway.changeOrderPrice(stop.id, 148.5)).rejects.toThrow(/refusé par le courtier/);
+    await expect(gateway.changeOrderPrice(stop.id, 148.5)).rejects.toThrow(/refused by the broker/);
     expect(Date.now() - started).toBeLessThan(2_000);
     await gateway.syncOrders();
     expect(gateway.account().orders.find((o) => o.role === 'stop')!.price).toBe(149);
@@ -630,7 +629,7 @@ describe('IBKR gateway', () => {
     const { gateway, ib } = await open();
     ib.hold(0);
     ib.refuseStop = true;
-    await expect(gateway.placeBracket({ ref: 'ref-h', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 })).rejects.toThrow(/refusé par le courtier/);
+    await expect(gateway.placeBracket({ ref: 'ref-h', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry: 152, stop: 149, target: 160, qty: 40 })).rejects.toThrow(/refused by the broker/);
     const parentId = ib.placed.find((p) => p.order.orderRef === 'ref-h' && !p.order.parentId)!.id;
     expect(ib.log.filter((e) => e.startsWith('cancel:'))).toEqual(expect.arrayContaining([`cancel:${parentId}`, `cancel:${parentId + 1}`]));
   });
@@ -652,7 +651,7 @@ describe('IBKR gateway', () => {
     const secondStop = ib.placed.find((p) => p.order.orderRef === 'ref-g' && p.order.orderType === 'STP')!.id;
     ib.fillOnCancel.set(secondStop, 40);
     const closes = ib.placed.filter((p) => p.order.orderRef === 'close-AIR').length;
-    await expect(gateway.closePosition('AIR')).rejects.toThrow(/soldée par son stop/);
+    await expect(gateway.closePosition('AIR')).rejects.toThrow(/.* was already closed by its stop: nothing to sell\./);
     expect(ib.placed.filter((p) => p.order.orderRef === 'close-AIR')).toHaveLength(closes);
   });
 
@@ -666,7 +665,7 @@ describe('IBKR gateway', () => {
     // IBKR's own doing, a moment later: the target cancelled with the position still open.
     ib.open = ib.open.map((o) => (o.order.orderType === 'LMT' && o.order.parentId ? ({ ...o, orderState: { status: 'Cancelled' } } as OpenOrder) : o));
     await gateway.syncOrders();
-    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/IBKR a annulé l'objectif de AIR/)]);
+    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/IBKR cancelled the target of AIR/)]);
   });
 
   it('places a stop and a target on shares held as one OCA group that reduces the other on a fill, with no parent', async () => {
@@ -695,22 +694,17 @@ describe('IBKR gateway', () => {
     expect(ib.log.indexOf('place:close-AIR')).toBeGreaterThan(Math.max(...cancels));
     await gateway.syncOrders();
     expect(gateway.account().orders).toEqual([]);
-    await expect(gateway.closePosition('AIR')).rejects.toThrow('Aucune position AIR');
+    await expect(gateway.closePosition('AIR')).rejects.toThrow('No AIR position');
   });
 
-  it.each(['fr', 'en'] as const)('closes the position when cancelling its target already took its stop, the desk in %s', async (language) => {
-    setLanguage(language);
-    try {
-      const { gateway, ib } = await open();
-      ib.hold(40);
-      ib.cancelTakesSibling = true;
-      await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 40, stop: 149, target: 160, ref: 'pair-2' });
-      await gateway.syncOrders();
-      await gateway.closePosition('AIR');
-      expect(ib.placed.find((p) => p.order.orderRef === 'close-AIR')!.order).toMatchObject({ orderType: 'MKT', action: 'SELL', totalQuantity: 40 });
-    } finally {
-      setLanguage('fr');
-    }
+  it('closes the position when cancelling its target already took its stop', async () => {
+    const { gateway, ib } = await open();
+    ib.hold(40);
+    ib.cancelTakesSibling = true;
+    await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 40, stop: 149, target: 160, ref: 'pair-2' });
+    await gateway.syncOrders();
+    await gateway.closePosition('AIR');
+    expect(ib.placed.find((p) => p.order.orderRef === 'close-AIR')!.order).toMatchObject({ orderType: 'MKT', action: 'SELL', totalQuantity: 40 });
   });
 
   it('sells nothing when a leg cannot be cancelled before the close, and says it stands', async () => {
@@ -719,7 +713,7 @@ describe('IBKR gateway', () => {
     await gateway.placeExitPair({ symbol: 'AIR', action: 'SELL', qty: 40, stop: 149, target: 160, ref: 'pair-3' });
     await gateway.syncOrders();
     ib.refuseCancel = true;
-    await expect(gateway.closePosition('AIR')).rejects.toThrow(/L'objectif de AIR n'a pas pu être annulé avant la clôture .* rien n'est vendu/);
+    await expect(gateway.closePosition('AIR')).rejects.toThrow(/The target on AIR could not be cancelled before closing .* nothing was sold/);
     expect(ib.placed.some((p) => p.order.orderRef === 'close-AIR')).toBe(false);
     expect(gateway.account().orders.map((o) => o.role).sort()).toEqual(['stop', 'target']);
   });
@@ -731,11 +725,11 @@ describe('IBKR gateway', () => {
     await gateway.syncOrders();
     ib.refuse = true;
     await expect(gateway.closePosition('AIR')).rejects.toBeInstanceOf(OrderRefused);
-    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/Clôture de AIR refusée .* sans protection, repose un stop/)]);
+    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/Closing AIR was refused .* unprotected, place a new stop/)]);
     // No position left: nothing to close, nothing sent.
     ib.hold(0);
-    await expect(gateway.closePosition('AIR')).rejects.toThrow('Aucune position AIR');
-    await expect(gateway.closePosition('MC')).rejects.toThrow('Valeur non suivie');
+    await expect(gateway.closePosition('AIR')).rejects.toThrow('No AIR position');
+    await expect(gateway.closePosition('MC')).rejects.toThrow('Stock not followed');
   });
 
   it('finds a bracket sent before a restart, warns when a leg of it was refused, and one already filled', async () => {
@@ -745,7 +739,7 @@ describe('IBKR gateway', () => {
     ib.executions = [{ contract: AIR, execution: { orderId: 77, orderRef: 'ref-filled' } }];
     const { gateway } = await open(ib);
     expect(await gateway.placedUnder('ref-restart')).toEqual(placed);
-    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/IBKR a refusé une partie de l’ordre .* \(Inactive\) : vérifie que son stop est bien en place/)]);
+    expect(gateway.account().notices?.map((n) => n.message)).toEqual([expect.stringMatching(/IBKR refused part of order .* \(Inactive\): check that its stop is in place/)]);
     expect(await gateway.placedUnder('ref-filled')).toEqual({ brokerOrderId: '77' });
     expect(await gateway.placedUnder('ref-unknown')).toBeNull();
     // Every leg dead: no placed order, a resend places it again.
@@ -765,8 +759,8 @@ describe('IBKR gateway', () => {
     await gateway.syncOrders();
     await expect.poll(() => ib.open.map((o) => o.order.totalQuantity)).toEqual([15, 15]);
     await expect.poll(() => (gateway.account().notices ?? []).map((n) => n.message).sort()).toEqual([
-      expect.stringMatching(/^Objectif de AIR ramené à 15 actions/),
-      expect.stringMatching(/^Stop de AIR ramené à 15 actions/),
+      expect.stringMatching(/^Stop on AIR reduced to 15 shares/),
+      expect.stringMatching(/^Target on AIR reduced to 15 shares/),
     ]);
   });
 
@@ -778,7 +772,7 @@ describe('IBKR gateway', () => {
     await gateway.syncOrders();
     laterBy(61_000);
     await gateway.syncOrders();
-    const said = [expect.stringMatching(/^L'objectif de AIR n’a plus de position à couvrir/), expect.stringMatching(/^Le stop de AIR n’a plus de position à couvrir : en s’exécutant, il en ouvrirait une/)];
+    const said = [expect.stringMatching(/^The stop on AIR has no position left to cover/), expect.stringMatching(/^The target on AIR has no position left to cover/)];
     expect(gateway.account().notices?.map((n) => n.message).sort()).toEqual(said);
     await gateway.syncOrders();
     expect(gateway.account().notices).toHaveLength(2);
@@ -792,7 +786,7 @@ describe('IBKR gateway', () => {
     const sent = ib.placed.length;
     laterBy(61_000);
     await gateway.syncOrders();
-    expect(gateway.account().notices?.[0]!.message).toMatch(/Les stops de AIR couvrent plus que les 30 actions détenues/);
+    expect(gateway.account().notices?.[0]!.message).toMatch(/The stops of AIR cover more than the 30 shares held/);
     expect(ib.placed).toHaveLength(sent);
   });
 
@@ -866,7 +860,7 @@ describe('IBKR gateway', () => {
     await gateway.syncOrders();
     ib.open = ib.open.map((o, i) => (i === 0 ? ({ ...o, orderState: { status: 'Inactive' } } as OpenOrder) : o));
     await gateway.syncOrders();
-    expect((gateway.account().notices ?? []).map((n) => n.message)).toEqual([expect.stringMatching(/IBKR a refusé l'entrée de AIR/)]);
+    expect((gateway.account().notices ?? []).map((n) => n.message)).toEqual([expect.stringMatching(/IBKR refused the entry of AIR/)]);
   });
 
   it('closes for good: disconnected, positions unknown, and every request refused', async () => {

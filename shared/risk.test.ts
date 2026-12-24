@@ -90,9 +90,9 @@ describe('planIssue', () => {
   });
 
   it('words each issue for the side of the plan', () => {
-    expect(planIssueMessage('STOP_WRONG_SIDE', 'LONG')).toBe("Le stop doit être sous l'entrée.");
-    expect(planIssueMessage('STOP_WRONG_SIDE', 'SHORT')).toBe("Le stop doit être au-dessus de l'entrée.");
-    expect(planIssueMessage('TARGET_WRONG_SIDE', 'SHORT')).toBe("L'objectif doit être sous l'entrée.");
+    expect(planIssueMessage('STOP_WRONG_SIDE', 'LONG')).toBe("The stop must be below the entry.");
+    expect(planIssueMessage('STOP_WRONG_SIDE', 'SHORT')).toBe("The stop must be above the entry.");
+    expect(planIssueMessage('TARGET_WRONG_SIDE', 'SHORT')).toBe("The target must be below the entry.");
   });
 });
 
@@ -289,9 +289,9 @@ describe('checks', () => {
     expect(kinds({ dayPnl: Number.NaN })).toEqual(['DAY_LOSS_PCT']);
     expect(kinds({ tradesToday: 4, observation: { since: 0, until: Number.MAX_SAFE_INTEGER } })).toEqual([]);
     expect(dayLockMessage(dayLock({ ...account, tradesToday: 4 }, locked))).toBe(
-      'Verrou du jour (limite de 4 trades par jour atteinte) : aucun nouvel ordre d’entrée avant minuit, heure de Paris. Sorties, stops et annulations restent permis.',
+      'Day lock (limit of 4 trades a day reached): no new entry order before midnight, desk time (Paris). Exits, stops and cancels still go.',
     );
-    expect(dayLockMessage(dayLock({ ...account, dayPnl: -800 }, locked))).toMatch(/^Verrou du jour \(perte du jour de 1,6\s%, ta limite est 1,5\s%\)/);
+    expect(dayLockMessage(dayLock({ ...account, dayPnl: -800 }, locked))).toMatch(/^Day lock \(day loss of 1\.6%, your limit is 1\.5%\)/);
     expect(dayLockMessage([])).toBeNull();
   });
 
@@ -345,12 +345,12 @@ describe('marketRefusal', () => {
   it('refuses a stop the market has already crossed', () => {
     expect(marketRefusal({ ...plan, orderType: 'MKT' }, 148.5)).toEqual({ kind: 'STOP_CROSSED', side: 'LONG', last: 148.5 });
     expect(marketRefusal({ side: 'SHORT', entry: 100, stop: 103, target: 90, orderType: 'LMT' }, 103.2)).toMatchObject({ kind: 'STOP_CROSSED' });
-    expect(marketRefusalMessage({ kind: 'STOP_CROSSED', side: 'LONG', last: 148.5 })).toMatch(/Le stop est déjà franchi, le cours est à 148,5/);
+    expect(marketRefusalMessage({ kind: 'STOP_CROSSED', side: 'LONG', last: 148.5 })).toMatch(/The stop is already crossed, the price is at 148\.5/);
   });
 
   it('refuses a stop entry on the wrong side of the price: it would fill at once, above the plan', () => {
     expect(marketRefusal({ ...plan, orderType: 'STP' }, 153)).toEqual({ kind: 'STOP_ENTRY_PAST_PRICE', side: 'LONG', last: 153 });
     const short = marketRefusal({ side: 'SHORT', entry: 100, stop: 103, target: 90, orderType: 'STP' }, 99);
-    expect(short && marketRefusalMessage(short)).toMatch(/Une vente stop au-dessus du cours partirait tout de suite au marché/);
+    expect(short && marketRefusalMessage(short)).toMatch(/A sell stop above the price would fill at market right away, the price is at .*\./);
   });
 });

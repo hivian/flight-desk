@@ -27,7 +27,7 @@ import type { CoachingStore } from '../coaching/coaching-store.ts';
 import { MAX_PROPOSED, type RulesStore } from '../coaching/rules-store.ts';
 import { pricePath, type BarSource } from '../trades/price-path.ts';
 import { DAY_MS, deskTime, deskTimeZone } from '../../../shared/time.ts';
-import { language, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
 import { usMarket } from '../broker/alpaca-market.ts';
 import { DESK_CLOCK, READ_ONLY, readable, refusal, WRITE_ONCE } from './common.ts';
@@ -92,7 +92,7 @@ function named(trade: TradeSummary, { setups, mistakes }: JournalTags): TradeSum
 }
 
 // The live journal, or the refusal to give when the desk has none open.
-const liveJournalOr = (desk: DeskReader): JournalReader | { error: ReturnType<typeof refusal> } => desk.liveJournal ?? { error: refusal(t('Le journal du compte réel n’est pas ouvert sur ce poste.')) };
+const liveJournalOr = (desk: DeskReader): JournalReader | { error: ReturnType<typeof refusal> } => desk.liveJournal ?? { error: refusal('The real account’s journal is not open on this desk.') };
 
 export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
@@ -165,7 +165,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     },
     async ({ trade_id }) => {
       const found = desk.trades().find((t) => t.id === trade_id);
-      if (!found) return refusal(t('Trade introuvable : {id}.', { id: trade_id }));
+      if (!found) return refusal(t('Trade not found: {id}.', { id: trade_id }));
       const trade = named(found, desk.journalTags());
       const { baseCurrency, fxToBase } = desk.account();
       const shown = desk.discreet() ? { discreet: true, note: DISCREET_NOTE, ...discreetTrade(trade, fxToBase) } : trade;
@@ -211,24 +211,23 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'get_account',
     {
       description:
-        'The desk\'s language (`language`: en or fr), the one you write to the trader in; `usMarket`, the US market now (`open` or not) and its next sessions, the only calendar to quote; and the account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Réglages) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
+        '`usMarket`, the US market now (`open` or not) and its next sessions, the only calendar to quote; and the account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Settings) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
       inputSchema: { account: z.enum(['current', 'live']).default('current') },
       annotations: READ_ONLY,
     },
     async ({ account }) => {
       const current = desk.account();
       const discreet = desk.discreet();
-      if (account !== 'live' || current.mode === 'live') return readable({ language: language(), usMarket: usMarket(desk.now()), ...(discreet ? { note: DISCREET_NOTE } : {}), account: discreet ? discreetAccount(current) : current, limits: desk.limits() });
+      if (account !== 'live' || current.mode === 'live') return readable({ usMarket: usMarket(desk.now()), ...(discreet ? { note: DISCREET_NOTE } : {}), account: discreet ? discreetAccount(current) : current, limits: desk.limits() });
       const journal = liveJournalOr(desk);
       if ('error' in journal) return journal.error;
       const positions = journal.positions();
       return readable({
-        language: language(),
         usMarket: usMarket(desk.now()),
         source: 'journal',
         note: positions.confirmed
-          ? t('Le poste est sur le compte {mode} : le compte réel d’après son journal et l’instantané de sa dernière session (positions et valeur telles qu’IBKR les listait), sans les ordres placés hors du poste ni les cours du jour.', { mode: current.mode })
-          : t('Le poste est sur le compte {mode} et aucune session réelle n’a laissé d’instantané : les positions sont déduites des exécutions seules, non confirmées (une vente d’avant l’historique ou un symbole renommé laissent une position fantôme). Une connexion au compte réel les confirme.', { mode: current.mode }),
+          ? t('The desk is on the {mode} account: the real account from its journal and the snapshot of its last session (positions and value as IBKR listed them), without the orders placed outside the desk nor the prices of the day.', { mode: current.mode })
+          : t('The desk is on the {mode} account and no live session left a snapshot: the positions are guessed from the fills alone, unconfirmed (a sale from before the history or a renamed symbol leaves a phantom position). A connection to the real account confirms them.', { mode: current.mode }),
         mode: 'live',
         ...(discreet ? { discreet: true, note: DISCREET_NOTE } : {}),
         lastValue: discreet ? (journal.lastValue() && { at: journal.lastValue()!.at }) : journal.lastValue(),
@@ -281,7 +280,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
     'record_review',
     {
-      description: `Record the verdict on a closed trade, once: it cannot be changed afterwards. Judge whether the plan was followed, never the outcome alone. Only a trade sent from the desk, with its decision. Verdicts: ${REVIEW_VERDICTS.map((v) => `${v} (${VERDICT_COPY[v]}: ${VERDICT_MEANING[v]})`).join('; ')}. Reasons in the desk's language, a few sentences, citing the stop, the target and the path.`,
+      description: `Record the verdict on a closed trade, once: it cannot be changed afterwards. Judge whether the plan was followed, never the outcome alone. Only a trade sent from the desk, with its decision. Verdicts: ${REVIEW_VERDICTS.map((v) => `${v} (${VERDICT_COPY[v]}: ${VERDICT_MEANING[v]})`).join('; ')}. Reasons in English, a few sentences, citing the stop, the target and the path.`,
       inputSchema: {
         trade_id: z.string().min(1),
         verdict: TradeReviewInput.shape.verdict,
@@ -294,15 +293,15 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     async ({ trade_id, verdict, reasons, broken_rules, mistakes }) => {
       const adopted = new Set(desk.rules.adopted().map((rule) => rule.id));
       const unknown = broken_rules.filter((id) => !adopted.has(id));
-      if (unknown.length > 0) return refusal(t('Règles inconnues ou non adoptées : {ids}. Lis-les avec list_rules.', { ids: unknown.join(', ') }));
+      if (unknown.length > 0) return refusal(t('Unknown or not adopted rules: {ids}. Read them with list_rules.', { ids: unknown.join(', ') }));
       const offered = new Set(desk.journalTags().mistakes.flatMap((tag) => (tag.retired ? [] : [tag.id])));
       const unlisted = mistakes.filter((id) => !offered.has(id));
-      if (unlisted.length > 0) return refusal(t('Erreurs hors de la liste du trader : {ids}. Lis-la avec list_rules.', { ids: unlisted.join(', ') }));
+      if (unlisted.length > 0) return refusal(t("Mistakes outside the trader's list: {ids}. Read it with list_rules.", { ids: unlisted.join(', ') }));
       const trade = desk.trades().find((t) => t.id === trade_id);
-      if (!trade) return refusal(t('Trade introuvable : {id}.', { id: trade_id }));
-      if (trade.review) return refusal(t('Ce trade a déjà son verdict.'));
-      if (!awaitsReview(trade)) return refusal(t("Ce trade n'est pas à juger : il faut qu'il soit clôturé, avec sa décision et une entrée connue."));
-      if (!desk.coaching.recordReview(trade_id, verdict, reasons, desk.now(), broken_rules, mistakes)) return refusal(t('Ce trade a déjà son verdict.'));
+      if (!trade) return refusal(t('Trade not found: {id}.', { id: trade_id }));
+      if (trade.review) return refusal('This trade has its verdict already.');
+      if (!awaitsReview(trade)) return refusal('This trade is not up for a verdict: it must be closed, with its decision and a known entry.');
+      if (!desk.coaching.recordReview(trade_id, verdict, reasons, desk.now(), broken_rules, mistakes)) return refusal('This trade has its verdict already.');
       return readable({ recorded: true, trade_id, verdict });
     },
   );
@@ -323,20 +322,20 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
     'propose_rule',
     {
-      description: `Propose a rule of process to the trader, who adopts or rejects it: short, checkable on a trade, born of a pattern in several trades (cite them in the reason). In the desk's language. At most ${MAX_PROPOSED} proposals wait at a time.`,
+      description: `Propose a rule of process to the trader, who adopts or rejects it: short, checkable on a trade, born of a pattern in several trades (cite them in the reason). In English. At most ${MAX_PROPOSED} proposals wait at a time.`,
       inputSchema: RuleProposal.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     async ({ text, reason }) => {
       const id = desk.rules.propose(text, reason, desk.now());
-      return id ? readable({ proposed: true, id }) : refusal(t("Déjà {count} règles en attente : le trader doit d'abord trancher.", { count: MAX_PROPOSED }));
+      return id ? readable({ proposed: true, id }) : refusal(t('Already {count} rules waiting: the trader must decide first.', { count: MAX_PROPOSED }));
     },
   );
 
   server.registerTool(
     'record_coaching_note',
     {
-      description: `Keep a note in the trader's journal (the desk's Journal page), where he reads them all, newest first. Give symbol when the note is about one stock (a conversation at the desk on a chart: its symbol; a stock of the weekly dossier): it then also shows in your window on that stock's chart. A note is written text in the journal; something placed on the chart is an annotation (draw_on_chart). Kinds (${COACHING_KINDS.join(', ')}), each read in its own section of the journal: weekly, the week's review; review, the observation month's review; signal, the daily signal; note, a stock's dossier (with its symbol) or any other note; conversation, a note of a conversation at the desk. A weekly note reads the week's trades with list_trades (their decisions, verdicts, R and P&L day by day, as the calendar shows them) and get_trade for the ones that matter, then the rules (list_rules). A conversation note is asked aloud at the desk: the gist of the spoken conversation in the messages, or what the trader asked to keep of it, in a few lines. In the desk's language.`,
+      description: `Keep a note in the trader's journal (the desk's Journal page), where he reads them all, newest first. Give symbol when the note is about one stock (a conversation at the desk on a chart: its symbol; a stock of the weekly dossier): it then also shows in your window on that stock's chart. A note is written text in the journal; something placed on the chart is an annotation (draw_on_chart). Kinds (${COACHING_KINDS.join(', ')}), each read in its own section of the journal: weekly, the week's review; review, the observation month's review; signal, the daily signal; note, a stock's dossier (with its symbol) or any other note; conversation, a note of a conversation at the desk. A weekly note reads the week's trades with list_trades (their decisions, verdicts, R and P&L day by day, as the calendar shows them) and get_trade for the ones that matter, then the rules (list_rules). A conversation note is asked aloud at the desk: the gist of the spoken conversation in the messages, or what the trader asked to keep of it, in a few lines. In English.`,
       inputSchema: CoachingNoteInput.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
@@ -344,7 +343,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
       const writtenAt = desk.now();
       const id = desk.coaching.recordNote(kind, body, writtenAt, symbol ?? null);
       desk.onNote?.({ id, kind, body, writtenAt, symbol: symbol ?? null });
-      desk.told?.(symbol ? t('Note sur {symbol} gardée dans ton journal.', { symbol }) : t('Note gardée dans ton journal.'), 'journal');
+      desk.told?.(symbol ? t('Note on {symbol} kept in your journal.', { symbol }) : 'Note kept in your journal.', 'journal');
       return readable({ recorded: true, id, ...(!desk.noteToDiscord(kind) && { delivery: JOURNAL_ONLY }) });
     },
   );

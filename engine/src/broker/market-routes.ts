@@ -7,15 +7,15 @@ import type { CompanyStore } from '../fundamentals/company.ts';
 import type { FearGreedSource } from '../sentiment/fear-greed.ts';
 import { parsed, type LiveFeed } from '../http.ts';
 import type { BrokerGateway } from './gateway.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
-const NO_ISIN = msg('Fondamentaux indisponibles : le courtier ne donne pas d’ISIN pour cette valeur.');
-const NOT_IN_SIMULATION = msg('Pas de fondamentaux pour {symbol} en Simulation : son code ISIN, qu’Eulerpool demande, est introuvable.');
-const NO_CONTEXT = msg('Pas de contexte de marché pour cette valeur.');
+const NO_ISIN = 'Fundamentals unavailable: the broker gives no ISIN for this stock.';
+const NOT_IN_SIMULATION = 'No fundamentals for {symbol} in the Simulation: Eulerpool needs its ISIN code, which was not found.';
+const NO_CONTEXT = 'No market context for this stock.';
 
 // The followed stocks and their bars, from the broker: none when it gives none, the chart says why. Their fundamentals
 // from the store, which asks Eulerpool at most once a week per stock; none without a key.
-const NO_FEAR_GREED = msg('L’indice Fear & Greed crypto n’est pas servi ici.');
+const NO_FEAR_GREED = 'The crypto Fear & Greed Index is not served here.';
 
 export function registerMarketRoutes(
   app: FastifyInstance,
@@ -27,13 +27,13 @@ export function registerMarketRoutes(
   const isinOf = async (symbol: string) => {
     const instrument = gateway.instruments().find((i) => i.symbol === symbol);
     const isin = instrument?.isin ?? (instrument && gateway.isinFor ? await gateway.isinFor(symbol) : null);
-    return { instrument, isin: isin && isIsin(isin) ? isin : null, missing: gateway.account().simulated ? t(NOT_IN_SIMULATION, { symbol }) : t(NO_ISIN) };
+    return { instrument, isin: isin && isIsin(isin) ? isin : null, missing: gateway.account().simulated ? t(NOT_IN_SIMULATION, { symbol }) : NO_ISIN };
   };
 
   app.get(API.company, async (request, reply) => {
     const query = parsed(CompanyQuery, request.query, reply);
     if (!query) return reply;
-    if (!company?.configured) return reply.code(404).send({ error: t(NO_KEY) });
+    if (!company?.configured) return reply.code(404).send({ error: NO_KEY });
     const { isin, missing } = await isinOf(query.symbol);
     if (!isin) return reply.code(404).send({ error: missing });
     try {
@@ -51,7 +51,7 @@ export function registerMarketRoutes(
       const isin = company?.configured ? (await isinOf(query.symbol)).isin : null;
       const found = isin ? await company!.get(isin).catch(() => null) : null;
       const context = gateway.marketContext ? await gateway.marketContext(query.symbol, found) : null;
-      return context ?? reply.code(404).send({ error: t(NO_CONTEXT) });
+      return context ?? reply.code(404).send({ error: NO_CONTEXT });
     } catch (failure) {
       request.log.warn(failure);
       return reply.code(503).send({ error: messageOf(failure) });
@@ -59,7 +59,7 @@ export function registerMarketRoutes(
   });
 
   app.get(API.fearGreed, async (request, reply) => {
-    if (!fearGreed) return reply.code(404).send({ error: t(NO_FEAR_GREED) });
+    if (!fearGreed) return reply.code(404).send({ error: NO_FEAR_GREED });
     try {
       return await fearGreed();
     } catch (failure) {
@@ -71,7 +71,7 @@ export function registerMarketRoutes(
   app.get(API.fundamentals, async (request, reply) => {
     const query = parsed(FundamentalsQuery, request.query, reply);
     if (!query) return reply;
-    if (!fundamentals?.configured) return reply.code(404).send({ error: t(NO_KEY) });
+    if (!fundamentals?.configured) return reply.code(404).send({ error: NO_KEY });
     const { instrument, isin, missing } = await isinOf(query.symbol);
     if (!instrument || !isin) return reply.code(404).send({ error: missing });
     try {

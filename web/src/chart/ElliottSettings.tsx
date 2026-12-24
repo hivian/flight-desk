@@ -5,7 +5,7 @@ import { DEFAULT_ELLIOTT, DEGREE_NAME, ELLIOTT_WIDTHS, elliottLabel, type Elliot
 import { templatesOf, withoutTemplate, withTemplate, type ToolTemplate } from './tool-templates.ts';
 import { ToolTemplateMenu } from './ToolTemplateMenu.tsx';
 import { SaveAsDefault } from './SaveAsDefault.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type Props = {
   look: ElliottLook | null;
@@ -24,7 +24,7 @@ const sample = (degree: ElliottDegree) => `${elliottLabel(degree, '1')} ${elliot
 // its line's width, its path shown. The wave follows each change; cancelling puts back the look it had.
 export function ElliottSettings({ look, onChange, tool, onSaveDefault, templates, onTemplates, onCancel, onDone }: Props) {
   return (
-    <Dialog open={look !== null} label={t('Vague d’Elliott')} onClose={onCancel} movable className="mt-[8vh] w-[min(380px,calc(100vw-32px))]">
+    <Dialog open={look !== null} label="Elliott wave" onClose={onCancel} movable className="mt-[8vh] w-[min(380px,calc(100vw-32px))]">
       {look && (
         <form
           onSubmit={(event) => {
@@ -33,26 +33,26 @@ export function ElliottSettings({ look, onChange, tool, onSaveDefault, templates
           }}
           className="grid gap-4 p-4"
         >
-          <h2 className="font-bold text-ink">{t('Vague d’Elliott')}</h2>
+          <h2 className="font-bold text-ink">Elliott wave</h2>
           <div className="grid gap-2.5">
             <label className="flex items-center justify-between gap-3 text-ink-2">
-              {t('Degré')}
+              Degree
               <select value={look.degree} onChange={(event) => onChange({ ...look, degree: event.target.value as ElliottDegree })} className="field py-1">
                 {ELLIOTT_DEGREES.map((degree) => (
                   <option key={degree} value={degree}>
-                    {`${t('{label} :', { label: DEGREE_NAME[degree] })} ${sample(degree)}`}
+                    {`${t('{label}:', { label: DEGREE_NAME[degree] })} ${sample(degree)}`}
                   </option>
                 ))}
               </select>
             </label>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-ink-2">{t('Couleur')}</span>
-              <ColorPicker label={t('Couleur de la vague')} value={look.color} onChange={(color) => onChange({ ...look, color })} />
+              <span className="text-ink-2">Colour</span>
+              <ColorPicker label="Wave colour" value={look.color} onChange={(color) => onChange({ ...look, color })} />
             </div>
             <div className="flex items-center justify-between gap-3">
-              <span className="text-ink-2">{t('Épaisseur de la ligne')}</span>
+              <span className="text-ink-2">Line width</span>
               <Segmented
-                label={t('Épaisseur de la ligne')}
+                label="Line width"
                 options={ELLIOTT_WIDTHS.map((value) => ({ value, label: String(value) }))}
                 value={look.width}
                 onChange={(width) => onChange({ ...look, width })}
@@ -61,7 +61,7 @@ export function ElliottSettings({ look, onChange, tool, onSaveDefault, templates
             </div>
             <label className="flex items-center gap-2 text-ink-2">
               <input type="checkbox" checked={look.line} onChange={(event) => onChange({ ...look, line: event.target.checked })} className="accent-[var(--color-set)]" />
-              {t('Tracer la ligne entre les sommets')}
+              Draw the line between the pivots
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
@@ -75,10 +75,10 @@ export function ElliottSettings({ look, onChange, tool, onSaveDefault, templates
             <SaveAsDefault key={JSON.stringify(look)} tool={tool} onSave={onSaveDefault} />
             <div className="ml-auto flex gap-2">
               <button type="button" onClick={onCancel} className="btn btn-secondary">
-                {t('Annuler')}
+                Cancel
               </button>
               <button type="submit" className="btn btn-primary">
-                {t('Valider')}
+                OK
               </button>
             </div>
           </div>

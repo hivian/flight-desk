@@ -2,14 +2,13 @@ import { useState } from 'react';
 import { Cross, WarningIcon } from '../ui.tsx';
 import type { BrokerNotice } from '../../../shared/schemas.ts';
 import type { LinkProblem } from '../use-engine.ts';
-import { t } from '../../../shared/i18n.ts';
 
 // What keeps the desk from live figures, lit as a cockpit caution under the bar, at the middle of the window: a cut link,
 // or what IBKR did on its own to an order. Masked, it comes back once it changes. On a phone, a line of the bar, over
 // nothing: a cut link stays said there for as long as the figures under it are old.
 export function Caution({ link, notice }: { link: LinkProblem | null; notice: BrokerNotice | null }) {
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const shown: LinkProblem | null = link ?? (notice ? { title: t('IBKR et tes ordres'), detail: notice.message } : null);
+  const shown: LinkProblem | null = link ?? (notice ? { title: 'IBKR and your orders', detail: notice.message } : null);
   const key = shown && `${shown.title}|${shown.detail}`;
   if (!shown || key === dismissed) return null;
   return (
@@ -28,7 +27,7 @@ export function Caution({ link, notice }: { link: LinkProblem | null; notice: Br
           {shown.action.label}
         </button>
       )}
-      <button type="button" aria-label={t('Masquer')} title={t("Masquer jusqu'au prochain changement")} onClick={() => setDismissed(key)} className={`touch px-1 text-muted hover:text-white max-desk:ml-auto ${link ? 'max-desk:hidden' : ''}`}>
+      <button type="button" aria-label="Hide" title="Hide until the next change" onClick={() => setDismissed(key)} className={`touch px-1 text-muted hover:text-white max-desk:ml-auto ${link ? 'max-desk:hidden' : ''}`}>
         <Cross />
       </button>
     </div>

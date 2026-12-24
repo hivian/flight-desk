@@ -35,13 +35,13 @@ def main() -> None:
         pages += 1
         if pages % 50 == 0:
             db.commit()
-            print(f"{pages} pages, {kept} titres gardés, jusqu'au {page['news'][-1]['created_at'][:10]}", flush=True)
+            print(f"{pages} pages, {kept} headlines kept, up to {page['news'][-1]['created_at'][:10]}", flush=True)
         token = page.get("next_page_token")
         time.sleep(PACE_S)
         if not token:
             break
     db.commit()
-    print(f"fini : {kept} titres gardés en {pages} pages")
+    print(f"done: {kept} headlines kept in {pages} pages")
 
 
 if __name__ == "__main__":

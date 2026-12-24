@@ -70,6 +70,6 @@ describe('company over the network', () => {
     expect(company.dividends.map((d) => d.exDate)).toEqual(['2025-04-15', '2026-04-21']);
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 429 })));
-    await expect(fetchCompany('the-key', 'NL0000235190')).rejects.toThrow('Eulerpool a répondu 429.');
+    await expect(fetchCompany('the-key', 'NL0000235190')).rejects.toThrow('Eulerpool answered 429.');
   });
 });

@@ -1,6 +1,6 @@
 import { API, BEAT_MS, STREAM_EVENT } from '../../shared/api.ts';
 import type { ApiErrorBody } from '../../shared/schemas.ts';
-import { msg, t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -17,17 +17,17 @@ export class ApiError extends Error {
 export const SESSION_LOST = 'desk:session-lost';
 // Fired once the trader closed the session: the login screen comes back, nothing to say.
 export const SESSION_CLOSED = 'desk:session-closed';
-export const ENGINE_DOWN = msg('Le moteur ne répond pas.');
+export const ENGINE_DOWN = 'The engine is not answering.';
 
 // What to tell the trader of a failed call: the engine's own words, or that it is out of reach (the browser's are in
 // English and say nothing of the desk).
-export const errorText = (failure: unknown) => (failure instanceof ApiError ? failure.message : t(ENGINE_DOWN));
+export const errorText = (failure: unknown) => (failure instanceof ApiError ? failure.message : ENGINE_DOWN);
 
 export async function parse<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   if (response.ok) return (await response.json()) as T;
   if (response.status === 401 && !response.url.endsWith(API.session)) window.dispatchEvent(new Event(SESSION_LOST));
-  const body: ApiErrorBody = await response.json().catch(() => ({ error: t('Le moteur a répondu {status}.', { status: response.status }) }));
+  const body: ApiErrorBody = await response.json().catch(() => ({ error: t('The engine answered {status}.', { status: response.status }) }));
   throw new ApiError(response.status, body);
 }
 

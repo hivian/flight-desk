@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { LAB_DEFAULTS, type LabProof, type LabProposal, type LabRun, type LabRunStatus, type LabSetupRule, type LabStrategy } from '../../../shared/lab.ts';
 import { realTime } from '../../../shared/lab-universe.ts';
 import { deskTime } from '../../../shared/time.ts';
@@ -13,25 +13,25 @@ const SLOW_MS = 15_000;
 const PROPOSALS_ASKED = 20;
 // The fields of a setup's rules, in the order a trader would apply them.
 const RULE_FIELDS = ['timeframe', 'universe', 'entry', 'stop', 'exit', 'size', 'invalidation'] as const satisfies readonly (keyof LabSetupRule)[];
-const RULE_LABEL: Record<(typeof RULE_FIELDS)[number], string> = translated({
-  timeframe: msg('Unité de temps'),
-  universe: msg('Univers et filtres'),
-  entry: msg('Déclencheur d’entrée'),
-  stop: msg('Stop'),
-  exit: msg('Sortie ou objectif'),
-  size: msg('Taille'),
-  invalidation: msg('Ce qui annule le setup'),
-});
-const RUN_STATUS: Record<LabRunStatus, string> = translated({ ready: msg('prêt'), playing: msg('en lecture'), paused: msg('en pause'), done: msg('terminé'), stuck: msg('bloqué') });
+const RULE_LABEL: Record<(typeof RULE_FIELDS)[number], string> = {
+  timeframe: 'Timeframe',
+  universe: 'Universe and filters',
+  entry: 'Entry trigger',
+  stop: 'Stop',
+  exit: 'Exit or target',
+  size: 'Size',
+  invalidation: 'What voids the setup',
+};
+const RUN_STATUS: Record<LabRunStatus, string> = { ready: 'ready', playing: 'playing', paused: 'paused', done: 'done', stuck: 'stuck' };
 
 // A strategy version as rules a trader could follow by hand, setup by setup, as Hermes wrote them; a version written
 // before they existed sends to its note, never to fields guessed from it.
 export function RulesCard({ strategy }: { strategy: LabStrategy }) {
   return (
-    <section aria-label={t('Règles de la v{version}', { version: strategy.version })} className="grid content-start gap-3 rounded-control border border-rule border-l-2 border-l-set bg-night/30 p-4">
-      <h3 className="text-2xs font-bold tracking-wide text-muted uppercase">{t('Règles · v{version}', { version: strategy.version })}</h3>
+    <section aria-label={t('Rules of v{version}', { version: strategy.version })} className="grid content-start gap-3 rounded-control border border-rule border-l-2 border-l-set bg-night/30 p-4">
+      <h3 className="text-2xs font-bold tracking-wide text-muted uppercase">{t('Rules · v{version}', { version: strategy.version })}</h3>
       {!strategy.rules || strategy.rules.length === 0 ? (
-        <p className="text-2xs text-ink-2">{t('Règles non structurées : voir la note.')}</p>
+        <p className="text-2xs text-ink-2">Rules not structured: see the note.</p>
       ) : (
         strategy.rules.map((rule) => (
           <div key={rule.setup} className="grid gap-1">
@@ -40,7 +40,7 @@ export function RulesCard({ strategy }: { strategy: LabStrategy }) {
               {RULE_FIELDS.map((field) => (
                 <div key={field} className="grid grid-cols-1 gap-x-3 border-t border-rule py-1.5 sm:grid-cols-[9.5rem_1fr]">
                   <dt className="text-muted">{RULE_LABEL[field]}</dt>
-                  <dd className={rule[field] ? 'text-ink' : 'text-muted'}>{rule[field] ?? `${dash} ${t('non renseigné')}`}</dd>
+                  <dd className={rule[field] ? 'text-ink' : 'text-muted'}>{rule[field] ?? `${dash} not given`}</dd>
                 </div>
               ))}
             </dl>
@@ -108,52 +108,52 @@ export function ProofBlock({ base, revision, run }: { base: string; revision: st
   const failed = holdout?.status === 'done' && !proved;
   const waiting = holdout ? (proposals ?? []).filter((proposal) => proposal.runId === holdout.runId && proposal.status === 'proposed').length : 0;
   return (
-    <Block id="lab-proof" title={t('Vers la preuve')} lead={t('Le chemin de la version en vigueur jusqu’au compte démo, avec les seuils du moteur : rien ne passe une étape sans eux.')}>
+    <Block id="lab-proof" title="Towards proof" lead="The way from the version in force to the paper account, with the engine’s thresholds: nothing passes a stage without them.">
       <ol className="grid gap-6 md:grid-cols-3">
-        <Stage n={1} title={t('Recherche')} when={t('Avant le {day}', { day: holdoutDay })} state={run.holdout || holdout ? 'done' : 'current'}>
+        <Stage n={1} title="Research" when={t('Before {day}', { day: holdoutDay })} state={run.holdout || holdout ? 'done' : 'current'}>
           {run.holdout ? (
-            <p>{t('La stratégie de ce run vient d’une version écrite en recherche, reprise telle quelle.')}</p>
+            <p>This run’s strategy comes from a version written in research, taken as it was.</p>
           ) : (
             <>
-              <p>{t('v{version} écrite le {day}. Depuis, dans ce run :', { version: record.version, day: DAY.format(realTime(run, record.writtenAt)) })}</p>
-              <p className="text-figure text-ink tabular-nums">{t('{count} trade', { count: record.closed })}</p>
-              <p>{t('clos sous cette version, drawdown {pct} au pire.', { pct: formatPct(record.maxDrawdownPct, 1) })}</p>
-              <p className="text-muted">{t('Hermes la passe en validation quand elle tient dans ses backtests et dans ses trades ; les seuils du compte démo se comptent sur la validation seulement.')}</p>
+              <p>{t('v{version} written on {day}. Since then, in this run:', { version: record.version, day: DAY.format(realTime(run, record.writtenAt)) })}</p>
+              <p className="text-figure text-ink tabular-nums">{t('{count} trades', { count: record.closed })}</p>
+              <p>{t('closed under this version, drawdown {pct} at worst.', { pct: formatPct(record.maxDrawdownPct, 1) })}</p>
+              <p className="text-muted">Hermes takes it to validation when it holds in his backtests and in his trades; the paper account’s thresholds count on the validation only.</p>
             </>
           )}
         </Stage>
-        <Stage n={2} title={t('Validation hors échantillon')} when={t('Dès le {day}, une fois par version, figée', { day: holdoutDay })} state={!holdout ? (run.holdout ? 'current' : 'pending') : holdout.status === 'done' ? 'played' : 'current'}>
+        <Stage n={2} title="Out-of-sample validation" when={t('From {day}, once per version, frozen', { day: holdoutDay })} state={!holdout ? (run.holdout ? 'current' : 'pending') : holdout.status === 'done' ? 'played' : 'current'}>
           {!holdout ? (
-            <p>{t('Pas jouée. Elle se joue dans un run qui commence le {day} ou après et reprend cette version, sans la changer : une période que la recherche n’a jamais vue.', { day: holdoutDay })}</p>
+            <p>{t('Not played. It is played in a run that starts on {day} or later and takes this version without changing it: a period the research never saw.', { day: holdoutDay })}</p>
           ) : (
             <>
-              <p>{holdout.self ? t('Ce run la joue : stratégie figée, ni nouvelle version ni backtest.') : t('Jouée par le run « {name} ».', { name: holdout.name })}</p>
+              <p>{holdout.self ? 'This run plays it: strategy frozen, no new version, no backtest.' : t('Played by the run “{name}”.', { name: holdout.name })}</p>
               <p className="text-ink">
                 {t('Run {status}', { status: RUN_STATUS[holdout.status] })} · <span className={holdout.returnPct >= 0 ? 'text-good-ink' : 'text-critical-ink'}>{formatPct(holdout.returnPct, 1, true)}</span>
-                {holdout.benchmarkPct !== null && ` ${t('contre {pct} pour la référence achetée et gardée', { pct: formatPct(holdout.benchmarkPct, 1, true) })}`}
+                {holdout.benchmarkPct !== null && ` ${t('against {pct} for the benchmark bought and held', { pct: formatPct(holdout.benchmarkPct, 1, true) })}`}
               </p>
               {holdout.status === 'done' && (
-                <p>{proved ? t('Seuils du compte démo atteints : cette version passe aux propositions.') : t('Seuils du compte démo non atteints : cette version ne proposera rien. La suite repasse par la recherche, avec une nouvelle version et sa propre validation.')}</p>
+                <p>{proved ? 'Paper account thresholds reached: this version moves on to proposals.' : 'Paper account thresholds not reached: this version will propose nothing. The next step goes back through research, with a new version and its own validation.'}</p>
               )}
             </>
           )}
         </Stage>
-        <Stage n={3} title={t('Propositions au compte démo')} when={t('{min} trades clos au moins, drawdown {pct} au plus', { min: LAB_DEFAULTS.proposalMinTrades, pct: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} state={proved ? 'done' : holdout && !failed ? 'current' : 'pending'}>
-          <Meter label={t('Trades clos en validation')} value={played?.closed ?? null} max={LAB_DEFAULTS.proposalMinTrades} text={played ? `${played.closed} / ${LAB_DEFAULTS.proposalMinTrades}` : `${dash} / ${LAB_DEFAULTS.proposalMinTrades}`} passes={tradesOk} worse="under" />
-          <Meter label={t('Drawdown en validation')} value={played?.maxDrawdownPct ?? null} max={LAB_DEFAULTS.proposalMaxDrawdownPct} text={played ? t('{pct} sur {max} au plus', { pct: formatPct(played.maxDrawdownPct, 1), max: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) }) : t('{pct} sur {max} au plus', { pct: dash, max: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} passes={drawdownOk} />
+        <Stage n={3} title="Proposals for the paper account" when={t('At least {min} closed trades, drawdown {pct} at most', { min: LAB_DEFAULTS.proposalMinTrades, pct: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} state={proved ? 'done' : holdout && !failed ? 'current' : 'pending'}>
+          <Meter label="Trades closed in validation" value={played?.closed ?? null} max={LAB_DEFAULTS.proposalMinTrades} text={played ? `${played.closed} / ${LAB_DEFAULTS.proposalMinTrades}` : `${dash} / ${LAB_DEFAULTS.proposalMinTrades}`} passes={tradesOk} worse="under" />
+          <Meter label="Drawdown in validation" value={played?.maxDrawdownPct ?? null} max={LAB_DEFAULTS.proposalMaxDrawdownPct} text={played ? t('{pct} of {max} at most', { pct: formatPct(played.maxDrawdownPct, 1), max: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) }) : t('{pct} of {max} at most', { pct: dash, max: formatPct(LAB_DEFAULTS.proposalMaxDrawdownPct, 0) })} passes={drawdownOk} />
           {proved ? (
             <p className="text-ink">
-              {t('Seuils atteints : Hermes propose des trades pour ton compte démo, jamais un ordre. Tu les ouvres depuis le ticket, avec tous ses garde-fous.')}{' '}
+              Thresholds met: Hermes proposes trades for your paper account, never an order. You open them from the ticket, with all its guards.{' '}
               {waiting > 0 ? (
                 <a href="#lab-proposals" className="text-set underline underline-offset-2">
-                  {t('{count} proposition en attente', { count: waiting })}
+                  {t('{count} proposals waiting', { count: waiting })}
                 </a>
               ) : (
-                t('Aucune proposition en attente.')
+                'No proposal waiting.'
               )}
             </p>
           ) : (
-            <p>{failed ? t('Fermé à cette version : le moteur refuse toute proposition d’une validation sous les deux seuils.') : holdout ? t('Pas encore : le moteur refuse toute proposition tant que la validation n’a pas passé les deux seuils.') : t('Se compte sur la validation seulement : pas avant qu’elle soit jouée.')}</p>
+            <p>{failed ? 'Closed to this version: the engine refuses any proposal from a validation below both thresholds.' : holdout ? 'Not yet: the engine refuses any proposal until the validation has passed both thresholds.' : 'Counted on the validation only: not before it is played.'}</p>
           )}
         </Stage>
       </ol>

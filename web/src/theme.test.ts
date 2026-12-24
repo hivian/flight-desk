@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // initTheme reads the stored choice and the system's scheme: each case loads the module afresh in a fake page.
@@ -42,5 +43,23 @@ describe('theme', () => {
     page.media.matches = false;
     page.system();
     expect(page.root.dataset.theme).toBe('dark');
+  });
+});
+
+// The login and first-steps screens stay dark in the light theme: what it changes and .cockpit does not restate shows
+// there in its light colour, on a dark panel.
+describe('the night screens in the light theme', () => {
+  const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+  const tokensOf = (selector: string) => {
+    const start = css.indexOf(`${selector} {`);
+    return [...css.slice(start, css.indexOf('}', start)).matchAll(/(--[a-z0-9-]+):/g)].map((match) => match[1]!);
+  };
+
+  it('restate every colour of the interface the light theme changes', () => {
+    const light = tokensOf(':root[data-theme="light"]');
+    expect(light).toContain('--color-track');
+    const chart = /^--color-(candle|level|volume|profile|open|series)(-|$)/;
+    const night = new Set(tokensOf('.cockpit'));
+    expect(light.filter((token) => !chart.test(token) && !night.has(token))).toEqual([]);
   });
 });

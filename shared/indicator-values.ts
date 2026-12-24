@@ -19,7 +19,7 @@ import {
   adrDistance,
   previousOf,
 } from './indicator-math.ts';
-import { t } from './i18n.ts';
+import { t } from './text.ts';
 import { DAY_MS } from './time.ts';
 import { classifyVolume } from './volume-classes.ts';
 
@@ -134,15 +134,15 @@ const each = (periods: readonly number[], label: (p: number) => string, line: (p
   Object.fromEntries(periods.map((p) => [label(p), line(p).map(rounded)]));
 
 const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute }> = {
-  MA: { defaults: [20, 50], compute: (c, p) => ({ lines: each(p, (n) => t('MM {n}', { n }), (n) => sma(c.map((x) => x.close), n)) }) },
-  EMA: { defaults: [9, 21], compute: (c, p) => ({ lines: each(p, (n) => t('MME {n}', { n }), (n) => ema(c.map((x) => x.close), n)) }) },
+  MA: { defaults: [20, 50], compute: (c, p) => ({ lines: each(p, (n) => t('SMA {n}', { n }), (n) => sma(c.map((x) => x.close), n)) }) },
+  EMA: { defaults: [9, 21], compute: (c, p) => ({ lines: each(p, (n) => t('EMA {n}', { n }), (n) => ema(c.map((x) => x.close), n)) }) },
   VWAP: { defaults: [], compute: (c) => ({ lines: { VWAP: column(sessionVwap(c), (r) => r.vwap) } }) },
   DWMYO: {
     defaults: [],
     compute: (c) => {
       const opens = periodOpens(c);
-      const names = { day: t('Ouverture du jour'), week: t('Ouverture de la semaine'), month: t('Ouverture du mois'), year: t("Ouverture de l'année") };
-      const before = { day: t('Ouverture du jour précédent'), week: t('Ouverture de la semaine précédente'), month: t('Ouverture du mois précédent'), year: t("Ouverture de l'année précédente") };
+      const names = { day: 'Day open', week: 'Week open', month: 'Month open', year: 'Year open' };
+      const before = { day: 'Open of the previous day', week: 'Open of the previous week', month: 'Open of the previous month', year: 'Open of the previous year' };
       return {
         lines: Object.fromEntries([
           ...OPEN_PERIODS.map((period) => [names[period], column(opens, (o) => o[period])]),
@@ -163,7 +163,7 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
     defaults: [20, 2],
     compute: (c, [length, deviations]) => {
       const bands = bollingerBands(c, length!, deviations!);
-      return { lines: { [t('Haute')]: column(bands, (b) => b.up), [t('Médiane')]: column(bands, (b) => b.mid), [t('Basse')]: column(bands, (b) => b.dn) } };
+      return { lines: { ['Upper']: column(bands, (b) => b.up), ['Middle']: column(bands, (b) => b.mid), ['Lower']: column(bands, (b) => b.dn) } };
     },
   },
   ADR: { defaults: [20], compute: (c, [length]) => ({ lines: { 'ADR %': column(averageDailyRange(c, length!), (r) => r.adr) } }) },
@@ -172,14 +172,14 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
     defaults: [14, 14],
     compute: (c, [length, smoothing]) => {
       const rsi = relativeStrength(c, length!, smoothing!);
-      return { lines: { RSI: column(rsi, (r) => r.rsi), [t('Moyenne')]: column(rsi, (r) => r.rsiMa) } };
+      return { lines: { RSI: column(rsi, (r) => r.rsi), ['Average']: column(rsi, (r) => r.rsiMa) } };
     },
   },
   MACD: {
     defaults: [12, 26, 9],
     compute: (c, [fast, slow, signal]) => {
       const macd = movingAverageConvergence(c, fast!, slow!, signal!);
-      return { lines: { MACD: column(macd, (m) => m.dif), [t('Signal')]: column(macd, (m) => m.dea), [t('Histogramme')]: column(macd, (m) => m.macd) } };
+      return { lines: { MACD: column(macd, (m) => m.dif), ['Signal']: column(macd, (m) => m.dea), ['Histogram']: column(macd, (m) => m.macd) } };
     },
   },
   KDJ: {
@@ -195,21 +195,21 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
     defaults: [12, 6],
     compute: (c, [length, smoothing]) => {
       const roc = c.map((candle, i) => (i < length! ? null : ((candle.close - c[i - length!]!.close) / c[i - length!]!.close) * 100));
-      return { lines: { ROC: roc.map(rounded), [t('Moyenne')]: sma(roc, smoothing!).map(rounded) } };
+      return { lines: { ROC: roc.map(rounded), ['Average']: sma(roc, smoothing!).map(rounded) } };
     },
   },
   EWO: {
     defaults: [5, 35, 100, 60],
     compute: (c, [fast, slow, window, pct]) => {
       const rows = elliottWaveOscillator(c, fast!, slow!, window!, pct!);
-      return { lines: { EWO: column(rows, (r) => r.ewo), [t('Bande haute')]: column(rows, (r) => r.upper), [t('Bande basse')]: column(rows, (r) => r.lower) } };
+      return { lines: { EWO: column(rows, (r) => r.ewo), ['Upper band']: column(rows, (r) => r.upper), ['Lower band']: column(rows, (r) => r.lower) } };
     },
   },
   DONCH: {
     defaults: [20],
     compute: (c, [length]) => {
       const rows = donchianChannel(c, length!);
-      return { lines: { [t('Haute')]: column(rows, (r) => r.upper), [t('Médiane')]: column(rows, (r) => r.middle), [t('Basse')]: column(rows, (r) => r.lower) } };
+      return { lines: { ['Upper']: column(rows, (r) => r.upper), ['Middle']: column(rows, (r) => r.middle), ['Lower']: column(rows, (r) => r.lower) } };
     },
   },
   DISTHIGH: { defaults: [252], compute: (c, [length]) => ({ lines: { '%': column(distanceFromHigh(c, length!), (r) => r.dist) } }) },
@@ -220,7 +220,7 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
     compute: (c, [measure, length, multiple]) => {
       const distance = measure === 0 ? averageTrueRange(c, length!).map((r) => r.atr) : adrDistance(c, averageDailyRange(c, length!));
       const rows = volatilityStops(c, distance, multiple!);
-      return { lines: { [t('Stop long')]: column(rows, (r) => r.long), [t('Stop court')]: column(rows, (r) => r.short) } };
+      return { lines: { ['Long stop']: column(rows, (r) => r.long), ['Short stop']: column(rows, (r) => r.short) } };
     },
   },
   MFI: { defaults: [14], compute: (c, [length]) => ({ lines: { MFI: column(moneyFlowIndex(c, length!), (r) => r.mfi) } }) },
@@ -241,11 +241,11 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
   },
   VOL: {
     defaults: [20],
-    compute: (c, p) => ({ lines: { [t('Volume')]: c.map((x) => x.volume), ...each(p, (n) => t('Moyenne {n}', { n }), (n) => sma(c.map((x) => x.volume), n)) } }),
+    compute: (c, p) => ({ lines: { ['Volume']: c.map((x) => x.volume), ...each(p, (n) => t('Average {n}', { n }), (n) => sma(c.map((x) => x.volume), n)) } }),
   },
   RVOL: {
     defaults: [20],
-    compute: (c, [length]) => ({ lines: { [t('Volume relatif')]: column(relativeVolume(c, length!, isIntraday(c)), (r) => r.rvol) } }),
+    compute: (c, [length]) => ({ lines: { ['Relative volume']: column(relativeVolume(c, length!, isIntraday(c)), (r) => r.rvol) } }),
   },
   // Against its benchmark's candles (SPY unless the choice names another); none without them.
   RS: {
@@ -253,21 +253,21 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
     compute: (c, [length], { benchmark }): IndicatorValues => {
       if (!benchmark) return { lines: {} };
       const values = comparativeStrength(c, benchmark, length!);
-      return { lines: { [t('Force relative')]: column(values, (v) => v.rs), [t('Moyenne')]: column(values, (v) => v.rsMa) } };
+      return { lines: { ['Relative strength']: column(values, (v) => v.rs), ['Average']: column(values, (v) => v.rsMa) } };
     },
   },
   OBV: {
     defaults: [30],
     compute: (c, [length]) => {
       const obv = onBalance(c);
-      return { lines: { OBV: obv, [t('Moyenne')]: sma(obv, length!).map(rounded) } };
+      return { lines: { OBV: obv, ['Average']: sma(obv, length!).map(rounded) } };
     },
   },
   VOLB: {
     defaults: [20, 30, 0, 3, 0.25],
     compute: (c, [maLength, lookback, minVolume, highRelative, lowRelative]) => {
       const bars = classifyVolume(c, { maLength: maLength!, lookback: lookback!, minVolume: minVolume!, highRelative: highRelative!, lowRelative: lowRelative! });
-      return { lines: { [t('Volume relatif')]: column(bars, (b) => b.relative), [t('Classe')]: bars.map((b) => b.kind) } };
+      return { lines: { ['Relative volume']: column(bars, (b) => b.relative), ['Class']: bars.map((b) => b.kind) } };
     },
   },
   // Over every candle given (the page's visible range): the point of control and the value area, as prices.
@@ -277,7 +277,7 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
       const profile = volumeProfile(c, rows!, valueArea! / 100);
       if (!profile) return { lines: {} };
       const price = (row: number) => rounded(profile.low + row * profile.step)!;
-      return { lines: {}, summary: { POC: price(profile.poc + 0.5), [t('Zone de valeur haute')]: price(profile.valueArea[1] + 1), [t('Zone de valeur basse')]: price(profile.valueArea[0]) } };
+      return { lines: {}, summary: { POC: price(profile.poc + 0.5), ['Value area high']: price(profile.valueArea[1] + 1), ['Value area low']: price(profile.valueArea[0]) } };
     },
   },
 };

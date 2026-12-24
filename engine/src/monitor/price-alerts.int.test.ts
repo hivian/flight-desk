@@ -102,7 +102,7 @@ describe('price alerts', () => {
     // The next one closes above it: triggered at its close, once.
     expect(await watch(MONDAY + 12 * HOUR)).toMatchObject([{ id: close.id, triggeredAt: MONDAY + 12 * HOUR, triggeredPrice: 155.5, closeUnit: '1h' }]);
     expect(priceAlerts.waiting()).toEqual([]);
-    expect(priceAlertMessage(priceAlerts.untold(0).find((a) => a.id === close.id)!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR : alerte 155,00 € déclenchée**\nClôture 1 h à 155,50 € (13:00).');
+    expect(priceAlertMessage(priceAlerts.untold(0).find((a) => a.id === close.id)!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR: alert €155.00 triggered**\n1 h close at €155.50 (13:00).');
     expect(broker.reads).toEqual(['regular', 'regular', 'regular']);
   });
 
@@ -153,13 +153,13 @@ describe('price alerts', () => {
     const { priceAlerts, alertLog } = deskOf();
     const alert = priceAlerts.add(AIR, 155, 150, 1);
     const [reached] = priceAlerts.reachedBy(quote(155.25), Date.UTC(2026, 10, 13, 14, 32));
-    expect(priceAlertMessage(reached!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR : alerte 155,00 € déclenchée**\nCours 155,25 € à 15:32.');
+    expect(priceAlertMessage(reached!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR: alert €155.00 triggered**\nPrice €155.25 at 15:32.');
     // The note, under it.
-    expect(priceAlertMessage({ ...reached!, note: 'Cassure du range' }).message.split('\n').at(-1)).toBe('Cassure du range');
+    expect(priceAlertMessage({ ...reached!, note: 'Range breakout' }).message.split('\n').at(-1)).toBe('Range breakout');
     const sent: Alert[] = [];
     let down = true;
     const notify = async (message: Alert) => {
-      if (down) throw new Error('Hermes a répondu 502');
+      if (down) throw new Error('Hermes answered 502');
       sent.push(message);
     };
     const at = reached!.triggeredAt!;
@@ -202,21 +202,21 @@ describe('price alerts', () => {
     closers.push(() => app.close());
     const unfollowed = await app.inject({ method: 'POST', url: API.priceAlerts, payload: { symbol: 'NOPE', price: 10, lastPrice: 9 } });
     expect(unfollowed.statusCode).toBe(409);
-    expect(unfollowed.json().error).toMatch(/NOPE n'est pas suivie/);
+    expect(unfollowed.json().error).toMatch(/NOPE is not followed/);
     expect((await app.inject({ method: 'POST', url: API.priceAlerts, payload: { symbol: 'AIR', price: -1, lastPrice: 150 } })).statusCode).toBe(400);
     const posed = await app.inject({ method: 'POST', url: API.priceAlerts, payload: { symbol: 'AIR', price: 140, lastPrice: 150 } });
     expect(posed.statusCode).toBe(201);
     const alert = posed.json<PriceAlert>();
     expect(alert).toMatchObject({ symbol: 'AIR', currency: 'EUR', price: 140, direction: 'below', triggeredAt: null });
     const change = (payload: object) => app.inject({ method: 'PATCH', url: `${API.priceAlerts}/${alert.id}`, payload });
-    expect((await change({ price: 165, lastPrice: 150, note: '  Cassure du range ' })).statusCode).toBe(204);
-    expect((await app.inject(API.priceAlerts)).json()).toMatchObject([{ id: alert.id, price: 165, direction: 'above', note: 'Cassure du range' }]);
+    expect((await change({ price: 165, lastPrice: 150, note: '  Range breakout ' })).statusCode).toBe(204);
+    expect((await app.inject(API.priceAlerts)).json()).toMatchObject([{ id: alert.id, price: 165, direction: 'above', note: 'Range breakout' }]);
     // Dragged, its note stays; an empty one takes it off; a long one is refused.
     await change({ price: 166, lastPrice: 150 });
-    expect((await app.inject(API.priceAlerts)).json()).toMatchObject([{ price: 166, note: 'Cassure du range' }]);
+    expect((await app.inject(API.priceAlerts)).json()).toMatchObject([{ price: 166, note: 'Range breakout' }]);
     await change({ price: 166, lastPrice: 150, note: ' ', repeat: true });
     expect((await app.inject(API.priceAlerts)).json()).toMatchObject([{ note: null, repeat: true }]);
-    expect((await change({ price: 166, lastPrice: 150, note: 'x'.repeat(201) })).json().error).toBe('Message : 200 caractères maximum.');
+    expect((await change({ price: 166, lastPrice: 150, note: 'x'.repeat(201) })).json().error).toBe('Message: 200 characters at most.');
     // On a bar's close, then back to a touch; left out, the unit stays; a week has no close to wait for.
     await change({ price: 166, lastPrice: 150, closeUnit: '4h' });
     await change({ price: 167, lastPrice: 150 });
@@ -234,7 +234,7 @@ describe('price alerts', () => {
     releaseIfUnused(desk.gateway, kept, 'AIR');
     expect(desk.gateway.instruments().some((i) => i.symbol === 'AIR')).toBe(true);
     expect((await app.inject({ method: 'DELETE', url: `${API.priceAlerts}/${alert.id}` })).statusCode).toBe(204);
-    expect((await app.inject({ method: 'DELETE', url: `${API.priceAlerts}/${alert.id}` })).json().error).toMatch(/Alerte introuvable/);
+    expect((await app.inject({ method: 'DELETE', url: `${API.priceAlerts}/${alert.id}` })).json().error).toMatch(/Alert not found or already triggered\./);
     expect((await app.inject(API.priceAlerts)).json()).toEqual([]);
   });
 });

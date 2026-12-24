@@ -11,13 +11,13 @@ const order = (patch: Partial<WorkingOrder>): WorkingOrder => ({ id: 'o-1', symb
 // 50 000 € of capital, the dollar at 0.90 €: 0.5 % of risk is 250 €.
 const account = (patch: Partial<Account> = {}) =>
   ({ nav: 50_000, fxToBase: { EUR: 1, USD: 0.9, HKD: 0.11 }, baseCurrency: 'EUR', positions: [{ symbol: 'AAPL', currency: 'USD', qty: 30, avgCost: 180, marketPrice: 187 }], orders: [order({}), order({ id: 'o-2', role: 'target', price: 196 }), order({ id: 'o-tws', symbol: 'NVDA', ownedByDesk: false })], ...patch }) as unknown as Account;
-const lists: Watchlist[] = [{ id: 'list-tech', name: 'Tech US', symbols: ['NVDA', 'AAPL'], rows: [] }, { id: 'list-eu', name: 'Énergie', symbols: [], rows: [] }];
+const lists: Watchlist[] = [{ id: 'list-tech', name: 'US tech', symbols: ['NVDA', 'AAPL'], rows: [] }, { id: 'list-eu', name: 'Energy', symbols: [], rows: [] }];
 
 // A desk whose page talks (or not): the commands it would get, as the live stream carries them.
 function desk({ talking = true, patch = {} }: { talking?: boolean; patch?: Partial<VoiceDesk> } = {}) {
   const events: VoiceEvent[] = [];
   const voice = createDeskVoice((event) => events.push(event));
-  if (talking) voice.begin('page-1', 'les mots du trader');
+  if (talking) voice.begin('page-1', 'the trader’s words');
   const { server, call, rejects } = fakeServer();
   registerVoiceTools(server, { voice, instruments: () => [nvidia, apple], account: () => account(), watchlists: () => lists, lastPrice: async () => 115, ...patch });
   const commands = () => events.flatMap((event): DeskCommand[] => (event.kind === 'command' ? [event.command] : []));
@@ -28,8 +28,8 @@ function desk({ talking = true, patch = {} }: { talking?: boolean; patch?: Parti
 describe('the voice tools out of a conversation', () => {
   it('refuse every command when no page talks with Hermes', async () => {
     const { call, commands } = desk({ talking: false });
-    expect(await call('show_on_desk', { symbol: 'NVDA' })).toEqual({ error: expect.stringContaining('pendant une conversation au poste') });
-    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 })).toEqual({ error: expect.stringContaining('pendant une conversation au poste') });
+    expect(await call('show_on_desk', { symbol: 'NVDA' })).toEqual({ error: expect.stringContaining('These tools only work during a conversation at the desk: no page is talking with you right now.') });
+    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 })).toEqual({ error: expect.stringContaining('These tools only work during a conversation at the desk: no page is talking with you right now.') });
     expect(commands()).toEqual([]);
   });
 });
@@ -45,7 +45,7 @@ describe('show_on_desk', () => {
   it('names the pages as the trader does, and finds a watchlist by its name said, case and accents aside', async () => {
     const { call, commands } = desk();
     await call('show_on_desk', { page: 'performance' });
-    await call('show_on_desk', { watchlist: 'energie' });
+    await call('show_on_desk', { watchlist: 'ENERGY' });
     expect(commands()).toEqual([
       { kind: 'show', view: 'analysis' },
       { kind: 'show', watchlist: 'list-eu' },
@@ -55,7 +55,7 @@ describe('show_on_desk', () => {
   it('refuses a stock the desk does not follow, a list it does not have, and nothing at all', async () => {
     const { call, commands } = desk();
     expect(await call('show_on_desk', { symbol: 'TSLA' })).toEqual({ error: expect.stringContaining('TSLA') });
-    expect(await call('show_on_desk', { watchlist: 'Crypto' })).toEqual({ error: expect.stringContaining('Tech US, Énergie') });
+    expect(await call('show_on_desk', { watchlist: 'Crypto' })).toEqual({ error: expect.stringContaining('US tech, Energy') });
     expect(await call('show_on_desk', {})).toHaveProperty('error');
     expect(commands()).toEqual([]);
   });
@@ -76,27 +76,27 @@ describe('prepare_order', () => {
     const { call, commands } = desk();
     // 4 $ of risk a share is 3.60 €: 250 € pays 69 shares.
     const answer = await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 });
-    expect(answer).toMatchObject({ prepared: 'trade', qty: 69, riskAmount: 248, currency: 'EUR', note: expect.stringContaining("Rien n'est envoyé") });
-    expect(commands()).toEqual([{ kind: 'plan', symbol: 'NVDA', side: 'LONG', entry: 112, stop: 108, target: 125, riskPct: 0.5, thesis: 'Préparé à la voix avec Hermes.' }]);
+    expect(answer).toMatchObject({ prepared: 'trade', qty: 69, riskAmount: 248, currency: 'EUR', note: expect.stringContaining("Nothing is sent: the ticket is open on the desk, the trader checks it and sends it.") });
+    expect(commands()).toEqual([{ kind: 'plan', symbol: 'NVDA', side: 'LONG', entry: 112, stop: 108, target: 125, riskPct: 0.5, thesis: 'Prepared by voice with Hermes.' }]);
   });
 
   it('sizes by the shares named, starts at the last price without an entry, and keeps the trader’s reason', async () => {
     const { call, commands } = desk();
-    await call('prepare_order', { symbol: 'NVDA', side: 'sell', stop: 120, target: 100, shares: 10, thesis: 'Rejet de la moyenne à 50 jours' });
-    expect(commands()).toEqual([{ kind: 'plan', symbol: 'NVDA', side: 'SHORT', entry: 115, stop: 120, target: 100, riskPct: 0.5, shares: 10, thesis: 'Rejet de la moyenne à 50 jours' }]);
+    await call('prepare_order', { symbol: 'NVDA', side: 'sell', stop: 120, target: 100, shares: 10, thesis: 'Rejection at the 50-day average' });
+    expect(commands()).toEqual([{ kind: 'plan', symbol: 'NVDA', side: 'SHORT', entry: 115, stop: 120, target: 100, riskPct: 0.5, shares: 10, thesis: 'Rejection at the 50-day average' }]);
   });
 
   it('refuses a stop on the wrong side, a stop without a target, and a stop too close for a single share', async () => {
     const { call, commands } = desk();
-    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 115, target: 125 })).toEqual({ error: "Le stop doit être sous l'entrée." });
+    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 115, target: 125 })).toEqual({ error: "The stop must be below the entry." });
     expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108 })).toHaveProperty('error');
-    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 10, target: 125, riskPct: 0.05 })).toEqual({ error: expect.stringContaining('ne paie pas une seule action') });
+    expect(await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 10, target: 125, riskPct: 0.05 })).toEqual({ error: expect.stringContaining('does not pay for a single share') });
     expect(commands()).toEqual([]);
   });
 
   it('prepares an order alone with its shares, at the market without a price, and asks the shares otherwise', async () => {
     const { call, commands } = desk();
-    expect(await call('prepare_order', { symbol: 'AAPL', side: 'buy' })).toEqual({ error: expect.stringContaining('nombre d’actions') });
+    expect(await call('prepare_order', { symbol: 'AAPL', side: 'buy' })).toEqual({ error: expect.stringContaining('number of shares') });
     await call('prepare_order', { symbol: 'AAPL', side: 'buy', shares: 10 });
     await call('prepare_order', { symbol: 'AAPL', side: 'buy', shares: 10, entry: 185.004 });
     expect(commands()).toEqual([
@@ -112,19 +112,19 @@ describe('prepare_exit', () => {
     // 7.5 shares rounded to 8; with the 20 the stop and target sell (one bracket, counted once), 28 of the 30 held.
     expect(await call('prepare_exit', { symbol: 'AAPL', fraction: 0.25 })).toMatchObject({ prepared: 'exit', qty: 8, held: 30 });
     expect(commands()).toEqual([{ kind: 'order', symbol: 'AAPL', side: 'SHORT', orderType: 'MKT', price: null, qty: 8 }]);
-    expect(shown()[0]).toContain('8 AAPL sur 30');
+    expect(shown()[0]).toContain('8 AAPL out of 30');
   });
 
   it('warns when the stop and target at work leave no room for a part, and not for the whole at the market', async () => {
     const { call, shown } = desk({ patch: { account: () => account({ positions: [{ symbol: 'AAPL', currency: 'USD', qty: 20, avgCost: 180, marketPrice: 187 }] as Account['positions'] }) } });
-    expect(await call('prepare_exit', { symbol: 'AAPL', fraction: 0.5 })).toMatchObject({ qty: 10, blocked: expect.stringContaining('annuler ces ordres') });
+    expect(await call('prepare_exit', { symbol: 'AAPL', fraction: 0.5 })).toMatchObject({ qty: 10, blocked: expect.stringContaining('cancel those orders') });
     expect(await call('prepare_exit', { symbol: 'AAPL' })).not.toHaveProperty('blocked');
-    expect(shown()[0]).toContain('couvrent déjà 20 actions');
+    expect(shown()[0]).toContain('already cover 20 shares');
   });
 
   it('refuses a stock not held', async () => {
     const { call } = desk();
-    expect(await call('prepare_exit', { symbol: 'NVDA' })).toEqual({ error: 'Aucune position sur NVDA.' });
+    expect(await call('prepare_exit', { symbol: 'NVDA' })).toEqual({ error: 'No position on NVDA.' });
   });
 });
 
@@ -138,7 +138,7 @@ describe('prepare_order_change and prepare_cancel', () => {
   it('asks which when several match, and never touches an order placed outside the desk', async () => {
     const { call, commands } = desk();
     expect(await call('prepare_cancel', { symbol: 'AAPL' })).toEqual({ error: expect.stringContaining('o-1') });
-    expect(await call('prepare_cancel', { symbol: 'NVDA' })).toEqual({ error: expect.stringContaining('Aucun ordre') });
+    expect(await call('prepare_cancel', { symbol: 'NVDA' })).toEqual({ error: expect.stringContaining('No working order') });
     await call('prepare_cancel', { orderId: 'o-2' });
     expect(commands()).toEqual([{ kind: 'cancel', symbol: 'AAPL', orderId: 'o-2' }]);
   });

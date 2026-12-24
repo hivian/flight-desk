@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { t } from '../../../shared/i18n.ts';
 
 // Let go short of this share of the way, the thumb goes back and nothing leaves.
 const SENT_AT = 0.92;
@@ -47,7 +46,7 @@ export function SlideToSend({ label, waiting = null, disabled, danger, onSend }:
     if (next >= SENT_AT) release(next);
     else setAt(Math.max(0, next));
   };
-  const hint = waiting ?? t('Glisse pour envoyer');
+  const hint = waiting ?? 'Slide to send';
   return (
     <div ref={track} className={`relative h-14 overflow-hidden rounded-control border bg-field select-none ${disabled ? 'border-rule' : 'border-edge'}`}>
       <span className="absolute inset-y-0 right-2 left-[64px] grid content-center text-center leading-tight" style={{ opacity: 1 - at }}>

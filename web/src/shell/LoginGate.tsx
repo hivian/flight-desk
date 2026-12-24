@@ -6,12 +6,11 @@ import { Backdrop } from './Backdrop.tsx';
 import { Logo, Wordmark } from './Brand.tsx';
 import { NoAccount, SetupScreen } from './Onboarding.tsx';
 import { ENGINE_RETRY_MS, engineRetrying, useRetryCountdown } from '../use-engine.ts';
-import { msg, t } from '../../../shared/i18n.ts';
 import { setDeskTimeZone } from '../../../shared/time.ts';
 
-const SESSION_EXPIRED = msg('Session expirée : entre à nouveau le mot de passe.');
-const CAPS_LOCK = msg('Verrouillage des majuscules activé.');
-const CHECKING = msg('Vérification…');
+const SESSION_EXPIRED = 'Session expired: enter the password again.';
+const CAPS_LOCK = 'Caps Lock is on.';
+const CHECKING = 'Checking…';
 
 // The session's state, the desk's zone taken from it before anything counts days with it.
 const readSession = () =>
@@ -51,7 +50,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       );
     };
     const lost = () => {
-      setNotice(t(SESSION_EXPIRED));
+      setNotice(SESSION_EXPIRED);
       check();
     };
     check();
@@ -71,7 +70,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   // The engine's answer a round trip away and nothing wrong yet: the night alone, the desk perhaps right behind it.
   const shown = retryAt === null ? notice : engineRetrying(seconds);
   const booting = state === null && shown === null;
-  const line = error ? { text: error, tone: 'text-critical-ink' } : busy ? { text: t(CHECKING), tone: 'text-muted' } : capsLock ? { text: t(CAPS_LOCK), tone: 'text-muted' } : shown ? { text: shown, tone: 'text-warning' } : null;
+  const line = error ? { text: error, tone: 'text-critical-ink' } : busy ? { text: CHECKING, tone: 'text-muted' } : capsLock ? { text: CAPS_LOCK, tone: 'text-muted' } : shown ? { text: shown, tone: 'text-warning' } : null;
   const readCapsLock = (event: KeyboardEvent<HTMLInputElement>) => setCapsLock(event.getModifierState('CapsLock'));
 
   return (
@@ -110,7 +109,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
           </header>
           <div className="bezel-plate grid gap-3 p-6">
             <label className="grid gap-1.5">
-              <span className="text-sm text-ink-2">{t('Mot de passe')}</span>
+              <span className="text-sm text-ink-2">Password</span>
               <input
                 ref={field}
                 type="password"
@@ -130,7 +129,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
               {line?.text}
             </p>
             <button type="submit" className="btn btn-primary py-3">
-              {t('Ouvrir le poste')}
+              Open the desk
             </button>
           </div>
         </form>

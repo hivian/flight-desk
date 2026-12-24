@@ -10,7 +10,7 @@ import { elliottLookOf, isElliott, type ElliottLook } from './elliott.ts';
 import { fibKindOf, type FibKind } from './fib.ts';
 import { lineLookOf, RECT_TOOL, rectLookOf, TEXT_LINE_TOOLS, VWAP_TOOL, vwapLookOf, type LineLook, type RectLook, type VwapLook } from './rect.ts';
 import { CANDLE_PANE } from './theme.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { dashStyles, pointsOf, savedLookOf } from './drawing-look.ts';
 
 const DRAWINGS_PREFIX = 'drawings:';
@@ -22,7 +22,7 @@ const WEAK_MAGNET_REACH_PX = 24;
 // Drawings that carry a text the trader types once drawn, and again on a double click.
 const TEXT_TOOLS: ReadonlySet<string> = new Set<DrawingTool>(['simpleAnnotation', 'simpleTag']);
 const textOf = (overlay: Overlay) => (typeof overlay.extendData === 'string' ? overlay.extendData : null);
-const SAVE_FAILED = msg('Tracé non enregistré, il ne reviendra pas au rechargement');
+const SAVE_FAILED = 'Drawing not saved, it will not come back on reload';
 // A copy pasted beside its original, which it would hide otherwise: this far right and down, in pixels.
 const PASTE_OFFSET_PX = 24;
 // The drawing copied (⌘C), kept across stocks, with where it stood on the screen: pasted on another stock at that same
@@ -34,7 +34,7 @@ const fromPixels = (chart: KChart, pixels: Partial<Coordinate>[], paneId: string
   (chart.convertFromPixel(pixels, { paneId }) as Partial<Point>[]).map((p, i) =>
     p.timestamp !== undefined && p.value !== undefined ? { timestamp: p.timestamp, value: p.value } : fallback[i]!,
   );
-const DELETE_FAILED = msg('Tracé non effacé du moteur, il reviendra au rechargement');
+const DELETE_FAILED = 'Drawing not deleted from the engine, it will come back on reload';
 
 // The tree's fields of a drawing (its name, hidden, locked, its line), kept beside the overlays: klinecharts holds none
 // of them but the line's style, which follows.
@@ -84,7 +84,7 @@ export function useDrawings(chart: KChart | null, symbol: string, prefs: Drawing
   const sync = (request: Promise<unknown>, failed: string) =>
     request.then(
       () => setSyncError(null),
-      (failure: unknown) => setSyncError(`${t('{label} :', { label: t(failed) })} ${errorText(failure)}`),
+      (failure: unknown) => setSyncError(`${t('{label}:', { label: failed })} ${errorText(failure)}`),
     );
   // The stock's drawings as the engine holds them, for the object tree; the tree's fields by drawing, read as they save.
   const shown = useRef(symbol);

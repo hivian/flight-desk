@@ -5,7 +5,7 @@ import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
 import type { DockerApi } from '../broker/docker-api.ts';
 import type { createHermesSettings } from './hermes-settings.ts';
@@ -109,16 +109,16 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
 
   // Hermes' setup run again (it writes the keys into Hermes' data), then Hermes restarted on them.
   async function applyHermes(): Promise<void> {
-    if (!docker) throw new Error(t('Pas d’accès à l’API Docker : relance le conteneur hermes-setup, puis hermes.'));
+    if (!docker) throw new Error('No access to the Docker API: restart the hermes-setup container, then hermes.');
     await docker.restart(containers.hermesSetup);
     const until = now() + SETUP_WAIT_MS;
     for (;;) {
       const { status, exitCode } = await docker.state(containers.hermesSetup);
       if (status === 'exited') {
-        if (exitCode !== 0) throw new Error(t('La configuration de Hermes a échoué (code {code}) : docker compose logs hermes-setup', { code: exitCode }));
+        if (exitCode !== 0) throw new Error(t("Hermes' setup failed (code {code}): docker compose logs hermes-setup", { code: exitCode }));
         break;
       }
-      if (now() > until) throw new Error(t('La configuration de Hermes tourne encore après dix minutes : docker compose logs hermes-setup'));
+      if (now() > until) throw new Error("Hermes' setup is still running after ten minutes: docker compose logs hermes-setup");
       await sleep(SETUP_POLL_MS);
     }
     await docker.restart(containers.hermes);
@@ -154,7 +154,7 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     async setIbkr({ login, password }: IbkrLoginChange): Promise<void> {
       write(dir, FILE.ibkrLogin, login);
       write(dir, FILE.ibkrPassword, password);
-      await docker?.restart(containers.paperGateway).catch((failure: unknown) => log(`Passerelle démo non redémarrée : ${messageOf(failure)}`));
+      await docker?.restart(containers.paperGateway).catch((failure: unknown) => log(`Paper gateway not restarted: ${messageOf(failure)}`));
     },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {
@@ -175,7 +175,7 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
           },
           (failure: unknown) => {
             hermes = { state: 'failed', error: messageOf(failure) };
-            log(`Hermes non relancé : ${messageOf(failure)}`);
+            log(`Hermes not restarted: ${messageOf(failure)}`);
           },
         ),
       );
@@ -193,14 +193,14 @@ const AnthropicError = z.object({ error: z.object({ message: z.string() }) });
 // account has credits: only a paid call would.
 export async function checkAnthropicKey(key: string, fetcher: typeof fetch = fetch): Promise<void> {
   const response = await fetcher(ANTHROPIC_MODELS, { headers: { authorization: `Bearer ${key}`, 'anthropic-version': ANTHROPIC_VERSION }, signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS) }).catch((failure: unknown) => {
-    throw new Error(t('Anthropic injoignable, clé non vérifiée : {error}', { error: messageOf(failure) }));
+    throw new Error(t('Anthropic unreachable, key not checked: {error}', { error: messageOf(failure) }));
   });
   if (response.ok) return;
-  if (response.status === 401) throw new Error(t('Anthropic refuse cette clé : vérifie qu’elle est copiée en entier, ni expirée ni supprimée.'));
+  if (response.status === 401) throw new Error('Anthropic refuses this key: check that it is copied whole, and neither expired nor deleted.');
   const said = AnthropicError.safeParse(await response.json().catch(() => null)).data?.error.message ?? '';
   // A key of the whole organization names a workspace at each call, which Hermes does not.
-  if (response.status === 400 && said.includes('anthropic-workspace-id')) throw new Error(t('Cette clé vaut pour toute l’organisation : crées-en une limitée à un espace de travail (Scope).'));
-  throw new Error(t('Anthropic a répondu {status}, clé non vérifiée : {message}', { status: response.status, message: said.slice(0, 200) }));
+  if (response.status === 400 && said.includes('anthropic-workspace-id')) throw new Error('This key covers the whole organization: create one limited to a single workspace (Scope).');
+  throw new Error(t('Anthropic answered {status}, key not checked: {message}', { status: response.status, message: said.slice(0, 200) }));
 }
 
 // The proxy's address, for the desk to tell its own networks apart; null when it is not resolved.

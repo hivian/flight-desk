@@ -83,9 +83,9 @@ describe('indicator preferences', () => {
     const { result } = setUp();
     act(() => result.current.clearIndicators());
     act(() => result.current.controls.onAdd('BOLL'));
-    act(() => result.current.templates.onSave('Bandes'));
+    act(() => result.current.templates.onSave('Bands'));
     const [template] = result.current.templates.list;
-    expect(template).toMatchObject({ name: 'Bandes', favorite: false });
+    expect(template).toMatchObject({ name: 'Bands', favorite: false });
     act(() => result.current.clearIndicators());
     act(() => result.current.templates.onApply(template!.id));
     expect(names(result.current.indicators)).toEqual(['BOLL']);

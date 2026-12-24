@@ -252,7 +252,7 @@
   }
 
   /* Figures in B612, the Airbus cockpit face: digits of one width, aligned in every column, and the decimal comma and
-     the colon kept tight (a monospaced face gives them a whole cell: « 187, 37 »). */
+     the colon kept tight (a monospaced face gives them a whole cell: "187, 37"). */
   .tabular-nums {
     font-family: var(--font-figure);
   }
@@ -408,8 +408,9 @@
     box-shadow: inset 0 -1px 0 color-mix(in oklab, var(--color-rule) 60%, black);
   }
 
-  /* The login screen is the cockpit at night whatever the theme: night-blue surfaces and the dark inks, scoped to it.
-     The inks restate @theme's: the light theme sets its own on :root, and every element inherits them from there. */
+  /* The login and first-steps screens are the cockpit at night whatever the theme: night-blue surfaces and the dark inks,
+     scoped to them. The rest restates @theme's: the light theme sets its own on :root, and every element inherits them
+     from there. All of them but the chart's (theme.test.ts). */
   .cockpit {
     color-scheme: dark;
     --color-night: #0e1622;
@@ -425,9 +426,24 @@
     --color-primary: #e8e9e4;
     --color-primary-hover: #ffffff;
     --color-on-primary: #181c20;
+    --color-aside: #1d2227;
+    --color-edge: #757f88;
+    --color-track: #1b2025;
+    --color-selected: #39424b;
+    --color-on-selected: #f2f3f0;
+    --shadow-selected: 0 1px 2px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(255 255 255 / 0.07);
     --color-set: #52d3ea;
+    --color-on-set: #181c20;
+    --color-hermes: #f4c534;
+    --color-good: #2f7a52;
+    --color-good-ink: #6fd496;
     --color-warning: #f3ad3d;
+    --color-critical: #b8453f;
     --color-critical-ink: #ff8a80;
+    --color-on-fill: #ffffff;
+    --color-on-critical: #ffffff;
+    --shadow-pop: 0 12px 32px rgb(0 0 0 / 0.5);
+    --shadow-dialog: 0 24px 64px rgb(0 0 0 / 0.55);
     color: var(--color-ink);
   }
   /* The one field and the one button share the focus ring. */

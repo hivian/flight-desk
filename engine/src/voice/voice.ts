@@ -1,4 +1,4 @@
-import { language, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { deskTimeZone } from '../../../shared/time.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
 import { DESK_CLOCK } from '../mcp/common.ts';
@@ -8,7 +8,7 @@ import { wyoming, type WyomingAddress } from './wyoming.ts';
 // Hermes' desk profile, his answer to speech as it is written (Pocket TTS, one sentence at a time).
 export const MIC_RATE = 16_000;
 const MIC_FORMAT = { rate: MIC_RATE, width: 2, channels: 1 };
-// Audio sent to the ears by the second, as Home Assistant does.
+// Audio sent to the ears by the second.
 const CHUNK_BYTES = MIC_RATE * 2;
 
 export type HermesVoice = { url: string; key: string };
@@ -52,8 +52,7 @@ export async function transcribe(stt: WyomingAddress, pcm: Buffer, signal: Abort
 async function hear(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Promise<string> {
   const ears = wyoming(stt, signal);
   try {
-    // In the desk's language: the trader speaks the one his desk is in.
-    ears.send('transcribe', { language: language() });
+    ears.send('transcribe', { language: 'en' });
     ears.send('audio-start', MIC_FORMAT);
     for (let at = 0; at < pcm.length; at += CHUNK_BYTES) ears.send('audio-chunk', MIC_FORMAT, pcm.subarray(at, at + CHUNK_BYTES));
     ears.send('audio-stop');
@@ -69,7 +68,7 @@ async function hear(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Prom
 // Why Hermes gave up, in the desk's words: his provider out of credit, the one cause the trader settles himself; else his
 // own words cut short, or his provider's alone when he quotes them (his advice before them is for a terminal).
 const NO_CREDIT = /\b402\b|billing|insufficient (?:credit|balance|quota|funds)|credits? (?:balance|exhaust)/i;
-export const gaveUp = (said: string) => (NO_CREDIT.test(said) ? t('plus de crédit chez ton fournisseur d’IA. Recharge-le, ou change de modèle dans Réglages › Hermes.') : said.split('Provider said:').at(-1)!.trim().slice(0, 300));
+export const gaveUp = (said: string) => (NO_CREDIT.test(said) ? 'your AI provider is out of credit. Top it up, or change the model in Settings › Hermes.' : said.split('Provider said:').at(-1)!.trim().slice(0, 300));
 
 type Streamed = { choices?: { delta?: { content?: string }; finish_reason?: string | null }[]; error?: { message?: string } };
 // Hermes' answer as it is written: the content of an OpenAI-format stream; his tool progress, sent as events of their
@@ -83,7 +82,7 @@ export async function* ask({ url, key }: HermesVoice, messages: readonly ChatMes
     body: JSON.stringify({ model: 'hermes', stream: true, messages }),
     signal,
   }));
-  if (!response.ok || !response.body) throw new Error(t('Hermes a répondu {status}.', { status: response.status }));
+  if (!response.ok || !response.body) throw new Error(t('Hermes answered {status}.', { status: response.status }));
   const decoder = new TextDecoder();
   let pending = '';
   let held = '';
@@ -115,7 +114,7 @@ export async function* ask({ url, key }: HermesVoice, messages: readonly ChatMes
 // Hermes stopped, or stopping midway (his setup restarts him): said as such, not in the network's words.
 const reached = <T>(call: Promise<T>): Promise<T> =>
   call.catch((failure: unknown) => {
-    throw failure instanceof TypeError ? new Error(t('il est arrêté ou il redémarre. Réessaie dans quelques minutes.')) : failure;
+    throw failure instanceof TypeError ? new Error('he is stopped or restarting. Try again in a few minutes.') : failure;
   });
 
 // The text spoken as it comes: Pocket TTS says each sentence once it is complete. `onAudio` gets the voice's PCM
@@ -180,10 +179,10 @@ export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoke
   const shown = inView.length > 0 ? inView.slice(-VIEW_BARS) : [...rows.keys()].slice(-DEFAULT_BARS);
   const last = shown.at(-1);
   const valuesAt = (line: readonly unknown[]) => (last === undefined ? [] : line.slice(Math.max(0, last + 1 - LAST_VALUES), last + 1));
-  // Written for Hermes alone, in English as his prompts are; the language he answers in is the desk's, always named.
+  // Written for Hermes alone, in English as his prompts are.
   return [
     `${how === 'spoken' ? 'Spoken' : 'Written'} conversation at the desk, in front of the chart: ${symbol} on ${period}, ${session === 'extended' ? 'extended hours (pre-market, after-hours and night included)' : 'regular hours'}${visible ? `, range in view from ${visible.from} to ${visible.to}` : ''} (${deskTimeZone} time).`,
-    language() === 'en' ? `The trader ${how === 'spoken' ? 'speaks English: answer in spoken' : 'writes in English: answer in written'} English.` : `The trader ${how === 'spoken' ? 'speaks French: answer in spoken' : 'writes in French: answer in written'} French, with tu.`,
+    `Answer in ${how} English.`,
     `US market (${usMarket.market}): ${usMarket.open ? 'open' : 'closed'} now, ${usMarket.now} (${usMarket.timeZone}). Its next sessions: ${usMarket.sessions.join('; ')}. No other calendar: never a date or a closing of your own.`,
     !indicators.available
       ? unseen('Indicators', indicators)
@@ -203,7 +202,7 @@ export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoke
         ? `No drawing on screen${drawings.hidden > 0 ? ` (${drawings.hidden} hidden, which the trader does not see)` : ''}.`
         : [
             `Drawings on screen (${drawings.items.length}${drawings.hidden > 0 ? `, and ${drawings.hidden} hidden, which the trader does not see` : ''}):`,
-            ...drawings.items.slice(0, DRAWINGS_TOLD).map((d) => `- ${d.tool} by ${d.author === 'hermes' ? 'you' : 'the trader'}${d.name ? ` « ${d.name} »` : ''}${d.text ? ` « ${d.text} »` : ''}: ${d.points.map((p) => `${p.price} at ${p.time}`).join(', ')}${d.set ? ` (set ${d.set})` : ''}`),
+            ...drawings.items.slice(0, DRAWINGS_TOLD).map((d) => `- ${d.tool} by ${d.author === 'hermes' ? 'you' : 'the trader'}${d.name ? ` "${d.name}"` : ''}${d.text ? ` "${d.text}"` : ''}: ${d.points.map((p) => `${p.price} at ${p.time}`).join(', ')}${d.set ? ` (set ${d.set})` : ''}`),
             ...(drawings.items.length > DRAWINGS_TOLD ? [`- and ${drawings.items.length - DRAWINGS_TOLD} more: get_screen.`] : []),
           ].join('\n'),
     !position.available

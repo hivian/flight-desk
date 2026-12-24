@@ -5,9 +5,9 @@ import { Dialog, Segmented } from '../ui.tsx';
 import { DEFAULT_FIB, EXTEND_LABEL, FIB_EXTENDS, FIB_WIDTHS, type FibKind, type FibStyle } from './fib.ts';
 import { templatesOf, withoutTemplate, withTemplate, type ToolTemplate } from './tool-templates.ts';
 import { ToolTemplateMenu } from './ToolTemplateMenu.tsx';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
-const TITLE: Record<FibKind, string> = translated({ retracement: msg('Retracement de Fibonacci'), extension: msg('Extension de Fibonacci basée sur la tendance') });
+const TITLE: Record<FibKind, string> = { retracement: 'Fib retracement', extension: 'Trend-based Fib extension' };
 const levelText = formatRatio;
 
 type Props = {
@@ -93,38 +93,38 @@ function Panel({ kind, style, onChange, templates, onSaveTemplate, onRemoveTempl
     >
       <h2 className="font-bold text-ink">{TITLE[kind]}</h2>
       <fieldset className="grid grid-cols-2 gap-x-5 gap-y-2">
-        <legend className="mb-1.5 text-2xs text-muted">{t('Niveaux')}</legend>
+        <legend className="mb-1.5 text-2xs text-muted">Levels</legend>
         {style.levels.map((level, i) => (
           <div key={i} className="flex items-center gap-2">
             <input
               type="checkbox"
-              aria-label={t('Afficher le niveau {level}', { level: texts[i]! })}
+              aria-label={t('Show level {level}', { level: texts[i]! })}
               checked={level.visible}
               onChange={(event) => setLevel(i, { visible: event.target.checked })}
               style={{ accentColor: level.color.startsWith('#') ? level.color : undefined }}
             />
             <input
-              aria-label={t('Ratio du niveau {n}', { n: i + 1 })}
+              aria-label={t('Ratio of level {n}', { n: i + 1 })}
               inputMode="decimal"
               value={texts[i]}
               onChange={(event) => typeLevel(i, event.target.value)}
               className="w-20 field px-2 py-1 text-right tabular-nums"
             />
-            <ColorPicker label={t('Couleur du niveau {level}', { level: texts[i]! })} value={level.color} onChange={(color) => setLevel(i, { color })} />
+            <ColorPicker label={t('Colour of level {level}', { level: texts[i]! })} value={level.color} onChange={(color) => setLevel(i, { color })} />
           </div>
         ))}
       </fieldset>
 
       <fieldset className="grid gap-2.5 border-t border-rule pt-3">
         <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {check(t('Fond entre les niveaux'), style.fill, (fill) => onChange({ ...style, fill }))}
-          {check(t('Ratios'), style.ratios, (ratios) => onChange({ ...style, ratios }))}
-          {check(t('Prix'), style.prices, (prices) => onChange({ ...style, prices }))}
+          {check('Fill between the levels', style.fill, (fill) => onChange({ ...style, fill }))}
+          {check('Ratios', style.ratios, (ratios) => onChange({ ...style, ratios }))}
+          {check('Price', style.prices, (prices) => onChange({ ...style, prices }))}
         </div>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-ink-2">{t('Prolonger les lignes')}</span>
+          <span className="text-ink-2">Extend the lines</span>
           <Segmented
-            label={t('Prolonger les lignes')}
+            label="Extend the lines"
             options={FIB_EXTENDS.map((value) => ({ value, label: EXTEND_LABEL[value] }))}
             value={style.extend}
             onChange={(extend) => onChange({ ...style, extend })}
@@ -132,9 +132,9 @@ function Panel({ kind, style, onChange, templates, onSaveTemplate, onRemoveTempl
           />
         </div>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-ink-2">{t('Épaisseur des lignes')}</span>
+          <span className="text-ink-2">Line width</span>
           <Segmented
-            label={t('Épaisseur des lignes')}
+            label="Line width"
             options={FIB_WIDTHS.map((value) => ({ value, label: formatFixed(value, value % 1 ? 1 : 0) }))}
             value={style.width}
             onChange={(width) => onChange({ ...style, width })}
@@ -151,10 +151,10 @@ function Panel({ kind, style, onChange, templates, onSaveTemplate, onRemoveTempl
             onClick={onCancel}
             className="btn btn-secondary"
           >
-            {t('Annuler')}
+            Cancel
           </button>
           <button type="submit" className="btn btn-primary">
-            {t('Valider')}
+            OK
           </button>
         </div>
       </div>

@@ -4,14 +4,14 @@ import { DAY_MONTH, formatCount } from '../format.ts';
 import { LoadState } from '../ui.tsx';
 import { Block } from '../analysis/performance-pieces.tsx';
 import { useRules } from '../use-rules.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // How an adopted rule holds up: the verdicts since its adoption, and how many found it broken.
 function record(rule: TradingRule) {
-  const since = rule.decidedAt === null ? '' : t(' depuis le {day}', { day: DAY_MONTH.format(rule.decidedAt) });
-  if (rule.judged === 0) return t('Aucun trade jugé{since}.', { since });
+  const since = rule.decidedAt === null ? '' : t(' since {day}', { day: DAY_MONTH.format(rule.decidedAt) });
+  if (rule.judged === 0) return t('No trade judged{since}.', { since });
   const kept = rule.judged - rule.broken;
-  return t('Tenue sur {kept} des {judged} trades jugés{since}.', { kept: formatCount(kept), judged: formatCount(rule.judged), since });
+  return t('Kept on {kept} of the {judged} trades judged{since}.', { kept: formatCount(kept), judged: formatCount(rule.judged), since });
 }
 
 // The rules of process, under the risk limits: Hermes proposes them, the trader adopts them; the ticket recalls them and
@@ -19,7 +19,7 @@ function record(rule: TradingRule) {
 export function ProcessRules() {
   const { rules, error, add, decide } = useRules();
   const [text, setText] = useState('');
-  if (!rules) return <LoadState error={error} waiting={t('Chargement des règles…')} />;
+  if (!rules) return <LoadState error={error} waiting="Loading the rules…" />;
   const proposed = rules.filter((r) => r.status === 'proposed');
   const adopted = rules.filter((r) => r.status === 'adopted');
   const closed = rules.filter((r) => r.status === 'rejected' || r.status === 'retired');
@@ -28,13 +28,13 @@ export function ProcessRules() {
   return (
     <Block
       id="rules-process"
-      title={t('Règles de process')}
-      lead={t('Écris les tiennes, ou adopte celles que Hermes propose quand une erreur revient. Elles s’affichent dans le ticket, et Hermes vérifie si chaque trade les a tenues.')}
+      title="Process rules"
+      lead="Write your own, or adopt those Hermes suggests when a mistake keeps coming back. They show in the order ticket, and Hermes checks whether each trade kept them."
     >
 
         {proposed.length > 0 && (
           <section className="grid gap-3">
-            <h3 className="font-bold text-ink">{t('Proposées par Hermes')}</h3>
+            <h3 className="font-bold text-ink">Proposed by Hermes</h3>
             <ul className="grid gap-4">
               {proposed.map((rule) => (
                 <li key={rule.id} className="grid gap-2 border-l-2 border-rule-strong pl-4">
@@ -42,10 +42,10 @@ export function ProcessRules() {
                   {rule.reason && <p className="max-w-prose text-2xs text-ink-2">{rule.reason}</p>}
                   <div className="flex gap-2">
                     <button type="button" onClick={() => act(decide(rule.id, 'adopted'))} className="btn btn-primary">
-                      {t('Adopter')}
+                      Adopt
                     </button>
                     <button type="button" onClick={() => act(decide(rule.id, 'rejected'))} className="btn btn-secondary">
-                      {t('Refuser')}
+                      Reject
                     </button>
                   </div>
                 </li>
@@ -55,9 +55,9 @@ export function ProcessRules() {
         )}
 
         <section className="grid gap-3">
-          <h3 className="font-bold text-ink">{t('Adoptées')}</h3>
+          <h3 className="font-bold text-ink">Adopted</h3>
           {adopted.length === 0 ? (
-            <p className="text-ink-2">{t('Aucune pour l’instant.')}</p>
+            <p className="text-ink-2">None yet.</p>
           ) : (
             <ul className="grid divide-y divide-rule border-y border-rule">
               {adopted.map((rule) => (
@@ -65,11 +65,11 @@ export function ProcessRules() {
                   <div className="grid min-w-0 gap-0.5">
                     <p className="text-ink">{rule.text}</p>
                     <p className="text-2xs text-ink-2">
-                      {rule.author === 'hermes' ? t('Proposée par Hermes') : t('Écrite par toi')}. {record(rule)}
+                      {rule.author === 'hermes' ? 'Proposed by Hermes' : 'Written by you'}. {record(rule)}
                     </p>
                   </div>
                   <button type="button" onClick={() => act(decide(rule.id, 'retired'))} className="btn btn-secondary btn-sm">
-                    {t('Retirer')}
+                    Remove
 </button>
                 </li>
               ))}
@@ -83,15 +83,15 @@ export function ProcessRules() {
             className="flex gap-2"
           >
             <input
-              aria-label={t('Nouvelle règle')}
+              aria-label="New rule"
               value={text}
               maxLength={RULE_LENGTH.max}
               onChange={(event) => setText(event.target.value)}
-              placeholder={t('Stop posé avant d’envoyer, jamais après')}
+              placeholder="Stop set before sending, never after"
               className="min-w-0 flex-1 field"
             />
             <button type="submit" disabled={text.trim().length < RULE_LENGTH.min} className="btn btn-primary">
-              {t('Ajouter')}
+              Add
 </button>
           </form>
           {error && <p className="text-2xs text-critical-ink">{error}</p>}
@@ -99,11 +99,11 @@ export function ProcessRules() {
 
         {closed.length > 0 && (
           <section className="grid gap-2">
-            <h3 className="font-bold text-ink-2">{t('Retirées et refusées')}</h3>
+            <h3 className="font-bold text-ink-2">Retired and rejected</h3>
             <ul className="grid gap-1 text-2xs text-muted">
               {closed.map((rule) => (
                 <li key={rule.id}>
-                  {rule.text} <span>({rule.status === 'retired' ? t('retirée, {record}', { record: record(rule).toLowerCase() }) : t('refusée')})</span>
+                  {rule.text} <span>({rule.status === 'retired' ? t('retired, {record}', { record: record(rule).toLowerCase() }) : 'rejected'})</span>
                 </li>
               ))}
             </ul>

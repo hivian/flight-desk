@@ -4,11 +4,11 @@ import { PriceAlertChange, PriceAlertInput } from '../../../shared/schemas.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
 import { parsed } from '../http.ts';
 import type { PriceAlertStore } from './price-alerts.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // The price alerts waiting, posed, changed (moved, noted, set on a touch or a close) and removed from the chart.
 export function registerPriceAlertRoutes(app: FastifyInstance, { priceAlerts, gateway, now }: { priceAlerts: PriceAlertStore; gateway: BrokerGateway; now: () => number }): void {
-  const gone = (reply: FastifyReply) => reply.code(404).send({ error: t('Alerte introuvable ou déjà déclenchée.') });
+  const gone = (reply: FastifyReply) => reply.code(404).send({ error: 'Alert not found or already triggered.' });
 
   app.get(API.priceAlerts, async () => priceAlerts.waiting());
 
@@ -17,7 +17,7 @@ export function registerPriceAlertRoutes(app: FastifyInstance, { priceAlerts, ga
     if (!body) return reply;
     // A stock followed only: its quotes are what triggers the alert.
     const stock = gateway.instruments().find((i) => i.symbol === body.symbol);
-    if (!stock) return reply.code(409).send({ error: t("{symbol} n'est pas suivie : ajoute-la à une watchlist.", { symbol: body.symbol }) });
+    if (!stock) return reply.code(409).send({ error: t('{symbol} is not followed: add it to a watchlist.', { symbol: body.symbol }) });
     const stockItem = { symbol: stock.symbol, currency: stock.currency, primaryExchange: stock.exchange };
     return reply.code(201).send(priceAlerts.add(stockItem, body.price, body.lastPrice, now(), body.closeUnit ?? null));
   });

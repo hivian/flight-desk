@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import { VoiceEvent, type DeskCommand } from '../../../shared/desk-voice.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { ChartView } from '../../../shared/schemas.ts';
 import { ApiError, listen, parse } from '../api.ts';
 import { toSpeechRate, turnTaker, type VoiceEnd, type VoiceState } from './speech.ts';
@@ -18,17 +18,17 @@ export const VOICE_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘E' : '
 // `open`: the page what was done leads to (a note kept: the journal), opened from the card.
 export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; open?: 'journal' };
 
-const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
-const NO_DEVICE = msg('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
-const MIC_BUSY = msg('Une autre application utilise le micro : ferme-la, puis recommence.');
-const NOT_SECURE = msg('Pas de micro en HTTP : ouvre le poste en HTTPS, ou sur localhost.');
-const NO_MIC = msg('Pas de micro utilisable : {error}');
+const MIC_REFUSED = 'Microphone blocked: allow it for the desk in the browser.';
+const NO_DEVICE = 'No microphone found: plug one in, or choose it in the browser.';
+const MIC_BUSY = 'Another application is using the microphone: close it, then try again.';
+const NOT_SECURE = 'No microphone over HTTP: open the desk over HTTPS, or on localhost.';
+const NO_MIC = 'No usable microphone: {error}';
 // Why the browser gave no microphone, said to the trader.
 export function micFailure(failure: unknown): string {
   const name = failure instanceof DOMException ? failure.name : '';
-  if (name === 'NotAllowedError' || name === 'SecurityError') return t(MIC_REFUSED);
-  if (name === 'NotFoundError' || name === 'OverconstrainedError') return t(NO_DEVICE);
-  if (name === 'NotReadableError') return t(MIC_BUSY);
+  if (name === 'NotAllowedError' || name === 'SecurityError') return MIC_REFUSED;
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return NO_DEVICE;
+  if (name === 'NotReadableError') return MIC_BUSY;
   return t(NO_MIC, { error: failure instanceof Error ? failure.message : String(failure) });
 }
 // The voice's audio is played a hair ahead, so that the chunks join without a click.
@@ -188,7 +188,7 @@ export function useVoice(view: () => ChartView, onCommand: (command: DeskCommand
       if (response.status === 200) await play(current, response, mine.signal);
       else await parse(response);
     } catch (failure) {
-      if (live.current === current && !mine.signal.aborted) setError(failure instanceof ApiError ? failure.message : t('Le moteur ne répond pas.'));
+      if (live.current === current && !mine.signal.aborted) setError(failure instanceof ApiError ? failure.message : 'The engine is not answering.');
     }
     // The bar closed, or the trader's next question already asked over this answer.
     if (live.current !== current || current.turn !== mine) return;
@@ -198,7 +198,7 @@ export function useVoice(view: () => ChartView, onCommand: (command: DeskCommand
 
   const open = async () => {
     // A page reached in plain HTTP over the network has no microphone at all, nor the audio worklet.
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return setError(t(NOT_SECURE));
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return setError(NOT_SECURE);
     // Made in the key press itself: a browser lets sound start only from a gesture of the trader.
     const context = new AudioContext();
     setState('opening');

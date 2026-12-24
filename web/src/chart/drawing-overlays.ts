@@ -1,3 +1,4 @@
+import { t as i18n } from '../../../shared/text.ts';
 import { getOverlayClass, registerOverlay, type Coordinate, type OverlayFigure, type OverlayTemplate } from 'klinecharts';
 import { formatCount, formatFixed, formatPct, formatRatio } from '../format.ts';
 import { withAlpha, type Tokens } from '../tokens.ts';
@@ -11,7 +12,6 @@ import { fitPrice, REGRESSION_DEVIATIONS, REGRESSION_TOOL, regressionFit } from 
 import { resolveColor } from './indicator-catalog.ts';
 import { LABEL_PADDING, tagFigure } from './theme.ts';
 // `t` holds the theme's tokens here: the desk's text function under another name.
-import { t as i18n } from '../../../shared/i18n.ts';
 
 const ARROW_TOOL = 'arrow';
 // A drawing's text: this far from its line, or inside its box's edges, in pixels.
@@ -110,9 +110,9 @@ function durationText(ms: number): string {
   if (minutes < HOUR_MINUTES) return i18n('{n} min', { n: minutes });
   if (minutes < DAY_MINUTES) {
     const rest = minutes % HOUR_MINUTES;
-    return rest ? i18n('{h} h {m}', { h: Math.floor(minutes / HOUR_MINUTES), m: String(rest).padStart(2, '0') }) : i18n('{h} h', { h: Math.floor(minutes / HOUR_MINUTES) });
+    return rest ? i18n('{h} h {m} min', { h: Math.floor(minutes / HOUR_MINUTES), m: String(rest).padStart(2, '0') }) : i18n('{h} h', { h: Math.floor(minutes / HOUR_MINUTES) });
   }
-  return i18n('{n} j', { n: formatCount(Math.round(minutes / DAY_MINUTES)) });
+  return i18n('{n} d', { n: formatCount(Math.round(minutes / DAY_MINUTES)) });
 }
 
 export function registerDrawingOverlays(t: Tokens): void {
@@ -452,7 +452,7 @@ export function registerDrawingOverlays(t: Tokens): void {
         { type: 'line', attrs: { coordinates: [{ x, y: from.y }, { x, y: to.y }] }, ignoreEvent: true },
         head({ x, y: from.y }, { x, y: to.y }),
         label(x, below, `${sign}${formatFixed(move, precision)} (${formatPct((move / start.value) * 100, 2, true)})`),
-        label(x, below + LABEL_LINE, `${i18n('{count} bougie', { count: bars })}, ${durationText((end.timestamp ?? 0) - (start.timestamp ?? 0))}`),
+        label(x, below + LABEL_LINE, `${i18n('{count} bars', { count: bars })}, ${durationText((end.timestamp ?? 0) - (start.timestamp ?? 0))}`),
       ];
     },
   });
@@ -502,7 +502,7 @@ export function registerDrawingOverlays(t: Tokens): void {
           ];
         }),
       );
-      return [{ type: 'line', attrs: { coordinates: average }, styles: { color: t['series-3'], size: 1.5 } }, label(end, i18n('VWAP ancré'), t['series-3']), ...bands];
+      return [{ type: 'line', attrs: { coordinates: average }, styles: { color: t['series-3'], size: 1.5 } }, label(end, 'Anchored VWAP', t['series-3']), ...bands];
     },
   });
 

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { API } from '../../../shared/api.ts';
-import { t } from '../../../shared/i18n.ts';
 import type { WorkingOrder } from '../../../shared/schemas.ts';
 import { deleteJson, errorText } from '../api.ts';
 
@@ -14,7 +13,7 @@ export function useCancelOrder() {
     setOutcome(null);
     deleteJson(`${API.orders}/${encodeURIComponent(order.id)}`)
       .then(
-        () => setOutcome({ ok: true, message: t('Ordre annulé.') }),
+        () => setOutcome({ ok: true, message: 'Order cancelled.' }),
         (failure: unknown) => setOutcome({ ok: false, message: errorText(failure) }),
       )
       .finally(() => setBusy(false));

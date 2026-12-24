@@ -1,4 +1,4 @@
-"""Monitor of the « Signal du jour » job (`monitor: signal-due.py` in jobs/signal-du-jour.md, copied into Hermes' scripts
+"""Monitor of the daily signal job (`monitor: signal-due.py` in jobs/daily-signal.md, copied into Hermes' scripts
 folder by hermes/setup.sh). Hermes runs it at each tick and wakes the agent only when its output differs from the
 output of the last tick that woke it.
 

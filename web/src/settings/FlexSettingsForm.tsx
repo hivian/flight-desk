@@ -4,18 +4,18 @@ import type { FlexStatus } from '../../../shared/schemas.ts';
 import { postJson, putJson } from '../api.ts';
 import { DATE_TIME, DAY_MONTH_YEAR } from '../format.ts';
 import { useEngineData } from '../use-engine.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // The query's three sections, by the names the Client Portal gives them and their fields, and what the desk takes from each.
-const SECTIONS = translated([
-  { name: 'Net Asset Value (NAV) Summary in Base', use: msg('La valeur du compte chaque jour'), fields: 'Report Date, Total' },
-  { name: 'Cash Transactions', use: msg('Dépôts, retraits, intérêts et dividendes'), fields: 'Type, Amount, FX Rate to Base, Date/Time, Report Date' },
+const SECTIONS = [
+  { name: 'Net Asset Value (NAV) Summary in Base', use: 'The account’s value each day', fields: 'Report Date, Total' },
+  { name: 'Cash Transactions', use: 'Deposits, withdrawals, interest and dividends', fields: 'Type, Amount, FX Rate to Base, Date/Time, Report Date' },
   {
     name: 'Trades',
-    use: msg('Les trades passés sans le poste'),
+    use: 'The trades placed without the desk',
     fields: 'Symbol, Currency, FX Rate to Base, Asset Class, Buy/Sell, Quantity, Trade Price, Proceeds, IB Commission, IB Commission Currency, Date/Time, IB Order ID, IB Execution ID, Order Reference, Level of Detail',
   },
-]);
+];
 
 // The Flex query that gives the account's value day by day: its id and the service's token, entered here once.
 export function FlexSettingsForm() {
@@ -45,49 +45,49 @@ export function FlexSettingsForm() {
       }}
     >
       <div>
-        <h3 className="font-bold text-ink">{t('Historique du compte (IBKR Flex)')}</h3>
-        <p className="mt-1 max-w-prose text-2xs text-muted">{t('La valeur du compte chaque jour, dont Performance tire le rendement réel et le Sharpe. Relevée chaque matin.')}</p>
+        <h3 className="font-bold text-ink">Account history (IBKR Flex)</h3>
+        <p className="mt-1 max-w-prose text-2xs text-muted">Your account’s value for each day, which Performance needs for the real return and the Sharpe ratio. Updated every morning.</p>
       </div>
       <FlexHelp open={status?.configured === false} />
       <div className="flex flex-wrap gap-3">
         <label className="grid gap-1">
-          <span className="text-2xs text-ink-2">{t('Identifiant de la requête')}</span>
+          <span className="text-2xs text-ink-2">Query ID</span>
           <input value={queryId} inputMode="numeric" onChange={(event) => setTypedId(event.target.value)} placeholder="123456" className="field w-40" />
         </label>
         <label className="grid w-80 max-w-full gap-1">
-          <span className="text-2xs text-ink-2">{t('Jeton du Flex Web Service')}</span>
+          <span className="text-2xs text-ink-2">Flex Web Service token</span>
           <input
             type="password"
             autoComplete="off"
             value={token}
             onChange={(event) => setToken(event.target.value)}
-            placeholder={status?.configured ? t('Enregistré, laisse vide pour le garder') : t('Généré dans le Client Portal')}
+            placeholder={status?.configured ? 'Saved, leave empty to keep it' : 'Generated in the Client Portal'}
             className="field w-full"
           />
         </label>
       </div>
       <div className="flex flex-wrap items-baseline gap-3">
         <button type="submit" disabled={busy} className="btn btn-primary">
-          {t('Enregistrer et relever')}
+          Save and fetch
         </button>
         <button type="button" disabled={busy || !status?.configured} onClick={() => run(postJson<FlexStatus>(API.flexSync, {}))} className="btn btn-secondary">
-          {t('Relever maintenant')}
+          Fetch now
         </button>
         <button
           type="button"
           disabled={busy || !status?.configured}
           onClick={() => run(postJson<FlexStatus>(API.flexBackfill, {}))}
-          title={t('Remonte jusqu’à l’ouverture du compte, un an à la fois')}
+          title="Goes back to the account’s opening, one year at a time"
           className="btn btn-secondary"
         >
-          {t('Récupérer les années d’avant')}
+          Fetch the earlier years
         </button>
         {busy ? (
-          <span className="text-2xs text-muted">{t('IBKR prépare le rapport : environ une minute par année d’historique…')}</span>
+          <span className="text-2xs text-muted">IBKR is preparing the report: about a minute per year of history…</span>
         ) : (
           status?.lastSync && (
             <span className="text-2xs text-ink-2">
-              {t('Dernier relevé le {when}.', { when: DATE_TIME.format(status.lastSync) })}{status.since && ` ${t('Historique depuis le {day}.', { day: DAY_MONTH_YEAR.format(Date.parse(status.since)) })}`}
+              {t('Last fetched on {when}.', { when: DATE_TIME.format(status.lastSync) })}{status.since && ` ${t('History since {day}.', { day: DAY_MONTH_YEAR.format(Date.parse(status.since)) })}`}
             </span>
           )
         )}
@@ -101,25 +101,25 @@ export function FlexSettingsForm() {
 function FlexHelp({ open }: { open: boolean }) {
   return (
     <details open={open} className="text-2xs text-ink-2">
-      <summary className="w-fit cursor-pointer text-sm text-set max-desk:py-3">{t('Comment faire')}</summary>
+      <summary className="w-fit cursor-pointer text-sm text-set max-desk:py-3">How to set it up</summary>
       <ol className="mt-2 grid max-w-prose list-decimal gap-2 pl-5">
-        <li>{t('Dans le Client Portal d’IBKR, ouvre Performance & Reports, Flex Queries, puis le + à côté d’Activity Flex Query. Donne un nom à la requête.')}</li>
+        <li>{'In IBKR’s Client Portal, open Performance & Reports, Flex Queries, then the + beside Activity Flex Query. Name the query.'}</li>
         <li>
-          {t('Ajoute ces trois sections. Dans chacune, coche Select All puis Save.')}
+          Add these three sections. In each, tick Select All, then Save.
           <dl className="mt-2 grid gap-2">
             {SECTIONS.map(({ name, use, fields }) => (
               <div key={name}>
                 <dt className="font-bold text-ink">{name}</dt>
                 <dd>{use}</dd>
-                <dd className="text-muted">{t('Champs lus : {fields}', { fields })}</dd>
+                <dd className="text-muted">{t('Fields read: {fields}', { fields })}</dd>
               </div>
             ))}
           </dl>
         </li>
-        <li>{t('Règle le reste ainsi : Format XML, Period Last 365 Calendar Days, Date Format yyyyMMdd, Time Format HHmmss, Date/Time Separator semi-colon (;). Puis Continue et Create.')}</li>
-        <li>{t('Note l’identifiant de la requête : l’icône d’information, à côté de son nom, l’affiche.')}</li>
-        <li>{t('Sur la même page, ouvre Flex Web Service Configuration, active le service et génère un jeton. Choisis la durée la plus longue, un an, et laisse l’adresse IP vide.')}</li>
-        <li>{t('Colle les deux ci-dessous. Ensuite, seul le jeton est à refaire, une fois par an.')}</li>
+        <li>Set the rest as follows: Format XML, Period Last 365 Calendar Days, Date Format yyyyMMdd, Time Format HHmmss, Date/Time Separator semi-colon (;). Then Continue and Create.</li>
+        <li>Note the query ID: the information icon beside its name shows it.</li>
+        <li>On the same page, open Flex Web Service Configuration, turn the service on and generate a token. Pick the longest duration, one year, and leave the IP address empty.</li>
+        <li>Paste both below. After that, only the token needs renewing, once a year.</li>
       </ol>
     </details>
   );

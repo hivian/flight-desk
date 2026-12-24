@@ -5,12 +5,12 @@ const firstIssue = (result: { success: boolean; error?: { issues: { message: str
 
 describe('LabRunInput', () => {
   it('fills a run from its name alone: ten thousand euros, three hundred turns, from 2 January 2020, not blind', () => {
-    expect(LabRunInput.parse({ name: ' Essai ' })).toEqual({ name: 'Essai', capital: 10_000, baseCurrency: 'EUR', maxTurns: 300, startDay: '2020-01-02', blind: false });
+    expect(LabRunInput.parse({ name: ' Trial ' })).toEqual({ name: 'Trial', capital: 10_000, baseCurrency: 'EUR', maxTurns: 300, startDay: '2020-01-02', blind: false });
   });
 
   it('wants the last day after the first, not on it nor before', () => {
-    expect(firstIssue(LabRunInput.safeParse({ name: 'x', startDay: '2021-01-04', endDay: '2021-01-04' }))).toBe('Le dernier jour doit suivre le premier.');
-    expect(firstIssue(LabRunInput.safeParse({ name: 'x', startDay: '2021-01-04', endDay: '2020-12-31' }))).toBe('Le dernier jour doit suivre le premier.');
+    expect(firstIssue(LabRunInput.safeParse({ name: 'x', startDay: '2021-01-04', endDay: '2021-01-04' }))).toBe('The last day must follow the first.');
+    expect(firstIssue(LabRunInput.safeParse({ name: 'x', startDay: '2021-01-04', endDay: '2020-12-31' }))).toBe('The last day must follow the first.');
     expect(LabRunInput.safeParse({ name: 'x', startDay: '2021-01-04', endDay: '2021-01-05' }).success).toBe(true);
     // Against the default start too.
     expect(LabRunInput.safeParse({ name: 'x', endDay: '2019-06-01' }).success).toBe(false);
@@ -23,7 +23,7 @@ describe('LabRunInput', () => {
     expect(LabRunInput.safeParse({ name: 'x', maxTurns: 0 }).success).toBe(false);
     expect(LabRunInput.safeParse({ name: 'x', maxTurns: 5001 }).success).toBe(false);
     expect(LabRunInput.safeParse({ name: 'x', maxTurns: 2.5 }).success).toBe(false);
-    expect(LabRunInput.safeParse({ name: 'x', startDay: '2 janvier 2020' }).success).toBe(false);
+    expect(LabRunInput.safeParse({ name: 'x', startDay: 'January 2, 2020' }).success).toBe(false);
     expect(LabRunInput.safeParse({ name: 'x', baseCurrency: 'HKD' }).success).toBe(false);
   });
 
@@ -48,7 +48,7 @@ describe('LabRunChange', () => {
 
 describe('Wake', () => {
   it('needs bars, a fill or a level: an empty wake, a fill denied or no level asks nothing', () => {
-    const nothing = 'Un réveil demande des bougies, une exécution ou un niveau.';
+    const nothing = 'A wake asks for bars, a fill or a level.';
     expect(firstIssue(Wake.safeParse({}))).toBe(nothing);
     expect(firstIssue(Wake.safeParse({ onFill: false }))).toBe(nothing);
     expect(firstIssue(Wake.safeParse({ levels: [] }))).toBe(nothing);
@@ -75,7 +75,7 @@ describe('the lab texts', () => {
     expect(LabStrategyInput.safeParse({ body: ' ', reason: 'x' }).success).toBe(false);
     expect(LabStrategyInput.safeParse({ body: 'x', reason: '' }).success).toBe(false);
     expect(LabStrategyInput.safeParse({ body: 'x'.repeat(20_001), reason: 'y' }).success).toBe(false);
-    expect(LabNoteInput.parse({ kind: 'lesson', body: ' Deux stops serrés. ' })).toEqual({ kind: 'lesson', body: 'Deux stops serrés.' });
+    expect(LabNoteInput.parse({ kind: 'lesson', body: ' Two tight stops. ' })).toEqual({ kind: 'lesson', body: 'Two tight stops.' });
     expect(LabNoteInput.safeParse({ kind: 'diary', body: 'x' }).success).toBe(false);
     expect(LabNoteInput.safeParse({ kind: 'turn', body: 'x'.repeat(4001) }).success).toBe(false);
   });

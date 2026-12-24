@@ -7,18 +7,18 @@ import { listen } from '../api.ts';
 import { Annunciator } from '../shell/Brand.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from '../shell/open-settings.ts';
 import { storiesOf } from './similar-headlines.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { ring } from '../chime.ts';
 
 // Each category its series colour, in the palette's order: the mark beside the headline, never the text.
-const CATEGORY: Record<NewsCategory, { label: string; color: string }> = translated({
-  macro: { label: msg('Macro'), color: 'var(--color-series-6)' },
-  markets: { label: msg('Marchés'), color: 'var(--color-series-3)' },
-  movers: { label: msg('Mouvements'), color: 'var(--color-series-2)' },
-  analyst: { label: msg('Analystes'), color: 'var(--color-series-4)' },
-  crypto: { label: msg('Crypto'), color: 'var(--color-series-1)' },
-  other: { label: msg('Autres'), color: 'var(--color-series-5)' },
-});
+const CATEGORY: Record<NewsCategory, { label: string; color: string }> = {
+  macro: { label: 'Macro', color: 'var(--color-series-6)' },
+  markets: { label: 'Markets', color: 'var(--color-series-3)' },
+  movers: { label: 'Movers', color: 'var(--color-series-2)' },
+  analyst: { label: 'Analysts', color: 'var(--color-series-4)' },
+  crypto: { label: 'Crypto', color: 'var(--color-series-1)' },
+  other: { label: 'Other', color: 'var(--color-series-5)' },
+};
 const ALERTS_KEY = 'flight-desk:news-alerts';
 const READ_KEY = 'flight-desk:news-read';
 // A burst of critical headlines notifies for its first few only, and rings once.
@@ -37,14 +37,14 @@ const CLOCK_MS = 30_000;
 // The header's toggles, as chips: ruled while off, in the selection's cyan while on, the colour of the trader's tickers.
 const chip = (on: boolean) =>
   `flex items-center gap-1 rounded-control border px-1.5 py-0.5 text-2xs ${on ? 'border-set bg-set/15 text-ink' : 'border-rule text-ink-2 hover:border-rule-strong hover:text-ink'}`;
-const NO_KEYS = msg('News coupées : elles demandent une clé Alpaca, gratuite.');
+const NO_KEYS = 'News off: they need a free Alpaca key.';
 
 const ageOf = (iso: string, now: number) => {
   const ms = Math.max(0, now - Date.parse(iso));
-  if (ms < MINUTE_MS) return t('à l’instant');
+  if (ms < MINUTE_MS) return 'just now';
   if (ms < HOUR_MS) return t('{n} min', { n: Math.floor(ms / MINUTE_MS) });
   if (ms < DAY_MS) return t('{h} h', { h: Math.floor(ms / HOUR_MS) });
-  return t('{n} j', { n: Math.floor(ms / DAY_MS) });
+  return t('{n} d', { n: Math.floor(ms / DAY_MS) });
 };
 
 const readAlerts = () => {
@@ -133,7 +133,7 @@ export const NewsTabLabel = ({ unread }: { unread: number }) => (
     {unread > 0 && (
       <span className="rounded-full bg-raised px-1.5 text-[10px] leading-[14px] tabular-nums text-ink-2">
         {unread}
-        <span className="sr-only"> {t('non lue', { count: unread })}</span>
+        <span className="sr-only"> {t('unread', { count: unread })}</span>
       </span>
     )}
   </span>
@@ -218,17 +218,17 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
   return (
     <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
       <div className="flex items-center gap-2 border-b border-rule px-3 py-2">
-        {feed?.state === 'live' && <Annunciator lamp="green">{t('En direct')}</Annunciator>}
+        {feed?.state === 'live' && <Annunciator lamp="green">Live</Annunciator>}
         {feed?.state === 'offline' && (
-          <Annunciator lamp="amber" title={feed.problem ?? t('Flux Alpaca coupé, reconnexion en cours.')}>
-            {t('Hors ligne')}
+          <Annunciator lamp="amber" title={feed.problem ?? 'Alpaca feed down, reconnecting.'}>
+            Offline
           </Annunciator>
         )}
         {filter && (
           <button
             type="button"
             onClick={() => setFilter(null)}
-            title={t('Retirer le filtre')}
+            title="Remove the filter"
             className="flex items-center gap-1.5 rounded-control border border-rule px-1.5 text-2xs text-ink-2 hover:text-ink"
           >
             <span className="h-2 w-0.5 rounded-full" style={{ background: CATEGORY[filter].color }} />
@@ -240,10 +240,10 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
             type="button"
             onClick={() => setOnlyMine((current) => !current)}
             aria-pressed={onlyMine}
-            title={onlyMine ? t('Afficher toutes les news') : t('N’afficher que les news de tes positions en cours')}
+            title={onlyMine ? 'Show all news' : 'Show only the news of your open positions'}
             className={chip(onlyMine)}
           >
-            <FilterIcon on={onlyMine} /> {t('Mes positions')}
+            <FilterIcon on={onlyMine} /> My positions
           </button>
         )}
         {feed && feed.state !== 'off' && (
@@ -254,29 +254,29 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
             title={
               alerts
                 ? notifications === 'granted'
-                  ? t('Couper le son et les notifications des news critiques')
-                  : t('Couper le son des news critiques (notifications refusées par le navigateur)')
-                : t('Sonner pour les news critiques, avec une notification : chiffres macro majeurs, décisions de taux, news de tes positions')
+                  ? 'Mute the sound and notifications of critical news'
+                  : 'Mute the sound of critical news (notifications refused by the browser)'
+                : 'Play a sound and notify on critical news: major macro figures, rate decisions, news on your positions'
             }
             className={`ml-auto ${chip(alerts)}`}
           >
-            <BellIcon on={alerts} /> {alerts ? t('Son') : t('Muet')}
+            <BellIcon on={alerts} /> {alerts ? 'Sound' : 'Muted'}
           </button>
         )}
       </div>
       {feed?.state === 'offline' && feed.problem && <p className="border-b border-rule px-3 py-2 text-2xs text-ink-2">{feed.problem}</p>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!feed ? (
-          <p className="px-3 py-6 text-muted">{t('Connexion aux news…')}</p>
+          <p className="px-3 py-6 text-muted">Connecting to the news…</p>
         ) : feed.state === 'off' ? (
           <div className="grid justify-items-start gap-2 px-3 py-6 text-muted">
-            <p>{t(NO_KEYS)}</p>
+            <p>{NO_KEYS}</p>
             <button type="button" className="text-set underline" onClick={() => openSettings(DATA_SETTINGS_BLOCK)}>
-              {t('Ajouter la clé Alpaca dans Réglages › Données')}
+              Add the Alpaca key in Settings › Data
             </button>
           </div>
         ) : shown.length === 0 ? (
-          <p className="px-3 py-6 text-muted">{onlyMine ? t('Aucune news sur tes positions en cours.') : filter ? t('Aucune news dans cette catégorie.') : t('En attente des premières news.')}</p>
+          <p className="px-3 py-6 text-muted">{onlyMine ? 'No news on your open positions.' : filter ? 'No news in this category.' : 'Waiting for the first news.'}</p>
         ) : (
           <ul>
             {shown.map(({ item, retold }) => {
@@ -292,12 +292,12 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
                       type="button"
                       onClick={() => setFilter((current) => (current === item.category ? null : item.category))}
                       aria-pressed={filter === item.category}
-                      title={t('N’afficher que : {category}', { category: category.label })}
+                      title={t('Show only: {category}', { category: category.label })}
                       className="text-ink-2 hover:text-ink hover:underline"
                     >
                       {category.label}
                     </button>
-                    {retold > 0 && <span title={t('Même news reprise dans la demi-heure')}>+{t('{count} similaire', { count: retold })}</span>}
+                    {retold > 0 && <span title="Same news repeated within the half hour">+{t('{count} similar', { count: retold })}</span>}
                     <span className="ml-auto tabular-nums whitespace-nowrap">{ageOf(item.createdAt, now)}</span>
                   </div>
                   {item.url ? (
@@ -310,7 +310,7 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
                   {item.symbols.length > 0 && (
                     <div className="mt-0.5 flex flex-wrap gap-x-2 text-2xs font-bold text-ink-2">
                       {item.symbols.slice(0, SYMBOLS_SHOWN).map((symbol) => (
-                        <span key={symbol} className={mine.has(symbol) ? 'text-set' : undefined} title={mine.has(symbol) ? (held.has(symbol) ? t('En position') : t('Dans tes watchlists')) : undefined}>
+                        <span key={symbol} className={mine.has(symbol) ? 'text-set' : undefined} title={mine.has(symbol) ? (held.has(symbol) ? 'In position' : 'In your watchlists') : undefined}>
                           {symbol}
                         </span>
                       ))}

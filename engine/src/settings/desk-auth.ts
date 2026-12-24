@@ -30,7 +30,7 @@ const derive = (password: string, salt: Buffer) => scryptSync(password, salt, KE
 
 // The name kept when none is given: a password changed from the terminal leaves the trader's name as it was.
 export function setDeskPassword(file: string, password: string, name?: string): void {
-  if (password.length === 0) throw new Error('Mot de passe vide.');
+  if (password.length === 0) throw new Error('Empty password.');
   const kept = name ?? readName(file);
   const salt = randomBytes(SALT_BYTES);
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });

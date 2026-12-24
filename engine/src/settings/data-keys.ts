@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { z } from 'zod';
 import type { DataKeysChange, DataSourcesStatus, NewsFeedState } from '../../../shared/schemas.ts';
 
-// The keys of the optional data sources, given in the page (the onboarding, Réglages › Données): Alpaca's for the news
+// The keys of the optional data sources, given in the page (the onboarding, Settings › Data): Alpaca's for the news
 // tab, Eulerpool's for the fundamentals (their indicators and the fundamental analysis). Kept in a file of their own
 // readable by its owner alone, never sent back to the browser. A key still in .env, where they were set before the page
 // took them, is moved into the file at the start when the file has none for its source: the page then holds it.

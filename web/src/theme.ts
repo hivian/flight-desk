@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { msg, translated } from '../../shared/i18n.ts';
 
-export const THEME_CHOICES = translated({ dark: msg('Sombre'), light: msg('Clair'), system: msg('Système') } as const);
+export const THEME_CHOICES = { dark: 'Dark', light: 'Light', system: 'System' } as const;
 export type ThemeChoice = keyof typeof THEME_CHOICES;
 type Theme = Exclude<ThemeChoice, 'system'>;
 

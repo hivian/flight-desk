@@ -11,16 +11,16 @@ const INDEX_FUTURES: IndexFuture[] = [
   { root: 'ES', name: 'S&P 500', aliases: ['SPX', 'US500'] },
   { root: 'YM', name: 'Dow Jones', aliases: ['DJIA', 'US30'] },
   { root: 'RTY', name: 'Russell 2000', aliases: ['US2000'] },
-  { root: 'FDAX', ibkr: 'DAX', name: 'DAX 40', aliases: ['Allemagne', 'GER40'] },
+  { root: 'FDAX', ibkr: 'DAX', name: 'DAX 40', aliases: ['Germany', 'GER40'] },
   { root: 'FESX', ibkr: 'ESTX50', name: 'Euro Stoxx 50', aliases: ['SX5E', 'EU50'] },
   { root: 'FCE', ibkr: 'CAC40', name: 'CAC 40', aliases: ['France', 'FRA40'] },
-  { root: 'FIB', ibkr: 'FTMIB', name: 'FTSE MIB', aliases: ['Italie', 'ITA40'] },
-  { root: 'MIX', ibkr: 'IBEX', name: 'IBEX 35', aliases: ['Espagne', 'ESP35'] },
-  { root: 'NKD', name: 'Nikkei 225', aliases: ['Japon', 'JP225'] },
-  { root: 'VX', ibkr: 'VIX', name: 'VIX', aliases: ['Volatilité', 'Volatility'] },
+  { root: 'FIB', ibkr: 'FTMIB', name: 'FTSE MIB', aliases: ['Italy', 'ITA40'] },
+  { root: 'MIX', ibkr: 'IBEX', name: 'IBEX 35', aliases: ['Spain', 'ESP35'] },
+  { root: 'NKD', name: 'Nikkei 225', aliases: ['Japan', 'JP225'] },
+  { root: 'VX', ibkr: 'VIX', name: 'VIX', aliases: ['Volatility'] },
 ];
 
-// Letters and digits only, unaccented, in capitals: « S&P 500 » and « sp500 » read alike.
+// Letters and digits only, unaccented, in capitals: "S&P 500" and "sp500" read alike.
 const key = (text: string) =>
   text
     .normalize('NFD')

@@ -5,7 +5,7 @@ import { deleteJson, errorText, postJson, putJson } from '../api.ts';
 import { dateFormat } from '../format.ts';
 import { Dialog } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { LAB_ENABLED } from '../../../shared/lab.ts';
 
 const LAST_CALL = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -15,10 +15,10 @@ const TOKEN_VARIABLE = 'FLIGHT_DESK_MCP_TOKEN';
 const HERMES_WEBHOOKS = 'http://127.0.0.1:8645/webhooks';
 
 type TokenAction = 'replace' | 'revoke';
-const TOKEN_CONFIRM: Record<TokenAction, { label: string; text: string }> = translated({
-  replace: { label: msg('Remplacer le jeton'), text: msg("Hermes ne pourra plus se connecter tant que tu n'auras pas mis le nouveau jeton dans sa configuration.") },
-  revoke: { label: msg('Révoquer le jeton'), text: msg('Hermes perd tout accès au poste.') },
-});
+const TOKEN_CONFIRM: Record<TokenAction, { label: string; text: string }> = {
+  replace: { label: 'Replace the token', text: 'Hermes cannot connect until you put the new token in his configuration.' },
+  revoke: { label: 'Revoke the token', text: 'Hermes loses all access to the desk.' },
+};
 
 type RouteForm = { enabled: boolean; url: string; secret: string };
 type Form = { mcpEnabled: boolean; mcpHost: string; mcpPort: string; alerts: RouteForm; reviews: RouteForm; analyses: RouteForm; trader: RouteForm };
@@ -72,17 +72,17 @@ function RouteSection({ title, intro, check, placeholder, stored, form, onEdit, 
       </div>
       <Check checked={form.enabled} onChange={(enabled) => onEdit({ enabled })} label={check.label} hint={check.hint} />
       <label className="grid gap-1">
-        <span className="text-2xs text-ink-2">{t('Adresse du webhook')}</span>
+        <span className="text-2xs text-ink-2">Webhook address</span>
         <input value={form.url} onChange={(event) => onEdit({ url: event.target.value })} placeholder={placeholder} className="field" />
       </label>
       <label className="grid gap-1">
-        <span className="text-2xs text-ink-2">{t('Secret du webhook')}</span>
+        <span className="text-2xs text-ink-2">Webhook secret</span>
         <input
           type="password"
           autoComplete="off"
           value={form.secret}
           onChange={(event) => onEdit({ secret: event.target.value })}
-          placeholder={stored.secretSet ? t('Enregistré, laisse vide pour le garder') : t('Donné par Hermes à la création du webhook')}
+          placeholder={stored.secretSet ? 'Saved, leave empty to keep it' : 'Given by Hermes when the webhook was created'}
           className="field"
         />
       </label>
@@ -93,10 +93,10 @@ function RouteSection({ title, intro, check, placeholder, stored, form, onEdit, 
 
 function McpStatusLine({ settings }: { settings: HermesSettings }) {
   const { status, host, port } = settings.mcp;
-  const lastCall = status.lastCallAt === null ? t('aucun appel de Hermes depuis le démarrage du moteur') : t('dernier appel de Hermes le {when}', { when: LAST_CALL.format(status.lastCallAt) });
-  if (status.state === 'listening') return <p className="text-ink-2">{t('Ouverte sur {host}:{port}, {lastCall}.', { host, port, lastCall })}</p>;
+  const lastCall = status.lastCallAt === null ? 'no call from Hermes since the engine started' : t('last call from Hermes on {when}', { when: LAST_CALL.format(status.lastCallAt) });
+  if (status.state === 'listening') return <p className="text-ink-2">{t('Open on {host}:{port}, {lastCall}.', { host, port, lastCall })}</p>;
   if (status.state === 'error') return <p className="text-critical-ink">{status.error}</p>;
-  return <p className="text-ink-2">{status.error ?? t('Coupée : Hermes ne peut pas lire le poste.')}</p>;
+  return <p className="text-ink-2">{status.error ?? 'Off: Hermes cannot read the desk.'}</p>;
 }
 
 function Check({ checked, onChange, label, hint }: { checked: boolean; onChange: (checked: boolean) => void; label: string; hint?: string }) {
@@ -126,7 +126,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
   const [confirming, setConfirming] = useState<TokenAction | null>(null);
 
   if (!settings) {
-    return <p className={loadError ? 'text-critical-ink' : 'text-muted'}>{loadError ? t('Réglages non chargés : {error}', { error: loadError }) : t('Chargement des réglages…')}</p>;
+    return <p className={loadError ? 'text-critical-ink' : 'text-muted'}>{loadError ? t('Settings not loaded: {error}', { error: loadError }) : 'Loading the settings…'}</p>;
   }
   const form = draft ?? formOf(settings);
 
@@ -173,13 +173,13 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
   // Sends through the route as saved, not as typed.
   const testAlert = () => {
     setTested(null);
-    void run(postJson(API.testAlert, {}), () => setTested(t('Envoyée : regarde ton salon Discord.')));
+    void run(postJson(API.testAlert, {}), () => setTested('Sent: check your Discord channel.'));
   };
   const url = `http://${settings.mcp.host}:${settings.mcp.port}${MCP_PATH}`;
   const snippet = `mcp_servers:\n  flight-desk:\n    url: ${url}\n    headers:\n      Authorization: "Bearer \${${TOKEN_VARIABLE}}"`;
   const outcome = (
     <>
-      {saved && <span className="text-2xs text-ink-2">{t('Enregistré.')}</span>}
+      {saved && <span className="text-2xs text-ink-2">Saved.</span>}
       {error && <span className="text-2xs text-critical-ink">{error}</span>}
     </>
   );
@@ -187,7 +187,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
   if (part === 'alerts') {
     return (
       <form
-        aria-label={t('Alertes sur Discord')}
+        aria-label="Alerts on Discord"
         className="grid"
         onSubmit={(event) => {
           event.preventDefault();
@@ -195,9 +195,9 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
         }}
       >
         <RouteSection
-          title={t('Alertes sur Discord')}
-          intro={t('Hermes poste dans ton salon ce qui est coché pour Discord, mot pour mot. C’est immédiat et gratuit : le modèle n’est pas appelé.')}
-          check={{ label: t('Envoyer les alertes') }}
+          title="Alerts on Discord"
+          intro="Hermes posts what is ticked for Discord in your channel, word for word. It is instant and free: the model is not called."
+          check={{ label: 'Send the alerts' }}
           placeholder={`${HERMES_WEBHOOKS}/flight-desk`}
           stored={settings.alerts}
           form={form.alerts}
@@ -205,10 +205,10 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
         >
           <div className="flex flex-wrap items-baseline gap-3">
             <button type="submit" disabled={busy} className="btn btn-primary">
-              {t('Enregistrer')}
+              Save
             </button>
             <button type="button" disabled={busy || !settings.alerts.enabled} onClick={testAlert} className="btn btn-secondary text-2xs">
-              {t("Envoyer une alerte d'essai")}
+              Send a test alert
             </button>
             {tested && <span className="text-2xs text-ink-2">{tested}</span>}
             {outcome}
@@ -228,20 +228,20 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
     >
       <section className="grid content-start gap-3 rounded-control border border-rule p-4">
         <div>
-          <h3 className="font-bold text-ink">{t('Connexion de Hermes (MCP)')}</h3>
+          <h3 className="font-bold text-ink">Hermes connection (MCP)</h3>
           <p className="mt-1 text-2xs text-muted">
-            {t('Par ici, Hermes lit le poste et y écrit ses analyses. Cette connexion n’offre aucun moyen de passer, modifier ou annuler un ordre.')}
+            Through here, Hermes reads the desk and writes his analyses. This connection gives no way to place, change or cancel an order.
           </p>
         </div>
         <McpStatusLine settings={settings} />
-        <Check checked={form.mcpEnabled} onChange={(mcpEnabled) => edit({ mcpEnabled })} label={t('Ouvrir la connexion')} />
+        <Check checked={form.mcpEnabled} onChange={(mcpEnabled) => edit({ mcpEnabled })} label="Open the connection" />
         <div className="flex flex-wrap gap-3">
           <label className="grid gap-1">
-            <span className="text-2xs text-ink-2">{t('Adresse')}</span>
+            <span className="text-2xs text-ink-2">Address</span>
             <input value={form.mcpHost} onChange={(event) => edit({ mcpHost: event.target.value })} className="field w-44 tabular-nums" />
           </label>
           <label className="grid gap-1">
-            <span className="text-2xs text-ink-2">{t('Port')}</span>
+            <span className="text-2xs text-ink-2">Port</span>
             <input
               inputMode="numeric"
               value={form.mcpPort}
@@ -251,51 +251,51 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
           </label>
         </div>
         <p className="text-2xs text-muted">
-          {t('Hermes tourne dans Docker : garde {ip}, l’adresse de cette machine vue de là. 127.0.0.1 ne marche pas.', { ip: DOCKER_HOST_IP })}
+          {t('Hermes runs in Docker: keep {ip}, this machine’s address as seen from there. 127.0.0.1 does not work.', { ip: DOCKER_HOST_IP })}
         </p>
 
         <div className="grid gap-2 border-t border-rule pt-3">
           <div className="flex flex-wrap items-baseline gap-3">
-            <span className="text-ink">{t('Jeton')}</span>
-            <span className="text-2xs text-ink-2">{settings.mcp.tokenSet ? t('Défini.') : t('Aucun : la connexion reste fermée.')}</span>
+            <span className="text-ink">Token</span>
+            <span className="text-2xs text-ink-2">{settings.mcp.tokenSet ? 'Set.' : 'None: the connection stays closed.'}</span>
             <button
               type="button"
               disabled={busy}
               onClick={() => (settings.mcp.tokenSet ? setConfirming('replace') : tokenActions.replace())}
               className="btn btn-secondary text-2xs"
             >
-              {settings.mcp.tokenSet ? t('Remplacer le jeton') : t('Générer un jeton')}
+              {settings.mcp.tokenSet ? 'Replace the token' : 'Generate a token'}
             </button>
             {settings.mcp.tokenSet && (
               <button type="button" disabled={busy} onClick={() => setConfirming('revoke')} className="btn btn-secondary text-2xs">
-                {t('Révoquer')}
+                Revoke
               </button>
             )}
           </div>
           {token && (
             <div className="grid gap-1.5">
               <p className="text-2xs text-warning">
-                {t('Copie-le maintenant dans le .env de Hermes, en {variable} : il ne sera plus affiché.', { variable: TOKEN_VARIABLE })}
+                {t('Copy it now into Hermes’ .env, as {variable}: it will not be shown again.', { variable: TOKEN_VARIABLE })}
               </p>
               <div className="flex gap-2">
-                <input readOnly value={token} onFocus={(event) => event.target.select()} aria-label={t('Nouveau jeton')} className="field min-w-0 flex-1 font-mono text-2xs" />
+                <input readOnly value={token} onFocus={(event) => event.target.select()} aria-label="New token" className="field min-w-0 flex-1 font-mono text-2xs" />
                 <button type="button" onClick={() => void navigator.clipboard.writeText(token)} className="btn btn-secondary text-2xs">
-                  {t('Copier')}
+                  Copy
                 </button>
               </div>
             </div>
           )}
           <div className="grid gap-1">
-            <span className="text-2xs text-ink-2">{t('À mettre dans le config.yaml de Hermes ; le jeton est lu dans son .env')}</span>
+            <span className="text-2xs text-ink-2">Goes in Hermes’ config.yaml; the token is read from his .env</span>
             <pre className="overflow-x-auto rounded-control border border-rule bg-night px-3 py-2 text-2xs text-ink-2">{snippet}</pre>
           </div>
         </div>
       </section>
 
       <RouteSection
-        title={t('Analyses de graphique')}
-        intro={t('Tes questions, posées dans la fenêtre de Hermes, partent par ce webhook avec le graphique à l’écran. Il répond et trace sur le poste.')}
-        check={{ label: t('Envoyer mes questions à Hermes'), hint: t('Appelle le modèle, avec la compétence flight-desk-analyst.') }}
+        title="Chart analyses"
+        intro="What you ask in Hermes’ window goes through this webhook, with the chart on screen. He answers and draws on the desk."
+        check={{ label: 'Send my questions to Hermes', hint: 'Calls the model, with the flight-desk-analyst skill.' }}
         placeholder={`${HERMES_WEBHOOKS}/flight-desk-analyst`}
         stored={settings.analyses}
         form={form.analyses}
@@ -304,9 +304,9 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
 
       {LAB_ENABLED && (
         <RouteSection
-          title={t('Labo')}
-          intro={t('Dans la vue Labo, Hermes trade seul sur l’historique réel, sur un registre simulé qui n’atteint aucun courtier. À chaque tour, le moteur le prévient par cette route ; il lit et agit par MCP (outils lab_*), puis rend la main avec lab_end_turn.')}
-          check={{ label: t('Prévenir Hermes à chaque tour du labo'), hint: t('Route avec modèle et la compétence flight-desk-trader. Un tour = un appel au modèle.') }}
+          title="Lab"
+          intro="In the Lab view, Hermes trades alone on the real history, on a simulated ledger that reaches no broker. Each turn, the engine tells it through this route; it reads and acts through MCP (the lab_* tools), then hands back with lab_end_turn."
+          check={{ label: 'Tell Hermes at each turn of the lab', hint: 'Route with a model and the flight-desk-trader skill. One turn = one model call.' }}
           placeholder={`${HERMES_WEBHOOKS}/flight-desk-trader`}
           stored={settings.trader}
           form={form.trader}
@@ -315,9 +315,9 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
       )}
 
       <RouteSection
-        title={t("Bilan d'observation")}
-        intro={t('À la fin d’un mois d’observation, Hermes relit la période et écrit son bilan. Un seul appel, aucun par trade.')}
-        check={{ label: t("Demander le bilan à Hermes en fin d'observation"), hint: t('Appelle le modèle.') }}
+        title="Observation review"
+        intro="At the end of an observation month, Hermes goes back over it and writes his review. One call, none per trade."
+        check={{ label: 'Ask Hermes for a review when the observation ends', hint: 'Calls the model.' }}
         placeholder={`${HERMES_WEBHOOKS}/flight-desk-coach`}
         stored={settings.reviews}
         form={form.reviews}
@@ -326,7 +326,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
 
       <div className="flex items-baseline gap-3 border-t border-rule pt-4">
         <button type="submit" disabled={busy} className="btn btn-primary">
-          {t('Enregistrer')}
+          Save
         </button>
         {outcome}
       </div>
@@ -342,7 +342,7 @@ export function HermesSettingsForm({ part, hermes }: { part: 'alerts' | 'link'; 
             <p className="text-ink-2">{TOKEN_CONFIRM[confirming].text}</p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setConfirming(null)} className="btn btn-secondary">
-                {t('Annuler')}
+                Cancel
               </button>
               <button
                 type="button"

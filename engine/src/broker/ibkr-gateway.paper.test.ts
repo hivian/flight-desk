@@ -89,7 +89,7 @@ describe.skipIf(!RUN)('IbkrGateway on the paper account', { timeout: TEST_MS }, 
     // Never run this suite against real money.
     if (gateway.account().mode !== 'paper') {
       gateway.close();
-      throw new Error('Compte réel détecté : la suite ne passe des ordres que sur un compte démo.');
+      throw new Error('Live account detected: this suite places orders on a paper account only.');
     }
     inspector = await connectRaw(INSPECTOR_CLIENT);
     instrument = gateway.instruments()[0]!;
@@ -298,7 +298,7 @@ describe.skipIf(!RUN)('IbkrGateway on the paper account', { timeout: TEST_MS }, 
         ...plan,
         mode: 'paper',
         clientOrderId: track(randomUUID()),
-        decision: { thesis: 'Essai automatique du poste', invalidation: 'Aucune, ordre de test' },
+        decision: { thesis: 'The desk’s automatic test', invalidation: 'None, test order' },
       };
 
       const acknowledged = order;
@@ -321,7 +321,7 @@ describe.skipIf(!RUN)('IbkrGateway on the paper account', { timeout: TEST_MS }, 
         ...plan,
         mode: 'paper',
         clientOrderId: track(randomUUID()),
-        decision: { thesis: 'Essai automatique des garde-fous', invalidation: 'Aucune, ordre de test' },
+        decision: { thesis: 'Automatic test of the guards', invalidation: 'None, test order' },
       };
       // Placed at the broker directly: the guards on its legs hold whatever the account's limits say.
       await gateway.placeBracket({ ...plan, ref: order.clientOrderId });
@@ -335,7 +335,7 @@ describe.skipIf(!RUN)('IbkrGateway on the paper account', { timeout: TEST_MS }, 
 
       const aboveEntry = await patch('stop', onTick(own.entry * 1.01));
       expect(aboveEntry.statusCode).toBe(409);
-      expect(aboveEntry.json<{ error: string }>().error).toMatch(/Le stop doit rester sous l'entrée/);
+      expect(aboveEntry.json<{ error: string }>().error).toMatch(/The stop must stay below the entry\./);
       const underStop = await patch('target', onTick(own.stop * 0.99));
       expect(underStop.statusCode).toBe(409);
 

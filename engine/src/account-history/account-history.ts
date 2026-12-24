@@ -6,7 +6,7 @@ import type { Db } from '../db/database.ts';
 import { deskSetting } from '../db/desk-setting.ts';
 import type { BrokerExecution } from '../broker/gateway.ts';
 import { readAnswer, readExecutions, readStatement, statementAccounts } from './flex-statement.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const KEY = 'flex';
 const FLEX_SERVICE = 'https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService';
@@ -21,7 +21,7 @@ const PENDING = { waitMs: 10_000, tries: 18 };
 const STATEMENT_DAYS = 365;
 const BACKFILL = { pauseMs: 20_000, maxYears: 10 };
 const flexDate = (day: string) => day.replaceAll('-', '');
-const UNREACHABLE = msg('Service Flex d’IBKR injoignable.');
+const UNREACHABLE = 'IBKR’s Flex service unreachable.';
 
 // IBKR adds a day to the report once it is closed: from this hour, the desk's, the day before is asked for.
 const READ_HOUR = 8;
@@ -31,18 +31,18 @@ const BLOCKED = '1025';
 // What the trader alone can mend, in the Client Portal: never asked again by itself, until the settings change.
 const REFUSED = {
   1010: null,
-  1011: msg('Le Flex Web Service est éteint chez IBKR : active-le dans le Client Portal.'),
-  1012: msg('Ton jeton Flex a expiré : génères-en un nouveau dans le Client Portal.'),
-  1013: msg('Ce jeton Flex refuse l’adresse IP de cette machine : génères-en un sans restriction.'),
-  1014: msg('IBKR ne connaît pas cette requête Flex : vérifie son identifiant.'),
-  1015: msg('IBKR ne reconnaît pas ce jeton Flex : colle-le à nouveau.'),
+  1011: 'The Flex Web Service is off at IBKR: turn it on in the Client Portal.',
+  1012: 'Your Flex token has expired: generate a new one in the Client Portal.',
+  1013: 'This Flex token refuses this machine’s IP address: generate one without a restriction.',
+  1014: 'IBKR does not know this Flex query: check its id.',
+  1015: 'IBKR does not recognise this Flex token: paste it again.',
   1016: null,
   1020: null,
 } as Record<string, string | null>;
 // IBKR's refusal in words, its number kept as the cause.
 function refusal({ code, message }: { code: string | null; message: string }): Error {
-  const known = code === BLOCKED ? msg('IBKR bloque les demandes après trop d’échecs. Le poste réessaiera dans une heure, ou tout de suite avec un nouveau jeton.') : code && REFUSED[code];
-  return new Error(known ? t(known) : t('IBKR refuse la requête Flex : {reason}', { reason: message }), { cause: code });
+  const known = code === BLOCKED ? 'IBKR blocks the requests after too many failures. The desk will try again in an hour, or at once with a new token.' : code && REFUSED[code];
+  return new Error(known ? known : t('IBKR refuses the Flex query: {reason}', { reason: message }), { cause: code });
 }
 
 const Stored = z.object({
@@ -61,12 +61,12 @@ const DEFAULTS: Stored = { token: null, queryId: null, lastSync: null, error: nu
 export type FetchText = (url: string) => Promise<string>;
 const fetchText: FetchText = async (url) => {
   const response = await fetch(url, { signal: AbortSignal.timeout(FLEX_TIMEOUT_MS) }).catch(() => null);
-  if (!response?.ok) throw new Error(t(UNREACHABLE));
+  if (!response?.ok) throw new Error(UNREACHABLE);
   return response.text();
 };
 
 // The account's value day by day, from IBKR's Flex Web Service: the trader creates an Activity Flex Query in the
-// Client Portal and gives its id and the service's token in the Réglages view. Its Trades section, when there, hands its
+// Client Portal and gives its id and the service's token in the Settings view. Its Trades section, when there, hands its
 // fills to `record`: the trades placed before the desk followed the account.
 type HistoryOptions = {
   get?: FetchText;
@@ -77,7 +77,7 @@ type HistoryOptions = {
   log?: (line: string) => void;
 };
 
-const OTHER_ACCOUNT = msg('Ce rapport Flex vient d’un autre compte IBKR : le poste n’en lit rien. Crée la requête depuis le compte en cours.');
+const OTHER_ACCOUNT = 'This Flex report comes from another IBKR account, so the desk reads nothing from it. Create the query from the current account.';
 
 export function createAccountHistory(db: Db, now: () => number, { get = fetchText, wait = sleep, record = () => undefined, account = () => null, log = console.warn }: HistoryOptions = {}) {
   const setting = deskSetting(db, KEY, Stored);
@@ -104,7 +104,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
     return lastSync === null || deskDay(lastSync) <= expected || (span.get()!.last ?? '') < expected;
   };
 
-  // One fetch at a time: the scheduled sync, the one asked from the Réglages view and the backfill share the token's
+  // One fetch at a time: the scheduled sync, the one asked from the Settings view and the backfill share the token's
   // request budget and the setting; a second call while one runs gets its outcome.
   let running: Promise<FlexStatus> | null = null;
   const fetching = (work: (token: string, queryId: string) => Promise<void>): Promise<FlexStatus> => {
@@ -114,7 +114,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
     running = work(token, queryId)
       .then(
         () => write({ ...read(), error: null, code: null, triedAt: now() }),
-        (failure) => write({ ...read(), error: failure instanceof Error ? failure.message : t(UNREACHABLE), code: failure instanceof Error && typeof failure.cause === 'string' ? failure.cause : null, triedAt: now() }),
+        (failure) => write({ ...read(), error: failure instanceof Error ? failure.message : UNREACHABLE, code: failure instanceof Error && typeof failure.cause === 'string' ? failure.cause : null, triedAt: now() }),
       )
       .then(status)
       .finally(() => (running = null));
@@ -125,7 +125,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
   async function statement(token: string, queryId: string, range?: { from: string; to: string }): Promise<string> {
     const dates = range ? `&fd=${flexDate(range.from)}&td=${flexDate(range.to)}` : '';
     const sent = readAnswer(await get(`${FLEX_SERVICE}/SendRequest?t=${token}&q=${queryId}&v=${FLEX_VERSION}${dates}`));
-    if (sent.status !== 'ok') throw refusal(sent.status === 'failed' ? sent : { code: null, message: t('réponse sans référence') });
+    if (sent.status !== 'ok') throw refusal(sent.status === 'failed' ? sent : { code: null, message: 'answer without a reference' });
     for (let attempt = 0; attempt < PENDING.tries; attempt++) {
       const text = await get(`${FLEX_SERVICE}/GetStatement?t=${token}&q=${sent.reference}&v=${FLEX_VERSION}`);
       const answer = text.includes('<FlexQueryResponse') ? null : readAnswer(text);
@@ -133,18 +133,18 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
       if (answer.status === 'failed') throw refusal(answer);
       await wait(PENDING.waitMs);
     }
-    throw new Error(t('IBKR n’a pas fini le rapport Flex à temps : réessaie dans quelques minutes.'));
+    throw new Error('IBKR did not finish the Flex report in time: try again in a few minutes.');
   }
 
   // A statement's days and fills kept, unless it is another account's; its days returned.
   function keep(text: string): AccountDay[] {
     // A query set on the other account (live for paper, or the reverse) would bring its history and trades here.
     const expected = account();
-    if (expected !== null && statementAccounts(text).some((id) => id !== expected)) throw new Error(t(OTHER_ACCOUNT));
+    if (expected !== null && statementAccounts(text).some((id) => id !== expected)) throw new Error(OTHER_ACCOUNT);
     // A cash type the desk does not know: said once per sync, never counted.
     const unknown = new Set<string>();
     const days = readStatement(text, (type) => unknown.add(type));
-    if (unknown.size > 0) log(`Rapport Flex : types de mouvement ignorés, ${[...unknown].join(', ')}.`);
+    if (unknown.size > 0) log(`Flex report: cash movement types ignored, ${[...unknown].join(', ')}.`);
     saveDays(days);
     record(readExecutions(text));
     return days;
@@ -158,7 +158,7 @@ export function createAccountHistory(db: Db, now: () => number, { get = fetchTex
       const stored = read();
       write({ ...stored, queryId: change.queryId, token: change.token ?? stored.token, error: null, code: null, triedAt: null });
     },
-    // Fetches the statement and keeps its days; the outcome is kept for the Réglages view.
+    // Fetches the statement and keeps its days; the outcome is kept for the Settings view.
     sync: () =>
       fetching(async (token, queryId) => {
         keep(await statement(token, queryId));

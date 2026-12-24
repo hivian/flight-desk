@@ -36,10 +36,10 @@ describe('rule expressions', () => {
   });
 
   it('refuses what it cannot read, saying where', () => {
-    expect(() => parseExpr('close > SMB(20)')).toThrow(/Nom inconnu « SMB »/);
-    expect(() => parseExpr('RSI(14, high)')).toThrow(/RSI ne prend que sa période/);
-    expect(() => parseExpr('close > (SMA(20)')).toThrow(/« \) » attendu/);
-    expect(() => parseExpr('close > SMA(500)')).toThrow(/de 1 à 300/);
+    expect(() => parseExpr('close > SMB(20)')).toThrow(/Unknown name "SMB"/);
+    expect(() => parseExpr('RSI(14, high)')).toThrow(/RSI takes its period only/);
+    expect(() => parseExpr('close > (SMA(20)')).toThrow(/Expected "\)"/);
+    expect(() => parseExpr('close > SMA(500)')).toThrow(/1 to 300/);
   });
 });
 
@@ -54,7 +54,7 @@ describe('runBacktest', () => {
     limits: DEFAULT_LIMIT_CONFIG,
     minDollarVolume: LAB_DEFAULTS.minDollarVolume,
   });
-  const spec = (over: Record<string, unknown> = {}) => BacktestInput.parse({ name: 'cassure', hypothesis: 'Une cassure de range tient sur un marché calme.', entry: 'close > HIGHEST(5)[1]', stop: 'LOWEST(3)', target_r: 2, ...over });
+  const spec = (over: Record<string, unknown> = {}) => BacktestInput.parse({ name: 'breakout', hypothesis: 'A range breakout holds on a calm market.', entry: 'close > HIGHEST(5)[1]', stop: 'LOWEST(3)', target_r: 2, ...over });
 
   it('plays the rules bar by bar with the ledger: entry at the next open, slipped a tick, out at the target in R', () => {
     const outcome = runBacktest(spec(), data());
@@ -79,7 +79,7 @@ describe('runBacktest', () => {
 
   it('refuses a rule it cannot read, a condition where a price is due, and a risk past the run’s limit', () => {
     expect(runBacktest(spec({ entry: 'close > SMB(3)' }), data())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('entry') });
-    expect(runBacktest(spec({ stop: 'close > 3' }), data())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('un nombre est attendu') });
-    expect(runBacktest(spec({ risk_pct: 5 }), data())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('limite du run') });
+    expect(runBacktest(spec({ stop: 'close > 3' }), data())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('a number is expected') });
+    expect(runBacktest(spec({ risk_pct: 5 }), data())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('run’s limit') });
   });
 });

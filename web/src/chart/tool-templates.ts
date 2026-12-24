@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { NAME_LENGTH } from '../../../shared/schemas.ts';
-import { locale } from '../format.ts';
+import { LOCALE } from '../format.ts';
 import { ElliottLook } from './elliott.ts';
 import { FibStyle } from './fib.ts';
 
@@ -26,6 +26,6 @@ export const templatesOf = <T extends TemplateTool>(all: readonly ToolTemplate[]
 
 // Saved under a name the tool has already, it replaces that template.
 export const withTemplate = (all: readonly ToolTemplate[], template: ToolTemplate) =>
-  [...all.filter((t) => t.tool !== template.tool || t.name !== template.name), template].sort((a, b) => a.name.localeCompare(b.name, locale()));
+  [...all.filter((t) => t.tool !== template.tool || t.name !== template.name), template].sort((a, b) => a.name.localeCompare(b.name, LOCALE));
 
 export const withoutTemplate = (all: readonly ToolTemplate[], tool: TemplateTool, name: string) => all.filter((t) => t.tool !== tool || t.name !== name);

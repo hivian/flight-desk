@@ -72,7 +72,7 @@ export const DeskCommand = z.discriminatedUnion('kind', [
 ]);
 export type DeskCommand = z.infer<typeof DeskCommand>;
 
-// What the page talking with Hermes is told while a turn runs; `text` is written in the desk's language.
+// What the page talking with Hermes is told while a turn runs.
 export const VoiceEvent = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('heard'), session: z.string(), text: z.string() }),
   z.object({ kind: z.literal('command'), session: z.string(), command: DeskCommand, text: z.string() }),

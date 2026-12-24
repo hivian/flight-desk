@@ -1,11 +1,11 @@
 import { deskTimeZone, MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
 
 // The live gateway on its way out needs a live connection to IBKR to close its API: without one it hangs on
-// « Shutdown API… » for good, and nothing restarts it (no healthcheck on purpose: a restart logs the live gateway out).
+// "Shutdown API…" for good, and nothing restarts it (no healthcheck on purpose: a restart logs the live gateway out).
 // Two ways there: its daily restart (IBC's AUTO_RESTART_TIME) started while it was still re-authenticating after IBKR's
 // reset of its European servers, and a close (the STOP the desk sends on a logout, or when the live account is picked
 // again) while the gateway had lost IBKR's servers (23 Nov. 2026, 08:40). The container's log, as IBC writes it, tells
-// a « Restart in progress » or « Shutdown progress » dialog opened and no gateway window since: the container is
+// a "Restart in progress" or "Shutdown progress" dialog opened and no gateway window since: the container is
 // restarted, back on its login window, and the trader told.
 const STUCK_AFTER_MS = 5 * MINUTE_MS;
 // Picked by the trader while it hangs so, the gateway is restarted at once, for the window the page opens to be its

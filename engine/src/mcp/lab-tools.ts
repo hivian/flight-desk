@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { COMPUTED_INDICATORS, indicatorValues } from '../../../shared/indicator-values.ts';
 import { LAB_CURRENCIES, LAB_DEFAULTS, LAB_NOTE_KINDS, LabNoteInput, LabRunInput, LabStrategyInput, minDollarVolumeOf, Wake, type LabDecision, type LabOrder, type LabSymbol } from '../../../shared/lab.ts';
 import { benchmarkOf, sectorOf, universeOf } from '../../../shared/lab-universe.ts';
@@ -73,7 +73,7 @@ const grouped = (trades: readonly Closed[], keyOf: (trade: Closed) => string): R
 // manages its orders within the limits, keeps its strategy and its notes, and ends each turn saying when to be woken.
 // Nothing here reaches a broker: the run's orders fill against the stored bars only.
 export function registerLabTools(server: McpServer, { store, player, now, fxToEur }: LabDesk): void {
-  const runOr = (runId: string): StoredRun | ReturnType<typeof refusal> => store.runs.get(runId) ?? refusal(t('Run introuvable.'));
+  const runOr = (runId: string): StoredRun | ReturnType<typeof refusal> => store.runs.get(runId) ?? refusal('Run not found.');
   const isRefusal = (value: unknown): value is ReturnType<typeof refusal> => typeof value === 'object' && value !== null && 'isError' in value;
   // The run's stocks: the real ones, or their aliases in a blind run; a stock harvested under an older list is out.
   const inUniverse = (run: StoredRun, symbol: string) => universeOf(run.blind).some((item) => item.symbol === symbol);
@@ -85,7 +85,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     const days = sourced(run).upTo(symbol, run.clock, period === '1W' ? count * 5 + 5 : count);
     return (period === '1W' ? weeklyBars(days) : days).slice(-count);
   };
-  const noBars = (symbol: string) => refusal(t('Aucune bougie pour {symbol} dans le labo : lis lab_list_symbols.', { symbol }));
+  const noBars = (symbol: string) => refusal(t('No bar for {symbol} in the lab: read lab_list_symbols.', { symbol }));
   const orderId = (tradeId: string) => tradeId.slice(0, tradeId.lastIndexOf('.'));
   const setupOf = (trade: TradeSummary): string | null => store.orders.get(orderId(trade.id))?.decision?.setup ?? null;
   const versionOf = (trade: TradeSummary): number | null => store.orders.get(orderId(trade.id))?.decision?.strategyVersion ?? null;
@@ -93,7 +93,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     const { review: _review, ...rest } = trade;
     return { ...rest, setup: setupOf(trade), strategyVersion: versionOf(trade) };
   };
-  const notDone = (run: StoredRun) => (run.status === 'done' ? refusal(t('Fin de l’historique : la simulation est terminée.')) : null);
+  const notDone = (run: StoredRun) => (run.status === 'done' ? refusal('End of the history: the simulation is over.') : null);
   // The average dollar volume over the last bars at the clock, in the stock's currency.
   const dollarVolume = (run: StoredRun, symbol: string): number | null => {
     const bars = sourced(run).upTo(symbol, run.clock, LAB_DEFAULTS.liquidityBars);
@@ -136,9 +136,9 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     },
     async ({ name, start_day, end_day, capital, base_currency, max_turns, blind, from_run }) => {
       const playing = store.runs.all().find((run) => run.status === 'playing');
-      if (playing) return refusal(t('Le run « {name} » joue déjà : un seul run à la fois.', { name: playing.name }));
+      if (playing) return refusal(t('The run “{name}” is already playing: one run at a time.', { name: playing.name }));
       const input = LabRunInput.safeParse({ name, startDay: start_day, endDay: end_day, capital, baseCurrency: base_currency, maxTurns: max_turns, blind, fromRun: from_run && { runId: from_run.run_id, version: from_run.version } });
-      if (!input.success) return refusal(firstIssueWithPath(input.error, t('Requête invalide.')));
+      if (!input.success) return refusal(firstIssueWithPath(input.error, 'Invalid request.'));
       let created;
       try {
         created = player.createRun(input.data, fxToEur());
@@ -159,7 +159,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     },
     async ({ run_id }) => {
       const state = player.state(run_id);
-      if (!state) return refusal(t('Run introuvable.'));
+      if (!state) return refusal('Run not found.');
       const { run, positions, orders, events, strategy, turn, reviewDue } = state;
       const trades = player.trades(run_id);
       const due = player.reviewDue(run_id);
@@ -250,11 +250,11 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         indicators: indicators.map(({ name, params, benchmark }) => {
           const against = name === 'RS' ? (benchmark ?? benchmarkOf(run.blind)) : null;
           const reference = against ? candlesOf(barsOf(run, against, period, MAX_COUNT)) : undefined;
-          if (reference?.length === 0) return { name, error: t('Aucune bougie pour {symbol} dans le labo : lis lab_list_symbols.', { symbol: against ?? '' }) };
+          if (reference?.length === 0) return { name, error: t('No bar for {symbol} in the lab: read lab_list_symbols.', { symbol: against ?? '' }) };
           const values = indicatorValues(name, name === 'VRVP' ? shown : candles, params, { benchmark: reference });
-          if (!values) return { name, error: t('Inconnu ici. Indicateurs : {known}.', { known: COMPUTED_INDICATORS.join(', ') }) };
+          if (!values) return { name, error: t('Unknown here. Indicators: {known}.', { known: COMPUTED_INDICATORS.join(', ') }) };
           const lines = Object.fromEntries(Object.entries(values.lines).map(([label, line]) => [label, line.slice(-count)]));
-          return { name, params: params ?? 'défaut', ...(against ? { benchmark: against } : {}), lines, ...(values.summary ? { summary: values.summary } : {}) };
+          return { name, params: params ?? 'default', ...(against ? { benchmark: against } : {}), lines, ...(values.summary ? { summary: values.summary } : {}) };
         }),
       });
     },
@@ -327,7 +327,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         closedTrades: closed.length,
         openTrades: all.length - closedTrades(all).length,
         all: summary(closed),
-        bySetup: grouped(closed, (trade) => setupOf(trade) ?? 'sans setup'),
+        bySetup: grouped(closed, (trade) => setupOf(trade) ?? 'no setup'),
         byStrategyVersion: grouped(closed, (trade) => `v${versionOf(trade) ?? 0}`),
         bySymbol: grouped(closed, (trade) => trade.symbol),
         equity: { capital: run.capital, nav, returnPct: Math.round((nav / run.capital - 1) * 1000) / 10, maxDrawdownPct: Math.round(deepest * 1000) / 10, bars: Math.max(0, equity.length - 1) },
@@ -354,12 +354,12 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     async ({ run_id, ...asked }) => {
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
-      if (holdout(run)) return refusal(t('Run de validation : pas de backtest, la stratégie est figée et la période ne doit rien apprendre à la recherche.'));
+      if (holdout(run)) return refusal('Holdout run: no backtest, the strategy is frozen and the period must teach the research nothing.');
       const input = BacktestInput.parse(asked);
       const benchmark = benchmarkOf(run.blind);
       const universe = universeOf(run.blind).filter((item) => input.symbols === undefined || input.symbols.includes(item.symbol));
       const unknown = (input.symbols ?? []).filter((symbol) => !inUniverse(run, symbol));
-      if (unknown.length > 0) return refusal(t('Hors du labo : {symbols}. Lis lab_list_symbols.', { symbols: unknown.join(', ') }));
+      if (unknown.length > 0) return refusal(t('Not in the lab: {symbols}. Read lab_list_symbols.', { symbols: unknown.join(', ') }));
       const all = (symbol: string) => sourced(run).between(symbol, 0, run.clock);
       const stocks = universe.flatMap((item) => {
         const known = store.symbols.get(item.symbol);
@@ -446,12 +446,12 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const known = store.symbols.get(symbol);
       const last = sourced(run).lastClose(symbol, run.clock);
       if (!inUniverse(run, symbol) || !known || refused(known) || last === null) return noBars(symbol);
-      if ((order_type === 'MKT') !== (entry === undefined)) return refusal(t(MARKET_PRICE_RULE));
+      if ((order_type === 'MKT') !== (entry === undefined)) return refusal(MARKET_PRICE_RULE);
       const due = player.reviewDue(run_id);
-      if (due !== null) return refusal(t('Revue exigée avant tout nouvel ordre : lis lab_get_stats et écris une note review, ou une nouvelle version de ta stratégie.'));
-      if (!liquid(run, symbol)) return refusal(t('{symbol} sous le plancher de liquidité ({floor} M par jour sur {count} bougies) : pas d’entrée.', { symbol, floor: minDollarVolumeOf(run.barSource) / 1e6, count: LAB_DEFAULTS.liquidityBars }));
+      if (due !== null) return refusal('Review due before any new order: read lab_get_stats and write a review note, or a new version of your strategy.');
+      if (!liquid(run, symbol)) return refusal(t('{symbol} under the liquidity floor ({floor} M a day over {count} bars): no entry.', { symbol, floor: minDollarVolumeOf(run.barSource) / 1e6, count: LAB_DEFAULTS.liquidityBars }));
       const report = reportAhead(run, symbol);
-      if (report) return refusal(t('Résultats {symbol} le {day} : pas d’entrée la veille d’une publication.', { symbol, day: report.day }));
+      if (report) return refusal(t('{symbol} reports on {day}: no entry the day before a publication.', { symbol, day: report.day }));
       const state = player.state(run_id)!;
       const guarded = guardOrder(
         { symbol, currency: known.currency, side, orderType: order_type, entry: entry ?? null, stop, target, riskPct: risk_pct, qty },
@@ -479,13 +479,13 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
       const order = store.orders.get(order_id);
-      if (!order || order.runId !== run_id) return refusal(t('Ordre introuvable : {id}', { id: order_id }));
-      if (order.status !== 'working') return refusal(t('Cet ordre n’est plus en attente ({status}).', { status: order.status }));
-      if (price === undefined && qty === undefined) return refusal(t('Donne un prix ou une quantité.'));
+      if (!order || order.runId !== run_id) return refusal(t('Order not found: {id}', { id: order_id }));
+      if (order.status !== 'working') return refusal(t('This order is no longer working ({status}).', { status: order.status }));
+      if (price === undefined && qty === undefined) return refusal('Give a price or a quantity.');
       const last = sourced(run).lastClose(order.symbol, run.clock) ?? order.price ?? 0;
       let next = { ...order };
       if (price !== undefined) {
-        if (order.orderType === 'MKT') return refusal(t(MARKET_PRICE_RULE));
+        if (order.orderType === 'MKT') return refusal(MARKET_PRICE_RULE);
         if (order.role !== 'entry') {
           const entry = store.orders.bracket(run_id, order.bracket).find((leg) => leg.role === 'entry');
           const reference = entry?.status === 'filled' ? last : entry?.price ?? last;
@@ -495,10 +495,10 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
         next = { ...next, price };
       }
       if (qty !== undefined) {
-        if (order.role === 'entry') return refusal(t('La taille d’une entrée ne se change pas : annule-la et replace-la.'));
+        if (order.role === 'entry') return refusal('An entry’s size does not change: cancel it and place it again.');
         const held = Math.abs(store.positions.of(run_id).find((p) => p.symbol === order.symbol)?.qty ?? 0);
         const most = Math.max(held, order.qty);
-        if (qty > most) return refusal(t('La quantité ne peut pas dépasser {most} : la position tenue, ou la taille de l’ordre tant que son entrée n’est pas exécutée.', { most }));
+        if (qty > most) return refusal(t('The quantity cannot exceed {most}: the position held, or the order’s size while its entry is not filled.', { most }));
         next = { ...next, qty };
       }
       store.orders.update({ id: next.id, status: 'working', filledAt: null, qty: next.qty, price: next.price });
@@ -519,8 +519,8 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
       const order = store.orders.get(order_id);
-      if (!order || order.runId !== run_id) return refusal(t('Ordre introuvable : {id}', { id: order_id }));
-      if (order.status !== 'working') return refusal(t('Cet ordre n’est plus en attente ({status}).', { status: order.status }));
+      if (!order || order.runId !== run_id) return refusal(t('Order not found: {id}', { id: order_id }));
+      if (order.status !== 'working') return refusal(t('This order is no longer working ({status}).', { status: order.status }));
       const gone = order.role === 'entry' ? store.orders.bracket(run_id, order.bracket).filter((leg) => leg.status === 'working') : [order];
       for (const leg of gone) {
         store.orders.cancel(leg.id);
@@ -543,7 +543,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
       const over = notDone(run);
       if (over) return over;
       const position = store.positions.of(run_id).find((p) => p.symbol === symbol);
-      if (!position || position.qty === 0) return refusal(t('Aucune position {symbol} à clôturer.', { symbol }));
+      if (!position || position.qty === 0) return refusal(t('No {symbol} position to close.', { symbol }));
       const exits = store.orders.working(run_id).filter((o) => o.symbol === symbol && o.role !== 'entry');
       for (const leg of exits) {
         store.orders.cancel(leg.id);
@@ -560,14 +560,14 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_write_strategy',
     {
-      description: 'Write your strategy, whole, as a new version: the setups you trade and their rules (entry, stop, target, size), the market conditions you need, what you do not trade, how you manage a position, and the figures that made you change (from lab_get_stats). Every order from then on carries this version; the stats compare versions. Change it on evidence, not on one trade, one thing at a time, and write in it the hypothesis of the version and the figure that would retire it. `body` is your research note, Markdown; `rules` gives each setup as rules the trader could follow by hand on a chart (its name as its orders carry it, the bars read, the universe and its filters, the entry trigger, the stop, the exit, the size, what voids it), with the numbers and the indicator settings, no adjective. Refused in a holdout run: there the strategy is frozen. In the desk\'s language.',
+      description: 'Write your strategy, whole, as a new version: the setups you trade and their rules (entry, stop, target, size), the market conditions you need, what you do not trade, how you manage a position, and the figures that made you change (from lab_get_stats). Every order from then on carries this version; the stats compare versions. Change it on evidence, not on one trade, one thing at a time, and write in it the hypothesis of the version and the figure that would retire it. `body` is your research note, Markdown; `rules` gives each setup as rules the trader could follow by hand on a chart (its name as its orders carry it, the bars read, the universe and its filters, the entry trigger, the stop, the exit, the size, what voids it), with the numbers and the indicator settings, no adjective. Refused in a holdout run: there the strategy is frozen. In English.',
       inputSchema: { run_id: z.string(), ...LabStrategyInput.shape },
       annotations: WRITE,
     },
     async ({ run_id, body, reason, rules }) => {
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
-      if (holdout(run)) return refusal(t('Run de validation : la stratégie est figée, elle se juge telle qu’elle a été écrite.'));
+      if (holdout(run)) return refusal('Holdout run: the strategy is frozen, it is judged as it was written.');
       const version = run.strategyVersion + 1;
       store.strategy.write(run_id, { version, writtenAt: run.clock, body, reason, ...(rules ? { rules } : {}) });
       store.runs.update(run_id, { strategyVersion: version });
@@ -578,7 +578,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
   server.registerTool(
     'lab_write_note',
     {
-      description: `Keep a note of the run, in the desk's language: a turn note (what you saw, did and why, short), a review (your reading of the stats, what changes), a lesson (a rule you draw from several trades). Kinds: ${LAB_NOTE_KINDS.join(', ')}. The trader reads them in the Lab view.`,
+      description: `Keep a note of the run, in English: a turn note (what you saw, did and why, short), a review (your reading of the stats, what changes), a lesson (a rule you draw from several trades). Kinds: ${LAB_NOTE_KINDS.join(', ')}. The trader reads them in the Lab view.`,
       inputSchema: { run_id: z.string(), ...LabNoteInput.shape },
       annotations: WRITE,
     },
@@ -631,13 +631,13 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     async ({ run_id, symbol, side, order_type, entry, stop, target, risk_pct, thesis, invalidation, setup }) => {
       const run = runOr(run_id);
       if (isRefusal(run)) return run;
-      if (!holdout(run)) return refusal(t('Seul un run de validation (dès le {day}) propose au compte démo : la stratégie doit d’abord tenir sur une période que sa recherche n’a pas vue.', { day: LAB_DEFAULTS.holdoutFrom }));
+      if (!holdout(run)) return refusal(t('Only a holdout run (from {day}) proposes to the paper account: the strategy must first hold on a period its research never saw.', { day: LAB_DEFAULTS.holdoutFrom }));
       const record = player.versionRecord(run_id);
-      if (!record) return refusal(t('Aucune stratégie écrite : rien à proposer.'));
+      if (!record) return refusal('No strategy written: nothing to propose.');
       if (record.closed < LAB_DEFAULTS.proposalMinTrades || record.maxDrawdownPct > LAB_DEFAULTS.proposalMaxDrawdownPct) {
-        return refusal(t('La version {version} compte {closed} trades clos et un drawdown de {dd} % : il en faut {min} au plus à {max} % pour proposer au compte démo.', { version: record.version, closed: record.closed, dd: record.maxDrawdownPct, min: LAB_DEFAULTS.proposalMinTrades, max: LAB_DEFAULTS.proposalMaxDrawdownPct }));
+        return refusal(t('Version {version} has {closed} closed trades and a {dd}% drawdown: it takes {min} at {max}% at most to propose to the paper account.', { version: record.version, closed: record.closed, dd: record.maxDrawdownPct, min: LAB_DEFAULTS.proposalMinTrades, max: LAB_DEFAULTS.proposalMaxDrawdownPct }));
       }
-      if ((order_type === 'MKT') !== (entry === undefined)) return refusal(t(MARKET_PRICE_RULE));
+      if ((order_type === 'MKT') !== (entry === undefined)) return refusal(MARKET_PRICE_RULE);
       const issue = planIssue({ side, entry: entry ?? (stop + target) / 2, stop, target });
       if (issue) return refusal(planIssueMessage(issue, side));
       const id = randomUUID();
@@ -661,7 +661,7 @@ export function registerLabTools(server: McpServer, { store, player, now, fxToEu
     },
     async ({ run_id, wake: asked, summary: text }) => {
       const wake = Wake.safeParse({ bars: asked.bars, onFill: asked.on_fill, levels: asked.levels });
-      if (!wake.success) return refusal(firstIssueWithPath(wake.error, t('Un réveil demande des bougies, une exécution ou un niveau.')));
+      if (!wake.success) return refusal(firstIssueWithPath(wake.error, 'A wake asks for bars, a fill or a level.'));
       const ended = player.endTurn(run_id, wake.data, text ?? null);
       if (ended.kind === 'refused') return refusal(ended.reason);
       return readable({ ended: true, clock: ended.clock, status: ended.status, events: ended.events, at: now() });

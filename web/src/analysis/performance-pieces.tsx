@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { NO_VALUE } from '../format.ts';
 import { Figure } from '../ui.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 export const dash = NO_VALUE;
 export const RATIO_DECIMALS = 2;
@@ -10,7 +10,7 @@ export const RATIO_DECIMALS = 2;
 export function Delta({ now, before, render, lowerIsBetter }: { now: number | null; before: number | null; render: (v: number) => string; lowerIsBetter?: boolean }) {
   if (now === null || before === null || now === before) return null;
   const better = lowerIsBetter ? now < before : now > before;
-  return <span className={`text-2xs ${better ? 'text-good-ink' : 'text-critical-ink'}`}>{t('{change} vs avant', { change: render(now - before) })}</span>;
+  return <span className={`text-2xs ${better ? 'text-good-ink' : 'text-critical-ink'}`}>{t('{change} vs previous', { change: render(now - before) })}</span>;
 }
 
 // A figure of the grid, with how it moved against the period before.

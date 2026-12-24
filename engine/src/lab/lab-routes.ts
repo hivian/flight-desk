@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
-import { t } from '../../../shared/i18n.ts';
 import { HarvestRequest, LAB_NOTE_KINDS, LabProposalChange, LabRunChange, LabRunInput, type LabSymbol } from '../../../shared/lab.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import type { BrokerGateway } from '../broker/gateway.ts';
@@ -25,7 +24,7 @@ const DrawingsQuery = z.union([z.object({ symbol: Ticker }), z.object({ bracket:
 const ListQuery = z.object({ limit: z.coerce.number().int().min(1).max(MAX_LIST).default(DEFAULT_LIST) });
 // `kind=review,lesson`: the notes of those kinds only.
 const NotesQuery = ListQuery.extend({ kind: z.preprocess((value) => (typeof value === 'string' ? value.split(',') : value), z.array(z.enum(LAB_NOTE_KINDS)).min(1)).optional() });
-const RUN_MISSING = () => ({ error: t('Run introuvable.') });
+const RUN_MISSING = () => ({ error: 'Run not found.' });
 
 // The lab as the page reads it: the runs and their state, the bars up to each clock, the harvest. Nothing here places
 // an order: Hermes places its own through the MCP tools, the page only watches.
@@ -128,7 +127,7 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
   app.patch<Params>(`${API.lab}/proposals/:id`, async (request, reply) => {
     const change = parsed(LabProposalChange, request.body, reply);
     if (!change) return reply;
-    if (!store.proposals.setStatus(request.params.id, change.status)) return reply.code(404).send({ error: t('Proposition introuvable.') });
+    if (!store.proposals.setStatus(request.params.id, change.status)) return reply.code(404).send({ error: 'Proposal not found.' });
     return store.proposals.get(request.params.id);
   });
 
@@ -140,10 +139,10 @@ export function registerLabRoutes(app: FastifyInstance, { lab, gateway }: Deps):
     const body = parsed(HarvestRequest, request.body ?? {}, reply);
     if (!body) return reply;
     const status = harvester.status();
-    if (body.replace && status.source !== 'alpaca') return reply.code(409).send({ error: t('Récolter à nouveau depuis Alpaca demande ses clés (Réglages › Données).') });
-    if (body.replace && store.runs.all().some((run) => run.status === 'playing')) return reply.code(409).send({ error: t('Un run joue : mets-le en pause avant de remplacer les bougies qu’il lit.') });
-    if (status.source !== 'alpaca' && gateway.account().mode === 'live') return reply.code(409).send({ error: t('La récolte se fait depuis le compte démo, jamais depuis le réel.') });
-    if (status.source !== 'alpaca' && gateway.account().simulated) return reply.code(409).send({ error: t('Sans les clés d’Alpaca, la récolte se fait depuis le compte démo : pose-les dans Réglages › Données.') });
+    if (body.replace && status.source !== 'alpaca') return reply.code(409).send({ error: 'Harvesting again from Alpaca needs its keys (Settings › Data).' });
+    if (body.replace && store.runs.all().some((run) => run.status === 'playing')) return reply.code(409).send({ error: 'A run is playing: pause it before replacing the bars it reads.' });
+    if (status.source !== 'alpaca' && gateway.account().mode === 'live') return reply.code(409).send({ error: 'The harvest runs from the paper account, never from the live one.' });
+    if (status.source !== 'alpaca' && gateway.account().simulated) return reply.code(409).send({ error: "Without Alpaca's keys, the harvest runs from the paper account: add them in Settings › Data." });
     return harvester.start(body);
   });
 }

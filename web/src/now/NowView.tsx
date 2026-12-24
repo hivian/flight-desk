@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { tickOfStock } from '../../../shared/risk.ts';
 import type { Account, Instrument, LimitConfig, Quote, WorkingOrder } from '../../../shared/schemas.ts';
 import { formatMoney, formatPct, formatPrice, formatQty, NO_VALUE, orUnknown, SIDE_TAG, signClass } from '../format.ts';
@@ -30,7 +30,7 @@ type Props = {
 // waiting. Every figure is the account's or the ticket's own rule (now.ts); one unknown is shown missing.
 export function NowView({ account, quotes, instruments, limitConfig, unread, onChart, onStop, onView, hermes }: Props) {
   const { asking, setAsking, busy, cancel, outcome } = useCancelOrder();
-  if (!account) return <LoadState error={null} waiting={t('Connexion au compte…')} />;
+  if (!account) return <LoadState error={null} waiting="Connecting to the account…" />;
   const held = heldNow(account, quotes);
   const tickOf = (symbol: string) => tickOfStock(instruments, symbol);
   // The entries, and an exit at the market waiting for the open: the exits at a price are on their position's row.
@@ -40,7 +40,7 @@ export function NowView({ account, quotes, instruments, limitConfig, unread, onC
     <div className="pb-6">
       <Day account={account} limitConfig={limitConfig} hermes={hermes} />
       <ToSee account={account} held={held} limitConfig={limitConfig} unread={unread} tickOf={tickOf} followed={followed} onChart={onChart} onStop={onStop} onView={onView} />
-      <Section title={t('Positions')}>
+      <Section title="Positions">
         {held.length > 0 ? (
           <ul className="divide-y divide-rule">
             {held.map((each) => (
@@ -50,14 +50,14 @@ export function NowView({ account, quotes, instruments, limitConfig, unread, onC
             ))}
           </ul>
         ) : (
-          <p className="text-ink-2">{account.positionsKnown === false ? t('IBKR n’a pas encore listé tes positions.') : t('Aucune position ouverte.')}</p>
+          <p className="text-ink-2">{account.positionsKnown === false ? 'IBKR has not listed your positions yet.' : 'No open position.'}</p>
         )}
         <button type="button" onClick={() => onView('trades')} className="touch btn btn-secondary mt-3 w-full">
-          {t('Voir tous les trades')}
+          See all trades
         </button>
       </Section>
       {(waiting.length > 0 || outcome) && (
-        <Section title={t('Ordres en attente')}>
+        <Section title="Working orders">
           <ul className="divide-y divide-rule">
             {waiting.map((order) => (
               <Waiting key={order.id} order={order} price={order.price === null ? null : formatPrice(order.price, tickOf(order.symbol))} busy={busy} onCancel={() => setAsking(order)} />
@@ -81,9 +81,9 @@ function Day({ account, limitConfig, hermes }: Pick<Props, 'limitConfig' | 'herm
   const { baseCurrency: currency, dayPnl } = account;
   const { limit, used, left } = dayRoom(account, limitConfig);
   return (
-    <section aria-label={t('P&L du jour')} className="grid gap-2 border-b border-rule px-4 pt-4 pb-4">
+    <section aria-label={'Day P&L'} className="grid gap-2 border-b border-rule px-4 pt-4 pb-4">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-ink-2">{t('P&L du jour')}</h2>
+        <h2 className="text-ink-2">{'Day P&L'}</h2>
         {Number.isFinite(dayPnl) ? (
           <span className={`text-display font-bold tabular-nums ${signClass(Math.round(dayPnl))}`}>
             <Money value={dayPnl} currency={currency} signed />
@@ -99,22 +99,22 @@ function Day({ account, limitConfig, hermes }: Pick<Props, 'limitConfig' | 'herm
           </div>
           <p className={left > 0 ? 'text-ink' : 'text-critical-ink'}>
             {dayPnl > 0
-              ? t('Ta limite de perte du jour : {limit}.', { limit: formatMoney(limit, currency) })
+              ? t('Your daily loss limit: {limit}.', { limit: formatMoney(limit, currency) })
               : left > 0
-                ? t('Encore {left} avant ta limite de perte du jour.', { left: formatMoney(left, currency) })
-                : t('Ta limite de perte du jour est atteinte.')}
+                ? t('{left} left before your daily loss limit.', { left: formatMoney(left, currency) })
+                : 'Your daily loss limit is reached.'}
           </p>
         </>
       ) : (
-        <p className="text-sm text-ink-2">{t('P&L du jour pas encore reçu : ce qu’il te reste avant ta limite est inconnu.')}</p>
+        <p className="text-sm text-ink-2">{'No day P&L yet, so what is left before your limit is unknown.'}</p>
       )}
       <dl className="flex justify-between gap-3 text-sm text-muted">
         <div className="flex gap-1.5">
-          <dt>{t('Capital')}</dt>
+          <dt>Equity</dt>
           <dd className="tabular-nums text-ink">{orUnknown(account.nav, (v) => <Money value={v} currency={currency} />)}</dd>
         </div>
         <div className="flex gap-1.5">
-          <dt>{t('Réserve de marge')}</dt>
+          <dt>Margin cushion</dt>
           <dd className="tabular-nums text-ink">{orUnknown(account.marginCushion * 100, (v) => formatPct(v, 0))}</dd>
         </div>
       </dl>
@@ -135,13 +135,13 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
   const cushion = account.marginCushion * 100;
   const floor = limitConfig.limits.MARGIN_CUSHION_PCT;
   if (cushion < floor) {
-    items.push({ key: 'margin', tone: 'critical', title: t('Réserve de marge basse'), detail: t('{cushion}, sous ton minimum de {min}.', { cushion: formatPct(cushion), min: formatPct(floor) }), action: null, onPress: () => onView('analysis') });
+    items.push({ key: 'margin', tone: 'critical', title: 'Low margin cushion', detail: t('{cushion}, under your minimum of {min}.', { cushion: formatPct(cushion), min: formatPct(floor) }), action: null, onPress: () => onView('analysis') });
   }
   const { left } = dayRoom(account, limitConfig);
   const atStops = held.reduce((sum, each) => sum + each.atStops, 0);
   if (left > 0 && atStops > left) {
     const money = (value: number) => formatMoney(value, account.baseCurrency);
-    items.push({ key: 'stops', tone: 'warning', title: t('Tes stops peuvent dépasser ta limite du jour'), detail: t('S’ils sautent tous, tu perds encore {amount} ; il te reste {left}.', { amount: money(atStops), left: money(left) }), action: null, onPress: null });
+    items.push({ key: 'stops', tone: 'warning', title: 'Your stops can go past your daily limit', detail: t('If they are all hit, you lose another {amount}; you have {left} left.', { amount: money(atStops), left: money(left) }), action: null, onPress: null });
   }
   for (const each of held) {
     const { symbol, qty } = each.position;
@@ -150,9 +150,9 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
     items.push({
       key: `bare:${symbol}`,
       tone: 'warning',
-      title: each.stops.length === 0 ? t('{symbol} n’a pas de stop', { symbol }) : t('Le stop de {symbol} ne couvre pas toute la position', { symbol }),
-      detail: t('{bare} sur {qty} sans protection.', { bare: formatQty(each.bare), qty: formatQty(Math.abs(qty)) }),
-      action: open ? t('Préparer un stop') : null,
+      title: each.stops.length === 0 ? t('{symbol} has no stop', { symbol }) : t('{symbol}’s stop does not cover the whole position', { symbol }),
+      detail: t('{bare} of {qty} unprotected.', { bare: formatQty(each.bare), qty: formatQty(Math.abs(qty)) }),
+      action: open ? 'Prepare a stop' : null,
       onPress: open ? () => onStop(each) : null,
     });
   }
@@ -161,22 +161,22 @@ function ToSee({ account, held, limitConfig, unread, tickOf, followed, onChart, 
     if (!near) continue;
     const { symbol } = each.position;
     const [title, past] =
-      near.role === 'stop' ? [t('{symbol} approche de son stop', { symbol }), t('{symbol} a franchi son stop', { symbol })] : [t('{symbol} approche de son objectif', { symbol }), t('{symbol} a franchi son objectif', { symbol })];
+      near.role === 'stop' ? [t('{symbol} is close to its stop', { symbol }), t('{symbol} is past its stop', { symbol })] : [t('{symbol} is close to its target', { symbol }), t('{symbol} is past its target', { symbol })];
     items.push({
       key: `near:${symbol}`,
       tone: near.role === 'stop' ? 'warning' : 'set',
       title: near.pct > 0 ? title : past,
-      detail: t('Cours {price}, niveau {level} ({pct} d’écart).', { price: formatPrice(each.price, tickOf(symbol)), level: formatPrice(near.level, tickOf(symbol)), pct: formatPct(Math.abs(near.pct)) }),
+      detail: t('Price {price}, level {level} ({pct} away).', { price: formatPrice(each.price, tickOf(symbol)), level: formatPrice(near.level, tickOf(symbol)), pct: formatPct(Math.abs(near.pct)) }),
       action: null,
       onPress: followed(symbol) ? () => onChart(symbol) : null,
     });
   }
   if (unread > 0) {
-    items.push({ key: 'notes', tone: 'hermes', title: t('{count} note de Hermes à lire', { count: unread }), detail: t('Dans le carnet.'), action: null, onPress: () => onView('journal') });
+    items.push({ key: 'notes', tone: 'hermes', title: t('{count} notes from Hermes to read', { count: unread }), detail: 'In the logbook.', action: null, onPress: () => onView('journal') });
   }
   if (items.length === 0) return null;
   return (
-    <Section title={t('À regarder')}>
+    <Section title="Needs a look">
       <ul className="divide-y divide-rule">
         {items.map(({ key, tone, title, detail, action, onPress }) => (
           <li key={key}>
@@ -257,9 +257,9 @@ function Rail({ held: { position, price, stops, targets }, tickOf }: { held: Hel
         </span>
       )}
       <span className="grid grid-cols-3 text-2xs tabular-nums text-muted">
-        <span className={stop === undefined ? 'text-warning' : ''}>{stop === undefined ? t('sans stop') : t('stop {price}', { price: said(stop) })}</span>
-        <span className="text-center text-ink">{t('cours {price}', { price: said(price) })}</span>
-        <span className="text-right">{target === undefined ? t('sans objectif') : t('objectif {price}', { price: said(target) })}</span>
+        <span className={stop === undefined ? 'text-warning' : ''}>{stop === undefined ? 'no stop' : t('stop {price}', { price: said(stop) })}</span>
+        <span className="text-center text-ink">{t('price {price}', { price: said(price) })}</span>
+        <span className="text-right">{target === undefined ? 'no target' : t('target {price}', { price: said(target) })}</span>
       </span>
     </span>
   );
@@ -271,15 +271,15 @@ function Waiting({ order, price, busy, onCancel }: { order: WorkingOrder; price:
       <span className="grid">
         <b className="text-ink">{order.symbol}</b>
         <span className="text-sm text-ink-2">
-          {order.action === 'BUY' ? t('Achat') : t('Vente')} {formatQty(order.qty)}, {price === null ? t('au marché') : [order.orderType && ORDER_TYPE_COPY[order.orderType].word, price].filter(Boolean).join(' ')}
+          {order.action === 'BUY' ? 'Buy' : 'Sell'} {formatQty(order.qty)}, {price === null ? 'at market' : [order.orderType && ORDER_TYPE_COPY[order.orderType].word, price].filter(Boolean).join(' ')}
         </span>
       </span>
       {order.ownedByDesk ? (
-        <button type="button" disabled={busy} onClick={onCancel} aria-label={t('Annuler l’ordre {symbol}', { symbol: order.symbol })} className="touch btn btn-secondary">
-          {t('Annuler')}
+        <button type="button" disabled={busy} onClick={onCancel} aria-label={t('Cancel the {symbol} order', { symbol: order.symbol })} className="touch btn btn-secondary">
+          Cancel
         </button>
       ) : (
-        <span className="text-right text-2xs text-muted">{t('passé hors du poste (TWS)')}</span>
+        <span className="text-right text-2xs text-muted">placed outside the desk (TWS)</span>
       )}
     </li>
   );

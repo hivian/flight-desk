@@ -37,14 +37,14 @@ function scriptedGateway() {
     requests,
     instruments: () => [...followed].map(instrument),
     follow: async (item: WatchItem) => {
-      if (item.symbol !== 'MSFT') throw new Error(`Contrat introuvable : ${item.symbol}`);
+      if (item.symbol !== 'MSFT') throw new Error(`Contract not found: ${item.symbol}`);
       followed.add(item.symbol);
       return instrument(item.symbol);
     },
     unfollow: (symbol: string) => void unfollowed.push(symbol),
     bars: async (symbol: string, _period: '1D', to?: number) => {
       requests.push(to);
-      if (!followed.has(symbol)) throw new Error('Pas suivi');
+      if (!followed.has(symbol)) throw new Error('Not followed');
       const before = to === undefined ? ALL : ALL.filter((bar) => bar.time < to);
       return before.slice(-PAGE);
     },
@@ -72,8 +72,8 @@ describe('the harvest', () => {
     const status = harvester.status();
     expect(status.done).toBe(2);
     expect(status.failed).toHaveLength(LAB_UNIVERSE.length - 2);
-    expect(status.failed.find((f) => f.symbol === 'NVDA')).toMatchObject({ error: expect.stringContaining('introuvable') });
-    expect(store.symbols.get('NVDA')).toMatchObject({ failed: expect.stringContaining('introuvable'), bars: 0 });
+    expect(status.failed.find((f) => f.symbol === 'NVDA')).toMatchObject({ error: expect.stringContaining('not found') });
+    expect(store.symbols.get('NVDA')).toMatchObject({ failed: expect.stringContaining('not found'), bars: 0 });
   });
 
   it('runs again for the stocks not done, and leaves the done ones alone', async () => {
@@ -117,8 +117,8 @@ describe('the harvest', () => {
 
     // Asked to replace: IBKR's bars kept apart with their source, Alpaca's in their place. The runs keep IBKR's.
     const run = db.prepare("INSERT INTO lab_run (id, name, created_at, capital, base_currency, fx_json, start_time, clock, status, max_turns, limits_json, cash) VALUES (?, ?, 1, 10000, 'USD', '{}', 0, 0, ?, 100, '{}', 10000)");
-    run.run('done', 'Fini', 'done');
-    run.run('paused', 'En pause', 'paused');
+    run.run('done', 'Done', 'done');
+    run.run('paused', 'Paused', 'paused');
     buildBlind(store);
     const alias = BLIND_UNIVERSE.find((item) => item.source === 'MSFT')!.symbol;
     expect(store.symbols.get(alias)).toMatchObject({ source: 'ibkr', bars: 500 });
@@ -155,7 +155,7 @@ describe('the harvest', () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
     const daily = vi.fn(async (symbol: string) => {
-      if (symbol === 'AAPL') throw new Error('Alpaca a répondu 500');
+      if (symbol === 'AAPL') throw new Error('Alpaca answered 500');
       return ALL.slice(100).map((bar) => ({ ...bar, close: bar.close + 1000 }));
     });
     const company = async (isin: string) => {

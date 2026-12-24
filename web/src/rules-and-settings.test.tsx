@@ -24,7 +24,7 @@ const engine = (...routes: Route[]) => {
         const answer = route(url, init);
         if (answer) return answer;
       }
-      return json({ error: `pas de réponse pour ${url}` }, 404);
+      return json({ error: `no answer for ${url}` }, 404);
     }),
   );
   return asked;
@@ -48,43 +48,43 @@ describe('rules and settings', () => {
   it('shows the limits, the observation running with its report, and asks a reason for a change, then counts it', async () => {
     let changed = false;
     const asked = engine(
-      (url) => (url === API.limitChanges ? json(changed ? [{ kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Plus de marge', at: Date.UTC(2026, 10, 13) }] : []) : undefined),
+      (url) => (url === API.limitChanges ? json(changed ? [{ kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'More room', at: Date.UTC(2026, 10, 13) }] : []) : undefined),
       (url) =>
         url === API.observation
           ? json({
               active: report().window,
               last: report().window,
-              report: report(changed ? { limitChanges: [{ kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Plus de marge', at: Date.UTC(2026, 10, 13) }] } : {}),
+              report: report(changed ? { limitChanges: [{ kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'More room', at: Date.UTC(2026, 10, 13) }] } : {}),
             })
           : undefined,
       (url, init) => {
         if (url !== API.limits || init?.method !== 'PUT') return undefined;
         const body = JSON.parse(init.body as string);
-        if (!body.reason) return json({ error: 'Écris pourquoi tu changes cette limite.' }, 400);
+        if (!body.reason) return json({ error: 'Write why you change this limit.' }, 400);
         changed = true;
         return json({ ...LIMITS, limits: { ...LIMITS.limits, DAY_LOSS_PCT: 2.5 } });
       },
     );
     const onChanged = vi.fn();
     render(<LimitsView config={LIMITS} onChanged={onChanged} currency="EUR" />);
-    await screen.findByRole('heading', { name: "Mois d'observation, jour 1 sur 30" });
-    expect(screen.getAllByText('Risque de ce trade').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/1 ordre, jusqu’à 1,4/)).toBeTruthy();
+    await screen.findByRole('heading', { name: "Observation month, day 1 of 30" });
+    expect(screen.getAllByText('Risk on this trade').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/1 order, up to 1\.4/)).toBeTruthy();
 
-    const dayLoss = screen.getAllByRole('listitem').find((li) => li.textContent!.includes('Perte du jour'))!;
+    const dayLoss = screen.getAllByRole('listitem').find((li) => li.textContent!.includes('Day loss'))!;
     fireEvent.click(dayLoss.querySelector('button')!);
-    fireEvent.change(screen.getByLabelText('Nouvelle valeur'), { target: { value: 'abc' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    await screen.findByText('Valeur invalide.');
-    fireEvent.change(screen.getByLabelText('Nouvelle valeur'), { target: { value: '2,5' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    await screen.findByText('Écris pourquoi tu changes cette limite.');
-    fireEvent.change(screen.getByLabelText('Pourquoi tu la changes'), { target: { value: 'Plus de marge' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    fireEvent.change(screen.getByLabelText('New value'), { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Invalid value.');
+    fireEvent.change(screen.getByLabelText('New value'), { target: { value: '2.5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Write why you change this limit.');
+    fireEvent.change(screen.getByLabelText('Why are you changing it?'), { target: { value: 'More room' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
     // The observation's report read again: the change among its own.
-    await screen.findByText('Limites modifiées');
-    await waitFor(() => expect(screen.getAllByText('Plus de marge').length).toBeGreaterThanOrEqual(2));
+    await screen.findByText('Limits changed');
+    await waitFor(() => expect(screen.getAllByText('More room').length).toBeGreaterThanOrEqual(2));
     expect(asked.filter((a) => a === `GET ${API.observation}`).length).toBe(2);
   });
 
@@ -97,38 +97,38 @@ describe('rules and settings', () => {
     const onChanged = vi.fn();
     render(<LimitsView config={LIMITS} onChanged={onChanged} currency="EUR" />);
     // The day's group switch, under its two limits.
-    const day = screen.getByRole('heading', { name: 'Par jour' }).closest('section')!;
-    within(day).getByText('Verrou du jour');
-    within(day).getByText('désactivé');
-    fireEvent.click(screen.getByRole('button', { name: 'Activer' }));
-    expect(screen.queryByLabelText('Nouvelle valeur')).toBeNull();
-    fireEvent.change(screen.getByLabelText('Pourquoi tu la changes'), { target: { value: 'Deux pertes, j’arrête' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    const day = screen.getByRole('heading', { name: 'Per day' }).closest('section')!;
+    within(day).getByText('Day lock');
+    within(day).getByText('off');
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    expect(screen.queryByLabelText('New value')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Why are you changing it?'), { target: { value: 'Two losses, I stop' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledWith({ ...LIMITS, dayLock: true }));
-    expect(sent).toEqual([{ kind: 'DAY_LOCK', value: 1, reason: 'Deux pertes, j’arrête' }]);
+    expect(sent).toEqual([{ kind: 'DAY_LOCK', value: 1, reason: 'Two losses, I stop' }]);
   });
 
   it('groups the limits by scope, the day lock among the day ones, and folds the changes away', async () => {
     engine(
-      (url) => (url === API.limitChanges ? json([{ kind: 'TRADES_PER_DAY', value: 3, reason: 'Moins de trades', at: Date.UTC(2026, 10, 13) }]) : undefined),
+      (url) => (url === API.limitChanges ? json([{ kind: 'TRADES_PER_DAY', value: 3, reason: 'Fewer trades', at: Date.UTC(2026, 10, 13) }]) : undefined),
       (url) => (url === API.observation ? json({ active: null, last: null, report: null }) : undefined),
     );
     render(<LimitsView config={LIMITS} onChanged={() => undefined} currency="EUR" />);
     const group = (name: string) => within(screen.getByRole('heading', { name }).closest('section')!);
-    expect(group('Par trade').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Risque de ce trade', 'Taille de la position']);
-    expect(group('Par jour').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Perte du jour au stop', 'Trades du jour']);
-    group('Par jour').getByText('Verrou du jour');
-    group('Par jour').getByRole('button', { name: 'Activer' });
-    expect(group('Compte').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Réserve de marge']);
+    expect(group('Per trade').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Risk on this trade', 'Position size']);
+    expect(group('Per day').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Day loss if stopped out', 'Trades today']);
+    group('Per day').getByText('Day lock');
+    group('Per day').getByRole('button', { name: 'Turn on' });
+    expect(group('Account').getAllByRole('listitem').map((li) => li.querySelector('p')!.textContent)).toEqual(['Margin cushion']);
 
-    const history = await screen.findByRole('heading', { name: 'Historique des changements (1)' });
+    const history = await screen.findByRole('heading', { name: 'Change history (1)' });
     const details = history.closest('details')!;
     expect(details.open).toBe(false);
-    expect(within(details).getByRole('cell', { name: 'Moins de trades' })).toBeTruthy();
+    expect(within(details).getByRole('cell', { name: 'Fewer trades' })).toBeTruthy();
     // Last on the page, after the observation.
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings.at(-1)).toBe('Historique des changements (1)');
-    expect(headings.indexOf('Limites de risque')).toBe(0);
+    expect(headings.at(-1)).toBe('Change history (1)');
+    expect(headings.indexOf('Risk limits')).toBe(0);
   });
 
   it('starts an observation for the duration chosen, and stops it', async () => {
@@ -143,19 +143,19 @@ describe('rules and settings', () => {
       },
     );
     render(<LimitsView config={LIMITS} onChanged={() => undefined} currency="EUR" />);
-    fireEvent.change(await screen.findByLabelText('Durée'), { target: { value: '14' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Démarrer' }));
-    await screen.findByRole('button', { name: "Arrêter l'observation" });
-    fireEvent.click(screen.getByRole('button', { name: "Arrêter l'observation" }));
-    await screen.findByRole('button', { name: 'Démarrer' });
+    fireEvent.change(await screen.findByLabelText('Duration'), { target: { value: '14' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    await screen.findByRole('button', { name: "Stop the observation" });
+    fireEvent.click(screen.getByRole('button', { name: "Stop the observation" }));
+    await screen.findByRole('button', { name: 'Start' });
     expect(asked).toContain(`POST ${API.observation}`);
     expect(asked).toContain(`DELETE ${API.observation}`);
   });
 
   it('adopts or refuses a rule Hermes proposed, retires an adopted one, and writes a new one', async () => {
     let rules = [
-      { id: 'p1', text: 'Pas de trade le vendredi après 17 h', reason: 'Trois pertes le vendredi.', author: 'hermes', status: 'proposed', proposedAt: 1, decidedAt: null },
-      { id: 'a1', text: 'Stop posé avant d’envoyer', reason: null, author: 'trader', status: 'adopted', proposedAt: 1, decidedAt: 1 },
+      { id: 'p1', text: 'No trade on Friday after 5 pm', reason: 'Three losses on Friday.', author: 'hermes', status: 'proposed', proposedAt: 1, decidedAt: null },
+      { id: 'a1', text: 'Stop placed before sending', reason: null, author: 'trader', status: 'adopted', proposedAt: 1, decidedAt: 1 },
     ];
     const asked = engine((url, init) => {
       if (!url.startsWith(API.rules)) return undefined;
@@ -167,12 +167,12 @@ describe('rules and settings', () => {
       return json(rules);
     });
     render(<ProcessRules />);
-    await screen.findByText('Pas de trade le vendredi après 17 h');
-    fireEvent.click(screen.getByRole('button', { name: 'Adopter' }));
+    await screen.findByText('No trade on Friday after 5 pm');
+    fireEvent.click(screen.getByRole('button', { name: 'Adopt' }));
     await waitFor(() => expect(asked).toContain(`PATCH ${API.rules}/p1`));
-    fireEvent.change(screen.getByLabelText('Nouvelle règle'), { target: { value: 'Jamais plus de 1 % par trade' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ajouter' }));
-    await screen.findByText('Jamais plus de 1 % par trade');
+    fireEvent.change(screen.getByLabelText('New rule'), { target: { value: 'Never more than 1% per trade' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByText('Never more than 1% per trade');
   });
 
   it('keeps the setups and the mistakes: renamed in place, retired and taken back, a new one added, never twice the same name', async () => {
@@ -185,32 +185,32 @@ describe('rules and settings', () => {
     });
     render(<JournalTagsEditor />);
     const setups = screen.getByRole('heading', { name: 'Setups' }).closest('section')!;
-    const mistakes = screen.getByRole('heading', { name: 'Erreurs' }).closest('section')!;
-    const rename = within(setups).getByLabelText('Renommer Cassure');
-    fireEvent.change(rename, { target: { value: 'Cassure de range' } });
+    const mistakes = screen.getByRole('heading', { name: 'Mistakes' }).closest('section')!;
+    const rename = within(setups).getByLabelText('Rename Breakout');
+    fireEvent.change(rename, { target: { value: 'Range breakout' } });
     fireEvent.blur(rename);
     // An empty name puts the old one back.
-    const emptied = within(setups).getByLabelText('Renommer Pullback');
+    const emptied = within(setups).getByLabelText('Rename Pullback');
     fireEvent.change(emptied, { target: { value: ' ' } });
     fireEvent.blur(emptied);
-    expect(within(setups).getByLabelText<HTMLInputElement>('Renommer Pullback').value).toBe('Pullback');
-    fireEvent.click(within(setups).getByRole('button', { name: 'Retirer Retournement' }));
-    fireEvent.click(within(setups).getByRole('button', { name: 'Retirer Pullback' }));
-    expect(within(setups).queryByLabelText('Renommer Pullback')).toBeNull();
-    fireEvent.click(within(setups).getByRole('button', { name: 'Reprendre Pullback' }));
-    fireEvent.change(within(mistakes).getByLabelText('Nouvelle erreur'), { target: { value: 'fomo' } });
-    expect(within(mistakes).getByRole('button', { name: 'Ajouter' })).toHaveProperty('disabled', true);
-    fireEvent.change(within(mistakes).getByLabelText('Nouvelle erreur'), { target: { value: 'Revanche' } });
-    fireEvent.click(within(mistakes).getByRole('button', { name: 'Ajouter' }));
+    expect(within(setups).getByLabelText<HTMLInputElement>('Rename Pullback').value).toBe('Pullback');
+    fireEvent.click(within(setups).getByRole('button', { name: 'Remove Reversal' }));
+    fireEvent.click(within(setups).getByRole('button', { name: 'Remove Pullback' }));
+    expect(within(setups).queryByLabelText('Rename Pullback')).toBeNull();
+    fireEvent.click(within(setups).getByRole('button', { name: 'Take back Pullback' }));
+    fireEvent.change(within(mistakes).getByLabelText('New mistake'), { target: { value: 'fomo' } });
+    expect(within(mistakes).getByRole('button', { name: 'Add' })).toHaveProperty('disabled', true);
+    fireEvent.change(within(mistakes).getByLabelText('New mistake'), { target: { value: 'Revenge' } });
+    fireEvent.click(within(mistakes).getByRole('button', { name: 'Add' }));
     await waitFor(() =>
       expect(kept.at(-1)).toEqual({
         setups: [
-          { id: 'breakout', name: 'Cassure de range', retired: false },
-          { id: 'support', name: 'Rebond sur support', retired: false },
+          { id: 'breakout', name: 'Range breakout', retired: false },
+          { id: 'support', name: 'Support bounce', retired: false },
           { id: 'pullback', name: 'Pullback', retired: false },
-          { id: 'reversal', name: 'Retournement', retired: true },
+          { id: 'reversal', name: 'Reversal', retired: true },
         ],
-        mistakes: expect.arrayContaining([{ id: 'fomo', name: 'FOMO', retired: false }, { id: expect.stringMatching(/^[a-z0-9-]+$/), name: 'Revanche', retired: false }]),
+        mistakes: expect.arrayContaining([{ id: 'fomo', name: 'FOMO', retired: false }, { id: expect.stringMatching(/^[a-z0-9-]+$/), name: 'Revenge', retired: false }]),
       }),
     );
     expect(kept.at(-1)!.mistakes).toHaveLength(7);
@@ -228,20 +228,20 @@ describe('rules and settings', () => {
       if (url !== API.hermesSettings) return undefined;
       if (init?.method === 'PUT') {
         const change = JSON.parse(init.body as string);
-        if (change.alerts.enabled && !change.alerts.url) return json({ error: 'Donne l’adresse et le secret de la route.' }, 400);
+        if (change.alerts.enabled && !change.alerts.url) return json({ error: 'Give the route’s address and secret.' }, 400);
         settings = { ...settings, alerts: { enabled: change.alerts.enabled, url: change.alerts.url, secretSet: true } };
       }
       return json(settings);
     });
     const Alerts = () => <HermesSettingsForm part="alerts" hermes={useHermesSettings()} />;
     render(<Alerts />);
-    fireEvent.click(await screen.findByLabelText(/Envoyer les alertes/));
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    await screen.findByText('Donne l’adresse et le secret de la route.');
-    fireEvent.change(screen.getByLabelText('Adresse du webhook'), { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
-    fireEvent.change(screen.getByLabelText('Secret du webhook'), { target: { value: 'un-secret-de-route-16' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
-    await screen.findByText('Enregistré.');
+    fireEvent.click(await screen.findByLabelText(/Send the alerts/));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Give the route’s address and secret.');
+    fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
+    fireEvent.change(screen.getByLabelText('Webhook secret'), { target: { value: 'a-route-secret-16' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByText('Saved.');
   });
 
   it('asks the Flex token the first time, and fetches the history once saved', async () => {
@@ -250,23 +250,23 @@ describe('rules and settings', () => {
       if (url !== API.flexSettings && url !== API.flexSync) return undefined;
       if (init?.method === 'PUT') {
         const body = JSON.parse(init.body as string);
-        if (!body.token && !configured) return json({ error: 'Donne le jeton du Flex Web Service.' }, 400);
+        if (!body.token && !configured) return json({ error: 'Give the Flex Web Service token.' }, 400);
         configured = true;
       }
       return json({ configured, queryId: configured ? '123456' : null, lastSync: configured ? Date.UTC(2026, 10, 13, 8) : null, error: null, since: null });
     });
     render(<FlexSettingsForm />);
     // How to create the query, unfolded until one is set.
-    const help = () => screen.getByText('Comment faire').closest('details')!.open;
+    const help = () => screen.getByText('How to set it up').closest('details')!.open;
     await waitFor(() => expect(help()).toBe(true));
-    fireEvent.change(await screen.findByLabelText('Identifiant de la requête'), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et relever' }));
-    await screen.findByText('Donne le jeton du Flex Web Service.');
-    fireEvent.change(screen.getByLabelText('Jeton du Flex Web Service'), { target: { value: 'a'.repeat(24) } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer et relever' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Relever maintenant' })).toHaveProperty('disabled', false));
+    fireEvent.change(await screen.findByLabelText('Query ID'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and fetch' }));
+    await screen.findByText('Give the Flex Web Service token.');
+    fireEvent.change(screen.getByLabelText('Flex Web Service token'), { target: { value: 'a'.repeat(24) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save and fetch' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Fetch now' })).toHaveProperty('disabled', false));
     expect(help()).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Relever maintenant' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Fetch now' }));
     await waitFor(() => expect(asked).toContain(`POST ${API.flexSync}`));
   });
 
@@ -276,24 +276,24 @@ describe('rules and settings', () => {
       // Alpaca's keys set: the Simulation is asked for, not its keys.
       if (url === API.dataSettings) return json({ news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: false } });
       bodies.push(JSON.parse(init?.body as string));
-      return json({ error: 'Simulation indisponible.' }, 409);
+      return json({ error: 'Simulation unavailable.' }, 409);
     });
     render(<AccountSwitcher mode="paper" connected />);
     await waitFor(() => expect(asked).toContain(`GET ${API.dataSettings}`));
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Compte réel/, hidden: true }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Live account/, hidden: true }));
     await waitFor(() => expect(bodies).toEqual([{ mode: 'live', confirmLive: true }]));
     asked.length = 0;
     // Another account than the one in use, refused: said, the desk stays where it was.
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
     await waitFor(() => expect(asked).toEqual([`POST ${API.accountSwitch}`]));
-    await screen.findByText('Simulation indisponible.');
+    await screen.findByText('Simulation unavailable.');
   });
 
   it('opens the account in use again from the caution of a cut link', async () => {
     const bodies: unknown[] = [];
     engine((_url, init) => {
       bodies.push(JSON.parse(init?.body as string));
-      return json({ error: 'IBKR injoignable.' }, 409);
+      return json({ error: 'IBKR unreachable.' }, 409);
     });
     render(<AccountSwitcher mode="paper" connected={false} />);
     reconnect();

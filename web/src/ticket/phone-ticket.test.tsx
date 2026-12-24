@@ -31,8 +31,8 @@ describe('sending from a phone', () => {
 
   it('sends once the thumb is let go at the end of its way, never on a tap, a slide cut short or a touch the system takes back', () => {
     const onSend = vi.fn();
-    render(<SlideToSend label="Vendre 30 AIR" disabled={false} danger={false} onSend={onSend} />);
-    const thumb = screen.getByRole('slider', { name: 'Vendre 30 AIR. Glisse pour envoyer' });
+    render(<SlideToSend label="Sell 30 AIR" disabled={false} danger={false} onSend={onSend} />);
+    const thumb = screen.getByRole('slider', { name: 'Sell 30 AIR. Slide to send' });
     fireEvent.click(thumb);
     slide(thumb, 0);
     slide(thumb, 270);
@@ -70,9 +70,9 @@ describe('sending from a phone', () => {
   it('confirms the summary by the slide, held a moment first as the desk’s button', () => {
     vi.useFakeTimers();
     const onConfirm = vi.fn();
-    render(<Confirmation mode="live" onConfirm={onConfirm} onBack={() => undefined}>Récap</Confirmation>);
-    expect(screen.queryByRole('button', { name: /Confirmer l'envoi/ })).toBeNull();
-    const thumb = screen.getByRole('slider', { name: /Confirmer l'envoi \(2 s\)/ });
+    render(<Confirmation mode="live" onConfirm={onConfirm} onBack={() => undefined}>Summary</Confirmation>);
+    expect(screen.queryByRole('button', { name: /Confirm and send/ })).toBeNull();
+    const thumb = screen.getByRole('slider', { name: /Confirm \(2 s\)/ });
     slide(thumb, 300);
     expect(onConfirm).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(2100));
@@ -83,11 +83,11 @@ describe('sending from a phone', () => {
   it('slides the exit that leaves without a summary, and holds it while something blocks it', () => {
     const onReview = vi.fn();
     const submission = { status: { kind: 'idle' }, busy: false } as unknown as OrderSubmission;
-    const bar = (blocker: string | null) => <SendBar blocker={blocker} ready="Ferme 30 des 30 actions." label="Vendre 30 AIR" mode="paper" submission={submission} onReview={onReview} slide />;
-    const { rerender } = render(bar('Moteur injoignable'));
+    const bar = (blocker: string | null) => <SendBar blocker={blocker} ready="Closes 30 of the 30 shares." label="Sell 30 AIR" mode="paper" submission={submission} onReview={onReview} slide />;
+    const { rerender } = render(bar('Engine unreachable'));
     slide(screen.getByRole('slider'), 300);
     expect(onReview).not.toHaveBeenCalled();
-    expect(screen.getByText('Moteur injoignable')).toBeTruthy();
+    expect(screen.getByText('Engine unreachable')).toBeTruthy();
     rerender(bar(null));
     slide(screen.getByRole('slider'), 300);
     expect(onReview).toHaveBeenCalledTimes(1);

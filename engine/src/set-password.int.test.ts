@@ -20,14 +20,14 @@ describe('set-password', () => {
   it('keeps the password typed, its trailing newline left out, and the desk opens with it', () => {
     const { status, stdout, file } = run('correct horse battery\n');
     expect(status).toBe(0);
-    expect(stdout).toMatch(/Mot de passe du poste enregistré/);
+    expect(stdout).toMatch(/Desk password saved/);
     expect(createDeskAuth(file, Date.now).login('correct horse battery', '127.0.0.1').kind).toBe('ok');
   });
 
   it('refuses an empty password and writes nothing', () => {
     const { status, stderr, file } = run('\n');
     expect(status).toBe(1);
-    expect(stderr).toMatch(/Mot de passe vide/);
+    expect(stderr).toMatch(/Empty password/);
     expect(existsSync(file)).toBe(false);
   });
 });

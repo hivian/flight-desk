@@ -1,7 +1,6 @@
 import { formatMoney, formatPct, formatQuote, formatR } from '../../../shared/format.ts';
 import type { ListingCurrency, Side, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MONTH_YEAR } from '../format.ts';
-import { t } from '../../../shared/i18n.ts';
 
 // A closed trade as a picture to share, as crypto brokers give one (MEXC, Binance), in the desk's own idiom: a cockpit
 // display in its screwed bezel, the desk's mark beside its stencilled name, the stock's side as an annunciator lamp,
@@ -327,7 +326,7 @@ export async function drawCard(figures: CardFigures): Promise<Blob | null> {
   ctx.letterSpacing = '1px';
   ctx.fillText('FLIGHT DESK', LEFT + 2 * MARK_RADIUS + 16, 109);
   ctx.letterSpacing = '0px';
-  const sideText = (figures.side === 'LONG' ? t('Long') : t('Short')).toLocaleUpperCase();
+  const sideText = (figures.side === 'LONG' ? 'Long' : 'Short').toLocaleUpperCase();
   ctx.font = `700 18px ${SANS}`;
   ctx.letterSpacing = '3px';
   const lampWidth = ctx.measureText(sideText).width + 40;
@@ -382,10 +381,10 @@ export async function drawCard(figures: CardFigures): Promise<Blob | null> {
   ctx.fillStyle = PANEL.seamLight;
   ctx.fillRect(LEFT, 453, right - LEFT, 1);
   const readouts = [
-    ...(figures.r ? [{ label: t('Risque'), value: figures.r, color: INK.engrave }] : []),
-    ...(figures.amount ? [{ label: t('Résultat'), value: figures.amount, color: lamp.ink }] : []),
-    { label: t('Entrée'), value: figures.entry, color: INK.engrave2 },
-    { label: t('Sortie'), value: figures.exit, color: INK.engrave2 },
+    ...(figures.r ? [{ label: 'Risk', value: figures.r, color: INK.engrave }] : []),
+    ...(figures.amount ? [{ label: 'Result', value: figures.amount, color: lamp.ink }] : []),
+    { label: 'Entry', value: figures.entry, color: INK.engrave2 },
+    { label: 'Exit', value: figures.exit, color: INK.engrave2 },
   ];
   const column = (right - LEFT) / readouts.length;
   readouts.forEach((item, i) => readout(ctx, LEFT + i * column, 498, item.label, item.value, item.color, 34));
@@ -393,7 +392,7 @@ export async function drawCard(figures: CardFigures): Promise<Blob | null> {
   // What the move is, and the day it closed.
   ctx.font = `400 15px ${SANS}`;
   ctx.fillStyle = INK.muted;
-  ctx.fillText(figures.amount ? t('Variation du cours ; résultat net des frais.') : t('Variation du cours, hors frais.'), LEFT, glass.y + glass.h - 28);
+  ctx.fillText(figures.amount ? 'Price move; result net of fees.' : 'Price move, before fees.', LEFT, glass.y + glass.h - 28);
   ctx.textAlign = 'right';
   ctx.fillText(figures.closed, glass.x + glass.w - 40, glass.y + glass.h - 28);
   ctx.textAlign = 'left';

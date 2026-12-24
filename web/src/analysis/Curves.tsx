@@ -3,7 +3,7 @@ import type { ListingCurrency } from '../../../shared/schemas.ts';
 import { DATE_TIME, dateFormat, formatMoney, formatR, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import type { AccountStats, CurvePoint } from '../../../shared/performance.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // The curve, in SVG units; drawn with a non-scaling stroke so that it stretches to the page.
 const CURVE = { width: 600, height: 180, pad: 8 };
@@ -37,7 +37,7 @@ function Curve({ values, baseline, label, count, caption }: { values: number[]; 
         {hover !== null && <line x1={x(hover)} x2={x(hover)} y1="0" y2={CURVE.height} className="stroke-ink-2" vectorEffect="non-scaling-stroke" />}
       </svg>
       <figcaption className="flex h-4 justify-between text-2xs text-muted">
-        {hover === null ? <span>{t('Survole la courbe pour lire chaque point.')}</span> : <span>{caption(hover)}</span>}
+        {hover === null ? <span>Hover the curve to read each point.</span> : <span>{caption(hover)}</span>}
         <span>{count}</span>
       </figcaption>
     </figure>
@@ -54,19 +54,19 @@ export function TradeCurve({ points, unit, currency }: { points: CurvePoint[]; u
     <Curve
       values={values}
       baseline={0}
-      label={t('Résultat cumulé : {total} après {trades}', { total: render(values.at(-1)!), trades: t('{count} trade', { count: points.length }) })}
-      count={t('{count} trade', { count: points.length })}
+      label={t('Cumulative result: {total} after {trades}', { total: render(values.at(-1)!), trades: t('{count} trades', { count: points.length }) })}
+      count={t('{count} trades', { count: points.length })}
       caption={(i) => {
         // The curve starts at zero, before the first trade.
-        if (i === 0) return t('Avant le premier trade');
+        if (i === 0) return 'Before the first trade';
         const { trade } = points[i - 1]!;
         return (
           <>
-            {trade.symbol}, {t('{label} :', { label: DATE_TIME.format(trade.closedAt) })}{' '}
+            {trade.symbol}, {t('{label}:', { label: DATE_TIME.format(trade.closedAt) })}{' '}
             <span className={signClass(unit === 'money' ? trade.pnl : (trade.r ?? 0))}>
-              {unit === 'money' ? <Money value={trade.pnl} currency={currency} signed /> : trade.r === null ? t('sans R') : formatR(trade.r, true)}
+              {unit === 'money' ? <Money value={trade.pnl} currency={currency} signed /> : trade.r === null ? 'no R' : formatR(trade.r, true)}
             </span>
-            , {t('cumul')} <span className="text-ink">{unit === 'money' ? <Money value={values[i]!} currency={currency} signed /> : formatR(values[i]!, true)}</span>
+            , {'total'} <span className="text-ink">{unit === 'money' ? <Money value={values[i]!} currency={currency} signed /> : formatR(values[i]!, true)}</span>
           </>
         );
       }}
@@ -82,14 +82,14 @@ export function AccountCurve({ stats, currency, count }: { stats: AccountStats; 
     <Curve
       values={stats.days.map((d) => d.nav)}
       baseline={stats.start}
-      label={t('Valeur du compte : de {from} à {to}', { from: money(stats.start), to: money(stats.end) })}
-      count={count ?? t('{count} jour', { count: stats.days.length })}
+      label={t('Account value: from {from} to {to}', { from: money(stats.start), to: money(stats.end) })}
+      count={count ?? t('{count} days', { count: stats.days.length })}
       caption={(i) => {
         const day = stats.days[i]!;
         return (
           <>
-            {t('{label} :', { label: DAY.format(Date.parse(day.day)) })} <span className="text-ink"><Money value={day.nav} currency={currency} /></span>
-            {day.flows !== 0 && t(', dont {amount} de dépôt ou retrait', { amount: formatMoney(day.flows, currency, true) })}
+            {t('{label}:', { label: DAY.format(Date.parse(day.day)) })} <span className="text-ink"><Money value={day.nav} currency={currency} /></span>
+            {day.flows !== 0 && t(', of which {amount} deposited or withdrawn', { amount: formatMoney(day.flows, currency, true) })}
           </>
         );
       }}

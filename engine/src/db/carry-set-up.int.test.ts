@@ -13,13 +13,13 @@ describe('carrySetUp', () => {
     const dir = mkdtempSync(join(tmpdir(), 'carry-'));
     const paperPath = join(dir, 'desk.db');
     const paper = openDatabase(paperPath);
-    createWatchlistStore(paper).seed('Liste principale', [{ symbol: 'TTE', currency: 'EUR', primaryExchange: 'SBF' }]);
+    createWatchlistStore(paper).seed('Main list', [{ symbol: 'TTE', currency: 'EUR', primaryExchange: 'SBF' }]);
     paper.prepare("INSERT INTO desk_setting (key, value_json) VALUES ('hermes', '{}'), ('flex', '{}')").run();
     createExecutionStore(paper).record([
       { execId: 'x', permId: 1, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'BUY', qty: 1, price: 50, executedAt: 1, fxToBase: 1, commission: 1 },
     ]);
     // Loosened for tests on paper: the real money keeps the desk's own.
-    createLimitStore(paper, DEFAULT_LIMIT_CONFIG).change({ kind: 'TRADE_RISK_PCT', value: 5, reason: 'Essais sur le démo' }, 1);
+    createLimitStore(paper, DEFAULT_LIMIT_CONFIG).change({ kind: 'TRADE_RISK_PCT', value: 5, reason: 'Trials on paper' }, 1);
     paper.close();
 
     const live = openDatabase(join(dir, 'desk-live.db'));

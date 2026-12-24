@@ -16,7 +16,7 @@ const fileIn = () => join(mkdtempSync(join(tmpdir(), 'desk-auth-')), 'nested', '
 describe('desk password', () => {
   it('keeps a hash its owner alone can read, and refuses an empty password', () => {
     const file = fileIn();
-    expect(() => setDeskPassword(file, '')).toThrow(/vide/);
+    expect(() => setDeskPassword(file, '')).toThrow(/Empty password/);
     setDeskPassword(file, PASSWORD);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(readFileSync(file, 'utf8')).not.toContain(PASSWORD);
@@ -105,8 +105,8 @@ describe('the API behind the password', () => {
     expect((await app.inject(API.instruments)).statusCode).toBe(401);
     expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false, setup: true });
 
-    expect((await create(app, { name: 'Ada', password: 'court' })).json()).toEqual({ error: 'Au moins 8 caractères.' });
-    expect((await create(app, { name: ' ', password: PASSWORD })).json()).toEqual({ error: 'Ton prénom ?' });
+    expect((await create(app, { name: 'Ada', password: 'short' })).json()).toEqual({ error: 'At least 8 characters.' });
+    expect((await create(app, { name: ' ', password: PASSWORD })).json()).toEqual({ error: 'Your first name?' });
     const created = await create(app, { name: '  Ada ', password: PASSWORD });
     expect(created.statusCode).toBe(204);
     const cookie = cookieOf(created);
@@ -117,7 +117,7 @@ describe('the API behind the password', () => {
     expect(readFileSync(file, 'utf8')).not.toContain(PASSWORD);
 
     // Created once: a second page, or a stranger later, signs in or nothing.
-    expect((await create(app, { name: 'Eve', password: 'un autre mot de passe' })).statusCode).toBe(409);
+    expect((await create(app, { name: 'Eve', password: 'another password' })).statusCode).toBe(409);
     expect((await app.inject(API.session)).json()).toEqual({ required: true, authenticated: false });
     await app.close();
   });
@@ -126,12 +126,12 @@ describe('the API behind the password', () => {
     const file = fileIn();
     const app = serve(file);
     await create(app, { name: 'Ada', password: PASSWORD });
-    setDeskPassword(file, 'nouveau mot de passe');
+    setDeskPassword(file, 'new password');
     expect(createDeskAuth(file, Date.now).name()).toBe('Ada');
     expect((await app.inject(API.instruments)).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: API.orders, payload: {} })).statusCode).toBe(401);
     expect((await app.inject({ method: 'POST', url: API.session, payload: { password: 'wrong' } })).statusCode).toBe(401);
-    const login = await app.inject({ method: 'POST', url: API.session, payload: { password: 'nouveau mot de passe' } });
+    const login = await app.inject({ method: 'POST', url: API.session, payload: { password: 'new password' } });
     expect(login.statusCode).toBe(204);
     expect(String(login.headers['set-cookie'])).toMatch(/HttpOnly; SameSite=Strict/);
     const cookie = cookieOf(login);

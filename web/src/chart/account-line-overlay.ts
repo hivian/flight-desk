@@ -1,5 +1,4 @@
 import { registerOverlay, type Overlay, type OverlayFigure } from 'klinecharts';
-import { msg, translated } from '../../../shared/i18n.ts';
 import { LEVEL_STYLE, levelTagColors } from '../plan-levels.ts';
 import type { Tokens } from '../tokens.ts';
 import { ACCOUNT_LINE_OVERLAY, type AccountLine, type AccountLineData } from './account-lines.ts';
@@ -30,7 +29,7 @@ export const LINE_BUTTON = { confirm: 'confirm', discard: 'discard', close: 'clo
 type LineButton = (typeof LINE_BUTTON)[keyof typeof LINE_BUTTON];
 // Each told by its word, not by its colour alone: confirm the drag, put it back, close the position, cancel the order,
 // remove the alert.
-const BUTTON_TEXT = translated<Record<LineButton, string>>({ confirm: '✓', discard: '↺', close: msg('Solder'), cancel: msg('Annuler'), remove: msg('Supprimer') });
+const BUTTON_TEXT: Record<LineButton, string> = { confirm: '✓', discard: '↺', close: 'Close', cancel: 'Cancel', remove: 'Delete' };
 
 function buttonsOf(data: AccountLineData): { key: LineButton; colors: TagColors }[] {
   const t = data.tokens;

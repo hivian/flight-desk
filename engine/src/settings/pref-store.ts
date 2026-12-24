@@ -1,8 +1,5 @@
 import type { Db } from '../db/database.ts';
 
-// The desk's language, as the page keeps it (web/src/language.ts).
-export const LANGUAGE_PREF = 'language';
-
 // The page's preferences by key, as the JSON it sends: the engine keeps them without reading them, so a browser opened
 // anywhere finds the same chart settings, templates and screens.
 export function createPrefStore(db: Db) {

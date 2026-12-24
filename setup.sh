@@ -87,8 +87,6 @@ if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI a
       echo "Speech servers already answer on 10300 and 10200: the voice at the desk uses them."
     elif yes_no "Run the voice at the desk (Cmd+E): speech recognition and Hermes' voice on this machine, about 4 GB of memory?"; then
       set_var hermes/.env COMPOSE_PROFILES voice
-      language=$(ask "Language of Hermes' voice, the desk's: en or fr? [en]" en)
-      set_var hermes/.env VOICE_LANGUAGE "$([ "$language" = fr ] && echo fr || echo en)"
     fi
   fi
   # The key of Hermes' API, which the voice at the desk talks to: made once, and given to the desk.

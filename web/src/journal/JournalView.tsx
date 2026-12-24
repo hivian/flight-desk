@@ -6,7 +6,7 @@ import { listen } from '../api.ts';
 import { dateFormat } from '../format.ts';
 import { LoadState, Segmented, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const WRITTEN = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
@@ -27,13 +27,13 @@ const TONE: Record<Section, { badge: string; rule: string; dot: string }> = {
 };
 
 export type JournalFilter = 'all' | Section;
-const FILTERS: { value: JournalFilter; label: string; empty: string }[] = translated([
-  { value: 'all', label: msg('Tout'), empty: msg('Pas encore de note. Hermes écrit ici son signal du jour, ses notes par valeur, ses revues et les résumés de vos conversations.') },
-  { value: 'signal', label: msg('Signaux'), empty: msg('Pas encore de signal. Chaque matin de bourse, Hermes signale ce qui sort du lot parmi tes positions et tes listes, ou te dit qu’il n’y a rien.') },
-  { value: 'stock', label: msg('Par valeur'), empty: msg('Pas encore de note par valeur. Chaque dimanche soir, Hermes en écrit une sur chaque valeur détenue ou tradée dans la semaine sur ton compte réel.') },
-  { value: 'review', label: msg('Revues'), empty: msg('Pas encore de revue. Hermes en écrit une chaque vendredi soir, et une à la fin de ton mois d’observation.') },
-  { value: 'conversation', label: msg('Conversations'), empty: msg('Pas encore de note de conversation. Demande à Hermes de résumer une conversation : sa note arrive ici.') },
-]);
+const FILTERS: { value: JournalFilter; label: string; empty: string }[] = [
+  { value: 'all', label: 'All', empty: 'No note yet. This is where Hermes writes his daily signal, his notes by stock, his reviews and the summaries of your conversations.' },
+  { value: 'signal', label: 'Signals', empty: 'No signal yet. Every trading morning, Hermes flags what stands out among your positions and lists, or tells you nothing does.' },
+  { value: 'stock', label: 'By stock', empty: 'No note by stock yet. Every Sunday evening, Hermes writes one on each stock you held or traded that week on your live account.' },
+  { value: 'review', label: 'Reviews', empty: 'No review yet. Hermes writes one every Friday evening, and one when your observation month ends.' },
+  { value: 'conversation', label: 'Conversations', empty: 'No conversation note yet. Ask Hermes to sum up a conversation and his note lands here.' },
+];
 
 // One note of Hermes: its kind in its section's colour, when, the stock it is about (a click opens its chart), and its text.
 // `fresh`: not read yet when the journal opened.
@@ -45,10 +45,10 @@ export function NoteEntry({ note, onSymbol, fresh = false }: { note: CoachingNot
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted">
         <span className={`rounded-full border px-2 font-bold ${tone.badge}`}>{NOTE_LABEL[note.kind === 'note' && note.symbol ? 'stock' : note.kind]}</span>
         <span>{WRITTEN.format(note.writtenAt)}</span>
-        {fresh && <span className="rounded-full bg-rule px-2 font-bold text-ink">{t('Nouveau')}</span>}
+        {fresh && <span className="rounded-full bg-rule px-2 font-bold text-ink">New</span>}
         {note.symbol &&
           (onSymbol ? (
-            <button type="button" onClick={() => onSymbol(note.symbol!)} title={t('Ouvrir le graphique de {symbol}', { symbol: note.symbol })} className="touch flex items-center font-bold text-ink-2 hover:text-ink max-desk:-my-2.5">
+            <button type="button" onClick={() => onSymbol(note.symbol!)} title={t('Open the chart of {symbol}', { symbol: note.symbol })} className="touch flex items-center font-bold text-ink-2 hover:text-ink max-desk:-my-2.5">
               {/* The frame hugs the ticker: a finger's 44 px stay around it, unseen, and push nothing away. */}
               <span className="rounded-control border border-rule px-1.5">{note.symbol}</span>
             </button>
@@ -79,7 +79,7 @@ export function JournalView({ onSymbol, read, onRead, filter, onFilter }: { onSy
   useEffect(() => {
     if (since !== null && read && newest > read.seen) onRead(newest);
   }, [since, newest, read?.seen]);
-  if (!all) return <LoadState error={error && t('Notes non chargées : {error}', { error })} waiting={t('Chargement du journal…')} />;
+  if (!all) return <LoadState error={error && t('Notes not loaded: {error}', { error })} waiting="Loading the journal…" />;
   const shown = (section: JournalFilter) => (section === 'all' ? all : all.filter((note) => sectionOf(note) === section));
   const notes = shown(filter);
   const options = FILTERS.map(({ value, label }) => ({
@@ -95,8 +95,8 @@ export function JournalView({ onSymbol, read, onRead, filter, onFilter }: { onSy
   return (
     <div className="relative min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
       <div className="mx-auto max-w-4xl">
-        <ViewHeader title={t('Journal de Hermes')} />
-        <Segmented label={t('Notes montrées')} options={options} value={filter} onChange={onFilter} size="sm" className="mb-5 w-[40rem] max-desk:w-full" />
+        <ViewHeader title="Hermes’ journal" />
+        <Segmented label="Notes shown" options={options} value={filter} onChange={onFilter} size="sm" className="mb-5 w-[40rem] max-desk:w-full" />
         {notes.length === 0 ? (
           <p className="max-w-prose text-ink-2">{FILTERS.find((option) => option.value === filter)!.empty}</p>
         ) : (

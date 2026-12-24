@@ -103,7 +103,7 @@ export function createHarvester({ store, gateway, now, log, company = async () =
     const at = now();
     const spinOff = ALPACA_UNADJUSTED_SPINOFFS[item.symbol];
     const bars = await daily(item.symbol, spinOff ? Math.max(from, deskTime(spinOff)) : from, bucketOf(at, '1D'));
-    if (bars.length === 0) throw new Error(`Alpaca : aucune bougie pour ${item.symbol}`);
+    if (bars.length === 0) throw new Error(`Alpaca: no bars for ${item.symbol}`);
     const kept = store.symbols.get(item.symbol);
     store.symbols.upsert({ symbol: item.symbol, name: item.name, currency: 'USD', exchange: item.primaryExchange, minTick: kept?.minTick ?? DEFAULT_TICK });
     store.bars.harvest(item.symbol, bars, { at, source: 'alpaca', adjustment: ALPACA_ADJUSTMENT, replace: replace && kept?.harvestedAt != null });
@@ -159,7 +159,7 @@ export function createHarvester({ store, gateway, now, log, company = async () =
         const error = failure instanceof Error ? failure.message : String(failure);
         if (!kept) store.symbols.upsert({ symbol: item.symbol, name: item.name, currency: item.currency as 'EUR' | 'USD', exchange: item.primaryExchange, minTick: DEFAULT_TICK });
         store.symbols.failed(item.symbol, error);
-        log(`Labo : récolte de ${item.symbol} en échec : ${error}`);
+        log(`Lab: harvest of ${item.symbol} failed: ${error}`);
       }
     }
     // The blind aliases written again from the new bars and events at once, not at the next blind run.

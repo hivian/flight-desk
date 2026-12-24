@@ -10,7 +10,7 @@ import { IndicatorTemplates } from './IndicatorTemplates.tsx';
 import { LayoutMenu } from './LayoutMenu.tsx';
 import type { Layout } from '../shell/layouts.ts';
 import { PeriodPicker } from './PeriodPicker.tsx';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const CAMERA_ICON = (
   <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round">
@@ -22,10 +22,10 @@ const CAMERA_ICON = (
 // Between two groups of the bar, with room on each side: a group reads as one.
 export const Divider = () => <span aria-hidden="true" className="mx-1.5 h-5 w-px bg-rule" />;
 
-const SESSION_OPTIONS = translated([
-  { value: 'regular', label: 'RTH', title: msg('Séance régulière seulement (RTH)') },
-  { value: 'extended', label: 'ETH', title: msg('Avec la nuit, le pré-marché et l’après-bourse (ETH)') },
-] as const satisfies readonly { value: ChartSession; label: string; title: string }[]);
+const SESSION_OPTIONS = [
+  { value: 'regular', label: 'RTH', title: 'Regular trading hours only (RTH)' },
+  { value: 'extended', label: 'ETH', title: 'With the overnight, pre-market and after-hours (ETH)' },
+] as const satisfies readonly { value: ChartSession; label: string; title: string }[];
 
 // The chart's settings these tools change, a group per menu.
 type Props = {
@@ -73,7 +73,7 @@ export function ChartTools(props: Props) {
   const done = () => phone && document.getElementById(PHONE_MENU)?.hidePopover();
   // Time: the unit of the candles, and the hours shown, the regular session (RTH) or with the extended hours (ETH).
   const periods = <PeriodPicker period={props.periods.period} favorites={props.periods.favorites} onChange={props.periods.onPeriod} onFavorites={props.periods.onFavorites} fits={phone ? PHONE_PERIODS : undefined} />;
-  const session = <Segmented label={t('Séance')} options={SESSION_OPTIONS} value={props.periods.session} onChange={props.periods.onSession} size="sm" className="shrink-0" />;
+  const session = <Segmented label="Regular session" options={SESSION_OPTIONS} value={props.periods.session} onChange={props.periods.onSession} size="sm" className="shrink-0" />;
   // What is read on it: the indicators and their templates. The chart's own look (candles, scale, view) sits at the foot
   // of the chart's left rail.
   const indicators = (
@@ -83,15 +83,15 @@ export function ChartTools(props: Props) {
         done();
         setCatalogOpen(true);
       }}
-      aria-label={count > 0 ? t('Indicateurs, {count} sur le graphique', { count }) : t('Indicateurs')}
-      title={t('Indicateurs')}
+      aria-label={count > 0 ? t('Indicators, {count} on the chart', { count }) : 'Indicators'}
+      title="Indicators"
       className={phone ? toolRow : toolClass}
     >
       <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
         <path d="M2 13c2.5 0 3-8 5.5-8S10 12 12.5 12 15 7 16 6" />
       </svg>
       {/* Under 1536 px the word gives way, as the stock's name does, so the bar keeps to one row. */}
-      <span className={phone ? 'flex-1' : 'hidden 2xl:inline'}>{t('Indicateurs')}</span>
+      <span className={phone ? 'flex-1' : 'hidden 2xl:inline'}>Indicators</span>
       {count > 0 && <span className="rounded-full bg-raised px-1.5 text-2xs tabular-nums text-ink-2">{count}</span>}
     </button>
   );
@@ -134,12 +134,12 @@ export function ChartTools(props: Props) {
         done();
         props.onSnapshot();
       }}
-      aria-label={t('Capture du graphique')}
-      title={t('Capture du graphique (Alt+S)')}
+      aria-label="Chart snapshot"
+      title="Chart snapshot (Alt+S)"
       className={phone ? toolRow : toolClass}
     >
       {CAMERA_ICON}
-      {phone && t('Capture du graphique')}
+      {phone && 'Chart snapshot'}
     </button>
   );
   if (phone && props.unitsOnly) return periods;
@@ -147,10 +147,10 @@ export function ChartTools(props: Props) {
     <>
       {periods}
       {phone ? (
-        <Menu id={PHONE_MENU} label={t('Outils du graphique')} button={t('Outils')} className="btn btn-secondary mx-1 shrink-0 px-2.5">
+        <Menu id={PHONE_MENU} label="Chart tools" button="Tools" className="btn btn-secondary mx-1 shrink-0 px-2.5">
           <div className="grid w-64">
             <div className="touch flex items-center justify-between px-3 text-ink-2">
-              {t('Séance')}
+              Regular session
               {session}
             </div>
             {indicators}
@@ -166,7 +166,7 @@ export function ChartTools(props: Props) {
               className={toolRow}
             >
               {RESET_ICON}
-              {t('Réinitialiser la vue')}
+              Reset view
             </button>
           </div>
         </Menu>

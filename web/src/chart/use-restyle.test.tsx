@@ -37,11 +37,11 @@ describe('the save as default button', () => {
     const look = { text: '', textAlign: 'right', textPosition: 'above' } as const;
     const props = { tool: 'horizontalRayLine', onChange: vi.fn(), onSaveDefault, onCancel: vi.fn(), onDone: vi.fn() };
     const { rerender } = render(<LineSettings look={look} {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer par défaut' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save as default' }));
     expect(onSaveDefault).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status').textContent).toBe('Style enregistré pour les prochains tracés « Demi-droite horizontale ».');
+    expect(screen.getByRole('status').textContent).toBe('Style saved for the next “Horizontal ray” drawings.');
     rerender(<LineSettings look={{ ...look, textPosition: 'below' }} {...props} />);
-    expect(screen.getByRole('button', { name: 'Enregistrer par défaut' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save as default' })).toBeTruthy();
     cleanup();
   });
 });

@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { closesPosition, exitRole, exitThroughMarket, exposureWithPair, legIssue, livePrice, loneExits, sideOf, stopPastPrice, workingExits } from '../../../shared/orders.ts';
 import { isCryptoSymbol, type SimpleOrderRequest, hasExtendedHours } from '../../../shared/schemas.ts';
 import { dayLock, fxRate } from '../../../shared/risk.ts';
@@ -75,7 +75,7 @@ export async function placeSimpleOrder(deps: TradingDeps, order: SimpleOrderRequ
   // it, in one OCA group: the one filled takes the other with it. Of two sizes, the pair takes the smaller and the rest
   // of the bigger one is placed alone at its price, a tranche of its own. So a target on part of the position and a
   // stop on all of it: the target filled, its stop of the same size goes, the stop on the rest stays, all of it at IBKR
-  // (SPCX, 23 Nov. 2026; IBKR's own « reduce » OCA cancels the whole sibling once a leg fills in full). The lone exit is
+  // (SPCX, 23 Nov. 2026; IBKR's own "reduce" OCA cancels the whole sibling once a leg fills in full). The lone exit is
   // cancelled and placed again within the pair. The pair not taken, the lone exit is put back as it was; the trader
   // hears which of the two happened.
   const alone = loneExits(exits);
@@ -86,7 +86,7 @@ export async function placeSimpleOrder(deps: TradingDeps, order: SimpleOrderRequ
   const earlier = closes && orderType !== 'MKT' && working > 0 ? await gateway.placedUnder(clientOrderId).catch(() => null) : null;
   if (earlier) return { kind: 'placed', brokerOrderId: earlier.brokerOrderId, checks: [], replayed: true };
   if (closes && orderType !== 'MKT' && (lone ? exposureWithPair(working, lone.qty, qty) : working + qty) > Math.abs(held)) {
-    return { kind: 'refused', reason: t('Ton stop ou ton objectif couvre déjà {working} actions : avec cet ordre de {qty}, ce serait plus que les {held} détenues. Annule d’abord le stop ou l’objectif.', { working, qty, held: Math.abs(held) }), journalError: null };
+    return { kind: 'refused', reason: t('Your stop or target already covers {working} shares: with this order for {qty}, that would be more than the {held} you hold. Cancel the stop or target first.', { working, qty, held: Math.abs(held) }), journalError: null };
   }
   if (lone && price !== null) {
     const cancelled = await sendToBroker(async () => {

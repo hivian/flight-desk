@@ -12,12 +12,12 @@ describe('watchlist store', () => {
     const db = openDatabase(':memory:');
     db.prepare("INSERT INTO watchlist_item VALUES ('MC', 'EUR', 'SBF', 1, 1), ('AIR', 'EUR', 'SBF', 0, 2)").run();
     const store = createWatchlistStore(db);
-    store.seed('Liste principale', [AIR, AAPL]);
-    store.seed('Encore', [AIR]);
+    store.seed('Main list', [AIR, AAPL]);
+    store.seed('Left', [AIR]);
     expect(store.all()).toEqual([
       {
         id: expect.any(String),
-        name: 'Liste principale',
+        name: 'Main list',
         symbols: ['AAPL', 'MC'],
         rows: [
           { kind: 'symbol', symbol: 'AAPL' },

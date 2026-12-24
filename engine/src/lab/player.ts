@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { LEVEL_COPY } from '../../../shared/copy.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { LAB_DEFAULTS, type LabBarSource, type LabCurrency, type LabEvent, type LabOrder, type LabProof, type LabRun, type LabRunInput, type LabState, type LabTrade, type LabVersionRecord, type Wake } from '../../../shared/lab.ts';
 import type { FxRates, TradeSummary } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS, deskDay, deskTime } from '../../../shared/time.ts';
@@ -230,20 +230,20 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     // that failed on a few, the source most stocks are on, the others out of the run (no bars of its source).
     const stocks = new Map<LabBarSource, number>();
     for (const s of store.symbols.all()) if (s.harvestedAt !== null && LAB_UNIVERSE.some((item) => item.symbol === s.symbol)) stocks.set(s.source, (stocks.get(s.source) ?? 0) + 1);
-    if (stocks.size > 1 && store.harvestLock.held) throw new Error(t('Bougies de deux sources dans le labo ({sources}) : laisse finir la récolte avant de lancer un run.', { sources: [...stocks.keys()].join(', ') }));
+    if (stocks.size > 1 && store.harvestLock.held) throw new Error(t('Bars from two sources in the lab ({sources}): let the harvest finish before starting a run.', { sources: [...stocks.keys()].join(', ') }));
     const barSource = [...stocks].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'ibkr';
     const clock = store.barsOf(barSource).timeAtOrBefore(eraOf(blind), startTime);
-    if (clock === null) throw new Error(t('Aucune bougie avant le {day} : récolte l’historique d’abord.', { day: input.startDay }));
+    if (clock === null) throw new Error(t('No bar before {day}: harvest the history first.', { day: input.startDay }));
     const taken = input.fromRun ? store.strategy.all(input.fromRun.runId).find((s) => s.version === input.fromRun!.version) : null;
-    if (input.fromRun && !taken) throw new Error(t('Stratégie introuvable : run {id}, version {version}.', { id: input.fromRun.runId, version: input.fromRun.version }));
+    if (input.fromRun && !taken) throw new Error(t('Strategy not found: run {id}, version {version}.', { id: input.fromRun.runId, version: input.fromRun.version }));
     // A copy's first version is the one it copied: traced back to its author. A version the copy wrote itself is its own.
     const copied = input.fromRun?.version === 1 ? store.runs.get(input.fromRun.runId)?.source : null;
     const source = input.fromRun ? (copied ?? { runId: input.fromRun.runId, version: input.fromRun.version }) : null;
     const holdoutAt = holdoutTime(blind);
     const holdout = startTime >= holdoutAt;
-    if (holdout && !source) throw new Error(t('La période de validation (dès le {day}) se joue avec une stratégie écrite sur la période de recherche : reprends-en une.', { day: LAB_DEFAULTS.holdoutFrom }));
+    if (holdout && !source) throw new Error(t('The holdout (from {day}) is played with a strategy written on the research period: take one over.', { day: LAB_DEFAULTS.holdoutFrom }));
     if (holdout && source && store.runs.all().some((run) => run.source?.runId === source.runId && run.source.version === source.version && run.startTime >= holdoutTime(run.blind))) {
-      throw new Error(t('Cette version de stratégie a déjà joué la période de validation : une seule fois par version.'));
+      throw new Error('This strategy version already played the holdout: once per version.');
     }
     const askedEnd = input.endDay ? deskTime(input.endDay) + shift : null;
     const run: StoredRun = {
@@ -275,12 +275,12 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     store.equity.record(run.id, { time: clock, nav: input.capital, cash: input.capital });
     if (taken) {
       const from = store.runs.get(input.fromRun!.runId);
-      store.strategy.write(run.id, { version: 1, writtenAt: clock, body: taken.body, ...(taken.rules ? { rules: taken.rules } : {}), reason: t('Reprise de la stratégie v{version} du run « {name} », pour un contre-test sur une autre période.', { version: taken.version, name: from?.name ?? input.fromRun!.runId }) });
+      store.strategy.write(run.id, { version: 1, writtenAt: clock, body: taken.body, ...(taken.rules ? { rules: taken.rules } : {}), reason: t('Strategy v{version} of run “{name}” taken over, for a counter-test on another period.', { version: taken.version, name: from?.name ?? input.fromRun!.runId }) });
     }
     return withNav(run);
   }
 
-  const levelLabel = (role: 'entry' | 'stop' | 'target') => t(LEVEL_COPY[role].label);
+  const levelLabel = (role: 'entry' | 'stop' | 'target') => LEVEL_COPY[role].label;
 
   // The clock run forward from the run's, bar by bar, until Hermes' wake condition is met, the history or the run's
   // last day ends it, or the cap of bars per wake. Every fill, cancellation, dividend and level crossed is written and
@@ -304,8 +304,8 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     };
     while (true) {
       const next = barsOf(run).nextTime(eraOf(run.blind), clock);
-      if (next === null) return finish(t('Fin de l’historique : la simulation est terminée.'));
-      if (run.endTime !== null && next > run.endTime) return finish(t('Dernier jour du run atteint : la simulation est terminée.'));
+      if (next === null) return finish('End of the history: the simulation is over.');
+      if (run.endTime !== null && next > run.endTime) return finish('Last day of the run reached: the simulation is over.');
       clock = next;
       bars++;
       const symbols = new Set([...working.map((o) => o.symbol), ...positions.keys(), ...levels.map((level) => level.symbol)]);
@@ -328,14 +328,14 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
             store.positions.set(run.id, position);
             store.fills.insert(run.id, { execId: `${order.id}.${clock}`, orderId: order.id, bracket: order.bracket, role: order.role, symbol, currency: order.currency, side: fill.action, qty: order.qty, price: fill.price, executedAt: clock, fxToBase: fx, commission });
             store.orders.fill(order.id, clock);
-            events.push({ at: clock, kind: 'fill', symbol, text: t('{level} {symbol} exécuté : {action} {qty} à {price}.', { level: levelLabel(order.role), symbol, action: fill.action, qty: order.qty, price: fill.price }) });
+            events.push({ at: clock, kind: 'fill', symbol, text: t('{level} {symbol} filled: {action} {qty} at {price}.', { level: levelLabel(order.role), symbol, action: fill.action, qty: order.qty, price: fill.price }) });
             // An exit closes the bracket: the drawings that went with it go too.
             if (order.role !== 'entry') store.drawings.removeBracket(run.id, order.bracket);
             filled = true;
           }
           for (const gone of outcome.cancelled) {
             store.orders.cancel(gone.id);
-            events.push({ at: clock, kind: 'cancelled', symbol, text: t('{level} {symbol} annulé par l’exécution de l’autre jambe.', { level: levelLabel(gone.role), symbol }) });
+            events.push({ at: clock, kind: 'cancelled', symbol, text: t('{level} {symbol} cancelled by the other leg’s fill.', { level: levelLabel(gone.role), symbol }) });
           }
           for (const kept of outcome.working) {
             const before = mine.find((o) => o.id === kept.id);
@@ -347,7 +347,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
           const before = previousClose.get(symbol);
           if (before !== undefined && Number.isFinite(before) && before !== bar.close && (before - level.price) * (bar.close - level.price) <= 0) {
             levelHit = true;
-            events.push({ at: clock, kind: 'level', symbol, text: t('{symbol} a franchi {price} en clôture ({close}).', { symbol, price: level.price, close: bar.close }) });
+            events.push({ at: clock, kind: 'level', symbol, text: t('{symbol} crossed {price} at the close ({close}).', { symbol, price: level.price, close: bar.close }) });
           }
         }
         previousClose.set(symbol, bar.close);
@@ -359,29 +359,29 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
         if (!position || dividend.amount === null) continue;
         const paid = position.qty * dividend.amount * fxRate(run.fxToBase, position.currency);
         cash += paid;
-        events.push({ at: clock, kind: 'dividend', symbol: dividend.symbol, text: t('Dividende {symbol} : {amount} par action, {paid} au compte.', { symbol: dividend.symbol, amount: dividend.amount, paid: Math.round(paid * 100) / 100 }) });
+        events.push({ at: clock, kind: 'dividend', symbol: dividend.symbol, text: t('Dividend {symbol}: {amount} a share, {paid} to the account.', { symbol: dividend.symbol, amount: dividend.amount, paid: Math.round(paid * 100) / 100 }) });
       }
       store.equity.record(run.id, { time: clock, nav: navOf(cash, [...positions.values()], (symbol) => lastClose(run, symbol, clock), run.fxToBase), cash });
       store.runs.update(run.id, { clock, cash });
       if (stopHere()) return { clock, events, done: false };
       if (bars >= LAB_DEFAULTS.maxBarsPerWake) {
-        events.push({ at: clock, kind: 'cap', symbol: null, text: t('{count} bougies sans réveil : tour forcé.', { count: bars }) });
+        events.push({ at: clock, kind: 'cap', symbol: null, text: t('{count} bars with no wake: turn forced.', { count: bars }) });
         return { clock, events, done: false };
       }
     }
   }
 
-  const describe = (events: readonly LabEvent[]) => (events.length === 0 ? t('Rien à signaler.') : events.map((e) => `${deskDay(e.at)} ${e.text}`).join(' '));
+  const describe = (events: readonly LabEvent[]) => (events.length === 0 ? 'Nothing to report.' : events.map((e) => `${deskDay(e.at)} ${e.text}`).join(' '));
 
   function turnMessage(run: LabRun, n: number, events: readonly LabEvent[]): string {
-    const head = t('Labo Flight Desk, run « {name} » (run_id {id}), tour {n} sur {max}, horloge au {day}, NAV {nav} {currency}.', { name: run.name, id: run.id, n, max: run.maxTurns, day: deskDay(run.clock), nav: Math.round(run.nav), currency: run.baseCurrency });
-    const first = run.strategyVersion > 0 ? t('Premier tour : aucune position, stratégie v1 reprise d’un autre run (lab_get_strategy).') : t('Premier tour : aucune position, aucune stratégie encore écrite.');
-    const body = n === 1 ? first : t('Depuis ton dernier tour : {events}', { events: describe(events) });
+    const head = t('Flight Desk lab, run “{name}” (run_id {id}), turn {n} of {max}, clock at {day}, NAV {nav} {currency}.', { name: run.name, id: run.id, n, max: run.maxTurns, day: deskDay(run.clock), nav: Math.round(run.nav), currency: run.baseCurrency });
+    const first = run.strategyVersion > 0 ? 'First turn: no position, strategy v1 taken over from another run (lab_get_strategy).' : 'First turn: no position, no strategy written yet.';
+    const body = n === 1 ? first : t('Since your last turn: {events}', { events: describe(events) });
     const due = reviewDue(run.id);
-    const review = due === null ? '' : ` ${t('Revue exigée avant tout nouvel ordre : lis lab_get_stats et écris une note review, ou une nouvelle version de ta stratégie.')}`;
-    const blind = run.blind ? ` ${t('Run aveugle : valeurs, prix et dates masqués, référence {benchmark}. Ne cherche pas à les reconnaître : juge sur les bougies.', { benchmark: run.benchmark })}` : '';
-    const holdout = run.holdout ? ` ${t('Run de validation hors échantillon : stratégie figée (ni nouvelle version ni backtest), applique-la telle qu’écrite.')}` : ` ${t('Période de recherche : lab_backtest teste une règle sur l’historique jusqu’à l’horloge.')}`;
-    return `${head} ${body}${review}${blind}${holdout} ${t('Suis la compétence flight-desk-trader et termine par lab_end_turn.')}`;
+    const review = due === null ? '' : ` Review due before any new order: read lab_get_stats and write a review note, or a new version of your strategy.`;
+    const blind = run.blind ? ` ${t('Blind run: stocks, prices and dates masked, benchmark {benchmark}. Do not try to recognise them: judge on the bars.', { benchmark: run.benchmark })}` : '';
+    const holdout = run.holdout ? ` Out-of-sample holdout run: strategy frozen (no new version, no backtest), apply it as written.` : ` Research period: lab_backtest tests a rule on the history up to the clock.`;
+    return `${head} ${body}${review}${blind}${holdout} Follow the flight-desk-trader skill and end with lab_end_turn.`;
   }
 
   function markStuck(runId: string, n: number, notice: string): void {
@@ -392,20 +392,20 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     store.turns.end(runId, n, { clockEnd: run.clock, wake: null, summary: null, endedAt: now(), events: pending });
     store.runs.update(runId, { status: 'stuck', turnOpenedAt: null, notice });
     stepping.delete(runId);
-    log(`Labo : run ${runId} bloqué. ${notice}`);
+    log(`Lab: run ${runId} blocked. ${notice}`);
   }
 
   function arm(runId: string, n: number, openedAt: number): void {
     clearTimeout(timers.get(runId));
     const left = Math.max(0, openedAt + turnTimeoutMs - now());
-    timers.set(runId, setTimeout(() => markStuck(runId, n, t('Tour {n} sans lab_end_turn de Hermes en {minutes} min.', { n, minutes: Math.round(turnTimeoutMs / MINUTE_MS) })), left).unref());
+    timers.set(runId, setTimeout(() => markStuck(runId, n, t('Turn {n} without lab_end_turn from Hermes in {minutes} min.', { n, minutes: Math.round(turnTimeoutMs / MINUTE_MS) })), left).unref());
   }
 
   async function beginTurn(runId: string): Promise<void> {
     const run = store.runs.get(runId);
     if (!run || run.status !== 'playing' || run.turnOpenedAt !== null) return;
     if (run.turns >= run.maxTurns) {
-      store.runs.update(runId, { status: 'paused', notice: t('Plafond de {count} tours atteint : relève-le pour continuer.', { count: run.maxTurns }) });
+      store.runs.update(runId, { status: 'paused', notice: t('Cap of {count} turns reached: raise it to go on.', { count: run.maxTurns }) });
       stepping.delete(runId);
       return;
     }
@@ -417,7 +417,7 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     try {
       await notify(turnMessage(withNav(run), n, events), `lab:${runId}:${n}`);
     } catch (failure) {
-      markStuck(runId, n, t('Hermes injoignable : {error}', { error: failure instanceof Error ? failure.message : String(failure) }));
+      markStuck(runId, n, t('Hermes cannot be reached: {error}', { error: failure instanceof Error ? failure.message : String(failure) }));
       return;
     }
     arm(runId, n, openedAt);
@@ -426,11 +426,11 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
   // A run whose source's bars are gone, live and archived, does not resume on others: it says why and stays put.
   const lost = (run: StoredRun) => {
     if (barsOf(run).timeAtOrBefore(eraOf(run.blind), run.clock) !== null) return false;
-    store.runs.update(run.id, { notice: t('Les bougies {source} sur lesquelles ce run a joué ne sont plus dans le labo : il ne reprend pas sur d’autres.', { source: run.barSource }) });
+    store.runs.update(run.id, { notice: t('The {source} bars this run played on are no longer in the lab: it does not resume on others.', { source: run.barSource }) });
     return true;
   };
 
-  const next = (runId: string) => void beginTurn(runId).catch((failure: unknown) => log(`Labo : tour impossible sur ${runId} : ${failure instanceof Error ? failure.message : String(failure)}`));
+  const next = (runId: string) => void beginTurn(runId).catch((failure: unknown) => log(`Lab: the turn failed on ${runId}: ${failure instanceof Error ? failure.message : String(failure)}`));
 
   return {
     state,
@@ -476,10 +476,10 @@ export function createPlayer({ store, now, notify, log, turnTimeoutMs = LAB_DEFA
     // Hermes' end of turn: the clock runs to its wake, and the next turn opens when the run plays on.
     endTurn(runId: string, wake: Wake, summary: string | null): EndTurnResult {
       const run = store.runs.get(runId);
-      if (!run) return { kind: 'refused', reason: t('Run introuvable.') };
-      if (run.turnOpenedAt === null) return { kind: 'refused', reason: t('Aucun tour en cours sur ce run.') };
+      if (!run) return { kind: 'refused', reason: 'Run not found.' };
+      if (run.turnOpenedAt === null) return { kind: 'refused', reason: 'No turn in progress on this run.' };
       if (wake.bars === undefined && (wake.levels?.length ?? 0) === 0 && store.orders.working(runId).length === 0) {
-        return { kind: 'refused', reason: t('Aucun ordre en attente : un réveil à l’exécution n’arriverait jamais. Demande des bougies (bars).') };
+        return { kind: 'refused', reason: 'No order waiting: a wake on a fill would never come. Ask for bars.' };
       }
       clearTimeout(timers.get(runId));
       timers.delete(runId);

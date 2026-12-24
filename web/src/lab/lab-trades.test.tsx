@@ -17,7 +17,7 @@ const sessions = (from: number, to: number) => Math.round((to - from) / 86_400_0
 
 const PLAN: LabTradePlan = {
   placedAt: day(4), orderType: 'LMT', entry: 100, reference: 100, qty: 20, stop: 95, stopSource: 'risk', target: 115, targetSource: 'order', riskAsked: 1, riskPct: 1, riskLimit: 1, nav: 10_000,
-  thesis: 'Retour sur la moyenne 20 après un repli calme.', invalidation: 'Clôture sous 95.', setup: 'Pullback', strategyVersion: 1,
+  thesis: 'Back to the 20-day average after a quiet pullback.', invalidation: 'Close below 95.', setup: 'Pullback', strategyVersion: 1,
 };
 const base: Pick<LabTrade, 'currency' | 'side' | 'qty' | 'entryPrice' | 'commissions' | 'decision' | 'review' | 'setup' | 'mistakes' | 'bracket' | 'closeTurn' | 'changesFrom'> = { currency: 'EUR', side: 'LONG', qty: 20, entryPrice: 100, commissions: 6, decision: null, review: null, setup: 'Pullback', mistakes: [], bracket: 'b1', closeTurn: null, changesFrom: null };
 // Stopped out after its stop was trailed: the stop rebuilt from the measured risk, the move logged, a tick of slippage.
@@ -35,7 +35,7 @@ const STOPPED: LabTrade = {
 const CLOSED: LabTrade = {
   ...base, id: 't2', symbol: 'MC', openedAt: day(6), closedAt: day(20), entryPrice: 50, exitPrice: 53, pnl: 54, r: 1.1, risk: 40, slippage: 1, exit: 'closed', excursion: { bars: 10, adverse: 1, favourable: 4 }, changesFrom: day(18),
   plan: { ...PLAN, placedAt: day(5), entry: 50, reference: 50, stop: 48, stopSource: 'placed', target: 56, targetSource: 'placed' },
-  closeTurn: { n: 7, summary: 'Momentum perdu, je sors avant le rapport.', notes: ['Clôture de MC : la cassure n’a pas tenu.'] },
+  closeTurn: { n: 7, summary: 'Momentum lost, out before the report.', notes: ['Closing MC: the breakout did not hold.'] },
   steps: [
     { kind: 'placed', at: day(5), orderType: 'LMT', price: 50, qty: 20, stop: 48, stopSource: 'placed', target: 56, targetSource: 'placed' },
     { kind: 'fill', at: day(6), role: 'entry', close: false, orderType: 'LMT', orderPrice: 50, qty: 20, price: 50, commission: 3, slippage: 0, gap: false, partial: false, add: false },
@@ -52,15 +52,15 @@ describe('the lab trades', () => {
 
   it('lists each trade with its initial stop, its risk and why it left, the rebuilt and the missing said as such', () => {
     render(<TradesBlock run={RUN} trades={[STOPPED, CLOSED, UNKNOWN]} sessions={sessions} />);
-    for (const name of ['Stop initial', 'Risque', 'Raison']) expect(screen.getByRole('columnheader', { name })).toBeTruthy();
+    for (const name of ['Initial stop', 'Risk', 'Reason']) expect(screen.getByRole('columnheader', { name })).toBeTruthy();
     const stopped = screen.getByRole('button', { name: 'AIR' }).closest('tr')!;
-    expect(stopped.textContent).toMatch(/reconstitué95,001 %103,90Stop/);
-    expect(within(stopped).getByText('reconstitué').getAttribute('title')).toMatch(/avant le 12 déc\. 2026.*risque que le garde a mesuré/);
-    expect(within(screen.getByRole('button', { name: 'MC' }).closest('tr')!).queryByText('reconstitué')).toBeNull();
-    expect(within(screen.getByRole('button', { name: 'MC' }).closest('tr')!).getByText('Clôturé').getAttribute('title')).toMatch(/Clôturé par Hermes/);
+    expect(stopped.textContent).toMatch(/rebuilt95\.001%103\.90Stop/);
+    expect(within(stopped).getByText('rebuilt').getAttribute('title')).toMatch(/before Dec 12, 2026.*risk the guard measured/);
+    expect(within(screen.getByRole('button', { name: 'MC' }).closest('tr')!).queryByText('rebuilt')).toBeNull();
+    expect(within(screen.getByRole('button', { name: 'MC' }).closest('tr')!).getByText('Closed').getAttribute('title')).toMatch(/Closed by Hermes: a market order he sent\./);
     const unknown = screen.getByRole('button', { name: 'OR' }).closest('tr')!;
-    expect(within(unknown).getAllByTitle(/L’ordre d’entrée de ce trade n’est pas dans le registre/)).toHaveLength(2);
-    expect(within(unknown).getByText('Ouvert')).toBeTruthy();
+    expect(within(unknown).getAllByTitle(/This trade’s entry order is not in the ledger: no plan, no thesis\./)).toHaveLength(2);
+    expect(within(unknown).getByText('Opened')).toBeTruthy();
   });
 
   it('opens a trade in full: its plan and how its size follows from the risk, its management, its exit and its result', () => {
@@ -69,54 +69,54 @@ describe('the lab trades', () => {
     const dialog = screen.getByRole('dialog', { name: 'Trade AIR' });
     const text = dialog.textContent!;
     // The plan: the order, the stop rebuilt and why, the target, the risk in % and in money, the size worked out.
-    expect(text).toContain('Limite 100,00');
-    expect(text).toMatch(/Stop initial95,00reconstitué5,00 de l’entrée, 5 %/);
-    expect(text).toMatch(/Objectif initial115,00reconstituéà 3,0 R du risque/);
-    expect(text).toMatch(/1 % de la NAV, soit 100\s€/);
-    expect(text).toMatch(/⌊ 1 % × 10\s000\s€ ÷ 5,00 ⌋ = 20/);
-    expect(text).toContain('Retour sur la moyenne 20 après un repli calme.');
-    expect(text).toContain('Clôture sous 95.');
+    expect(text).toContain('Limit 100.00');
+    expect(text).toMatch(/Initial stop95\.00rebuilt5\.00 from the entry, 5%/);
+    expect(text).toMatch(/Initial target115\.00rebuilt3\.0 R from the entry/);
+    expect(text).toMatch(/1% of the NAV, that is €100/);
+    expect(text).toMatch(/⌊ 1% × €10,000 ÷ 5\.00 ⌋ = 20/);
+    expect(text).toContain('Back to the 20-day average after a quiet pullback.');
+    expect(text).toContain('Close below 95.');
     // The management, dated: the trailed stop, then the stop hit with its tick of slippage.
-    expect(text).toContain('Stop déplacé : 95,00 → 104,00');
-    expect(text).toContain('Stop touché : vente 20 à 103,90');
-    expect(text).toContain('glissement 0,10 par action');
-    expect(text).toContain('Chaque déplacement et chaque annulation de Hermes est gardé avec sa séance.');
+    expect(text).toContain('Stop moved: 95.00 → 104.00');
+    expect(text).toContain('Stopped out: sell 20 at 103.90');
+    expect(text).toContain('slippage 0.10 per share');
+    expect(text).toContain('Each move and each cancel by Hermes is kept with its session.');
     // The result: net of commissions, the slippage said to be in the prices, R and the excursions with how.
-    expect(text).toMatch(/6\s€ de commissions déduites ; 2\s€ de glissement, déjà dans les prix d’exécution\./);
-    expect(text).toMatch(/1 R = 100\s€ : de l’entrée moyenne au stop prévu, pour 20 actions\. R du schéma : distance de prix ; résultat : net des commissions\./);
-    expect(text).toMatch(/Pire : -0,6 R · -3,00 · -3 %/);
-    expect(text).toMatch(/Meilleur : \+1,8 R · 9,00 · \+9 %/);
-    expect(text).toContain('l’ordre des prix dans la journée n’est pas connu');
+    expect(text).toMatch(/€6 of commissions deducted; €2 of slippage, already in the fill prices\./);
+    expect(text).toMatch(/1 R = €100: from the average entry to the planned stop, for 20 shares\. R on the plan: price distance; result: net of commissions\./);
+    expect(text).toMatch(/Worst: -0\.6 R · -3\.00 · -3%/);
+    expect(text).toMatch(/Best: \+1\.8 R · 9\.00 · \+9%/);
+    expect(text).toContain('A bar counts whole, before the fill as after: the order of prices within the day is not known.');
 
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Sur son graphique' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'On its chart' }));
     expect(within(dialog).getByTestId('lab-chart').textContent).toBe('t1');
-    expect(dialog.textContent).toContain('Les tracés de Hermes liés à ce trade ont été effacés à sa clôture');
+    expect(dialog.textContent).toContain('Hermes’ drawings tied to this trade were erased at its close');
   });
 
   it('shows a move it knows only by its result undated, and the note Hermes wrote in the turn he closed the trade', () => {
     render(<TradesBlock run={RUN} trades={[STOPPED, CLOSED, UNKNOWN]} sessions={sessions} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Graphique du trade MC' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Chart of the MC trade' }));
     const dialog = screen.getByRole('dialog', { name: 'Trade MC' });
     expect(within(dialog).getByTestId('lab-chart').textContent).toBe('t2');
-    fireEvent.click(within(dialog).getByRole('radio', { name: 'Le trade en entier' }));
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'The whole trade' }));
     const text = dialog.textContent!;
-    expect(text).toMatch(/date inconnueStop déplacé : 48,00 → 50,00Date non enregistrée/);
-    expect(text).toMatch(/Les changements d’ordres de ce trade ne sont gardés que depuis le 18 mars 2024 à l’horloge du run/);
-    expect(text).toContain('Hermes demande la clôture au marché, à l’ouverture suivante');
-    expect(text).toContain('Clôture exécutée à l’ouverture : vente 20 à 53,00');
-    expect(text).toContain('Écrit par Hermes au tour 7, celui où il a envoyé la clôture :');
-    expect(text).toContain('Momentum perdu, je sors avant le rapport.');
-    expect(text).toContain('la cassure n’a pas tenu');
-    expect(text).not.toContain('reconstitué');
+    expect(text).toMatch(/date unknownStop moved: 48\.00 → 50\.00Date not recorded/);
+    expect(text).toMatch(/This trade’s order changes are kept only since Mar 18, 2024/);
+    expect(text).toContain('Hermes asks for a market close, at the next open');
+    expect(text).toContain('Close filled at the open: sell 20 at 53.00');
+    expect(text).toContain('Written by Hermes at turn 7, the one where he sent the close:');
+    expect(text).toContain('Momentum lost, out before the report.');
+    expect(text).toContain('the breakout did not hold');
+    expect(text).not.toContain('rebuilt');
   });
 
   it('says what it cannot know of a trade whose entry order is missing, never an estimate', () => {
     render(<TradesBlock run={RUN} trades={[UNKNOWN]} sessions={sessions} />);
     fireEvent.click(screen.getByRole('button', { name: 'OR' }));
     const text = screen.getByRole('dialog', { name: 'Trade OR' }).textContent!;
-    expect(text).toContain('L’ordre d’entrée de ce trade n’est pas dans le registre : ni plan, ni thèse.');
-    expect(text).toContain('Aucune bougie du run entre l’entrée et la sortie, ou une entrée inconnue.');
-    expect(text).toContain('Sans stop prévu connu, pas de R.');
-    expect(text).toContain('Horloge du run : position encore ouverte.');
+    expect(text).toContain('This trade’s entry order is not in the ledger: no plan, no thesis.');
+    expect(text).toContain('No bar of the run between the entry and the exit, or an unknown entry.');
+    expect(text).toContain('No known planned stop, no R.');
+    expect(text).toContain('Run clock: position still open.');
   });
 });

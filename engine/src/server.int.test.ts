@@ -62,7 +62,7 @@ describe('live quotes', () => {
     const quoted: string[][] = [];
     const broker = Object.assign(new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), { quoteOnly: (symbols: ReadonlySet<string>) => quoted.push([...symbols].sort()) });
     const lists = createWatchlistStore(db);
-    lists.seed('Semi-conducteurs', [{ symbol: 'MSFT', currency: 'USD', primaryExchange: 'NASDAQ' }]);
+    lists.seed('Semiconductors', [{ symbol: 'MSFT', currency: 'USD', primaryExchange: 'NASDAQ' }]);
     const id = lists.all()[0]!.id;
     const server = serverOn(broker, db);
     await server.listen({ host: '127.0.0.1', port: 0 });
@@ -117,7 +117,7 @@ describe('GET /api/bars', () => {
 describe('watchlists', () => {
   const lists = async () => (await app.inject(API.watchlists)).json<WatchlistsState>();
   const firstList = async () => {
-    createWatchlistStore(db).seed('Liste principale', [{ symbol: 'AIR', currency: 'EUR', primaryExchange: 'Euronext' }]);
+    createWatchlistStore(db).seed('Main list', [{ symbol: 'AIR', currency: 'EUR', primaryExchange: 'Euronext' }]);
     return (await lists()).watchlists[0]!.id;
   };
 
@@ -180,7 +180,7 @@ describe('watchlists', () => {
     const created = (await app.inject({ method: 'POST', url: API.watchlists, payload: { name: 'Europe' } })).json<WatchlistsState>();
     const europe = created.watchlists[1]!.id;
     await app.inject({ method: 'PATCH', url: `${API.watchlists}/${europe}`, payload: { name: 'Zone euro' } });
-    expect((await lists()).watchlists.map((l) => l.name)).toEqual(['Liste principale', 'Zone euro']);
+    expect((await lists()).watchlists.map((l) => l.name)).toEqual(['Main list', 'Zone euro']);
     expect((await app.inject({ method: 'POST', url: API.watchlists, payload: { name: ' ' } })).statusCode).toBe(400);
 
     expect((await app.inject({ method: 'DELETE', url: `${API.watchlists}/${europe}` })).statusCode).toBe(200);
@@ -236,19 +236,19 @@ describe('POST /api/orders', () => {
   it('rejects a price off the tick grid', async () => {
     const response = await post(airbusOrder({ entry: 152.01 }));
     expect(response.statusCode).toBe(400);
-    expect(response.json().error).toBe("L'entrée n'est pas sur le pas de cotation (0.02).");
+    expect(response.json().error).toBe("The entry is not on the tick size (0.02).");
   });
 
   it('rejects an incoherent plan with a readable message', async () => {
     const response = await post(airbusOrder({ stop: 155 }));
     expect(response.statusCode).toBe(400);
-    expect(response.json().error).toBe("Le stop doit être sous l'entrée.");
+    expect(response.json().error).toBe("The stop must be below the entry.");
   });
 
   it('answers in French when the decision is incomplete', async () => {
-    const response = await post(airbusOrder({ decision: { thesis: 'ok', invalidation: 'Retour sous 149' } }));
+    const response = await post(airbusOrder({ decision: { thesis: 'ok', invalidation: 'Back below 149' } }));
     expect(response.statusCode).toBe(400);
-    expect(response.json().error).toBe('Écris pourquoi tu prends ce trade.');
+    expect(response.json().error).toBe('Write why you take this trade.');
   });
 });
 
@@ -292,7 +292,7 @@ describe('POST /api/orders when things go wrong', () => {
     const failed = await post(order, server);
     expect(failed.statusCode).toBe(503);
     expect(failed.json().error).toBe(
-      "Le courtier n'a pas confirmé l'ordre (connexion perdue). Il est peut-être parti : renvoie le même ordre, il ne sera pas doublé.",
+      "The broker did not confirm the order (connection lost). It may have been sent: resend the same order, it will not be placed twice.",
     );
     const resent = await post(order, server);
     expect(resent.statusCode).toBe(200);
@@ -334,16 +334,16 @@ describe('/api/limits', () => {
   it('serves the engine defaults until the trader changes one, with a reason the journal keeps', async () => {
     expect((await app.inject(API.limits)).json().limits).toEqual(DEFAULT_LIMIT_CONFIG.limits);
 
-    const changed = await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'Une seule idée par jour cette semaine' });
+    const changed = await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'One idea a day this week' });
     expect(changed.json().limits.TRADES_PER_DAY).toBe(1);
     expect((await app.inject(API.limitChanges)).json()).toEqual([
-      { kind: 'TRADES_PER_DAY', value: 1, reason: 'Une seule idée par jour cette semaine', at: SIMULATED_NOW + 60_000 },
+      { kind: 'TRADES_PER_DAY', value: 1, reason: 'One idea a day this week', at: SIMULATED_NOW + 60_000 },
     ]);
     expect(() => db.prepare('DELETE FROM risk_limit_change').run()).toThrow('insert-only');
   });
 
   it('checks the next order against the changed limit', async () => {
-    await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'Une seule idée par jour cette semaine' });
+    await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'One idea a day this week' });
     expect((await post(airbusOrder())).statusCode).toBe(200);
     // Small enough for the stock's share to stay under its limit with the first one waiting.
     const second = (await post(airbusOrder({ qty: 10 }))).json<OrderPlaced>();
@@ -352,17 +352,17 @@ describe('/api/limits', () => {
 
   it('turns the day lock on with a reason the journal keeps: past the day, a new entry is refused, an exit and a cancel go; the month of observation lifts it', async () => {
     const simple = (order: object) => app.inject({ method: 'POST', url: API.orders, payload: { kind: 'simple', clientOrderId: crypto.randomUUID(), mode: 'paper', ...order } });
-    await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'Une seule idée par jour cette semaine' });
+    await change({ kind: 'TRADES_PER_DAY', value: 1, reason: 'One idea a day this week' });
     // Off by default: the day's one trade done, another still leaves, a warning.
     expect((await app.inject(API.limits)).json().dayLock).toBe(false);
     expect((await post(airbusOrder())).statusCode).toBe(200);
     expect((await post(airbusOrder({ qty: 10 }))).statusCode).toBe(200);
 
-    expect((await change({ kind: 'DAY_LOCK', value: 1, reason: 'Je m’arrête quand la journée est faite' })).json().dayLock).toBe(true);
-    expect((await app.inject(API.limitChanges)).json()[0]).toEqual({ kind: 'DAY_LOCK', value: 1, reason: 'Je m’arrête quand la journée est faite', at: SIMULATED_NOW + 60_000 });
+    expect((await change({ kind: 'DAY_LOCK', value: 1, reason: 'I stop when the day is done' })).json().dayLock).toBe(true);
+    expect((await app.inject(API.limitChanges)).json()[0]).toEqual({ kind: 'DAY_LOCK', value: 1, reason: 'I stop when the day is done', at: SIMULATED_NOW + 60_000 });
     const refused = await post(airbusOrder({ qty: 10 }));
     expect(refused.statusCode).toBe(409);
-    expect(refused.json().error).toMatch(/^Verrou du jour \(limite de 1 trade par jour atteinte\) : aucun nouvel ordre d’entrée avant minuit/);
+    expect(refused.json().error).toMatch(/^Day lock \(limit of 1 trade a day reached\): no new entry order before midnight/);
     // An order alone that adds to the long of AIR is an entry too; one that buys back the short of SAN is an exit.
     expect((await simple({ symbol: 'AIR', action: 'BUY', orderType: 'LMT', price: 150, qty: 10 })).statusCode).toBe(409);
     expect((await simple({ symbol: 'SAN', action: 'BUY', orderType: 'LMT', price: 88, qty: 30 })).statusCode).toBe(200);
@@ -383,11 +383,11 @@ describe('/api/limits', () => {
     let now = SIMULATED_NOW + 7 * 3_600_000;
     const server = buildServer({ ...createDesk(db, broker, () => now), allowedHosts: new Set(['localhost']), logger: false });
     try {
-      await server.inject({ method: 'PUT', url: API.limits, payload: { kind: 'DAY_LOCK', value: 1, reason: 'Je m’arrête quand la journée est faite' } });
+      await server.inject({ method: 'PUT', url: API.limits, payload: { kind: 'DAY_LOCK', value: 1, reason: 'I stop when the day is done' } });
       // 23:00 in Paris: 2,1 % of the capital lost, past the 1,5 % limit.
       const refused = await post(airbusOrder(), server);
       expect(refused.statusCode).toBe(409);
-      expect(refused.json().error).toMatch(/^Verrou du jour \(perte du jour de 2,07\s%/);
+      expect(refused.json().error).toMatch(/^Day lock \(day loss of 2\.07%/);
       now += 2 * 3_600_000;
       expect((await post(airbusOrder(), server)).statusCode).toBe(200);
     } finally {
@@ -398,14 +398,14 @@ describe('/api/limits', () => {
   it('refuses a change without a reason or a value that makes no sense', async () => {
     const noReason = await change({ kind: 'DAY_LOSS_PCT', value: 2, reason: '' });
     expect(noReason.statusCode).toBe(400);
-    expect(noReason.json().error).toBe('Écris pourquoi tu changes cette limite.');
-    expect((await change({ kind: 'TRADES_PER_DAY', value: 1.5, reason: 'Essai de valeur' })).statusCode).toBe(400);
-    expect((await change({ kind: 'DAY_LOSS_PCT', value: -1, reason: 'Essai de valeur' })).statusCode).toBe(400);
-    expect((await change({ kind: 'NOTHING', value: 1, reason: 'Essai de valeur' })).statusCode).toBe(400);
+    expect(noReason.json().error).toBe('Write why you change this limit.');
+    expect((await change({ kind: 'TRADES_PER_DAY', value: 1.5, reason: 'Value test' })).statusCode).toBe(400);
+    expect((await change({ kind: 'DAY_LOSS_PCT', value: -1, reason: 'Value test' })).statusCode).toBe(400);
+    expect((await change({ kind: 'NOTHING', value: 1, reason: 'Value test' })).statusCode).toBe(400);
     // The lock is on or off; a limit never zero.
-    expect((await change({ kind: 'DAY_LOCK', value: 2, reason: 'Essai de valeur' })).statusCode).toBe(400);
-    expect((await change({ kind: 'DAY_LOCK', value: 0, reason: '' })).json().error).toBe('Écris pourquoi tu changes cette limite.');
-    expect((await change({ kind: 'DAY_LOSS_PCT', value: 0, reason: 'Essai de valeur' })).statusCode).toBe(400);
+    expect((await change({ kind: 'DAY_LOCK', value: 2, reason: 'Value test' })).statusCode).toBe(400);
+    expect((await change({ kind: 'DAY_LOCK', value: 0, reason: '' })).json().error).toBe('Write why you change this limit.');
+    expect((await change({ kind: 'DAY_LOSS_PCT', value: 0, reason: 'Value test' })).statusCode).toBe(400);
     expect(() => db.prepare("INSERT INTO risk_limit_change (kind, value, reason, at) VALUES ('DAY_LOSS_PCT', 0, 'x', 0)").run()).toThrow(/CHECK/);
   });
 });
@@ -432,14 +432,14 @@ describe('changing pending orders', () => {
     expect(legs().find((o) => o.role === 'stop')?.price).toBe(150);
     const offTick = await reprice('SIM-1-AIR-stop', 150.01);
     expect(offTick.statusCode).toBe(400);
-    expect(offTick.json().error).toBe("Ce prix n'est pas sur le pas de cotation (0.02).");
+    expect(offTick.json().error).toBe("This price is not on the tick size (0.02).");
     expect(changes()).toEqual([{ id: 'SIM-1-AIR-stop', change: 'price', price: 150, error: null }]);
   });
 
   it('leaves alone the orders sent from elsewhere and answers for an order that is gone', async () => {
     const fromTws = await cancel('SIM-AAPL-STOP');
     expect(fromTws.statusCode).toBe(403);
-    expect(fromTws.json().error).toBe('Ordre passé hors du poste : change-le là où il a été passé (TWS, mobile, TradingView).');
+    expect(fromTws.json().error).toBe('Order placed outside the desk: change it where it was placed (TWS, mobile, TradingView).');
     expect((await reprice('SIM-AAPL-STOP', 179)).statusCode).toBe(403);
     expect((await cancel('SIM-404')).statusCode).toBe(404);
     expect(changes()).toEqual([]);
@@ -492,7 +492,7 @@ describe('GET /api/trades', () => {
       entryPrice: 152,
       exitPrice: 158,
       pnl: 240 - 4,
-      decision: { thesis: 'Cassure du range hebdo', stop: 149, target: 160 },
+      decision: { thesis: 'Weekly range breakout', stop: 149, target: 160 },
     });
     // Risk to the planned stop: (152 − 149) × 40 = 120
     expect(trade!.r).toBeCloseTo(236 / 120);
@@ -505,11 +505,11 @@ describe('GET /api/trades', () => {
     const tag = (payload: object, id = 'e1') => app.inject({ method: 'PATCH', url: `${API.trades}/${id}`, payload });
     createExecutionStore(db).record([fill('e1', 'BUY', 152, order.clientOrderId), fill('e1-exit', 'SELL', 158, null)]);
     expect((await app.inject(API.trades)).json<TradeSummary[]>()[0]).toMatchObject({ id: 'e1', setup: 'breakout', mistakes: [], decision: { setup: 'breakout' } });
-    expect((await tag({ setup: 'pullback' })).json()).toEqual({ error: 'Ce trade garde le setup choisi dans le ticket.' });
+    expect((await tag({ setup: 'pullback' })).json()).toEqual({ error: 'This trade keeps the setup picked in the ticket.' });
     expect((await tag({ mistakes: ['moved-stop', 'early-exit'] })).json()).toMatchObject({ id: 'e1', setup: 'breakout', mistakes: ['moved-stop', 'early-exit'] });
     expect((await tag({ mistakes: ['moved-stop'] })).json()).toMatchObject({ mistakes: ['moved-stop'] });
     expect((await tag({ mistakes: [] }, 'nope')).statusCode).toBe(404);
-    expect((await tag({ mistakes: ['Pas un id'] })).statusCode).toBe(400);
+    expect((await tag({ mistakes: ['Not an id'] })).statusCode).toBe(400);
   });
 
   it("serves a stock's orders at their execution price, held or not", async () => {
@@ -543,13 +543,13 @@ describe('/api/drawing-sets', () => {
 
   it("saves a stock's drawings under a name, applies them again scaled on another stock, and removes the set", async () => {
     await app.inject({ method: 'PUT', url: `${API.drawings}/${level.id}`, payload: level });
-    const saved = await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'Mes niveaux', symbol: 'AIR', lastPrice: 150 } });
+    const saved = await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'My levels', symbol: 'AIR', lastPrice: 150 } });
     expect(saved.statusCode, saved.body).toBe(201);
-    expect(saved.json<DrawingSet>()).toMatchObject({ name: 'Mes niveaux', symbol: 'AIR', count: 1, lastPrice: 150 });
+    expect(saved.json<DrawingSet>()).toMatchObject({ name: 'My levels', symbol: 'AIR', count: 1, lastPrice: 150 });
     // Saved again under the same name, in another case: replaced, not doubled. No drawing on the stock: refused.
-    await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'mes niveaux', symbol: 'AIR', lastPrice: 150 } });
-    expect(await sets()).toMatchObject([{ name: 'mes niveaux', count: 1 }]);
-    expect((await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'Rien', symbol: 'TTE', lastPrice: null } })).statusCode).toBe(409);
+    await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'my levels', symbol: 'AIR', lastPrice: 150 } });
+    expect(await sets()).toMatchObject([{ name: 'my levels', count: 1 }]);
+    expect((await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'Nothing', symbol: 'TTE', lastPrice: null } })).statusCode).toBe(409);
     // Applied on TTE at twice the price: a new drawing of its own, named as it was, at 300.
     const id = (await sets())[0]!.id;
     const applied = await app.inject({ method: 'POST', url: `${API.drawingSets}/${id}/apply`, payload: { symbol: 'TTE', scale: 2 } });
@@ -563,23 +563,23 @@ describe('/api/drawing-sets', () => {
     expect(again.json()).toEqual({ count: 1, skipped: 0, removed: [onTte[0]!.id] });
     expect((await app.inject(`${API.drawings}?symbol=TTE`)).json<Drawing[]>()).toHaveLength(1);
     // Another set applied on the stock replaces the first one's drawings; the trader's own drawing stays.
-    const own = { ...level, id: 'a0a0a0a0-0000-4000-8000-00000000aa01', symbol: 'TTE', points: [{ timestamp: SIMULATED_NOW, value: 10 }], name: 'À moi' };
+    const own = { ...level, id: 'a0a0a0a0-0000-4000-8000-00000000aa01', symbol: 'TTE', points: [{ timestamp: SIMULATED_NOW, value: 10 }], name: 'Mine' };
     await app.inject({ method: 'PUT', url: `${API.drawings}/${own.id}`, payload: own });
     await app.inject({ method: 'PUT', url: `${API.drawings}/${level.id}`, payload: { ...level, points: [{ timestamp: SIMULATED_NOW, value: 160 }] } });
-    await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'Autre', symbol: 'AIR', lastPrice: 150 } });
-    const other = (await sets()).find((s) => s.name === 'Autre')!;
+    await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'Other', symbol: 'AIR', lastPrice: 150 } });
+    const other = (await sets()).find((s) => s.name === 'Other')!;
     const replaced = await app.inject({ method: 'POST', url: `${API.drawingSets}/${other.id}/apply`, payload: { symbol: 'TTE', scale: 1 } });
     expect(replaced.json()).toMatchObject({ count: 1, removed: [expect.any(String)] });
     const afterwards = (await app.inject(`${API.drawings}?symbol=TTE`)).json<Drawing[]>();
-    expect(afterwards.map((d) => [d.name, d.points[0]!.value, d.set ?? null])).toEqual([['À moi', 10, null], ['Support', 160, other.id]]);
+    expect(afterwards.map((d) => [d.name, d.points[0]!.value, d.set ?? null])).toEqual([['Mine', 10, null], ['Support', 160, other.id]]);
     // A copy a set of the stock left before the sets were marked (no set on it) goes too, known by its place.
-    await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'Sur TTE', symbol: 'TTE', lastPrice: 100 } });
-    const onTteSet = (await sets()).find((s) => s.name === 'Sur TTE')!;
+    await app.inject({ method: 'POST', url: API.drawingSets, payload: { name: 'On TTE', symbol: 'TTE', lastPrice: 100 } });
+    const onTteSet = (await sets()).find((s) => s.name === 'On TTE')!;
     const legacy = { ...level, id: 'a0a0a0a0-0000-4000-8000-00000000aa02', symbol: 'TTE', points: [{ timestamp: SIMULATED_NOW, value: 160 }], name: 'Support' };
     await app.inject({ method: 'PUT', url: `${API.drawings}/${legacy.id}`, payload: legacy });
     const once = await app.inject({ method: 'POST', url: `${API.drawingSets}/${onTteSet.id}/apply`, payload: { symbol: 'TTE', scale: 1 } });
     expect(once.json()).toMatchObject({ count: 2, removed: expect.arrayContaining([legacy.id]) });
-    expect((await app.inject(`${API.drawings}?symbol=TTE`)).json<Drawing[]>().map((d) => [d.name, d.points[0]!.value])).toEqual([['À moi', 10], ['Support', 160]]);
+    expect((await app.inject(`${API.drawings}?symbol=TTE`)).json<Drawing[]>().map((d) => [d.name, d.points[0]!.value])).toEqual([['Mine', 10], ['Support', 160]]);
     await app.inject({ method: 'DELETE', url: `${API.drawingSets}/${onTteSet.id}` });
     await app.inject({ method: 'DELETE', url: `${API.drawingSets}/${other.id}` });
     await app.inject({ method: 'DELETE', url: `${API.drawingSets}/${id}` });
@@ -687,11 +687,11 @@ describe('trades placed without a decision', () => {
     // Airbus, still held: no mistake on a trade before its close.
     createExecutionStore(db).record([{ execId: 'tws-air', permId: 9, orderRef: null, symbol: 'AIR', currency: 'EUR', side: 'BUY', qty: 30, price: 150, executedAt: SIMULATED_NOW, fxToBase: 1, commission: 3 }]);
     const held = await app.inject({ method: 'PATCH', url: `${API.trades}/tws-air`, payload: { mistakes: ['fomo'] } });
-    expect(held.json()).toEqual({ error: 'Les erreurs se notent sur un trade clôturé.' });
+    expect(held.json()).toEqual({ error: 'Mistakes are tagged on a closed trade.' });
   });
 
   it('keeps the trader\'s own rules adopted, and lets a proposal be adopted or rejected once', async () => {
-    const added = await app.inject({ method: 'POST', url: API.rules, payload: { text: 'Pas plus de 3 trades par jour' } });
+    const added = await app.inject({ method: 'POST', url: API.rules, payload: { text: 'No more than 3 trades a day' } });
     expect(added.statusCode).toBe(201);
     expect(added.json<TradingRule[]>()).toMatchObject([{ status: 'adopted', author: 'trader' }]);
     expect((await app.inject({ method: 'POST', url: API.rules, payload: { text: '' } })).statusCode).toBe(400);
@@ -723,16 +723,16 @@ describe('IB Gateway window', () => {
     expect(refused.body).not.toContain('vnc-secret');
     await open.close();
 
-    setDeskPassword(authPath, 'mot de passe du poste');
+    setDeskPassword(authPath, 'the desk’s password');
     const guarded = screenOf(createDeskAuth(authPath, Date.now));
     expect((await guarded.inject({ url: API.gatewayScreenPassword })).statusCode).toBe(401);
-    const login = await guarded.inject({ method: 'POST', url: API.session, payload: { password: 'mot de passe du poste' } });
+    const login = await guarded.inject({ method: 'POST', url: API.session, payload: { password: 'the desk’s password' } });
     const cookie = String(login.headers['set-cookie']).split(';')[0]!;
     const served = await guarded.inject({ url: API.gatewayScreenPassword, headers: { cookie } });
     expect(served.json()).toEqual({ password: 'vnc-secret' });
     // Over plain http on the machine the cookie cannot be Secure; through an HTTPS tunnel or proxy it is.
     expect(String(login.headers['set-cookie'])).not.toContain('Secure');
-    const viaTunnel = await guarded.inject({ method: 'POST', url: API.session, payload: { password: 'mot de passe du poste' }, headers: { 'x-forwarded-proto': 'https' } });
+    const viaTunnel = await guarded.inject({ method: 'POST', url: API.session, payload: { password: 'the desk’s password' }, headers: { 'x-forwarded-proto': 'https' } });
     expect(String(viaTunnel.headers['set-cookie'])).toMatch(/; HttpOnly; SameSite=Strict; .*; Secure$/);
     const closed = await guarded.inject({ method: 'DELETE', url: API.session, headers: { cookie } });
     expect(String(closed.headers['set-cookie'])).toContain('Max-Age=0');
@@ -775,7 +775,7 @@ describe('Hermes settings', () => {
   it('shows a new MCP token once, keeps only whether secrets are set, and refuses an address open to every interface', async () => {
     const wide = await app.inject({ method: 'PUT', url: API.hermesSettings, payload: { ...settings, mcpHost: '0.0.0.0' } });
     expect(wide.statusCode).toBe(400);
-    expect(wide.json<{ error: string }>().error).toContain('adresse précise');
+    expect(wide.json<{ error: string }>().error).toContain('Pick a specific address: 0.0.0.0 would open the desk to the whole network.');
 
     const saved = await app.inject({ method: 'PUT', url: API.hermesSettings, payload: settings });
     expect(saved.json()).toMatchObject({ mcp: { enabled: true, tokenSet: false, status: { state: 'off' } } });
@@ -828,6 +828,6 @@ describe('two stops made one', () => {
     const merge = (id: string, payload: object) => app.inject({ method: 'POST', url: `${API.orders}/${id}/merge`, payload });
     expect((await merge('gone', {})).statusCode).toBe(400);
     const missing = await merge('gone', { into: 'gone-too' });
-    expect([missing.statusCode, missing.json().error]).toEqual([404, 'Ordre introuvable : il vient peut-être d\'être exécuté ou annulé.']);
+    expect([missing.statusCode, missing.json().error]).toEqual([404, 'Order not found: it may just have filled or been cancelled.']);
   });
 });

@@ -54,7 +54,7 @@ describe('the Simulation’s US ISINs', () => {
     expect([await isins.resolve('PLTR'), await isins.resolve('SNOW')]).toEqual([null, null]);
     expect(refusing).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenCalledOnce();
-    expect(log.mock.calls[0]![0]).toMatch(/Eulerpool refuse sa recherche \(403\)/);
+    expect(log.mock.calls[0]![0]).toMatch(/Eulerpool refuses its search \(403\)/);
 
     const failing = answering(503, null);
     const later = createUsIsins({ file: file(), key: () => 'k', fetcher: failing as unknown as typeof fetch, log: vi.fn() });

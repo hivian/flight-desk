@@ -48,7 +48,7 @@ import { CANCELLED_STATUSES, INACTIVE_STATUS,
   type HeldPosition,
   type RawOrder,
   positionsAfter, textOf } from './ibkr-mapping.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { marketContextOf } from './ibkr-context.ts';
 import type { MarketContext } from '../../../shared/market-context.ts';
 import { deskDay, zonedParts } from '../../../shared/time.ts';
@@ -146,7 +146,7 @@ const ASKED_RATE_MS = 60 * 60_000;
 const NOT_TRADED = new Set(['CORPACT', 'VALUE']);
 // IBKR answers one search of symbols a second: the second one waits.
 const SEARCH_PACING_MS = 1_100;
-// « XIAOMI CORP-CLASS B » → « XIAOMI CORP »: the company, whatever the share class.
+// "XIAOMI CORP-CLASS B" → "XIAOMI CORP": the company, whatever the share class.
 const companyOf = (description: string) => description.split('-')[0]!.trim();
 const FALLBACK_TICK = 0.01;
 const DATES_AS_EPOCH = 2;
@@ -160,9 +160,9 @@ const PAPER_ACCOUNT_PREFIX = 'D';
 const WARNING_CODES = new Set([399, 2109]);
 const isWarning = (code: number, error: Error) => WARNING_CODES.has(code) || isNonFatalError(code, error);
 
-const NO_ANSWER = msg('IBKR ne répond pas : la passerelle a perdu sa connexion aux serveurs.');
-const NOT_CONFIRMED = msg('pas de confirmation du courtier dans le délai');
-const SCAN_REFUSED = msg('IBKR refuse ce scan ({reason}) : son scanner demande un abonnement aux données de marché de cette place.');
+const NO_ANSWER = 'IBKR does not answer: the gateway lost its connection to the servers.';
+const NOT_CONFIRMED = 'no confirmation from the broker in time';
+const SCAN_REFUSED = 'IBKR refuses this scan ({reason}): its scanner needs a market data subscription for that exchange.';
 const NO_NOTICES: ReadonlySet<number> = new Set();
 // IBKR confirms a cancellation through its error channel ("Order Canceled").
 const CANCEL_NOTICES: ReadonlySet<number> = new Set([202]);
@@ -175,7 +175,7 @@ const within = <T>(request: Promise<T>, ms: number): Promise<T> =>
   Promise.race([
     request,
     sleep(ms, undefined, { ref: false }).then((): never => {
-      throw new Error(t(NO_ANSWER));
+      throw new Error(NO_ANSWER);
     }),
   ]);
 
@@ -213,7 +213,7 @@ const ENTRY_TYPE: Record<OrderType, IbkrOrderType> = {
 // trailingPercent).
 const stopFields = (price: number, trail?: Trail): Pick<Order, 'orderType' | 'auxPrice' | 'trailStopPrice' | 'trailingPercent'> =>
   trail ? { orderType: IbkrOrderType.TRAIL, trailStopPrice: price, ...(trail.unit === 'amount' ? { auxPrice: trail.value } : { trailingPercent: trail.value }) } : { orderType: IbkrOrderType.STP, auxPrice: price };
-// An order of the desk no longer listed at IBKR: told by its type, its message being in the desk's language.
+// An order of the desk no longer listed at IBKR: told by its type.
 class OrderGone extends Error {}
 
 const isStopOrder = (o: OpenOrder) => isStopType(String(o.order.orderType));
@@ -238,8 +238,8 @@ const marketDayOf = (tracked: Tracked | undefined): MarketDay | undefined => {
 };
 const isCommodity = (contract: Contract) => contract.secType === SecType.CMDTY;
 // What IBKR's bars carry: a metal has no trade, its bars are of the middle of bid and ask; a cryptocurrency's are its
-// aggregated trades at Zero Hash's European venue. IBKR names the right one when asked another (« Expected what to show
-// is TRADES »): learned for the contract, and asked again with it.
+// aggregated trades at Zero Hash's European venue. IBKR names the right one when asked another ("Expected what to show
+// is TRADES"): learned for the contract, and asked again with it.
 const whatToShowOf = (contract: Contract) => (isCommodity(contract) ? WhatToShow.MIDPOINT : isCrypto(contract) ? WhatToShow.AGGTRADES : WhatToShow.TRADES);
 const EXPECTED_WHAT = /Expected what to show is (\w+)/;
 const learnedWhat = new Map<number, WhatToShow>();
@@ -330,7 +330,7 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
   const [detail] = root ? standardContracts(details) : crypto ? [details.find((d) => d.contract.exchange === query.primaryExch) ?? details[0]] : details;
   const found = detail?.contract;
   if (!detail || !found?.conId || !found.symbol || !found.currency || (!foreign && !isCurrency(found.currency))) {
-    throw new Error(t('Contrat introuvable ou dans une devise que le poste ne trade pas : {name}', { name: String(query.symbol ?? query.conId) }));
+    throw new Error(t('Contract not found, or in a currency the desk does not trade: {name}', { name: String(query.symbol ?? query.conId) }));
   }
   const exchange = (root || index || crypto ? found.exchange : metal ? SMART_ROUTING : found.primaryExch) ?? query.primaryExch ?? SMART_ROUTING;
   const routed = detail.validExchanges?.split(',').includes(SMART_ROUTING) ?? true;
@@ -361,7 +361,7 @@ async function track(ib: IBApiNext, query: Contract): Promise<Tracked> {
     hours: hoursOf(detail),
     instrument: {
       symbol: root ? continuousSymbol(root) : index ? indexSymbol(found.symbol) : crypto ? cryptoSymbol(found.symbol) : metal ? found.symbol : listingSymbol(found.symbol, found.currency),
-      name: root ? continuousName(root, detail.longName ?? found.symbol) : `${(detail.longName ?? found.symbol).trim()}${index ? ' (indice)' : ''}`,
+      name: root ? continuousName(root, detail.longName ?? found.symbol) : `${(detail.longName ?? found.symbol).trim()}${index ? ' (index)' : ''}`,
       currency,
       // A cryptocurrency or a metal keeps the venue its list names: the same stock, added again, is no other listing.
       exchange: crypto || metal ? (query.primaryExch ?? exchange) : exchange,
@@ -407,7 +407,7 @@ export class IbkrGateway implements BrokerGateway {
   #tracking = new Set<number>();
   #listeners = new Set<(account: BrokerAccount) => void>();
   #positions: Position[] = [];
-  // No answer yet is not « no position »: until IBKR has listed them, after each reconnection too, the open risk is unknown.
+  // No answer yet is not "no position": until IBKR has listed them, after each reconnection too, the open risk is unknown.
   #positionsKnown = false;
   #marketPrices = new Map<number, number>();
   #priceFeeds = new Map<number, Subscription>();
@@ -474,7 +474,7 @@ export class IbkrGateway implements BrokerGateway {
     );
     if ((await firstValueFrom(settled).catch(() => null)) !== ConnectionState.Connected) {
       ib.disconnect();
-      throw new Error(t('IB Gateway injoignable sur {host}:{port}.', { host, port: String(port) }));
+      throw new Error(t('IB Gateway unreachable on {host}:{port}.', { host, port: String(port) }));
     }
     // Connected, a failure from here on closes the connection: left open, it would reconnect on its own with the same
     // client id and take it from the next attempt.
@@ -482,10 +482,10 @@ export class IbkrGateway implements BrokerGateway {
     try {
       const accounts = await within(ib.getManagedAccounts(), BROKER_ANSWER_MS);
       const [accountId] = accounts;
-      if (!accountId) throw new Error(t('Aucun compte IBKR sur cette session.'));
+      if (!accountId) throw new Error('No IBKR account on this session.');
       // Its orders would go to IBKR's default account, and another account's stops would seem to guard this one's shares.
       if (accounts.length > 1) {
-        throw new Error(t('Cette session IBKR gère {count} comptes, et le poste n’en trade qu’un : connecte-toi avec un identifiant qui ne gère que celui-là.', { count: accounts.length }));
+        throw new Error(t('This IBKR session manages {count} accounts, and the desk trades only one: log in with a username that manages that one alone.', { count: accounts.length }));
       }
       // TRACKED_AT_ONCE at a time: each one waits up to QUOTE_PROBE_MS for a live quote, which never comes while IBKR
       // refuses the data.
@@ -518,7 +518,7 @@ export class IbkrGateway implements BrokerGateway {
 
   // A request sent while the gateway is away would wait for its return and pile up with the next ones: refused at once.
   #whileConnected<T>(request: () => Promise<T>, ms: number): Promise<T> {
-    return this.#summary.connected ? within(request(), ms) : Promise.reject(new Error(t(NO_ANSWER)));
+    return this.#summary.connected ? within(request(), ms) : Promise.reject(new Error(NO_ANSWER));
   }
 
   instruments(): Instrument[] {
@@ -554,7 +554,7 @@ export class IbkrGateway implements BrokerGateway {
       const { symbol, currency, primaryExch, exchange, description } = contract ?? {};
       const venue = primaryExch || exchange;
       if (!contract || !isIndex(contract) || !symbol || !venue || !isCurrency(currency)) return [];
-      return [{ symbol: indexSymbol(symbol), name: `${description ?? symbol} (indice)`, currency, exchange: venue }];
+      return [{ symbol: indexSymbol(symbol), name: `${description ?? symbol} (index)`, currency, exchange: venue }];
     });
     // A cryptocurrency and a precious metal, charted only, at the venue IBKR names for them.
     const others = found.flatMap(({ contract }) => {
@@ -752,7 +752,7 @@ export class IbkrGateway implements BrokerGateway {
       const update = await firstValueFrom(
         this.#ib.getMarketScanner({ instrument: ScanInstrument.STK, scanCode: IbkrScanCode[code], numberOfRows: SCAN_ROWS, ...SCAN_LOCATIONS[market] }).pipe(take(1), timeout(SCAN_TIMEOUT_MS)),
       ).catch((failure: unknown) => {
-        throw new Error(typeof (failure as { code?: unknown } | null)?.code === 'number' ? t(SCAN_REFUSED, { reason: textOf(failure) }) : t(NO_ANSWER));
+        throw new Error(typeof (failure as { code?: unknown } | null)?.code === 'number' ? t(SCAN_REFUSED, { reason: textOf(failure) }) : NO_ANSWER);
       });
       const ranked = [...update.all.values()].sort((a, b) => a.rank - b.rank);
       return Promise.all(
@@ -891,7 +891,7 @@ export class IbkrGateway implements BrokerGateway {
       const dead = listed.find((leg) => leg && isDead(leg));
       if (dead) {
         for (const leg of listed) if (leg && !isDead(leg)) this.#ib.cancelOrder(leg.orderId);
-        throw new OrderRefused(t('ordre refusé par le courtier ({status})', { status: String(dead.orderState.status) }));
+        throw new OrderRefused(t('order refused by the broker ({status})', { status: String(dead.orderState.status) }));
       }
       if (required.every((id) => open.some((o) => o.orderId === id))) return true;
       return orFilled && (await this.#filledQty(ids[0]!)) > 0;
@@ -904,7 +904,7 @@ export class IbkrGateway implements BrokerGateway {
 
   async #placeBracket(order: BracketOrder): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(order.symbol);
-    if (!tracked) throw new Error(t('Valeur non suivie : {symbol}', { symbol: order.symbol }));
+    if (!tracked) throw new Error(t('Stock not followed: {symbol}', { symbol: order.symbol }));
     const existing = this.#placed.get(order.ref) ?? (await this.#whileConnected(() => this.#findPlaced(order.ref), BROKER_ANSWER_MS));
     if (existing) return existing;
 
@@ -976,7 +976,7 @@ export class IbkrGateway implements BrokerGateway {
   // stop, however big. A stop on more shares than the target is two orders, the pair's and one alone for the rest.
   async #placeExitPair(order: ExitPair): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(order.symbol);
-    if (!tracked) throw new Error(t('Valeur non suivie : {symbol}', { symbol: order.symbol }));
+    if (!tracked) throw new Error(t('Stock not followed: {symbol}', { symbol: order.symbol }));
     const existing = this.#placed.get(order.ref) ?? (await this.#whileConnected(() => this.#findPlaced(order.ref), BROKER_ANSWER_MS));
     if (existing) return existing;
 
@@ -1008,7 +1008,7 @@ export class IbkrGateway implements BrokerGateway {
 
   async #placeSingle(order: SingleOrder): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(order.symbol);
-    if (!tracked) throw new Error(t('Valeur non suivie : {symbol}', { symbol: order.symbol }));
+    if (!tracked) throw new Error(t('Stock not followed: {symbol}', { symbol: order.symbol }));
     const existing = this.#placed.get(order.ref) ?? (await this.#whileConnected(() => this.#findPlaced(order.ref), BROKER_ANSWER_MS));
     if (existing) return existing;
 
@@ -1076,7 +1076,7 @@ export class IbkrGateway implements BrokerGateway {
     const open = legs.find((o) => !isDead(o));
     if (open) {
       const dead = legs.find(isDead);
-      if (dead) this.#notice(t('IBKR a refusé une partie de l’ordre {ref} ({status}) : vérifie que son stop est bien en place.', { ref: ref.slice(0, REF_SHOWN), status: String(dead.orderState.status) }));
+      if (dead) this.#notice(t('IBKR refused part of order {ref} ({status}): check that its stop is in place.', { ref: ref.slice(0, REF_SHOWN), status: String(dead.orderState.status) }));
       return { brokerOrderId: String(open.order.parentId || open.orderId) };
     }
     const executed = (await this.#ib.getExecutionDetails({ acctCode: this.#accountId })).find((e) => e.execution.orderRef === ref);
@@ -1106,7 +1106,7 @@ export class IbkrGateway implements BrokerGateway {
       await gone;
     } catch (failure) {
       // Filled before the cancel reached it ("cannot be cancelled, state: Filled"): no cancellation, said as such.
-      if (failure instanceof OrderRefused && /filled/i.test(failure.message)) throw new Error(t('Ordre exécuté avant son annulation.'), { cause: failure });
+      if (failure instanceof OrderRefused && /filled/i.test(failure.message)) throw new Error('Order filled before its cancellation.', { cause: failure });
       throw failure;
     } finally {
       // Read once more with the marks on, so the cancellation is not taken for IBKR's doing; then the marks go.
@@ -1114,7 +1114,7 @@ export class IbkrGateway implements BrokerGateway {
       for (const each of mine) this.#cancelling.delete(each);
     }
     // Gone from the list without a word of its cancellation: it may have filled first, which is no cancellation.
-    if (!cancelled && (await this.#filledToday(orderId))) throw new Error(t('Ordre exécuté avant son annulation.'));
+    if (!cancelled && (await this.#filledToday(orderId))) throw new Error('Order filled before its cancellation.');
   }
 
   closePosition(symbol: string): Promise<PlacedOrder> {
@@ -1123,10 +1123,10 @@ export class IbkrGateway implements BrokerGateway {
 
   async #closePosition(symbol: string): Promise<PlacedOrder> {
     const tracked = this.#tracked.get(symbol);
-    if (!tracked) throw new OrderRefused(t('Valeur non suivie : {symbol}', { symbol }));
+    if (!tracked) throw new OrderRefused(t('Stock not followed: {symbol}', { symbol }));
     const { conId } = tracked.contract;
     const held = () => this.#positions.find((p) => p.contract.conId === conId)?.pos ?? 0;
-    if (held() === 0) throw new OrderRefused(t('Aucune position {symbol} à clôturer.', { symbol }));
+    if (held() === 0) throw new OrderRefused(t('No {symbol} position to close.', { symbol }));
     // Its target first, its stop last: the position keeps its stop until the close is the next thing sent. Still
     // working, IBKR would count them with the close as shares to sell, and on a stock it cannot lend refuse the lot as
     // a short sale (ANT, 19 Nov. 2026). A leg that fills meanwhile (the stop hit) is no failure: the position is read
@@ -1140,24 +1140,24 @@ export class IbkrGateway implements BrokerGateway {
         const message = messageOf(failure);
         // Gone already (cancelled with its OCA sibling): nothing left to cancel.
         if (failure instanceof OrderGone) continue;
-        if (message === t('Ordre exécuté avant son annulation.')) {
+        if (message === 'Order filled before its cancellation.') {
           filledMeanwhile = true;
           continue;
         }
-        throw new OrderRefused(t("{what} de {symbol} n'a pas pu être annulé avant la clôture ({reason}) : il reste en place, rien n'est vendu.", { what: LEVEL_COPY[isStopOrder(leg) ? 'stop' : 'target'].subject, symbol, reason: message }));
+        throw new OrderRefused(t('{what} on {symbol} could not be cancelled before closing the position ({reason}): it is still in place, and nothing was sold.', { what: LEVEL_COPY[isStopOrder(leg) ? 'stop' : 'target'].subject, symbol, reason: message }));
       }
     }
     // The shares still held, after a fill during the cancels has reached the position stream.
     if (filledMeanwhile) await sleep(POSITION_SETTLE_MS);
     const qty = held();
-    if (qty === 0) throw new OrderRefused(t('{symbol} déjà soldée par son stop : rien à vendre.', { symbol }));
+    if (qty === 0) throw new OrderRefused(t('{symbol} was already closed by its stop: nothing to sell.', { symbol }));
     const orderId = await this.#nextOrderId();
     this.#lastOrderId = orderId;
     // Taken once its own fills cover the shares, or IBKR lists it filled: the position stream alone may lag, and a
     // close that filled must never be sent again.
     const done = this.#confirm([orderId], async (open) => {
       const listed = open.find((o) => o.orderId === orderId);
-      if (listed && isDead(listed)) throw new OrderRefused(t('clôture refusée par le courtier ({status})', { status: String(listed.orderState.status) }));
+      if (listed && isDead(listed)) throw new OrderRefused(t('closing refused by the broker ({status})', { status: String(listed.orderState.status) }));
       if (listed && String(listed.orderState.status) === FILLED_STATUS) return true;
       return (await this.#filledQty(orderId)) >= Math.abs(qty);
     });
@@ -1177,8 +1177,8 @@ export class IbkrGateway implements BrokerGateway {
       if (legs.length > 0) {
         this.#notice(
           failure instanceof OrderRefused
-            ? t("Clôture de {symbol} refusée après l'annulation de son stop et de son objectif : la position est sans protection, repose un stop.", { symbol })
-            : t("Clôture de {symbol} non confirmée ({reason}) : son stop et son objectif ont été annulés, vérifie la position et repose un stop.", { symbol, reason: messageOf(failure) }),
+            ? t('Closing {symbol} was refused after its stop and target were cancelled: the position is unprotected, place a new stop.', { symbol })
+            : t('Closing {symbol} was not confirmed ({reason}): its stop and target were cancelled, so check the position and place a new stop.', { symbol, reason: messageOf(failure) }),
         );
       }
       throw failure;
@@ -1230,7 +1230,7 @@ export class IbkrGateway implements BrokerGateway {
     // A trailing stop moved starts again from the new level, at the same distance.
     const trailing = order.orderType === IbkrOrderType.TRAIL;
     const stop = order.orderType === IbkrOrderType.STP || order.orderType === IbkrOrderType.STP_LMT;
-    if (!stop && !trailing && order.orderType !== IbkrOrderType.LMT) throw new Error(t('Seuls les ordres limite et stop se modifient ici ({type}).', { type: String(order.orderType) }));
+    if (!stop && !trailing && order.orderType !== IbkrOrderType.LMT) throw new Error(t('Only limit and stop orders change here ({type}).', { type: String(order.orderType) }));
     const priceOf = (o: Order) => (trailing ? o.trailStopPrice : stop ? o.auxPrice : o.lmtPrice);
     // A stop limit moved keeps its limit at the same distance from its stop.
     const limitWith = order.orderType === IbkrOrderType.STP_LMT && order.lmtPrice != null && order.auxPrice != null ? { lmtPrice: Number((order.lmtPrice + (price - order.auxPrice)).toFixed(4)) } : {};
@@ -1259,7 +1259,7 @@ export class IbkrGateway implements BrokerGateway {
   async #ownOpenOrder(id: string): Promise<OpenOrder> {
     await this.#refreshOrders();
     const found = this.#openOrders.find((o) => String(o.order.permId || o.orderId) === id && o.order.clientId === this.#clientId);
-    if (!found) throw new OrderGone(t('Ordre introuvable parmi ceux du poste : {id}', { id }));
+    if (!found) throw new OrderGone(t('Order not found among the desk’s: {id}', { id }));
     return found;
   }
 
@@ -1282,10 +1282,10 @@ export class IbkrGateway implements BrokerGateway {
         const open = await this.#whileConnected(() => this.#ib.getAllOpenOrders(), ORDER_ACK_TIMEOUT_MS);
         if (await applied(open)) return;
         const alive = open.some((o) => orderIds.includes(o.orderId) && !isDead(o));
-        if (refusal && (atOnce || (!alive && Date.now() - refusal.at >= REFUSAL_SETTLE_MS))) throw new OrderRefused(t('refusé par le courtier ({reason})', { reason: refusal.message }));
+        if (refusal && (atOnce || (!alive && Date.now() - refusal.at >= REFUSAL_SETTLE_MS))) throw new OrderRefused(t('refused by the broker ({reason})', { reason: refusal.message }));
         await sleep(ACK_POLL_MS);
       }
-      throw new Error(refusal ? `${t(NOT_CONFIRMED)} (${refusal.message})` : t(NOT_CONFIRMED));
+      throw new Error(refusal ? `${NOT_CONFIRMED} (${refusal.message})` : NOT_CONFIRMED);
     } catch (failure) {
       throw failure instanceof OrderRefused ? failure : describeIbkrFailure(failure);
     } finally {
@@ -1338,8 +1338,8 @@ export class IbkrGateway implements BrokerGateway {
       const level: PlanLevel = !o.order.parentId && !o.order.ocaGroup ? 'entry' : isStopOrder(o) ? 'stop' : 'target';
       const what = LEVEL_COPY[level].object;
       const held = this.#positions.some((p) => p.contract.conId === o.contract.conId && p.pos !== 0);
-      if (String(o.orderState.status) === INACTIVE_STATUS) this.#notice(t('IBKR a refusé {what} de {symbol} (ordre {id}).', { what, symbol, id: o.orderId }));
-      else if (held && level !== 'entry') this.#notice(t('IBKR a annulé {what} de {symbol} (ordre {id}) avec la position ouverte : vérifie sa protection.', { what, symbol, id: o.orderId }));
+      if (String(o.orderState.status) === INACTIVE_STATUS) this.#notice(t('IBKR refused {what} of {symbol} (order {id}).', { what, symbol, id: o.orderId }));
+      else if (held && level !== 'entry') this.#notice(t('IBKR cancelled {what} of {symbol} (order {id}) with the position open: check its protection.', { what, symbol, id: o.orderId }));
     }
   }
 
@@ -1369,7 +1369,7 @@ export class IbkrGateway implements BrokerGateway {
         if (this.#noticed.has(key)) continue;
         this.#noticed.add(key);
         if (held === 0) {
-          this.#notice(t('{what} de {symbol} n’a plus de position à couvrir : en s’exécutant, il en ouvrirait une. Annule-le.', { what: LEVEL_COPY[leg.role].subject, symbol }));
+          this.#notice(t('{what} on {symbol} has no position left to cover: if it fills, it would open one. Cancel it.', { what: LEVEL_COPY[leg.role].subject, symbol }));
           continue;
         }
         // With several stops, the largest is cut to what the others leave; the rest stay as they are.
@@ -1377,13 +1377,13 @@ export class IbkrGateway implements BrokerGateway {
         const largest = leg.role !== 'stop' || stops.every((o) => o.qty <= leg.qty);
         const fit = Math.max(0, held - others);
         if (!largest || fit === 0) {
-          this.#notice(t('Les stops de {symbol} couvrent plus que les {held} actions détenues : ajuste-les.', { symbol, held }));
+          this.#notice(t('The stops of {symbol} cover more than the {held} shares held: adjust them.', { symbol, held }));
           continue;
         }
         this.#ib.placeOrder(open.orderId, open.contract, this.#resubmitted(open, { totalQuantity: fit }));
         // Told once IBKR shows the cut; not taken, the next pass tries again.
         void this.#confirm([open.orderId], (listed) => listed.some((o) => o.orderId === open.orderId && Number(o.order.totalQuantity) === fit)).then(
-          () => this.#notice(t('{what} de {symbol} ramené à {held} actions : l’entrée ne s’est exécutée qu’en partie.', { what: LEVEL_COPY[leg.role].label, symbol, held: fit })),
+          () => this.#notice(t('{what} on {symbol} reduced to {held} shares: the entry only filled in part.', { what: LEVEL_COPY[leg.role].label, symbol, held: fit })),
           () => this.#noticed.delete(key),
         );
       }

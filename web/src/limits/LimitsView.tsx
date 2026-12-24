@@ -11,34 +11,34 @@ import { useEngineData } from '../use-engine.ts';
 import { ObservationBanner, ObservationSection } from './ObservationPanel.tsx';
 import { ProcessRules } from './ProcessRules.tsx';
 import { JournalTagsEditor } from './JournalTagsEditor.tsx';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
-const LIMIT_HELP: Record<LimitKind, string> = translated({
-  TRADE_RISK_PCT: msg("Ce qu'un trade peut perdre si son stop est touché, en % du capital."),
-  POSITION_PCT: msg("Taille d'une seule position, en % du capital."),
-  DAY_LOSS_PCT: msg('Perte du jour depuis minuit, heure du poste, plus ce que ce trade peut perdre, en % du capital.'),
-  TRADES_PER_DAY: msg("Ordres envoyés aujourd'hui, celui-ci compris."),
-  MARGIN_CUSHION_PCT: msg("Réserve de marge minimale pour ouvrir un trade, mesurée avant l'ordre."),
-});
+const LIMIT_HELP: Record<LimitKind, string> = {
+  TRADE_RISK_PCT: 'What a trade can lose if its stop is hit, in % of equity.',
+  POSITION_PCT: 'Size of a single position, in % of equity.',
+  DAY_LOSS_PCT: 'Day loss since midnight, desk time, plus what this trade can lose, in % of equity.',
+  TRADES_PER_DAY: 'Orders sent today, this one included.',
+  MARGIN_CUSHION_PCT: 'Minimum margin cushion to open a trade, measured before the order.',
+};
 // The day's lock as it stands: what it does to the day's two limits above it.
-const LOCK_HELP = translated({
-  off: msg('Désactivé, ces deux limites avertissent seulement. Activé, les nouveaux ordres d’entrée sont bloqués dès que l’une est atteinte, jusqu’à minuit (heure du poste).'),
-  on: msg('Dès que l’une de ces deux limites est atteinte, les nouveaux ordres d’entrée sont bloqués jusqu’à minuit (heure du poste). Sorties, stops et annulations passent toujours. Le mois d’observation suspend ce verrou.'),
-});
+const LOCK_HELP = {
+  off: 'Off, these two limits only warn. On, new entry orders are blocked as soon as one is reached, until midnight (desk time).',
+  on: 'As soon as one of these two limits is reached, new entry orders are blocked until midnight (desk time). Exits, stops and cancellations still go through. The observation month suspends this lock.',
+};
 // The limits by what they measure: the order alone, the day so far, the account. The day's lock acts on the day's.
 const GROUPS: readonly { title: string; kinds: readonly LimitKind[]; lock?: true }[] = [
-  { title: msg('Par trade'), kinds: ['TRADE_RISK_PCT', 'POSITION_PCT'] },
-  { title: msg('Par jour'), kinds: ['DAY_LOSS_PCT', 'TRADES_PER_DAY'], lock: true },
-  { title: msg('Compte'), kinds: ['MARGIN_CUSHION_PCT'] },
+  { title: 'Per trade', kinds: ['TRADE_RISK_PCT', 'POSITION_PCT'] },
+  { title: 'Per day', kinds: ['DAY_LOSS_PCT', 'TRADES_PER_DAY'], lock: true },
+  { title: 'Account', kinds: ['MARGIN_CUSHION_PCT'] },
 ];
 // What acts on the next order first, then the habits, and the records last.
-const ANCHORS = translated([
-  { id: 'rules-limits', label: msg('Limites de risque') },
-  { id: 'rules-process', label: msg('Règles de process') },
-  { id: 'rules-tags', label: msg('Setups et erreurs') },
-  { id: 'rules-observation', label: msg("Mois d'observation") },
-  { id: 'rules-history', label: msg('Historique') },
-]);
+const ANCHORS = [
+  { id: 'rules-limits', label: 'Risk limits' },
+  { id: 'rules-process', label: 'Process rules' },
+  { id: 'rules-tags', label: 'Setups and mistakes' },
+  { id: 'rules-observation', label: 'Observation month' },
+  { id: 'rules-history', label: 'History' },
+];
 // A limit's row: its words, its value in a column aligned down the page, its button. On a phone, value and button go
 // under the words.
 const ROW = 'grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 desk:grid-cols-[minmax(0,1fr)_6rem_5.5rem]';
@@ -55,7 +55,7 @@ function LimitEditor({ kind, next, onSaved, onClose }: { kind: LimitChangeKind; 
 
   const save = () => {
     const parsed = next ?? parseDecimal(value);
-    if (parsed === null) return setError(t('Valeur invalide.'));
+    if (parsed === null) return setError('Invalid value.');
     setBusy(true);
     // The engine answers with the limits now in force.
     putJson<LimitConfig>(API.limits, { kind, value: parsed, reason })
@@ -67,7 +67,7 @@ function LimitEditor({ kind, next, onSaved, onClose }: { kind: LimitChangeKind; 
     <div className="col-span-full mt-2 grid gap-2">
       {next === undefined && (
         <label className="grid gap-1">
-          <span className="text-2xs text-ink-2">{t('Nouvelle valeur')}</span>
+          <span className="text-2xs text-ink-2">New value</span>
           <input
             inputMode="decimal"
             value={value}
@@ -77,16 +77,16 @@ function LimitEditor({ kind, next, onSaved, onClose }: { kind: LimitChangeKind; 
         </label>
       )}
       <label className="grid gap-1">
-        <span className="text-2xs text-ink-2">{t('Pourquoi tu la changes')}</span>
+        <span className="text-2xs text-ink-2">Why are you changing it?</span>
         <textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} className="field resize-none py-2" />
       </label>
       {error && <p className="text-2xs text-critical-ink">{error}</p>}
       <div className="flex gap-2">
         <button type="button" disabled={busy} onClick={save} className="btn btn-primary">
-          {t('Enregistrer')}
+          Save
         </button>
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          {t('Annuler')}
+          Cancel
         </button>
       </div>
     </div>
@@ -108,7 +108,7 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
       <span className="tabular-nums text-ink desk:text-right">{shown(kind, valueOf(config, kind))}</span>
       {editing !== kind ? (
         <button type="button" onClick={() => setEditing(kind)} className="btn btn-secondary btn-sm justify-self-end desk:justify-self-stretch">
-          {kind !== DAY_LOCK ? t('Modifier') : config.dayLock ? t('Désactiver') : t('Activer')}
+          {kind !== DAY_LOCK ? 'Change' : config.dayLock ? 'Turn off' : 'Turn on'}
         </button>
       ) : (
         <LimitEditor
@@ -130,16 +130,16 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
   return (
     <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl pt-5">
-        <ViewHeader title={t('Règles')}>
-          {t('Les limites de risque contrôlent chaque ordre, les règles de process cadrent ta façon de trader.')}
+        <ViewHeader title="Rules">
+          The risk limits check every order; the process rules frame the way you trade.
         </ViewHeader>
         <AnchorNav anchors={ANCHORS} scroller={scroller} />
         <ObservationBanner observation={observation} />
         <div className="grid divide-y divide-rule-strong">
-          <Block id="rules-limits" title={t('Limites de risque')} lead={t('Un ordre qui en dépasse une t’avertit et reste noté ; seul le verrou du jour bloque. Un changement demande un motif.')}>
+          <Block id="rules-limits" title="Risk limits" lead="An order past one of them warns you and is recorded; only the day lock blocks. Every change needs a reason.">
             {GROUPS.map((group) => (
               <section key={group.title} className="grid gap-2">
-                <h3 className="font-bold text-ink">{t(group.title)}</h3>
+                <h3 className="font-bold text-ink">{group.title}</h3>
                 <ul className="grid divide-y divide-rule border-y border-rule">
                   {group.kinds.map((kind) => (
                     <li key={kind} className="py-3">
@@ -164,26 +164,26 @@ export function LimitsView({ config, onChanged, currency }: { config: LimitConfi
                     ▸
                   </span>
                   <h2 id="rules-history" className="text-base font-bold text-ink">
-                    {history ? t('Historique des changements ({count})', { count: history.length }) : t('Historique des changements')}
+                    {history ? t('Change history ({count})', { count: history.length }) : 'Change history'}
                   </h2>
                 </span>
               </summary>
               {historyError ? (
                 <p role="alert" className="mt-3 text-2xs text-critical-ink">
-                  {t('Historique non chargé : {error}', { error: historyError })}
+                  {t('History not loaded: {error}', { error: historyError })}
                 </p>
               ) : !history ? (
-                <p className="mt-3 text-2xs text-ink-2">{t('Chargement de l’historique…')}</p>
+                <p className="mt-3 text-2xs text-ink-2">Loading the history…</p>
               ) : history.length === 0 ? (
-                <p className="mt-3 text-2xs text-ink-2">{t('Aucun changement : ce sont les limites de départ.')}</p>
+                <p className="mt-3 text-2xs text-ink-2">No change: these are the starting limits.</p>
               ) : (
                 <table className="mt-3 w-full border-collapse text-2xs">
                   <thead className="text-ink-2">
                     <tr className="border-b border-rule">
-                      <th className="w-px whitespace-nowrap py-1.5 pr-3 text-left font-normal">{t('Date')}</th>
-                      <th className="w-px whitespace-nowrap py-1.5 pr-3 text-left font-normal">{t('Limite')}</th>
-                      <th className="w-px whitespace-nowrap py-1.5 pr-3 text-right font-normal">{t('Nouvelle valeur')}</th>
-                      <th className="py-1.5 text-left font-normal">{t('Motif')}</th>
+                      <th className="w-px whitespace-nowrap py-1.5 pr-3 text-left font-normal">Date</th>
+                      <th className="w-px whitespace-nowrap py-1.5 pr-3 text-left font-normal">Limit</th>
+                      <th className="w-px whitespace-nowrap py-1.5 pr-3 text-right font-normal">New value</th>
+                      <th className="py-1.5 text-left font-normal">Reason</th>
                     </tr>
                   </thead>
                   <tbody>

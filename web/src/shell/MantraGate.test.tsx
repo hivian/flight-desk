@@ -10,7 +10,7 @@ describe('MantraGate', () => {
     localStorage.clear();
     vi.useFakeTimers();
     // No engine: the browser's copy, or the first words.
-    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('moteur absent'))));
+    vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('engine absent'))));
   });
   afterEach(() => {
     cleanup();
@@ -24,23 +24,23 @@ describe('MantraGate', () => {
   });
 
   it('is a text and its button, questions included, and is not read again that day', () => {
-    localStorage.setItem(MANTRA_STORAGE_KEY, JSON.stringify('Mon plan est-il écrit ?\nJe ne dois rien au marché aujourd’hui.'));
+    localStorage.setItem(MANTRA_STORAGE_KEY, JSON.stringify('Is my plan written?\nI owe the market nothing today.'));
     render(<MantraGate />);
-    expect(screen.getByText('Mon plan est-il écrit ?')).toBeTruthy();
-    expect(screen.getByText('Je ne dois rien au marché aujourd’hui.')).toBeTruthy();
+    expect(screen.getByText('Is my plan written?')).toBeTruthy();
+    expect(screen.getByText('I owe the market nothing today.')).toBeTruthy();
     expect(screen.queryByRole('radio', { hidden: true })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: "J'honore", hidden: true }));
-    expect(screen.queryByText(/rien au marché/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "I honour", hidden: true }));
+    expect(screen.queryByText(/market nothing/)).toBeNull();
     expect(localStorage.getItem(MANTRA_READ_KEY)).toBe(deskDay(Date.now()));
     cleanup();
     render(<MantraGate />);
-    expect(screen.queryByText(/rien au marché/)).toBeNull();
+    expect(screen.queryByText(/market nothing/)).toBeNull();
   });
 
   it('reads this browser’s own words, and nothing when they were emptied', () => {
-    localStorage.setItem(MANTRA_STORAGE_KEY, JSON.stringify('Taille, stop, parole.'));
+    localStorage.setItem(MANTRA_STORAGE_KEY, JSON.stringify('Size, stop, promise.'));
     render(<MantraGate />);
-    expect(screen.getByText('Taille, stop, parole.')).toBeTruthy();
+    expect(screen.getByText('Size, stop, promise.')).toBeTruthy();
     cleanup();
     localStorage.setItem(MANTRA_STORAGE_KEY, JSON.stringify('  '));
     render(<MantraGate />);

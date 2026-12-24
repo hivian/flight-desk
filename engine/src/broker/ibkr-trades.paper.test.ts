@@ -28,7 +28,7 @@ const RUN = process.env.IBKR_PAPER_TRADES === '1';
 // is skipped.
 const MARKETS = {
   us: {
-    name: 'US (9 h 35 à 15 h 50 à New York)',
+    name: 'US (9:35 am to 3:50 pm in New York)',
     zone: 'America/New_York',
     session: { from: 9 * 60 + 35, to: 15 * 60 + 50 },
     long: { symbol: 'MSFT', currency: 'USD', primaryExchange: 'NASDAQ' },
@@ -36,7 +36,7 @@ const MARKETS = {
     restarted: { symbol: 'AAPL', currency: 'USD', primaryExchange: 'NASDAQ' },
   },
   paris: {
-    name: 'Euronext Paris (9 h 05 à 17 h 20 à Paris)',
+    name: 'Euronext Paris (9:05 am to 5:20 pm in Paris)',
     zone: 'Europe/Paris',
     session: { from: 9 * 60 + 5, to: 17 * 60 + 20 },
     long: { symbol: 'TTE', currency: 'EUR', primaryExchange: 'SBF' },
@@ -44,7 +44,7 @@ const MARKETS = {
     restarted: { symbol: 'SAN', currency: 'EUR', primaryExchange: 'SBF' },
   },
   xetra: {
-    name: 'Xetra (9 h 05 à 17 h 20 à Francfort)',
+    name: 'Xetra (9:05 am to 5:20 pm in Frankfurt)',
     zone: 'Europe/Berlin',
     session: { from: 9 * 60 + 5, to: 17 * 60 + 20 },
     long: { symbol: 'IB1T', currency: 'EUR', primaryExchange: 'IBIS2' },
@@ -61,7 +61,7 @@ function sessionOpen(at: Date): boolean {
   return !['Sat', 'Sun'].includes(part('weekday')) && minutes >= MARKET.session.from && minutes < MARKET.session.to;
 }
 const OPEN = sessionOpen(new Date());
-if (RUN && !OPEN) console.warn(`Séance ${MARKET.name} fermée : la suite des trades réels est sautée.`);
+if (RUN && !OPEN) console.warn(`${MARKET.name} session closed: the live trades suite is skipped.`);
 const GATEWAY = { host: process.env.IBKR_HOST ?? '127.0.0.1', port: Number(process.env.IBKR_PORT ?? 4002) };
 // Client ids of their own, apart from the engine's and the other paper suite's.
 const SUITE_CLIENT = 51;
@@ -145,7 +145,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
       qty: 1,
       mode: 'paper',
       clientOrderId: randomUUID(),
-      decision: { thesis: 'Essai réel du poste sur le compte démo', invalidation: 'Aucune, ordre de test' },
+      decision: { thesis: 'A real test of the desk on the paper account', invalidation: 'None, test order' },
     };
     refs.add(order.clientOrderId);
     const post = (payload: OrderRequest) => app.inject({ method: 'POST', url: API.orders, payload });
@@ -192,7 +192,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
       (found) => found.length === 2 && found.every((f) => f.commission !== null),
       FILL_MS,
     );
-    expect(entry && exit, 'deux exécutions attendues').toBeTruthy();
+    expect(entry && exit, 'two fills expected').toBeTruthy();
     const trade = (
       await eventually(
         async () => (await trades()).find((t) => t.symbol === symbol && t.closedAt !== null && t.pnl !== null),
@@ -215,7 +215,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
     // Never run this suite against real money.
     if (gateway.account().mode !== 'paper') {
       gateway.close();
-      throw new Error('Compte réel détecté : la suite ne passe des ordres que sur un compte démo.');
+      throw new Error('Live account detected: this suite places orders on a paper account only.');
     }
     inspector = await connectRaw(INSPECTOR_CLIENT);
     for (const instrument of gateway.instruments()) instruments.set(instrument.symbol, instrument);

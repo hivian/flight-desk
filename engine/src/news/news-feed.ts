@@ -5,7 +5,7 @@ import { messageOf } from '../../../shared/errors.ts';
 import { isRelease } from '../../../shared/news-rules.ts';
 import type { NewsCategory, NewsFeedState, NewsItem } from '../../../shared/schemas.ts';
 import type { LiveFeed } from '../http.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const STREAM_URL = 'wss://stream.data.alpaca.markets/v1beta1/news';
 const NEWS_URL = 'https://data.alpaca.markets/v1beta1/news';
@@ -24,7 +24,7 @@ const RECONNECT_MS = { min: 1_000, max: 30_000 };
 export const PUSH_DELAY_MS = 2_000;
 
 // Alpaca's free feed carries no priority: Benzinga's section, in the URL, tells the headlines that move markets, the
-// whole market's. A single company's (its results, « Why Is IonQ Stock Surging Monday? », an analyst's price target, a
+// whole market's. A single company's (its results, "Why Is IonQ Stock Surging Monday?", an analyst's price target, a
 // biotech trial) pass for the trader's own stocks alone.
 const KEPT_SECTIONS = [
   '/economics/macro-economic-events/',
@@ -34,9 +34,9 @@ const KEPT_SECTIONS = [
   '/crypto/cryptocurrency/',
   '/government/',
 ];
-// Never worth a trade, whatever their section or stocks: Benzinga's automated lists (« 12 Energy Stocks Moving In
-// Tuesday's After-Market Session »), the news of companies not listed, and the bets of prediction markets (« Could
-// Jensen Huang's Affair Be the Most Expensive in Human History? »).
+// Never worth a trade, whatever their section or stocks: Benzinga's automated lists ("12 Energy Stocks Moving In
+// Tuesday's After-Market Session"), the news of companies not listed, and the bets of prediction markets ("Could
+// Jensen Huang's Affair Be the Most Expensive in Human History?").
 const NOISE_AUTHORS = ['Benzinga Insights'];
 // The press releases of European exchanges carry their local tickers, which a US stock's may share (ATO: Atos in
 // Paris, Atmos Energy in New York).
@@ -53,10 +53,10 @@ const CATEGORY_OF_SECTION: [string, NewsCategory][] = [
   ['/markets/', 'markets'],
 ];
 // Alpaca's error codes the trader can act on; any other is shown in Alpaca's words.
-const PROBLEMS: Record<number, string> = translated({
-  402: msg('Clés Alpaca refusées : vérifie-les dans Réglages › Données.'),
-  406: msg('Une autre application utilise déjà ces clés Alpaca, qui n’ouvrent qu’un flux de news. Ferme-la.'),
-});
+const PROBLEMS: Record<number, string> = {
+  402: 'Alpaca keys refused: check them in Settings › Data.',
+  406: 'Another app is already using these Alpaca keys, which open only one news stream. Close it.',
+};
 
 const AlpacaNews = z.object({
   id: z.number().int(),
@@ -70,7 +70,7 @@ const AlpacaNews = z.object({
 const AlpacaControl = z.object({ T: z.string(), msg: z.string().optional(), code: z.number().optional() });
 
 const ENTITIES: Record<string, string> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
-// Benzinga's headlines come HTML-escaped; decoded in one pass, so « &amp;lt; » stays « &lt; ».
+// Benzinga's headlines come HTML-escaped; decoded in one pass, so "&amp;lt;" stays "&lt;".
 const decoded = (text: string) =>
   text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (entity, name: string) => {
     if (name[0] !== '#') return ENTITIES[name.toLowerCase()] ?? entity;
@@ -112,7 +112,7 @@ export async function stockNews({ key, secret }: { key: string; secret: string }
   const url = new URL(NEWS_URL);
   for (const [name, value] of Object.entries({ symbols: symbol, start: new Date(from).toISOString(), end: new Date(to).toISOString(), limit: String(PAGE_SIZE), sort: 'desc' })) url.searchParams.set(name, value);
   const response = await (fetcher ?? fetch)(url, { headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret }, signal: AbortSignal.timeout(STOCK_NEWS_TIMEOUT_MS) });
-  if (!response.ok) throw new Error(t('Alpaca a répondu {status}.', { status: response.status }));
+  if (!response.ok) throw new Error(t('Alpaca answered {status}.', { status: response.status }));
   const body = (await response.json()) as { news?: unknown; next_page_token?: string | null };
   const raw = Array.isArray(body.news) ? body.news : [];
   const dated = raw.flatMap((news) => {
@@ -180,7 +180,7 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
     try {
       save();
     } catch (failure) {
-      log(`news non gardées sur disque : ${messageOf(failure)}`);
+      log(`news not kept on disk: ${messageOf(failure)}`);
     }
     push ??= setTimeout(notify, PUSH_DELAY_MS);
   };
@@ -195,7 +195,7 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
         headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret },
         signal: AbortSignal.timeout(POLL_TIMEOUT_MS),
       });
-      if (!response.ok) throw new Error(t('Alpaca a répondu {status}.', { status: response.status }));
+      if (!response.ok) throw new Error(t('Alpaca answered {status}.', { status: response.status }));
       const body = (await response.json()) as { news?: unknown; next_page_token?: string | null };
       return { news: Array.isArray(body.news) ? body.news : [], next: body.next_page_token ?? null };
     });
@@ -214,7 +214,7 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
       }
       readFailing = false;
     } catch (failure) {
-      if (!readFailing) log(`news non relues : ${messageOf(failure)}`);
+      if (!readFailing) log(`news not read again: ${messageOf(failure)}`);
       readFailing = true;
     }
   };
@@ -229,10 +229,10 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
       problem = null;
       backoff = RECONNECT_MS.min;
       socket?.send(JSON.stringify({ action: 'subscribe', news: ['*'] }));
-      log('flux ouvert');
+      log('stream open');
       notify();
     } else if (T === 'error') {
-      problem = (code !== undefined && PROBLEMS[code]) || `Alpaca : ${msg ?? 'erreur inconnue'}`;
+      problem = (code !== undefined && PROBLEMS[code]) || `Alpaca: ${msg ?? 'unknown error'}`;
       log(`${problem} (code ${code ?? '?'})`);
       notify();
     } else if (T === 'n') {
@@ -250,13 +250,13 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
         const parsed: unknown = JSON.parse(String(event.data));
         for (const message of Array.isArray(parsed) ? parsed : [parsed]) receive(message);
       } catch (failure) {
-        log(`message d'Alpaca illisible : ${messageOf(failure)}`);
+        log(`Alpaca message unreadable: ${messageOf(failure)}`);
       }
     };
     ws.onclose = () => {
       if (socket !== ws) return;
       socket = null;
-      if (live) log('flux coupé, reconnexion');
+      if (live) log('stream cut, reconnecting');
       live = false;
       notify();
       if (closed) return;
@@ -287,7 +287,7 @@ export function createNewsFeed({ key, secret, file, now, log, connect = (url) =>
 
 const NO_FEED: NewsFeedState = { state: 'off', problem: null, items: [] };
 
-// The news tab's feed under keys given while the engine runs (Réglages › Données): made again from the new keys, its
+// The news tab's feed under keys given while the engine runs (Settings › Data): made again from the new keys, its
 // watchers carried over and told at once. Without keys, the tab is off.
 export function createSwitchableNews(make: () => NewsFeed | null) {
   const watchers = new Set<(state: NewsFeedState) => void>();

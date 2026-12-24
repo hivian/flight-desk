@@ -55,7 +55,7 @@ const answering = async (path: string, until = Date.now() + 40_000): Promise<Res
     if (response) return response;
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error(`Le moteur ne répond pas sur ${path}.`);
+  throw new Error(`The engine does not answer on ${path}.`);
 };
 let cookie = '';
 const send = (method: string, path: string, body: unknown) => fetch(`${BASE}${path}`, { method, headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify(body) });
@@ -107,7 +107,7 @@ describe.skipIf(!route)('a price alert reached, sent by the desk to the real Her
 
   it('triggers on the Simulation\'s quotes, says it on the page, and Hermes takes it', async () => {
     await answering(API.session);
-    const created = await send('POST', API.setup, { name: 'Ada', password: 'un mot de passe' });
+    const created = await send('POST', API.setup, { name: 'Ada', password: 'a password' });
     expect(created.status).toBe(204);
     cookie = created.headers.get('set-cookie')!.split(';')[0]!;
     const settings = await send('PUT', API.hermesSettings, {
@@ -124,7 +124,7 @@ describe.skipIf(!route)('a price alert reached, sent by the desk to the real Her
     await page.context().addCookies([{ name, value, url: BASE }]);
     await mantraRead(page);
     await page.goto(BASE);
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
 
     // Just under AAPL's last close, posed as if the price came from below: the next quote reaches it.
     const bars = (await (await read(`${API.bars}?symbol=AAPL&period=1D`)).json()) as Bar[];
@@ -133,7 +133,7 @@ describe.skipIf(!route)('a price alert reached, sent by the desk to the real Her
     const posed = await send('POST', API.priceAlerts, { symbol: 'AAPL', price: round(close * 0.99), lastPrice: round(close * 0.98) });
     expect(posed.status).toBe(201);
 
-    await page.getByRole('status').filter({ hasText: 'AAPL : alerte' }).waitFor({ timeout: SENT_WITHIN_MS });
+    await page.getByRole('status').filter({ hasText: 'AAPL: alert' }).waitFor({ timeout: SENT_WITHIN_MS });
 
     // The engine's alert log, in its own journal: delivered once Hermes answered it, with the reason otherwise.
     const sends = () => {

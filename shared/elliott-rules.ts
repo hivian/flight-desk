@@ -1,4 +1,4 @@
-import { locale, msg, t } from './i18n.ts';
+import { LOCALE, t } from './text.ts';
 
 // An Elliott count held to the analyst's reference (hermes/…/references/elliott-wave-rules.md): the rules a count must
 // meet, by price and by time, and the guidelines that rate it. A tool draws more than one pattern (five waves are an
@@ -26,34 +26,34 @@ const NEAR_TOLERANCE = 0.1;
 const FIB = { small: 0.382, half: 0.5, golden: 0.618, large: 1.618 } as const;
 
 const TEXT = {
-  alternate: msg('les vagues doivent alterner de sens, d’un sommet à un creux'),
-  wave3Shortest: msg('la vague 3 est la plus courte des vagues 1, 3 et 5'),
-  wave4Overlap: msg('la vague 4 entre dans le territoire de la vague 1'),
-  diagonalOverlap: msg('les vagues 2 et 4 ne se chevauchent pas : l’écart dépasse 10 % de la vague 3'),
-  diagonalLines: msg('les lignes 1-3 et 2-4 ne convergent pas, ou pas dans le même sens'),
-  expandingLines: msg('les lignes 1-3 et 2-4 ne s’écartent pas, ou pas dans le même sens'),
-  flatTerritory: msg('la vague C ne revient pas dans le territoire de la vague A'),
-  triangleConverge: msg('les lignes A-C et B-D ne convergent pas'),
-  triangleDiverge: msg('les lignes A-C et B-D ne s’écartent pas'),
-  tripleZ: msg('la vague Y dépasse W, et la vague Z fait plus de deux fois W'),
-  extension: msg('une des vagues 1, 3 et 5 s’étend (1,618 fois la plus longue des deux autres)'),
-  wave5Beyond: msg('la vague 5 dépasse la fin de la vague 3'),
-  flatReach: msg('la vague C atteint la fin de la vague A'),
-  triangleTime: msg('la vague C est la plus longue en durée'),
+  alternate: 'the waves must alternate, from a top to a bottom',
+  wave3Shortest: 'wave 3 is the shortest of waves 1, 3 and 5',
+  wave4Overlap: 'wave 4 enters the territory of wave 1',
+  diagonalOverlap: 'waves 2 and 4 do not overlap: the gap is over 10% of wave 3',
+  diagonalLines: 'the 1-3 and 2-4 lines do not converge, or not the same way',
+  expandingLines: 'the 1-3 and 2-4 lines do not diverge, or not the same way',
+  flatTerritory: 'wave C does not come back into the territory of wave A',
+  triangleConverge: 'the A-C and B-D lines do not converge',
+  triangleDiverge: 'the A-C and B-D lines do not diverge',
+  tripleZ: 'wave Y is longer than W, and wave Z is more than twice W',
+  extension: 'one of waves 1, 3 and 5 extends (1.618 times the longer of the other two)',
+  wave5Beyond: 'wave 5 goes beyond the end of wave 3',
+  flatReach: 'wave C reaches the end of wave A',
+  triangleTime: 'wave C takes the most time',
 } as const;
-const BY = { price: msg('en prix'), time: msg('en durée') } as const;
+const BY = { price: 'by price', time: 'by time' } as const;
 const PATTERNS = {
-  impulse: msg('impulsion'),
-  diagonal: msg('diagonale contractante'),
-  expandingDiagonal: msg('diagonale en expansion'),
-  zigzag: msg('zigzag'),
-  flat: msg('flat'),
-  contracting: msg('triangle contractant'),
-  expanding: msg('triangle en expansion'),
-  doubleZigzag: msg('double zigzag'),
-  doubleThree: msg('double trois'),
-  tripleZigzag: msg('triple zigzag'),
-  tripleThree: msg('triple trois'),
+  impulse: 'impulse',
+  diagonal: 'contracting diagonal',
+  expandingDiagonal: 'expanding diagonal',
+  zigzag: 'zigzag',
+  flat: 'flat',
+  contracting: 'contracting triangle',
+  expanding: 'expanding triangle',
+  doubleZigzag: 'double zigzag',
+  doubleThree: 'double three',
+  tripleZigzag: 'triple zigzag',
+  tripleThree: 'triple three',
 } as const;
 
 // The slope of the line through two turns, in price per bar.
@@ -129,7 +129,7 @@ const TOOLS: Record<string, readonly Pattern[]> = {
       guidelines: [ratio(1, 0, 'price', 0.35), ratio(3, 2, 'price', 0.35), ratio(4, 3, 'price', 1)],
     },
     // The expanding diagonal: the same overlap, the waves 1, 3, 5 each longer than the one before, the lines 1-3 and
-    // 2-4 diverging (a count ALAB's analyst refused as « not a diagonal » for its diverging lines, 1 Dec. 2026).
+    // 2-4 diverging (a count ALAB's analyst refused as "not a diagonal" for its diverging lines, 1 Dec. 2026).
     {
       name: PATTERNS.expandingDiagonal,
       labels: IMPULSE,
@@ -284,19 +284,19 @@ const TOOLS: Record<string, readonly Pattern[]> = {
   ],
 };
 
-const pct = (value: number) => new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 }).format(value);
+const pct = (value: number) => new Intl.NumberFormat(LOCALE, { style: 'percent', maximumFractionDigits: 1 }).format(value);
 const ofIndexes = (of: number | readonly number[]) => (typeof of === 'number' ? [of] : of);
 const ratioName = ({ wave, of, by }: Ratio, labels: readonly string[]) => {
   const indexes = ofIndexes(of);
   const base = indexes.length === 1 ? labels[indexes[0]!]! : `max(${indexes.map((i) => labels[i]).join(', ')})`;
-  return `${labels[wave]}/${base} ${t(BY[by])}`;
+  return `${labels[wave]}/${base} ${BY[by]}`;
 };
 const boundText = (min?: number, max?: number) =>
   min !== undefined && max !== undefined
-    ? t('entre {min} et {max}', { min: pct(min), max: pct(max) })
+    ? t('between {min} and {max}', { min: pct(min), max: pct(max) })
     : min !== undefined
-      ? t('au moins {min}', { min: pct(min) })
-      : t('au plus {max}', { max: pct(max ?? 0) });
+      ? t('at least {min}', { min: pct(min) })
+      : t('at most {max}', { max: pct(max ?? 0) });
 const valueOf = (rule: Ratio, count: Measured): number | null => {
   const lengths = rule.by === 'price' ? count.price : count.time;
   const base = Math.max(...ofIndexes(rule.of).map((i) => lengths[i]!));
@@ -322,11 +322,11 @@ export function checkCount(tool: string, turns: readonly CountTurn[], running = 
   const checks = patterns
     .filter((pattern) => pattern.labels.length === waves.length)
     .map((pattern): PatternCheck => {
-      if (!alternates) return { pattern: t(pattern.name), broken: [t(TEXT.alternate)], guidelines: [] };
+      if (!alternates) return { pattern: pattern.name, broken: [TEXT.alternate], guidelines: [] };
       const broken: string[] = [];
       for (const rule of pattern.rules) {
         if ('text' in rule) {
-          if (!(running && rule.grows) && !rule.holds(count)) broken.push(t(rule.text));
+          if (!(running && rule.grows) && !rule.holds(count)) broken.push(rule.text);
           continue;
         }
         const value = valueOf(rule, count);
@@ -335,16 +335,16 @@ export function checkCount(tool: string, turns: readonly CountTurn[], running = 
         const min = running && rule.wave === last ? undefined : rule.min;
         const max = running && ofIndexes(rule.of).includes(last) ? undefined : rule.max;
         if ((min !== undefined && value < min) || (max !== undefined && value > max)) {
-          broken.push(t('{ratio} à {value} : la règle demande {bound}', { ratio: ratioName(rule, pattern.labels), value: pct(value), bound: boundText(rule.min, rule.max) }));
+          broken.push(t('{ratio} at {value}: the rule asks for {bound}', { ratio: ratioName(rule, pattern.labels), value: pct(value), bound: boundText(rule.min, rule.max) }));
         }
       }
       const guidelines = pattern.guidelines.map((guideline): GuidelineCheck => {
-        if ('text' in guideline) return { guideline: t(guideline.text), met: guideline.holds(count) };
+        if ('text' in guideline) return { guideline: guideline.text, met: guideline.holds(count) };
         const value = valueOf(guideline, count);
         const name = ratioName(guideline, pattern.labels);
         if ('near' in guideline) {
           return {
-            guideline: t('{ratio} près de {targets}', { ratio: name, targets: guideline.near.map(pct).join(', ') }),
+            guideline: t('{ratio} near {targets}', { ratio: name, targets: guideline.near.map(pct).join(', ') }),
             ...(value === null ? {} : { value: pct(value) }),
             met: value !== null && guideline.near.some((target) => Math.abs(value - target) <= NEAR_TOLERANCE * target),
           };
@@ -355,7 +355,7 @@ export function checkCount(tool: string, turns: readonly CountTurn[], running = 
           met: value !== null && (guideline.min === undefined || value >= guideline.min) && (guideline.max === undefined || value <= guideline.max),
         };
       });
-      return { pattern: t(pattern.name), broken, guidelines };
+      return { pattern: pattern.name, broken, guidelines };
     });
   return { fits: checks.filter((check) => check.broken.length === 0).map((check) => check.pattern), patterns: checks };
 }

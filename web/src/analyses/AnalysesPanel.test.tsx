@@ -27,9 +27,9 @@ const base: ChartAnalysis = {
 const done: ChartAnalysis = {
   ...base,
   id: 'a2',
-  question: 'Où est le support ?',
+  question: 'Where is the support?',
   status: 'done',
-  answer: 'Baissier à trois semaines.\n## Tendance\nBaissière sous **166,18**.\n- Support à 120,39\n- Cible vers 101\n## Niveaux\n- 120,39 — support, invalidation\n- 152,2–162,8 — cible\n## Scénarios\n- Haussier : clôture > 141,87, puis 152.\n- **Baissier** : clôture < 120,39.\n## Détail\nEWO −12,5, divergence.',
+  answer: 'Bearish over three weeks.\n## Trend\nBearish below **166.18**.\n- Support at 120.39\n- Target towards 101\n## Levels\n- 120.39 — support, invalidation\n- 152.2–162.8 — target\n## Scenarios\n- Bullish: close > 141.87, then 152.\n- **Bearish**: close < 120.39.\n## Detail\nEWO −12.5, divergence.',
   bias: 'baissier',
   chosenIndicators: [{ name: 'RSI', params: [14, 14] }, { name: 'BOLL', params: [] }],
   drawingIds: ['d1', 'd2'],
@@ -40,14 +40,14 @@ describe('AnalysesPanel', () => {
 
   it("shows Hermes' notes on the stock, folded above the conversation, and none of the others", async () => {
     const notes = [
-      { id: 2, kind: 'conversation', body: 'SPCX, 1D : on attend la clôture.', writtenAt: Date.UTC(2026, 11, 20, 11), symbol: 'SPCX' },
-      { id: 1, kind: 'note', body: 'BTC.USD : rien à faire.', writtenAt: Date.UTC(2026, 11, 19, 11), symbol: 'BTC.USD' },
+      { id: 2, kind: 'conversation', body: 'SPCX, 1D: waiting for the close.', writtenAt: Date.UTC(2026, 11, 20, 11), symbol: 'SPCX' },
+      { id: 1, kind: 'note', body: 'BTC.USD: nothing to do.', writtenAt: Date.UTC(2026, 11, 19, 11), symbol: 'BTC.USD' },
     ];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => (String(url).includes('/api/coaching') ? new Response(JSON.stringify(notes), { headers: { 'content-type': 'application/json' } }) : new Response('{}', { status: 404 }))));
     try {
       render(<AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />);
-      expect((await screen.findByText('Notes de Hermes sur SPCX (1)')).closest('details')!.textContent).toContain('SPCX, 1D : on attend la clôture.');
-      expect(screen.queryByText('BTC.USD : rien à faire.')).toBeNull();
+      expect((await screen.findByText('Hermes’ notes on SPCX (1)')).closest('details')!.textContent).toContain('SPCX, 1D: waiting for the close.');
+      expect(screen.queryByText('BTC.USD: nothing to do.')).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -76,131 +76,131 @@ describe('AnalysesPanel', () => {
       />,
     );
     // The exchange answered goes with the next question.
-    expect(screen.getByText(/avec 1 échange précédent/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Question à Hermes'), { target: { value: ' Où est le support ? ' } });
+    expect(screen.getByText(/with 1 previous exchange/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Question to Hermes'), { target: { value: ' Where is the support? ' } });
     // The framed analyses wait in the « Analyse » menu (a popover, out of the accessibility tree until it opens):
     // picking one only chooses it; the button launches it, then the message is back.
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Analyse standard/, hidden: true }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Standard analysis/, hidden: true }));
     expect(onAsk).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Lancer l’analyse' }));
-    expect(onAsk).toHaveBeenCalledWith('Où est le support ?', 'standard');
+    fireEvent.click(screen.getByRole('button', { name: 'Launch the analysis' }));
+    expect(onAsk).toHaveBeenCalledWith('Where is the support?', 'standard');
     // A message sent with Enter or « Envoyer » is a chat: a plain answer, not the framed analysis.
-    fireEvent.change(screen.getByLabelText('Question à Hermes'), { target: { value: 'Et le volume ?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }));
-    expect(onAsk).toHaveBeenLastCalledWith('Et le volume ?', 'chat');
+    fireEvent.change(screen.getByLabelText('Question to Hermes'), { target: { value: 'And the volume?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(onAsk).toHaveBeenLastCalledWith('And the volume?', 'chat');
     // Never greyed: the field, required for a message, holds an empty send back.
-    expect((screen.getByRole('button', { name: 'Envoyer' }) as HTMLButtonElement).disabled).toBe(false);
-    expect((screen.getByLabelText('Question à Hermes') as HTMLTextAreaElement).required).toBe(true);
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText('Question to Hermes') as HTMLTextAreaElement).required).toBe(true);
     // The Elliott analysis: a fixed request, the typed question added to it.
-    fireEvent.change(screen.getByLabelText('Question à Hermes'), { target: { value: 'Et la vague 4 ?' } });
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Analyse Elliott/, hidden: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Lancer l’analyse' }));
-    expect(onAsk).toHaveBeenLastCalledWith(expect.stringMatching(/^Analyse Elliott complète : .* Et la vague 4 \?$/u), 'elliott');
+    fireEvent.change(screen.getByLabelText('Question to Hermes'), { target: { value: 'And wave 4?' } });
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Elliott analysis/, hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Launch the analysis' }));
+    expect(onAsk).toHaveBeenLastCalledWith(expect.stringMatching(/^Full Elliott analysis: .* And wave 4\?$/u), 'elliott');
     // The fundamental analysis: the business and its price, through the Fonda template; no text needed.
-    fireEvent.click(screen.getByRole('menuitemradio', { name: /Analyse fondamentale/, hidden: true }));
-    expect((screen.getByLabelText('Question à Hermes') as HTMLTextAreaElement).required).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Lancer l’analyse' }));
-    expect(onAsk).toHaveBeenLastCalledWith(expect.stringMatching(/^Analyse fondamentale complète : .*modèle Fonda\.$/u), 'fundamental');
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /Fundamental analysis/, hidden: true }));
+    expect((screen.getByLabelText('Question to Hermes') as HTMLTextAreaElement).required).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Launch the analysis' }));
+    expect(onAsk).toHaveBeenLastCalledWith(expect.stringMatching(/^Full fundamental analysis: .*Fonda template’s indicators\.$/u), 'fundamental');
     expect(onAsk).toHaveBeenCalledTimes(4);
     // The wait is told in minutes, long past the usual few here; « Annuler » removes the pending request.
-    expect(screen.getByText(/plus long que d’habitude/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(screen.getByText(/Hermes has been at it for .* minutes: longer than usual\./)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onRemove).toHaveBeenCalledWith(expect.objectContaining({ id: 'a1', status: 'pending' }));
-    expect(screen.getByRole('heading', { name: 'Tendance' })).toBeTruthy();
-    expect(screen.getByText('166,18').tagName).toBe('STRONG');
-    expect(screen.getAllByRole('listitem').some((li) => li.textContent === 'Support à 120,39')).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Trend' })).toBeTruthy();
+    expect(screen.getByText('166.18').tagName).toBe('STRONG');
+    expect(screen.getAllByRole('listitem').some((li) => li.textContent === 'Support at 120.39')).toBe(true);
     // The verdict in ink; the levels as a column of prices; the scenarios in their side's colour; the detail folded.
-    expect(screen.getByText('Baissier à trois semaines.').className).toContain('text-ink');
-    expect(screen.getByText('120,39').className).toContain('tabular-nums');
-    expect(screen.getByText('152,2–162,8').className).toContain('tabular-nums');
-    expect(screen.getByText('Haussier :').className).toContain('text-good');
-    expect(screen.getByText('Baissier :').className).toContain('text-critical');
-    const detail = screen.getByText('Détail').closest('details')!;
+    expect(screen.getByText('Bearish over three weeks.').className).toContain('text-ink');
+    expect(screen.getByText('120.39').className).toContain('tabular-nums');
+    expect(screen.getByText('152.2–162.8').className).toContain('tabular-nums');
+    expect(screen.getByText('Bullish:').className).toContain('text-good');
+    expect(screen.getByText('Bearish:').className).toContain('text-critical');
+    const detail = screen.getByText('Detail').closest('details')!;
     expect(detail.open).toBe(false);
-    expect(detail.textContent).toContain('EWO −12,5');
+    expect(detail.textContent).toContain('EWO −12.5');
     expect(screen.getAllByText('Hermes').length).toBeGreaterThan(0);
-    expect(screen.getByText('baissier')).toBeTruthy();
-    expect(screen.getByText('RSI, BOLL à la place des indicateurs, 2 tracés affichés')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Afficher sur le graphique' }));
+    expect(screen.getByText('bearish')).toBeTruthy();
+    expect(screen.getByText('RSI, BOLL in place of the indicators, 2 drawings shown')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Show on the chart' }));
     expect(onShow).toHaveBeenCalledWith(done);
     // Read as a chat, the oldest first: the answered exchange, then the pending one.
-    fireEvent.click(screen.getAllByRole('button', { name: 'Supprimer l’analyse et ses tracés' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete the analysis and its drawings' })[0]!);
     expect(onRemove).toHaveBeenCalledWith(done);
     // Cleared after a confirmation: the next question starts fresh.
-    fireEvent.click(screen.getByRole('button', { name: 'Effacer la conversation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear the conversation' }));
     expect(onClear).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Effacer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onClear).toHaveBeenCalled();
   });
 
   it('offers to make the ticket’s plan of an analysis that proposes a trade', () => {
     const onPlan = vi.fn();
-    const planned = { ...done, id: 'a3', plan: { entry: 120, stop: 126.5, target: 105, invalidation: 'Clôture au-dessus de 126,50.' } };
+    const planned = { ...done, id: 'a3', plan: { entry: 120, stop: 126.5, target: 105, invalidation: 'Close above 126.50.' } };
     render(
       <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[done, planned]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={onPlan} onShow={() => undefined} />,
     );
-    expect(screen.getByText('Entrée 120,00, stop 126,50, objectif 105,00')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Faire un plan' }));
+    expect(screen.getByText('Entry 120.00, stop 126.50, target 105.00')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Make a plan' }));
     expect(onPlan).toHaveBeenCalledWith(planned);
   });
 
   it('shows a request given up as a failure, with its reason', () => {
-    const failed: ChartAnalysis = { ...base, id: 'a4', status: 'failed', answer: 'Hermes n’a pas répondu en 30 minutes. Relance la demande.', answeredAt: base.requestedAt + 1 };
+    const failed: ChartAnalysis = { ...base, id: 'a4', status: 'failed', answer: 'Hermes did not answer within 30 minutes. Ask again.', answeredAt: base.requestedAt + 1 };
     render(
       <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[failed]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />,
     );
-    expect(screen.getByRole('alert').textContent).toContain('Relance la demande');
-    expect(screen.queryByText('Afficher sur le graphique')).toBeNull();
-    expect(screen.getByText(/conversation neuve/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('Ask again.');
+    expect(screen.queryByText('Show on the chart')).toBeNull();
+    expect(screen.getByText(/new conversation/)).toBeTruthy();
   });
 
   it('tells an answer just in on a banner, opened by a click, closed by its cross', () => {
     const onOpen = vi.fn();
     const onClose = vi.fn();
     render(<AnalysisBanner analysis={done} onOpen={onOpen} onClose={onClose} />);
-    const opener = screen.getByRole('button', { name: 'Ouvrir l’analyse de SPCX sur le graphique' });
-    expect(opener.textContent).toContain('Analyse de SPCX en 1 jour : baissier');
-    expect(opener.textContent).toContain('Baissier à trois semaines.');
+    const opener = screen.getByRole('button', { name: 'Open the analysis of SPCX on the chart' });
+    expect(opener.textContent).toContain('Analysis of SPCX on 1 day: bearish');
+    expect(opener.textContent).toContain('Bearish over three weeks.');
     fireEvent.click(opener);
     expect(onOpen).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Fermer le bandeau' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close the banner' }));
     expect(onClose).toHaveBeenCalledOnce();
     cleanup();
-    render(<AnalysisBanner analysis={{ ...done, status: 'failed', answer: 'Hermes n’a pas répondu en 30 minutes. Relance la demande.' }} onOpen={onOpen} onClose={onClose} />);
-    expect(screen.getByRole('button', { name: 'Ouvrir l’analyse de SPCX sur le graphique' }).textContent).toContain('Pas de réponse de Hermes sur SPCX');
+    render(<AnalysisBanner analysis={{ ...done, status: 'failed', answer: 'Hermes did not answer within 30 minutes. Ask again.' }} onOpen={onOpen} onClose={onClose} />);
+    expect(screen.getByRole('button', { name: 'Open the analysis of SPCX on the chart' }).textContent).toContain('No answer from Hermes on SPCX');
   });
 
   it('names on the bubble what waits there, and toggles the window', () => {
     const onToggle = vi.fn();
     const { rerender } = render(<HermesBubble open={false} pending={false} unread={2} onToggle={onToggle} />);
-    const bubble = screen.getByRole('button', { name: 'Demander à Hermes, 2 réponses de Hermes à lire' });
+    const bubble = screen.getByRole('button', { name: 'Ask Hermes, 2 answers from Hermes to read' });
     expect(bubble.getAttribute('aria-expanded')).toBe('false');
     expect(bubble.textContent).toContain('2');
     fireEvent.click(bubble);
     expect(onToggle).toHaveBeenCalledOnce();
     rerender(<HermesBubble open pending unread={0} onToggle={onToggle} />);
-    expect(screen.getByRole('button', { name: 'Demander à Hermes, Hermes analyse le graphique…' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Ask Hermes, Hermes is analysing the chart…' }).getAttribute('aria-expanded')).toBe('true');
     rerender(<HermesBubble open={false} pending={false} unread={0} onToggle={onToggle} />);
-    expect(screen.getByRole('button', { name: 'Demander à Hermes' }).textContent).toBe('Demander à Hermes');
+    expect(screen.getByRole('button', { name: 'Ask Hermes' }).textContent).toBe('Ask Hermes');
   });
 
   it('closes the window on Escape and on its cross, keeping its content mounted', () => {
     const onClose = vi.fn();
     render(
       <HermesWindow open={false} onClose={onClose}>
-        <p>la conversation</p>
+        <p>the conversation</p>
       </HermesWindow>,
     );
-    fireEvent.keyDown(screen.getByText('la conversation'), { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: 'Fermer la fenêtre de Hermes', hidden: true }));
+    fireEvent.keyDown(screen.getByText('the conversation'), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Close Hermes’ window', hidden: true }));
     expect(onClose).toHaveBeenCalledTimes(2);
     // Enlarged and back, its content kept.
-    const content = screen.getByText('la conversation').parentElement!;
+    const content = screen.getByText('the conversation').parentElement!;
     expect(content.className).toContain('h-[min(640px');
-    fireEvent.click(screen.getByRole('button', { name: 'Agrandir la fenêtre de Hermes', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enlarge Hermes’ window', hidden: true }));
     expect(content.className).toContain('h-[calc(100dvh-120px)]');
     expect(content.closest('dialog')!.className).toContain('w-[min(960px');
-    fireEvent.click(screen.getByRole('button', { name: 'Réduire la fenêtre de Hermes', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Shrink Hermes’ window', hidden: true }));
     expect(content.closest('dialog')!.className).toContain('w-[min(400px');
   });
 });
@@ -215,22 +215,22 @@ describe('Hermes’ page on a phone', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const page = (open: boolean) => (
       <HermesWindow open={open} onClose={() => undefined}>
-        <AnalysesPanel hidden={!open} symbol="SPCX" period="1D" shownIndicators={0} list={[done]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} voice={<button type="button">Parler</button>} />
+        <AnalysesPanel hidden={!open} symbol="SPCX" period="1D" shownIndicators={0} list={[done]} error={null} asking={false} onAsk={() => undefined} shownId={null} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} voice={<button type="button">Talk</button>} />
       </HermesWindow>
     );
     const { rerender } = render(page(true));
     expect(document.querySelector('dialog')).toBeNull();
-    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Question à Hermes' });
+    const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Question to Hermes' });
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(document.activeElement).not.toBe(field);
-    screen.getByRole('button', { name: 'Parler' });
+    screen.getByRole('button', { name: 'Talk' });
     // What goes with the question scrolls with the conversation, out of the thumb's way.
-    expect(screen.getByText(/et la plage affichée/).closest('form')).toBeNull();
-    fireEvent.change(field, { target: { value: 'Et maintenant ?' } });
+    expect(screen.getByText(/.*, .*, .* and the visible range, .*/).closest('form')).toBeNull();
+    fireEvent.change(field, { target: { value: 'And now?' } });
     rerender(page(false));
     expect(screen.getByRole('region', { name: 'Hermes', hidden: true }).className).toContain('hidden');
     rerender(page(true));
-    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Question à Hermes' }).value).toBe('Et maintenant ?');
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Question to Hermes' }).value).toBe('And now?');
   });
 });
 

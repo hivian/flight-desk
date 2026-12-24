@@ -11,19 +11,19 @@ const RUN = { id: 'run-1', turns: 2, maxTurns: 300, strategyVersion: 2 } as LabR
 const base = '/api/lab/runs/run-1';
 const day = (n: number) => Date.UTC(2020, 0, 2 + n);
 const TURNS: LabTurn[] = [
-  { n: 2, clockStart: day(1), clockEnd: day(6), wake: { bars: 5 }, events: [{ at: day(3), kind: 'fill', symbol: 'DIS', text: 'Stop DIS exécuté.' }], summary: 'Rien de neuf.', openedAt: 2_000, endedAt: 2_100 },
-  { n: 1, clockStart: day(0), clockEnd: day(1), wake: { onFill: true }, events: [], summary: 'Stratégie v1 écrite.', openedAt: 1_000, endedAt: 1_100 },
+  { n: 2, clockStart: day(1), clockEnd: day(6), wake: { bars: 5 }, events: [{ at: day(3), kind: 'fill', symbol: 'DIS', text: 'DIS stop filled.' }], summary: 'Nothing new.', openedAt: 2_000, endedAt: 2_100 },
+  { n: 1, clockStart: day(0), clockEnd: day(1), wake: { onFill: true }, events: [], summary: 'Strategy v1 written.', openedAt: 1_000, endedAt: 1_100 },
 ] as LabTurn[];
 // A note is dated by the run's clock, which stands still through the turn it is written in.
 const TURN_NOTES: LabNote[] = [
-  { id: 'n2', writtenAt: day(1), kind: 'turn', body: 'Tour 2 : attente.' },
-  { id: 'n1', writtenAt: day(0), kind: 'turn', body: 'Tour 1 : DIS et AVGO posés.' },
+  { id: 'n2', writtenAt: day(1), kind: 'turn', body: 'Turn 2: waiting.' },
+  { id: 'n1', writtenAt: day(0), kind: 'turn', body: 'Turn 1: DIS and AVGO placed.' },
 ];
 const STRATEGIES: LabStrategy[] = [
-  { version: 2, writtenAt: day(1), body: 'Longs seulement, stops plus larges.', reason: 'Deux stops trop serrés' },
-  { version: 1, writtenAt: day(0), body: 'Longs seulement.', reason: 'Premier tour' },
+  { version: 2, writtenAt: day(1), body: 'Longs only, wider stops.', reason: 'Two stops too tight' },
+  { version: 1, writtenAt: day(0), body: 'Longs only.', reason: 'First turn' },
 ];
-const REVIEWS: LabNote[] = [{ id: 'r1', writtenAt: day(1), kind: 'review', body: 'Les stops à 1 ATR sautent.' }];
+const REVIEWS: LabNote[] = [{ id: 'r1', writtenAt: day(1), kind: 'review', body: 'The 1 ATR stops get hit.' }];
 // A point at each bar's close: the run's sessions.
 const EQUITY: LabEquityPoint[] = [0, 1, 2, 3, 4, 5, 6].map((n) => ({ time: day(n), nav: 10_000, cash: 10_000 }));
 
@@ -51,23 +51,23 @@ describe('LabJournal', () => {
         return json([]);
       }),
     );
-    render(<LabJournal base={base} revision="r" run={RUN} sessions={sessionCounter(EQUITY)} turnCost={0.45} controls={<span>réglages</span>} limits="limites" />);
+    render(<LabJournal base={base} revision="r" run={RUN} sessions={sessionCounter(EQUITY)} turnCost={0.45} controls={<span>settings</span>} limits="limits" />);
     // The turns first, the latest open on its note and what its wake ran through, with the sessions it covered.
-    expect(await screen.findByText('Tour 2 : attente.')).toBeTruthy();
-    expect(screen.getByText(/3 janv\. 2020 → 8 janv\. 2020/)).toBeTruthy();
-    expect(screen.getByText('· 5 séances')).toBeTruthy();
-    expect(screen.getByText('· 1 séance')).toBeTruthy();
-    expect(screen.getByText(/Stop DIS exécuté\./)).toBeTruthy();
-    expect(screen.getByText('Tour 1 : DIS et AVGO posés.').closest('details')!.open).toBe(false);
-    expect(screen.queryByText('Les stops à 1 ATR sautent.')).toBeNull();
+    expect(await screen.findByText('Turn 2: waiting.')).toBeTruthy();
+    expect(screen.getByText(/Jan 3, 2020 → Jan 8, 2020/)).toBeTruthy();
+    expect(screen.getByText('· 5 sessions')).toBeTruthy();
+    expect(screen.getByText('· 1 session')).toBeTruthy();
+    expect(screen.getByText(/DIS stop filled\./)).toBeTruthy();
+    expect(screen.getByText('Turn 1: DIS and AVGO placed.').closest('details')!.open).toBe(false);
+    expect(screen.queryByText('The 1 ATR stops get hit.')).toBeNull();
     // The strategy in force, the version before folded but there.
-    fireEvent.click(screen.getByRole('radio', { name: 'Stratégie · v2' }));
-    expect(screen.getByText('Longs seulement, stops plus larges.')).toBeTruthy();
-    expect(screen.getByText('Longs seulement.').closest('details')!.open).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Strategy · v2' }));
+    expect(screen.getByText('Longs only, wider stops.')).toBeTruthy();
+    expect(screen.getByText('Longs only.').closest('details')!.open).toBe(false);
     // The reviews and lessons alone, none of the turns' notes.
-    fireEvent.click(await screen.findByRole('radio', { name: 'Revues et leçons · 1' }));
-    expect(screen.getByText('Les stops à 1 ATR sautent.')).toBeTruthy();
-    expect(screen.queryByText('Tour 2 : attente.')).toBeNull();
+    fireEvent.click(await screen.findByRole('radio', { name: 'Reviews and lessons · 1' }));
+    expect(screen.getByText('The 1 ATR stops get hit.')).toBeTruthy();
+    expect(screen.queryByText('Turn 2: waiting.')).toBeNull();
     expect(asked.some((url) => url.includes('kind=review,lesson'))).toBe(true);
   });
 
@@ -86,14 +86,14 @@ describe('LabJournal', () => {
     );
     const equity = EQUITY.map((point) => ({ ...point, time: shift(point.time) }));
     render(<LabJournal base={base} revision="r" run={{ ...RUN, blind: true }} sessions={sessionCounter(equity)} turnCost={0.45} controls={null} limits="" />);
-    expect(await screen.findByText('Tour 2 : attente.')).toBeTruthy();
-    expect(screen.getByText(/3 janv\. 2020 → 8 janv\. 2020/)).toBeTruthy();
-    expect(screen.getByText('· 5 séances')).toBeTruthy();
-    expect(screen.getByText(/5 janv\. 2020 : Stop DIS exécuté\./)).toBeTruthy();
+    expect(await screen.findByText('Turn 2: waiting.')).toBeTruthy();
+    expect(screen.getByText(/Jan 3, 2020 → Jan 8, 2020/)).toBeTruthy();
+    expect(screen.getByText('· 5 sessions')).toBeTruthy();
+    expect(screen.getByText(/Jan 5, 2020: DIS stop filled\./)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/207\d/);
-    fireEvent.click(screen.getByRole('radio', { name: 'Stratégie · v2' }));
-    expect(screen.getByText(/v2, en vigueur/).parentElement!.textContent).toMatch(/3 janv\. 2020 — Deux stops trop serrés/);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Revues et leçons · 1' }));
-    expect(screen.getByText('Revue').parentElement!.textContent).toMatch(/3 janv\. 2020/);
+    fireEvent.click(screen.getByRole('radio', { name: 'Strategy · v2' }));
+    expect(screen.getByText(/v2, in force/).parentElement!.textContent).toMatch(/Jan 3, 2020 — Two stops too tight/);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Reviews and lessons · 1' }));
+    expect(screen.getByText('Review').parentElement!.textContent).toMatch(/Jan 3, 2020/);
   });
 });

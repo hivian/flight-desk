@@ -18,11 +18,11 @@ describe('fetchJson', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
 
     fetch.mockReset().mockResolvedValue(answer(404));
-    await expect(fetchJson('u', 'k', 0)).rejects.toThrow('Eulerpool a répondu 404.');
+    await expect(fetchJson('u', 'k', 0)).rejects.toThrow('Eulerpool answered 404.');
     expect(fetch).toHaveBeenCalledTimes(1);
 
     fetch.mockReset().mockResolvedValue(answer(503));
-    await expect(fetchJson('u', 'k', 0)).rejects.toThrow('Eulerpool a répondu 503.');
+    await expect(fetchJson('u', 'k', 0)).rejects.toThrow('Eulerpool answered 503.');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 });

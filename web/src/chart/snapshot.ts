@@ -12,7 +12,7 @@ const loaded = (url: string) =>
   new Promise<HTMLImageElement>((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Image du graphique illisible.'));
+    image.onerror = () => reject(new Error('The chart picture cannot be read.'));
     image.src = url;
   });
 

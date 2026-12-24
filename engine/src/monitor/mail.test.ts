@@ -20,9 +20,9 @@ describe('alerts by mail', () => {
         return info;
       },
     } as unknown as typeof transport);
-    await notify({ key: 'margin-low', message: '**Réserve de marge basse**\n12 %, sous ton minimum de **20 %**.' });
-    expect(sent[0]).toMatchObject({ subject: 'Réserve de marge basse', text: '12 %, sous ton minimum de 20 %.', from: { address: 'ada@example.com' }, to: [{ address: 'ada@example.org' }] });
-    await notify({ key: 'one-line', message: 'Une seule ligne' });
-    expect(sent[1]).toMatchObject({ subject: 'Une seule ligne', text: 'Une seule ligne' });
+    await notify({ key: 'margin-low', message: '**Low margin cushion**\n12%, under your minimum of **20%**.' });
+    expect(sent[0]).toMatchObject({ subject: 'Low margin cushion', text: '12%, under your minimum of 20%.', from: { address: 'ada@example.com' }, to: [{ address: 'ada@example.org' }] });
+    await notify({ key: 'one-line', message: 'A single line' });
+    expect(sent[1]).toMatchObject({ subject: 'A single line', text: 'A single line' });
   });
 });

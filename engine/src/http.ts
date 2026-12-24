@@ -2,9 +2,8 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
 import { BEAT_MS, STREAM_EVENT } from '../../shared/api.ts';
 import { firstIssueMessage, type ApiErrorBody } from '../../shared/schemas.ts';
-import { msg, t } from '../../shared/i18n.ts';
 
-export const INVALID_REQUEST = msg('Requête invalide.');
+export const INVALID_REQUEST = 'Invalid request.';
 
 // The desk answered, something behind it did not: the broker, Hermes, a mail server. Neither 502 nor 504, which Cloudflare
 // answers with a page of its own: the trader would read a number in place of the reason.
@@ -15,7 +14,7 @@ export const BEHIND_FAILED = 503;
 export function parsed<T extends z.ZodType>(schema: T, value: unknown, reply: FastifyReply): z.output<T> | null {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
-  void reply.code(400).send({ error: firstIssueMessage(result.error, t(INVALID_REQUEST)) } satisfies ApiErrorBody);
+  void reply.code(400).send({ error: firstIssueMessage(result.error, INVALID_REQUEST) } satisfies ApiErrorBody);
   return null;
 }
 

@@ -71,7 +71,7 @@ describe('the optional data sources given in the page', () => {
     });
     const refused = await app.inject({ method: 'PUT', url: API.dataSettings, payload: { alpaca: { key: ALPACA.key, secret: 'wrongwrongwrong1' } } });
     expect(refused.statusCode).toBe(422);
-    expect(refused.json()).toEqual({ error: 'Alpaca refuse ces clés : vérifie l’identifiant (Key ID) et la clé secrète.' });
+    expect(refused.json()).toEqual({ error: 'Alpaca refuses these keys: check the Key ID and the Secret Key.' });
     expect(refused.body).not.toContain('wrongwrongwrong1');
     expect(keys.alpaca()).toBeNull();
     const taken = await app.inject({ method: 'PUT', url: API.dataSettings, payload: { alpaca: ALPACA } });
@@ -87,7 +87,7 @@ describe('the optional data sources given in the page', () => {
     const { app, file, closed, keys } = desk({ env });
     expect(keys.imported).toBe(true);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ alpaca: env.alpaca, eulerpool: null });
-    expect((await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: 'clé avec espaces' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: 'key with spaces' } })).statusCode).toBe(400);
     await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: EULERPOOL } });
     expect(keys.eulerpool()).toBe(EULERPOOL);
     // Changed in the page like any key, .env's included.
@@ -109,10 +109,10 @@ describe('the optional data sources given in the page', () => {
     const ask = { symbol: 'AAPL', period: '1D', kind: 'fundamental', question: '', indicators: [], visible: null };
     const refused = await app.inject({ method: 'POST', url: API.analyses, payload: ask });
     expect(refused.statusCode).toBe(409);
-    expect(refused.json().error).toMatch(/clé Eulerpool.*Réglages › Données/);
+    expect(refused.json().error).toMatch(/Eulerpool key.*Settings › Data/);
     await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: EULERPOOL } });
     // Past the key, the next step's own refusal: no route to Hermes in this test.
-    expect((await app.inject({ method: 'POST', url: API.analyses, payload: ask })).json().error).toMatch(/webhook des analyses/);
+    expect((await app.inject({ method: 'POST', url: API.analyses, payload: ask })).json().error).toMatch(/Hermes cannot answer yet: add the analysis webhook in Settings › Hermes\./);
     await app.close();
   });
 });

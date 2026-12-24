@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { toolLabel } from './ToolRail.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
-// The look on screen kept as the one every new drawing of the tool takes, as TradingView's « Save as default »: said
+// The look on screen kept as the one every new drawing of the tool takes, as TradingView's "Save as default": said
 // once done, with the tool's name.
 export function SaveAsDefault({ tool, onSave }: { tool: string | null; onSave: () => void }) {
   const [saved, setSaved] = useState(false);
   if (!tool) return null;
   return saved ? (
     <span role="status" className="text-2xs text-ink-2">
-      {t('Style enregistré pour les prochains tracés « {tool} ».', { tool: toolLabel(tool) })}
+      {t('Style saved for the next “{tool}” drawings.', { tool: toolLabel(tool) })}
     </span>
   ) : (
     <button
@@ -18,10 +18,10 @@ export function SaveAsDefault({ tool, onSave }: { tool: string | null; onSave: (
         onSave();
         setSaved(true);
       }}
-      title={t('Les prochains tracés « {tool} » prendront ce style.', { tool: toolLabel(tool) })}
+      title={t('The next “{tool}” drawings will take this style.', { tool: toolLabel(tool) })}
       className="btn btn-secondary btn-sm"
     >
-      {t('Enregistrer par défaut')}
+      Save as default
     </button>
   );
 }
@@ -34,10 +34,10 @@ export function SettingsFooter({ look, tool, onSaveDefault, onCancel }: { look: 
         <SaveAsDefault key={JSON.stringify(look)} tool={tool} onSave={onSaveDefault} />
       </span>
       <button type="button" onClick={onCancel} className="btn btn-secondary">
-        {t('Annuler')}
+        Cancel
       </button>
       <button type="submit" className="btn btn-primary">
-        {t('Valider')}
+        OK
       </button>
     </div>
   );

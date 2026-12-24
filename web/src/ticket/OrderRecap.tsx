@@ -8,7 +8,7 @@ import { usePhone } from '../shell/use-phone.ts';
 import { ExposureLines, Line, type LocalCurrency } from './ExposureLines.tsx';
 import { SlideToSend } from './SlideToSend.tsx';
 import { orderHeadline } from './TicketSections.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // A double click on the send button opens the summary: the confirmation ignores clicks this soon after it. With real
 // money it waits longer, long enough to read the loss line.
@@ -40,7 +40,7 @@ type Props = {
 // The last look before the order leaves: everything it commits, in one place, and nothing sent without a click here.
 export function OrderRecap(props: Props) {
   return (
-    <Dialog open={props.open} label={t("Confirmation de l'ordre")} onClose={props.onBack} className={RECAP_WINDOW}>
+    <Dialog open={props.open} label="Order confirmation" onClose={props.onBack} className={RECAP_WINDOW}>
       <Recap {...props} />
     </Dialog>
   );
@@ -52,22 +52,22 @@ function Recap({ symbol, plan, orderType, exposure, mode, currency, local, breac
     <Confirmation mode={mode} onConfirm={onConfirm} onBack={onBack}>
       <RecapHeader mode={mode} headline={orderHeadline(plan.side, exposure.qty, symbol)}>
         {orderType === 'MKT'
-          ? t('Ordre au marché, autour de {price}, avec son stop et son objectif.', { price: priceText(plan.entry) })
-          : t('Ordre {type} à {price}, avec son stop et son objectif.', { type: ORDER_TYPE_COPY[orderType].word, price: priceText(plan.entry) })}
+          ? t('Market order, around {price}, with its stop and target.', { price: priceText(plan.entry) })
+          : t('{type} order at {price}, with its stop and target.', { type: ORDER_TYPE_COPY[orderType].word, price: priceText(plan.entry) })}
       </RecapHeader>
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-        <Line label={t('Stop')} value={priceText(plan.stop)} hint={`(${formatPct(distancePct(plan, 'stop'), 1, true)})`} />
-        {trail && tickOf && <Line label={t(TRAILING_STOP)} value={trailText(trail, tickOf)} hint={t('(du cours, depuis le stop)')} />}
-        <Line label={t('Objectif')} value={priceText(plan.target)} hint={`(${formatPct(distancePct(plan, 'target'), 1, true)})`} />
+        <Line label="Stop" value={priceText(plan.stop)} hint={`(${formatPct(distancePct(plan, 'stop'), 1, true)})`} />
+        {trail && tickOf && <Line label={TRAILING_STOP} value={trailText(trail, tickOf)} hint="(from the price, starting at the stop)" />}
+        <Line label="Target" value={priceText(plan.target)} hint={`(${formatPct(distancePct(plan, 'target'), 1, true)})`} />
         <ExposureLines exposure={exposure} currency={currency} local={local} strongLoss />
-        {tif && <Line label={t('Validité')} value={TIF_COPY[tif].label} hint={t('(l’entrée ; le stop et l’objectif restent jusqu’à annulation)')} />}
-        {outsideRth && <Line label={t('Heures')} value={t('aussi hors séance')} hint={t('(l’entrée limite et l’objectif ; le stop reste en séance)')} />}
+        {tif && <Line label="Time in force" value={TIF_COPY[tif].label} hint="(the entry; the stop and the target stay until cancelled)" />}
+        {outsideRth && <Line label="Hours" value="outside regular hours too" hint="(the limit entry and the target; the stop stays in regular hours)" />}
       </dl>
 
       {breached.length > 0 && (
         <div className="text-2xs text-warning">
-          <p>{t('Avertissement, limites dépassées :')}</p>
+          <p>Warning, limits exceeded:</p>
           <ul className="list-inside list-disc">
             {breached.map((kind) => (
               <li key={kind}>{LIMIT_COPY[kind]}</li>
@@ -105,12 +105,12 @@ export function Confirmation({ mode, onConfirm, onBack, children }: { mode: Acco
   }, [mode, openedAt]);
   const live = mode === 'live';
   const phone = usePhone();
-  const confirm = waitMs > 0 ? t("Confirmer l'envoi ({seconds} s)", { seconds: Math.ceil(waitMs / 1000) }) : t("Confirmer l'envoi");
+  const confirm = waitMs > 0 ? t('Confirm ({seconds} s)', { seconds: Math.ceil(waitMs / 1000) }) : 'Confirm and send';
   return (
     <div className={`grid gap-4 p-5 ${live ? 'border-t-4 border-critical' : ''}`}>
       {live && (
         <p role="alert" className="rounded-control bg-critical px-3 py-1.5 text-center font-bold text-on-critical">
-          {t('Compte réel : cet ordre engage ton argent')}
+          Live account: this order commits your money
         </p>
       )}
       {children}
@@ -123,7 +123,7 @@ export function Confirmation({ mode, onConfirm, onBack, children }: { mode: Acco
           </button>
         )}
         <button type="button" onClick={onBack} className="btn btn-secondary w-full py-2">
-          {t('Revenir au ticket')}
+          Back to the ticket
         </button>
       </div>
     </div>

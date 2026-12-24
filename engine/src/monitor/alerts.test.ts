@@ -42,15 +42,15 @@ describe('activeAlerts', () => {
     const held = { ...account, positions: [position('DE', 31)], orders: [stop('DE', 'SELL', 31)] };
     const events = { DE: { nextEarnings: '2026-11-05', nextExDividend: { date: '2026-11-04', amount: 1.8 }, lastReport: null } };
     const texts = messages(snapshot({ account: held, today: '2026-11-03', events }));
-    expect(texts.some((t) => t.startsWith('**DE : résultats dans 2 jours**'))).toBe(true);
-    expect(texts.some((t) => t.startsWith('**DE : détachement de dividende demain**'))).toBe(true);
+    expect(texts.some((t) => t.startsWith('**DE: earnings in 2 days**'))).toBe(true);
+    expect(texts.some((t) => t.startsWith('**DE: ex-dividend tomorrow**'))).toBe(true);
     expect(messages(snapshot({ account: held, today: '2026-10-20', events }))).toEqual([]);
-    expect(messages(snapshot({ account: held, today: '2026-11-05', events })).some((t) => t.includes('résultats aujourd’hui'))).toBe(true);
+    expect(messages(snapshot({ account: held, today: '2026-11-05', events })).some((t) => t.includes('earnings today'))).toBe(true);
     // Published: the outcome against the estimate, the day it comes and the one after, not later.
     const published = { DE: { nextEarnings: null, nextExDividend: null, lastReport: { date: '2026-11-05', epsActual: 2.05, epsEstimate: 1.99 } } };
     const said = messages(snapshot({ account: held, today: '2026-11-06', events: published }));
-    expect(said.some((t) => t.startsWith('**DE : résultats publiés**') && t.includes('2,05 contre 1,99 attendu (+3 %)'))).toBe(true);
-    expect(messages(snapshot({ account: held, today: '2026-11-08', events: published })).some((t) => t.includes('publiés'))).toBe(false);
+    expect(said.some((t) => t.startsWith('**DE: earnings published**') && t.includes('2.05 against 1.99 expected (+3%)'))).toBe(true);
+    expect(messages(snapshot({ account: held, today: '2026-11-08', events: published })).some((t) => t.includes(': earnings published'))).toBe(false);
   });
 
   it('stays quiet when every position is protected and every limit holds', () => {
@@ -62,8 +62,8 @@ describe('activeAlerts', () => {
     const strained = { ...account, marginCushion: 0.18, dayPnl: -240 };
     expect(activeAlerts(snapshot({ account: strained })).map((a) => a.key)).toEqual(['margin-low', 'day-loss:3 nov. 2026']);
     expect(messages(snapshot({ account: strained }))).toEqual([
-      '**Réserve de marge basse** 18 %, sous ton minimum de 20 %.',
-      '**Perte du jour atteinte** 1,6 % du capital (-240 €), ta limite est 1,5 %.',
+      '**Low margin cushion** 18%, under your minimum of 20%.',
+      '**Day loss reached** 1.6% of equity (-€240), your limit is 1.5%.',
     ]);
   });
 

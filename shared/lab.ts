@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { msg } from './i18n.ts';
 import { LIMIT_KINDS, type Check, type Currency, type FxRates, type LimitConfig, type OrderType, type PlanLevel, type Side, Ticker, type TradeSummary } from './schemas.ts';
 
 // The lab: Hermes trades alone on the real daily history, from a capital, on a ledger of its own that reaches no
@@ -86,7 +85,7 @@ export const LabRunInput = z
     // Names, prices and dates masked from Hermes (lab-universe.ts, BLIND_UNIVERSE).
     blind: z.boolean().default(false),
   })
-  .refine((run) => run.endDay === undefined || run.endDay > run.startDay, { error: () => msg('Le dernier jour doit suivre le premier.') });
+  .refine((run) => run.endDay === undefined || run.endDay > run.startDay, { error: () => 'The last day must follow the first.' });
 export type LabRunInput = z.input<typeof LabRunInput>;
 
 export const LabRunChange = z.object({
@@ -104,7 +103,7 @@ export const Wake = z
     onFill: z.boolean().optional(),
     levels: z.array(z.object({ symbol: Ticker, price: z.number().positive() })).max(MAX_LEVELS).optional(),
   })
-  .refine((wake) => wake.bars !== undefined || wake.onFill === true || (wake.levels?.length ?? 0) > 0, { error: () => msg('Un réveil demande des bougies, une exécution ou un niveau.') });
+  .refine((wake) => wake.bars !== undefined || wake.onFill === true || (wake.levels?.length ?? 0) > 0, { error: () => 'A wake asks for bars, a fill or a level.' });
 export type Wake = z.infer<typeof Wake>;
 
 export type LabRun = {

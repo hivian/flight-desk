@@ -8,7 +8,7 @@ import { foldedPage, foldOf, onFoldedBar } from '../broker/folded-bars.ts';
 import { openRiskPct } from '../broker/ibkr-mapping.ts';
 import { isPreset } from '../../../shared/periods.ts';
 import { barTimes, generatedBars, minuteVolumeOf, pageOf, priceOf, quoteWalk, tickOf } from './generated-market.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const MAX_MATCHES = 12;
 // Its value wanders with the prices: every fifth tick, by a few euros.
@@ -58,7 +58,7 @@ export const CONTRACTS: Contract[] = [
   { symbol: 'META', name: 'Meta Platforms', currency: 'USD', exchange: 'NASDAQ' },
   { symbol: 'NQ1!', name: 'Nasdaq 100, continu', currency: 'USD', exchange: 'CME' },
   { symbol: 'ES1!', name: 'S&P 500, continu', currency: 'USD', exchange: 'CME' },
-  { symbol: 'SPX.IND', name: 'S&P 500 Stock Index (indice)', currency: 'USD', exchange: 'CBOE' },
+  { symbol: 'SPX.IND', name: 'S&P 500 Stock Index (index)', currency: 'USD', exchange: 'CBOE' },
   { symbol: 'BTC.USD', name: 'Bitcoin', currency: 'USD', exchange: 'ZEROHASH' },
 ];
 
@@ -185,7 +185,7 @@ export class IbkrDouble implements BrokerGateway {
 
   async follow(item: WatchItem): Promise<Instrument> {
     const contract = CONTRACTS.find((c) => c.symbol === item.symbol && c.currency === item.currency);
-    if (!contract) throw new Error(`Contrat introuvable ou hors EUR/USD : ${item.symbol}`);
+    if (!contract) throw new Error(`Contract not found, or not in EUR/USD: ${item.symbol}`);
     this.#followed.add(contract.symbol);
     return toInstrument(contract);
   }
@@ -318,7 +318,7 @@ export class IbkrDouble implements BrokerGateway {
     this.#refs.set(placed.brokerOrderId, order.ref);
     // At the market: filled at once at the last price, as the generated market has no queue.
     if (order.price === null) {
-      if (last === undefined) throw new OrderRefused(t('Pas de cours pour {symbol}.', { symbol: order.symbol }));
+      if (last === undefined) throw new OrderRefused(t('No price for {symbol}.', { symbol: order.symbol }));
       this.#fill({ id, symbol: order.symbol, action: order.action, role, price: last, qty: order.qty, ownedByDesk: true, bracket }, last);
       this.#orders.push(...legs);
       this.#emitAccount();
@@ -350,7 +350,7 @@ export class IbkrDouble implements BrokerGateway {
   async closePosition(symbol: string): Promise<PlacedOrder> {
     const held = this.#positions.get(symbol);
     const last = this.lastPrice(symbol);
-    if (!held || held.qty === 0 || last === undefined) throw new OrderRefused(t('Aucune position {symbol} à clôturer.', { symbol }));
+    if (!held || held.qty === 0 || last === undefined) throw new OrderRefused(t('No {symbol} position to close.', { symbol }));
     const id = `CLOSE-${symbol}-${this.#executions.length + 1}`;
     const close: FakeOrder = { id, symbol, action: held.qty > 0 ? 'SELL' : 'BUY', role: 'target', price: last, qty: Math.abs(held.qty), ownedByDesk: true, bracket: null };
     this.#orders = this.#orders.filter((o) => o.symbol !== symbol || !o.ownedByDesk);
@@ -379,7 +379,7 @@ export class IbkrDouble implements BrokerGateway {
 
   #ownOrder(id: string): WorkingOrder {
     const order = this.#orders.find((o) => o.id === id && o.ownedByDesk);
-    if (!order) throw new Error(`Ordre introuvable : ${id}`);
+    if (!order) throw new Error(`Order not found: ${id}`);
     return order;
   }
 

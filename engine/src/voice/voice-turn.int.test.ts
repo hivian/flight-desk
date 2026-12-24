@@ -37,11 +37,11 @@ const speechServer = (answer: (event: Heard, socket: Socket, heard: Heard[]) => 
 
 const RATE = 24_000;
 const PCM = Buffer.from([1, 2, 3, 4]);
-const unread = { available: false, reason: 'fermé' };
+const unread = { available: false, reason: 'closed' };
 const usMarket = { market: 'NYSE', timeZone: 'Europe/Paris', now: 'Thursday 2026-12-24 12:30', open: false, sessions: ['Thursday 2026-12-24 15:30 to 19:00 (early close)', 'Monday 2026-12-28 15:30 to 22:00'] };
 const screen = { usMarket, symbol: 'AIR', period: '1D', session: 'regular', visible: null, bars: unread, indicators: unread, drawings: unread, position: unread, alerts: unread, news: unread } as unknown as Screen;
 
-async function desk({ words = ['Où est le support ?'], answer = ['Le support ', 'est à 150.'], hermesStatus = 200, ears = true, on = true }: { words?: string[]; answer?: string[]; hermesStatus?: number; ears?: boolean; on?: boolean } = {}) {
+async function desk({ words = ['Where is the support?'], answer = ['The support ', 'is at 150.'], hermesStatus = 200, ears = true, on = true }: { words?: string[]; answer?: string[]; hermesStatus?: number; ears?: boolean; on?: boolean } = {}) {
   const left = [...words];
   const stt = await speechServer((event, socket) => {
     if (event.type !== 'audio-stop') return;
@@ -74,7 +74,7 @@ async function desk({ words = ['Où est le support ?'], answer = ['Le support ',
   const app = Fastify();
   closers.unshift(() => app.close());
   registerVoiceRoutes(app, {
-    voice: { stt: stt.address, tts: tts.address, voice: 'charles', hermes: on ? { url: `http://127.0.0.1:${port}/v1`, key: 'la-cle' } : null },
+    voice: { stt: stt.address, tts: tts.address, voice: 'charles', hermes: on ? { url: `http://127.0.0.1:${port}/v1`, key: 'the-key' } : null },
     screen: async () => screen,
     record: (symbol) => `His record, on ${symbol}`,
     now: Date.now,
@@ -88,28 +88,28 @@ async function desk({ words = ['Où est le support ?'], answer = ['Le support ',
 
 describe('a turn of the spoken conversation', () => {
   it('hears the words, asks Hermes with the chart, and speaks his answer; the next turn carries on from it', async () => {
-    const { turn, asked, told, stt } = await desk({ words: ['Où est le support ?', 'Et la résistance ?'] });
+    const { turn, asked, told, stt } = await desk({ words: ['Where is the support?', 'And the resistance?'] });
     const answered = await turn();
     expect(answered.statusCode).toBe(200);
     expect(answered.headers['x-audio-rate']).toBe(String(RATE));
     expect(answered.rawPayload).toEqual(Buffer.concat([PCM, PCM]));
     // The sound sent whole, in the desk's language.
     expect(stt.heard.map((e) => e.type)).toEqual(['transcribe', 'audio-start', 'audio-chunk', 'audio-stop']);
-    expect(stt.heard[0]!.data).toEqual({ language: 'fr' });
+    expect(stt.heard[0]!.data).toEqual({ language: 'en' });
     expect(stt.heard[2]!.payload).toHaveLength(3200);
-    expect(asked[0]!.key).toBe('Bearer la-cle');
+    expect(asked[0]!.key).toBe('Bearer the-key');
     expect(asked[0]!.messages.map((m) => m.role)).toEqual(['system', 'user']);
     expect(asked[0]!.messages[0]!.content).toMatch(/AIR on 1D/);
     expect(asked[0]!.messages[0]!.content).toMatch(/His record, on AIR$/);
     // What he cannot see is said, for him not to make it up.
-    expect(asked[0]!.messages[0]!.content).toMatch(/Bars: not available \(fermé\)/);
+    expect(asked[0]!.messages[0]!.content).toMatch(/Bars: not available \(closed\)/);
     expect(told).toEqual(expect.arrayContaining([expect.objectContaining({ session: 'page-0001' })]));
 
     await turn();
     expect(asked[1]!.messages.slice(1)).toEqual([
-      { role: 'user', content: 'Où est le support ?' },
-      { role: 'assistant', content: 'Le support est à 150.' },
-      { role: 'user', content: 'Et la résistance ?' },
+      { role: 'user', content: 'Where is the support?' },
+      { role: 'assistant', content: 'The support is at 150.' },
+      { role: 'user', content: 'And the resistance?' },
     ]);
   });
 
@@ -125,14 +125,14 @@ describe('a turn of the spoken conversation', () => {
   it('says which part failed: the ears, Hermes, or the voice not set; a view it cannot read is refused', async () => {
     const deaf = await (await desk({ ears: false })).turn();
     expect(deaf.statusCode).toBe(503);
-    expect(deaf.json().error).toMatch(/reconnaissance vocale ne répond pas : .*a coupé la connexion/);
-    const down = await desk({ words: ['Où est le support ?', 'Tu m’entends ?'], hermesStatus: 500 });
+    expect(deaf.json().error).toMatch(/Speech recognition does not answer: .*closed the connection/);
+    const down = await desk({ words: ['Where is the support?', 'Do you hear me?'], hermesStatus: 500 });
     const refused = await down.turn();
     expect(refused.statusCode).toBe(503);
-    expect(refused.json().error).toMatch(/Hermes ne répond pas de vive voix : Hermes a répondu 500/);
+    expect(refused.json().error).toMatch(/Hermes does not answer aloud: Hermes answered 500/);
     // Asked again, the words Hermes never answered are not in the conversation.
     await down.turn();
-    expect(down.asked[1]!.messages.slice(1)).toEqual([{ role: 'user', content: 'Tu m’entends ?' }]);
+    expect(down.asked[1]!.messages.slice(1)).toEqual([{ role: 'user', content: 'Do you hear me?' }]);
     const off = await desk({ on: false });
     expect((await off.turn()).statusCode).toBe(503);
     expect((await off.turn(Buffer.alloc(2), 'session=page-0001&view=nope')).statusCode).toBe(400);

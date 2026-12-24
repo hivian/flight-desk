@@ -1,7 +1,7 @@
 import { activeExits, fxRate, positionPnl } from '../../../shared/risk.ts';
 import type { Account, LimitConfig, OpenPosition, Quote, WorkingOrder } from '../../../shared/schemas.ts';
 
-// What « Maintenant » reads in the account at the last prices. A figure that cannot be known is NaN, shown as missing.
+// What "Now" reads in the account at the last prices. A figure that cannot be known is NaN, shown as missing.
 
 export type Held = {
   position: OpenPosition;

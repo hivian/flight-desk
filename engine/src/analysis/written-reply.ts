@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { ChartAnalysis, ChartView } from '../../../shared/schemas.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
 import { DESK_CLOCK } from '../mcp/common.ts';
@@ -38,11 +38,11 @@ export function createWrittenReply({ hermes, analyses, screen, record, deskVoice
       ]);
       let answer = '';
       for await (const piece of ask(hermes, [{ role: 'system', content: context }, ...before, { role: 'user', content: question }], AbortSignal.timeout(REPLY_TIMEOUT_MS))) answer += piece;
-      if (!answer.trim()) throw new Error(t('réponse vide'));
+      if (!answer.trim()) throw new Error('empty answer');
       // A conversation, not a call on the stock: no bias, nothing to score.
       answered = analyses.record(id, { answer: answer.trim(), bias: null, chosenIndicators: [], drawingIds: [], plan: null }, now());
     } catch (failure) {
-      answered = analyses.fail(id, t('Hermes n’a pas répondu : {error}', { error: failure instanceof Error ? failure.message : String(failure) }), now());
+      answered = analyses.fail(id, t('Hermes did not answer: {error}', { error: failure instanceof Error ? failure.message : String(failure) }), now());
     } finally {
       if (acting) deskVoice?.end(page);
     }

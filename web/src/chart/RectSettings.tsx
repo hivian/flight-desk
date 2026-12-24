@@ -4,7 +4,6 @@ import { EXTEND_LABEL } from './fib.ts';
 import type { RectLook } from './rect.ts';
 import { DrawingText } from './DrawingText.tsx';
 import { SettingsFooter } from './SaveAsDefault.tsx';
-import { t } from '../../../shared/i18n.ts';
 
 type Props = { look: RectLook | null; tool: string | null; onChange: (look: RectLook) => void; onSaveDefault: () => void; onCancel: () => void; onDone: () => void };
 
@@ -12,7 +11,7 @@ type Props = { look: RectLook | null; tool: string | null; onChange: (look: Rect
 // read on across the chart, and a text in it. The rectangle follows each change; cancelling puts it back.
 export function RectSettings({ look, tool, onChange, onSaveDefault, onCancel, onDone }: Props) {
   return (
-    <Dialog open={look !== null} label={t('Rectangle')} onClose={onCancel} movable className="mt-[8vh] w-[min(420px,calc(100vw-32px))]">
+    <Dialog open={look !== null} label="Rectangle" onClose={onCancel} movable className="mt-[8vh] w-[min(420px,calc(100vw-32px))]">
       {look && (
         <form
           onSubmit={(event) => {
@@ -21,11 +20,11 @@ export function RectSettings({ look, tool, onChange, onSaveDefault, onCancel, on
           }}
           className="grid gap-4 p-4"
         >
-          <h2 className="font-bold text-ink">{t('Rectangle')}</h2>
+          <h2 className="font-bold text-ink">Rectangle</h2>
           <div className="flex items-center justify-between gap-3">
-            <span className="text-ink-2">{t('Prolonger')}</span>
+            <span className="text-ink-2">Extend</span>
             <Segmented
-              label={t('Prolonger le rectangle')}
+              label="Extend the rectangle"
               options={DRAWING_EXTENDS.map((value) => ({ value, label: EXTEND_LABEL[value] }))}
               value={look.extend}
               onChange={(extend) => onChange({ ...look, extend })}
@@ -38,11 +37,11 @@ export function RectSettings({ look, tool, onChange, onSaveDefault, onCancel, on
             onText={(text) => onChange({ ...look, text })}
             onAlign={(textAlign) => onChange({ ...look, textAlign })}
             place={{
-              label: t('Hauteur'),
+              label: 'Height',
               options: [
-                { value: 'top', label: t('En haut') },
-                { value: 'middle', label: t('Au milieu') },
-                { value: 'bottom', label: t('En bas') },
+                { value: 'top', label: 'Top' },
+                { value: 'middle', label: 'Middle' },
+                { value: 'bottom', label: 'Bottom' },
               ],
               value: look.textBaseline,
               onChange: (textBaseline) => onChange({ ...look, textBaseline }),

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MAX_TAGS, TAG_NAME_MAX, type JournalTag, type JournalTags } from '../../../shared/journal-tags.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { useJournalTags } from './journal-tags.ts';
 import { Block } from '../analysis/performance-pieces.tsx';
 
@@ -25,7 +25,7 @@ function TagList({ title, addLabel, placeholder, tags, onChange }: ListProps) {
               {/* Renamed on leaving the field; an empty name puts the old one back. */}
               <input
                 key={tag.name}
-                aria-label={t('Renommer {name}', { name: tag.name })}
+                aria-label={t('Rename {name}', { name: tag.name })}
                 defaultValue={tag.name}
                 maxLength={TAG_NAME_MAX}
                 onBlur={(event) => {
@@ -36,17 +36,17 @@ function TagList({ title, addLabel, placeholder, tags, onChange }: ListProps) {
                 onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
                 className="min-w-0 flex-1 field py-1 text-2xs"
               />
-              <button type="button" onClick={() => edit(tag.id, { retired: true })} aria-label={t('Retirer {name}', { name: tag.name })} className="btn btn-secondary btn-sm">
-                {t('Retirer')}
+              <button type="button" onClick={() => edit(tag.id, { retired: true })} aria-label={t('Remove {name}', { name: tag.name })} className="btn btn-secondary btn-sm">
+                Remove
               </button>
             </li>
           ))}
       </ul>
       {retired.length > 0 && (
         <p className="flex flex-wrap items-baseline gap-x-2 text-2xs text-muted">
-          {t('Retirés, gardés sur leurs trades :')}
+          Retired, kept on their trades:
           {retired.map((tag) => (
-            <button key={tag.id} type="button" onClick={() => edit(tag.id, { retired: false })} aria-label={t('Reprendre {name}', { name: tag.name })} className="underline decoration-dotted hover:text-ink">
+            <button key={tag.id} type="button" onClick={() => edit(tag.id, { retired: false })} aria-label={t('Take back {name}', { name: tag.name })} className="underline decoration-dotted hover:text-ink">
               {tag.name}
             </button>
           ))}
@@ -63,7 +63,7 @@ function TagList({ title, addLabel, placeholder, tags, onChange }: ListProps) {
         >
           <input aria-label={addLabel} value={name} maxLength={TAG_NAME_MAX} onChange={(event) => setName(event.target.value)} placeholder={placeholder} className="min-w-0 flex-1 field py-1 text-2xs" />
           <button type="submit" disabled={!added || taken} className="btn btn-primary btn-sm">
-            {t('Ajouter')}
+            Add
           </button>
         </form>
       )}
@@ -79,12 +79,12 @@ export function JournalTagsEditor() {
   return (
     <Block
       id="rules-tags"
-      title={t('Setups et erreurs')}
-      lead={t('Le setup se choisit dans le ticket ou dans Trades, les erreurs se notent dans Trades une fois le trade clôturé. Performance montre le résultat de chacun.')}
+      title="Setups and mistakes"
+      lead="Pick the setup in the order ticket or in Trades, and tag mistakes in Trades once the trade is closed. Performance shows the result of each."
     >
       <div className="grid gap-6 desk:grid-cols-2">
-        <TagList title={t('Setups')} addLabel={t('Nouveau setup')} placeholder={t('Gap d’ouverture')} tags={tags.setups} onChange={change('setups')} />
-        <TagList title={t('Erreurs')} addLabel={t('Nouvelle erreur')} placeholder={t('Revanche après une perte')} tags={tags.mistakes} onChange={change('mistakes')} />
+        <TagList title="Setups" addLabel="New setup" placeholder="Opening gap" tags={tags.setups} onChange={change('setups')} />
+        <TagList title="Mistakes" addLabel="New mistake" placeholder="Revenge after a loss" tags={tags.mistakes} onChange={change('mistakes')} />
       </div>
     </Block>
   );

@@ -38,35 +38,35 @@ afterEach(() => {
 describe('a trade’s picture', () => {
   it('leaves the amount out until ticked, and is kept only once the preview shows what will go', async () => {
     render(<TradeCardDialog trade={TRADE} currency="EUR" onClose={() => undefined} />);
-    expect((screen.getByLabelText('Montrer le résultat en EUR') as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByLabelText('Montrer le R') as HTMLInputElement).checked).toBe(true);
-    expect(button('Enregistrer').disabled).toBe(true);
+    expect((screen.getByLabelText('Show the result in EUR') as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('Show the R') as HTMLInputElement).checked).toBe(true);
+    expect(button('Save').disabled).toBe(true);
     expect(drawn.cards[0]!.figures).toMatchObject({ amount: null, r: expect.any(String) });
     await finish();
     expect((screen.getByRole('img') as HTMLImageElement).src).toBe('blob:1');
-    expect(button('Enregistrer').disabled).toBe(false);
+    expect(button('Save').disabled).toBe(false);
 
-    fireEvent.click(screen.getByLabelText('Montrer le résultat en EUR'));
+    fireEvent.click(screen.getByLabelText('Show the result in EUR'));
     // The picture before is still on screen, without the amount: it cannot be kept as if it had it.
-    expect(button('Enregistrer').disabled).toBe(true);
-    expect(button('Copier').disabled).toBe(true);
+    expect(button('Save').disabled).toBe(true);
+    expect(button('Copy').disabled).toBe(true);
     expect(drawn.cards[1]!.figures).toMatchObject({ amount: expect.stringContaining('88') });
     await finish();
-    fireEvent.click(button('Enregistrer'));
+    fireEvent.click(button('Save'));
     expect(drawn.saved).toEqual([expect.stringMatching(/NVDA.*\.png$/)]);
   });
 
   it('is copied, or says the browser refused; a trade without R offers none', async () => {
     const { rerender } = render(<TradeCardDialog trade={TRADE} currency="EUR" onClose={() => undefined} />);
     await finish();
-    await act(async () => void fireEvent.click(button('Copier')));
-    expect(screen.getByText('Image copiée : colle-la dans un message.')).toBeTruthy();
-    drawn.copy = () => Promise.reject(new Error('refusé'));
-    await act(async () => void fireEvent.click(button('Copier')));
-    expect(screen.getByText('Copie refusée par le navigateur : enregistre-la plutôt.')).toBeTruthy();
+    await act(async () => void fireEvent.click(button('Copy')));
+    expect(screen.getByText('Picture copied: paste it in a message.')).toBeTruthy();
+    drawn.copy = () => Promise.reject(new Error('rejected'));
+    await act(async () => void fireEvent.click(button('Copy')));
+    expect(screen.getByText('The browser refused the copy: save it instead.')).toBeTruthy();
     rerender(<TradeCardDialog trade={{ ...TRADE, r: null }} currency="EUR" onClose={() => undefined} />);
-    expect(screen.getByLabelText('Montrer le R')).toMatchObject({ disabled: true, checked: false });
+    expect(screen.getByLabelText('Show the R')).toMatchObject({ disabled: true, checked: false });
     // Another trade's words are not this one's.
-    expect(screen.queryByText(/Copie refusée/)).toBeNull();
+    expect(screen.queryByText(/Copy refused/)).toBeNull();
   });
 });

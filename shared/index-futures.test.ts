@@ -2,14 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { brokerFuture, continuousName, futureRoots } from './index-futures.ts';
 
 describe('index futures', () => {
-  it('finds an index by its name, a word of it or an alias, whatever the case, accents and signs', () => {
+  it('finds an index by its name, a word of it or an alias, whatever the case and signs', () => {
     expect(futureRoots('nasdaq')).toEqual(['NQ']);
-    expect(futureRoots('s&p')).toEqual(['ES']);
+    // The index first, then Spain's, whose name starts alike.
+    expect(futureRoots('s&p')).toEqual(['ES', 'MIX']);
     expect(futureRoots('sp500')).toEqual(['ES']);
     expect(futureRoots('Dax')).toEqual(['FDAX']);
     expect(futureRoots('stoxx')).toEqual(['FESX']);
     expect(futureRoots('cac')).toEqual(['FCE']);
-    expect(futureRoots('volatilite')).toEqual(['VX']);
+    expect(futureRoots('volatility')).toEqual(['VX']);
   });
 
   it('finds it by its root or its IBKR symbol, with or without the 1 of the continuous future', () => {

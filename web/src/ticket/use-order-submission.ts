@@ -3,7 +3,7 @@ import { SIDE_COPY } from '../../../shared/copy.ts';
 import { OrderRequest as OrderRequestSchema, SimpleOrderRequest, type OrderPlaced, type OrderRequest } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { ApiError, postJson } from '../api.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // A bracket from a plan, or an order alone.
 export type AnyOrderRequest = OrderRequest | SimpleOrderRequest;
@@ -22,8 +22,8 @@ const FIRST_SERVER_ERROR = 500;
 // Longer than the engine's own wait on the broker, so a slow broker still answers before the page gives up.
 const ORDER_TIMEOUT_MS = 60_000;
 const PENDING_KEY = 'flight-desk.pending-order';
-const NO_ANSWER = msg("Pas de réponse du moteur : l'ordre est peut-être parti.");
-const INTERRUPTED = msg("Envoi interrompu avant la réponse du moteur : l'ordre est peut-être parti.");
+const NO_ANSWER = 'No answer from the engine: the order may have been sent.';
+const INTERRUPTED = 'Interrupted before the engine answered: the order may have been sent.';
 
 // An order whose outcome is unknown outlives a reload: sending it again under a new key could place it twice.
 function readPending(): AnyOrderRequest | null {
@@ -46,7 +46,7 @@ function writePending(request: AnyOrderRequest | null): void {
 
 export function failureStatus(failure: unknown, request: AnyOrderRequest): SubmissionStatus {
   if (failure instanceof ApiError && failure.status < FIRST_SERVER_ERROR) return { kind: 'rejected', message: failure.message };
-  return { kind: 'unknown', message: failure instanceof ApiError ? failure.message : t(NO_ANSWER), request };
+  return { kind: 'unknown', message: failure instanceof ApiError ? failure.message : NO_ANSWER, request };
 }
 
 export type OrderSubmission = ReturnType<typeof useOrderSubmission>;
@@ -54,7 +54,7 @@ export type OrderSubmission = ReturnType<typeof useOrderSubmission>;
 export function useOrderSubmission() {
   const [status, setStatus] = useState<SubmissionStatus>(() => {
     const request = readPending();
-    return request ? { kind: 'unknown', message: t(INTERRUPTED), request } : { kind: 'idle' };
+    return request ? { kind: 'unknown', message: INTERRUPTED, request } : { kind: 'idle' };
   });
   const busy = status.kind === 'sending' || status.kind === 'unknown';
 
@@ -66,12 +66,12 @@ export function useOrderSubmission() {
     try {
       const placed = await postJson<OrderPlaced>(API.orders, request, AbortSignal.timeout(ORDER_TIMEOUT_MS));
       writePending(null);
-      const sent = isSimple(request) ? t('Ordre envoyé') : SIDE_COPY[request.side].sent;
+      const sent = isSimple(request) ? 'Order sent' : SIDE_COPY[request.side].sent;
       setStatus({
         kind: 'sent',
         message: placed.replayed
-          ? t('{sent} : ordre {id}, déjà enregistré, pas de doublon.', { sent, id: placed.brokerOrderId })
-          : t('{sent} : ordre {id}.', { sent, id: placed.brokerOrderId }),
+          ? t('{sent}: order {id}, already recorded, no duplicate.', { sent, id: placed.brokerOrderId })
+          : t('{sent}: order {id}.', { sent, id: placed.brokerOrderId }),
         warning: placed.journalWarning,
       });
       return true;

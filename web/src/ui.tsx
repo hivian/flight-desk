@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type PointerEvent, type ReactNode, 
 import { NAME_LENGTH } from '../../shared/schemas.ts';
 import { errorText } from './api.ts';
 import { usePhone } from './shell/use-phone.ts';
-import { t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 
 type Option<T extends string | number> = { value: T; label: ReactNode; title?: string };
 
@@ -309,7 +309,7 @@ type NameDialogProps = {
 };
 
 // Names a list, a section or a template: the engine's or the desk's refusal shows under the field.
-const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr');
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 export function NameDialog({ open, title, ...form }: NameDialogProps) {
   return (
     <Dialog open={open} label={title} onClose={form.onClose} className="mt-[20vh] w-[min(380px,calc(100vw-32px))]">
@@ -354,14 +354,14 @@ function NameForm({ title, initial, placeholder, submit, onClose, onSave, existi
           </datalist>
         )}
       </label>
-      {replaced && <p className="text-2xs text-warning">{t('Remplace « {name} ».', { name: replaced })}</p>}
+      {replaced && <p className="text-2xs text-warning">{t('Replaces “{name}”.', { name: replaced })}</p>}
       {error && <p className="text-2xs text-critical-ink">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          {t('Annuler')}
+          Cancel
         </button>
         <button type="submit" disabled={name.trim() === ''} className="btn btn-primary">
-          {replaced ? t('Remplacer') : submit}
+          {replaced ? 'Replace' : submit}
         </button>
       </div>
     </form>

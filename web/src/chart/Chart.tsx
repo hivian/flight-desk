@@ -45,7 +45,7 @@ import { OrderEdit } from './OrderEdit.tsx';
 import { MergeOrdersDialog, type Merge } from './MergeOrdersDialog.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
 import type { FibKind } from './fib.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // The axis tags first on their axis: a drawing's own price, shown while it is held, prints over them.
 const AXIS_TAGS_LAYER = Number.MIN_SAFE_INTEGER;
@@ -151,25 +151,25 @@ function ContextMenu({ at, closeUnit, indicators, onAddAlert, onClearIndicators,
       <div className="absolute inset-0 z-30" onClick={onClose} onContextMenu={(event) => { event.preventDefault(); onClose(); }} />
       <div
         role="menu"
-        aria-label={t('Menu du graphique')}
+        aria-label="Chart menu"
         style={{ left: at.x, top: at.y }}
         className="absolute z-40 w-64 rounded-control border border-rule bg-panel p-1 text-2xs shadow-pop"
       >
         <button type="button" role="menuitem" autoFocus disabled={at.alertPrice === null} onClick={() => { onAddAlert(null); onClose(); }} className={item}>
-          <span>{at.alertPrice === null ? t('Créer une alerte') : t('Créer une alerte à {price}', { price: at.alertPrice })}</span>
+          <span>{at.alertPrice === null ? 'Create an alert' : t('Create an alert at {price}', { price: at.alertPrice })}</span>
         </button>
         {closeUnit && at.alertPrice !== null && (
           <button type="button" role="menuitem" onClick={() => { onAddAlert(closeUnit); onClose(); }} className={item}>
-            <span>{t('Créer une alerte à la clôture {unit} à {price}', { unit: CLOSE_UNIT_COPY[closeUnit], price: at.alertPrice })}</span>
+            <span>{t('Create an alert on the {unit} close at {price}', { unit: CLOSE_UNIT_COPY[closeUnit], price: at.alertPrice })}</span>
           </button>
         )}
         <span className="my-1 block h-px bg-rule" aria-hidden="true" />
         <button type="button" role="menuitem" disabled={indicators === 0} onClick={() => { onClearIndicators(); onClose(); }} className={item}>
-          <span>{t('Retirer tous les indicateurs')}</span>
+          <span>Remove all indicators</span>
           <span className="text-muted">{indicators}</span>
         </button>
         <button type="button" role="menuitem" onClick={() => { onClearDrawings(); onClose(); }} className={item}>
-          <span>{t('Effacer tous les tracés')}</span>
+          <span>Clear all drawings</span>
         </button>
       </div>
     </>
@@ -191,8 +191,8 @@ export type AnalysisBridge = {
 };
 
 // What closing the position does, sold or bought back: its stop and target are cancelled once it is flat.
-const closingSale = (p: { qty: string; account: string }) => t('Vendre {qty} au marché, sur le compte {account}. Son stop et son objectif sont annulés une fois la position soldée.', p);
-const closingBuyback = (p: { qty: string; account: string }) => t('Racheter {qty} au marché, sur le compte {account}. Son stop et son objectif sont annulés une fois la position soldée.', p);
+const closingSale = (p: { qty: string; account: string }) => t('Sell {qty} at market, on the {account} account. Its stop and target are cancelled once the position is flat.', p);
+const closingBuyback = (p: { qty: string; account: string }) => t('Buy back {qty} at market, on the {account} account. Its stop and target are cancelled once the position is flat.', p);
 
 export function Chart(props: Props) {
   const { instrument, period, plan, sizing, indicators, locked } = props;
@@ -471,7 +471,7 @@ export function Chart(props: Props) {
   );
 
   // A phone has no key to take it off with: the ticket's own closing does.
-  const hint = !phone && selected === PLAN_ID ? t('Plan sélectionné : Retour arrière pour le retirer, un clic à côté pour le laisser.') : null;
+  const hint = !phone && selected === PLAN_ID ? 'Plan selected: Backspace removes it, a click elsewhere keeps it.' : null;
 
   return (
     <div className="flex h-full min-h-0 max-desk:flex-col">
@@ -532,7 +532,7 @@ export function Chart(props: Props) {
         {/* IBKR may take seconds for a long history (weeks, months, quarters of a stock at Xetra): the chart says so. */}
         {!loadError && dataset !== `${instrument.symbol}|${props.period}` && (
           <p role="status" className="absolute inset-x-0 top-12 z-10 mx-auto w-fit rounded-control border border-rule bg-panel px-3 py-2 text-2xs text-ink-2">
-            {t('Chargement des bougies…')}
+            Loading bars…
           </p>
         )}
         {/* Cut from IBKR, the caution under the bar already says it: the bars' failure would say it a second time. */}
@@ -543,7 +543,7 @@ export function Chart(props: Props) {
           >
             {loadError}{' '}
             <button type="button" disabled={retrying} aria-busy={retrying} onClick={retry} className="ml-2 text-set underline disabled:text-muted disabled:no-underline">
-              {retrying ? t('Chargement…') : t('Réessayer')}
+              {retrying ? 'Loading…' : 'Retry'}
             </button>
           </p>
         )}
@@ -577,7 +577,7 @@ export function Chart(props: Props) {
             <div className="flex min-w-0 flex-1 items-center px-1">{phone.tools}</div>
             {/* The way back after a drag and a pinch: here on the whole screen, among the chart's tools otherwise. */}
             {props.full && (
-              <button type="button" onClick={reset} aria-label={t('Réinitialiser la vue')} className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
+              <button type="button" onClick={reset} aria-label="Reset view" className={`${toolClass} shrink-0 rounded-none border-l border-rule`}>
                 {RESET_ICON}
               </button>
             )}
@@ -592,7 +592,7 @@ export function Chart(props: Props) {
           )}
         </div>
       )}
-      <Dialog open={note !== null} label={t('Texte du tracé')} onClose={() => setNote(null)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
+      <Dialog open={note !== null} label="Drawing text" onClose={() => setNote(null)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
         {note && (
           <form
             onSubmit={(event) => {
@@ -603,7 +603,7 @@ export function Chart(props: Props) {
             className="grid gap-3 p-4"
           >
             <label className="grid gap-1.5">
-              <span className="font-bold">{t('Texte du tracé')}</span>
+              <span className="font-bold">Drawing text</span>
               <textarea
                 autoFocus
                 rows={3}
@@ -615,15 +615,15 @@ export function Chart(props: Props) {
                   event.currentTarget.form?.requestSubmit();
                 }}
                 className="field resize-none py-2"
-                placeholder={t('Ce que ce niveau veut dire pour toi')}
+                placeholder="What this level means to you"
               />
             </label>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setNote(null)} className="btn btn-secondary">
-                {t('Annuler')}
+                Cancel
               </button>
               <button type="submit" className="btn btn-primary">
-                {t('Enregistrer')}
+                Save
               </button>
             </div>
           </form>
@@ -659,19 +659,19 @@ export function Chart(props: Props) {
         onConfirm={(order) => actions.cancel(order.id)}
         onClose={() => setCancellingOrder(null)}
       />
-      <Dialog open={closing && held !== null} label={t('Clôturer la position')} onClose={() => setClosing(false)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
+      <Dialog open={closing && held !== null} label="Close position" onClose={() => setClosing(false)} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
         {held && (
           <div className="grid gap-4 p-4">
-            <h2 className="font-bold">{t('Clôturer {symbol}', { symbol: instrument.symbol })}</h2>
+            <h2 className="font-bold">{t('Close {symbol}', { symbol: instrument.symbol })}</h2>
             <p className="text-ink-2">
               {(held.qty > 0 ? closingSale : closingBuyback)({
-                qty: cryptoTicker(instrument.symbol) ? `${formatQty(Math.abs(held.qty))} ${cryptoTicker(instrument.symbol)}` : t('{count} action', { count: Math.abs(held.qty) }),
-                account: props.account?.mode === 'live' ? t('réel') : t('démo'),
+                qty: cryptoTicker(instrument.symbol) ? `${formatQty(Math.abs(held.qty))} ${cryptoTicker(instrument.symbol)}` : t('{count} shares', { count: Math.abs(held.qty) }),
+                account: props.account?.mode === 'live' ? 'live' : 'paper',
               })}
             </p>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setClosing(false)} className="btn btn-secondary">
-                {t('Annuler')}
+                Cancel
               </button>
               <button
                 type="button"
@@ -681,7 +681,7 @@ export function Chart(props: Props) {
                 }}
                 className="btn btn-danger"
               >
-                {t('Clôturer au marché')}
+                Close at market
               </button>
             </div>
           </div>

@@ -19,7 +19,7 @@ describe('engine data in the page', () => {
     let release: (r: Response) => void = () => undefined;
     vi.stubGlobal(
       'fetch',
-      vi.fn((url: string) => (url === '/a' ? new Promise<Response>((resolve) => (release = resolve)) : Promise.resolve(url === '/b' ? json({ b: 1 }) : json({ error: 'Liste introuvable.' }, 404)))),
+      vi.fn((url: string) => (url === '/a' ? new Promise<Response>((resolve) => (release = resolve)) : Promise.resolve(url === '/b' ? json({ b: 1 }) : json({ error: 'List not found.' }, 404)))),
     );
     const { result, rerender } = renderHook(({ url }) => useEngineData<Record<string, number>>(url), { initialProps: { url: '/a' } });
     rerender({ url: '/b' });
@@ -28,11 +28,11 @@ describe('engine data in the page', () => {
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(result.current.data).toEqual({ b: 1 });
     rerender({ url: '/c' });
-    await waitFor(() => expect(result.current.error).toBe('Liste introuvable.'));
+    await waitFor(() => expect(result.current.error).toBe('List not found.'));
     act(() => result.current.set({ c: 3 }));
     expect(result.current).toMatchObject({ data: { c: 3 }, error: null });
     act(() => result.current.fail(new TypeError('fetch failed')));
-    expect(result.current.error).toMatch(/ne répond pas/);
+    expect(result.current.error).toMatch(/not answering/);
   });
 
   it('loads the stocks and the limits, retries every few seconds while the engine is away, and again when a held stock is missing', async () => {
@@ -55,21 +55,21 @@ describe('engine data in the page', () => {
 
   it('says what keeps the desk from trading on live figures', () => {
     const account = (patch: Partial<Account>) => ({ connected: true, ...patch }) as Account;
-    expect(linkProblem(null, false)?.title).toBe('Moteur injoignable');
-    expect(linkProblem(account({ connected: false, mode: 'paper', simulated: false }), true)).toMatchObject({ title: 'IBKR déconnecté', action: { label: 'Reconnecter le compte démo' } });
+    expect(linkProblem(null, false)?.title).toBe('Engine unreachable');
+    expect(linkProblem(account({ connected: false, mode: 'paper', simulated: false }), true)).toMatchObject({ title: 'IBKR disconnected', action: { label: 'Reconnect the paper account' } });
     expect(linkProblem(account({}), true)).toBeNull();
   });
 
   it('reads the trades every 15 s, reloads on demand, and says when they did not load', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let ok = true;
-    const fetch = vi.fn(async () => (ok ? json([{ id: 't1' }]) : json({ error: 'Moteur en panne.' }, 500)));
+    const fetch = vi.fn(async () => (ok ? json([{ id: 't1' }]) : json({ error: 'The engine is down.' }, 500)));
     vi.stubGlobal('fetch', fetch);
     const { result, unmount } = renderHook(() => useTrades());
     await waitFor(() => expect(result.current.trades).toEqual([{ id: 't1' }]));
     ok = false;
     await act(async () => void (await vi.advanceTimersByTimeAsync(15_000)));
-    await waitFor(() => expect(result.current.error).toBe('Trades non chargés : Moteur en panne.'));
+    await waitFor(() => expect(result.current.error).toBe('Trades not loaded: The engine is down.'));
     const calls = fetch.mock.calls.length;
     act(() => result.current.reload());
     await waitFor(() => expect(fetch.mock.calls.length).toBeGreaterThan(calls));
@@ -78,9 +78,9 @@ describe('engine data in the page', () => {
 
   it('shares the rules between every view, asks for them once, and keeps the error of a refused change', async () => {
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => {
-      if (!init?.method) return json([{ id: 'r1', text: 'Pas plus de trois trades', status: 'adopted' }]);
-      if (init.method === 'POST') return json([{ id: 'r1', text: 'Pas plus de trois trades', status: 'adopted' }, { id: 'r2', text: 'Stop avant envoi', status: 'adopted' }], 201);
-      return json({ error: 'Une règle retirée ne peut plus changer ainsi.' }, 409);
+      if (!init?.method) return json([{ id: 'r1', text: 'No more than three trades', status: 'adopted' }]);
+      if (init.method === 'POST') return json([{ id: 'r1', text: 'No more than three trades', status: 'adopted' }, { id: 'r2', text: 'Stop before sending', status: 'adopted' }], 201);
+      return json({ error: 'A retired rule can no longer change this way.' }, 409);
     });
     vi.stubGlobal('fetch', fetch);
     const one = renderHook(() => useRules());
@@ -88,10 +88,10 @@ describe('engine data in the page', () => {
     await waitFor(() => expect(one.result.current.rules).toHaveLength(1));
     expect(two.result.current.rules).toHaveLength(1);
     expect(fetch).toHaveBeenCalledTimes(1);
-    await act(async () => void (await one.result.current.add('Stop avant envoi')));
+    await act(async () => void (await one.result.current.add('Stop before sending')));
     expect(two.result.current.rules).toHaveLength(2);
     await act(async () => void (await one.result.current.decide('r1', 'adopted').catch(() => undefined)));
-    expect(two.result.current.error).toBe('Une règle retirée ne peut plus changer ainsi.');
+    expect(two.result.current.error).toBe('A retired rule can no longer change this way.');
     expect(fetch.mock.calls.at(-1)![0]).toBe(`${API.rules}/r1`);
   });
 });

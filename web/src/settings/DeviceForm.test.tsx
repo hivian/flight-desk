@@ -6,7 +6,7 @@ import { DeviceForm } from './DeviceForm.tsx';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const PHONE = { id: 'p1', label: 'iPhone', addedAt: 1_700_000_000_000 };
-const NAME = 'Recevoir les notifications sur cet appareil';
+const NAME = 'Get notifications on this device';
 
 // A browser that can take notifications, its permission as the trader answers it, and the engine it signs up with.
 function setUp({ permission = 'granted', refused = null as string | null, devices = [] as DevicesStatus['devices'] } = {}) {
@@ -51,7 +51,7 @@ describe('the notifications on this device', () => {
     await screen.findByText('iPhone');
     expect(pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: 'KEY' });
     expect(box.checked).toBe(true);
-    expect(screen.getByRole('listitem').textContent).toContain('(celui-ci)');
+    expect(screen.getByRole('listitem').textContent).toContain('(this one)');
     await vi.waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.click(box);
     await vi.waitFor(() => expect(screen.queryByText('iPhone')).toBeNull());
@@ -65,10 +65,10 @@ describe('the notifications on this device', () => {
     const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: NAME });
     await vi.waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.click(box);
-    expect((await screen.findByRole('alert')).textContent).toMatch(/^Notifications refusées/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Notifications refused/);
     expect(box.checked).toBe(false);
     cleanup();
-    setUp({ refused: 'Notification non envoyée : le service de notifications a répondu 403' });
+    setUp({ refused: 'Notification not sent: the notification service answered 403' });
     render(<DeviceForm />);
     const again = await screen.findByRole<HTMLInputElement>('checkbox', { name: NAME });
     await vi.waitFor(() => expect(again.disabled).toBe(false));
@@ -85,18 +85,18 @@ describe('the notifications on this device', () => {
     const box = await screen.findByRole<HTMLInputElement>('checkbox', { name: NAME });
     await vi.waitFor(() => expect(box.disabled).toBe(false));
     fireEvent.click(box);
-    expect((await screen.findByRole('alert')).textContent).toContain('« Utiliser les services de Google de messagerie push »');
+    expect((await screen.findByRole('alert')).textContent).toContain('“Use Google services for push messaging”');
   });
 
   it('takes a lost phone off from another device, and tells an iPhone to install the desk first', async () => {
     setUp({ devices: [PHONE] });
     render(<DeviceForm />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Retirer iPhone' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove iPhone' }));
     await vi.waitFor(() => expect(screen.queryByText('iPhone')).toBeNull());
     cleanup();
     vi.stubGlobal('isSecureContext', false);
     render(<DeviceForm />);
-    await screen.findByText('Ouvre le poste par une adresse en HTTPS pour recevoir des notifications.');
+    await screen.findByText('Open the desk at an HTTPS address to get notifications.');
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

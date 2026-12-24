@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { STREAM_EVENT } from '../../../shared/api.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { FillEvent, PriceAlert } from '../../../shared/schemas.ts';
 import { errorText, listen } from '../api.ts';
 import { fillNotice, type FootNotice } from '../../../shared/notices.ts';
@@ -27,6 +27,6 @@ export function useFootNotice(reloadAlerts: () => unknown) {
     const gone = setTimeout(() => setFootNotice(null), SHOWN_MS);
     return () => clearTimeout(gone);
   }, [footNotice]);
-  const alertRefused = (failure: unknown) => setFootNotice({ text: t('Alerte non enregistrée : {error}', { error: errorText(failure) }), tone: 'critical' });
+  const alertRefused = (failure: unknown) => setFootNotice({ text: t('Alert not saved: {error}', { error: errorText(failure) }), tone: 'critical' });
   return { footNotice, setFootNotice, alertRefused };
 }

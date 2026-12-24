@@ -3,7 +3,7 @@ import type { ListingCurrency, TradeSummary } from '../../../shared/schemas.ts';
 import { copyImage, downloadImage } from '../chart/snapshot.ts';
 import { Dialog } from '../ui.tsx';
 import { cardFigures, cardName, drawCard, type CardOptions } from './trade-card.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // A closed trade's picture, seen before it is kept: the result's amount shown or not (it says the size of the account),
 // the R shown or not, then saved as a PNG or copied to paste in a message.
@@ -42,21 +42,21 @@ export function TradeCardDialog({ trade, currency, onClose }: { trade: TradeSumm
   );
 
   return (
-    <Dialog open={trade !== null} label={t('Image du trade')} onClose={onClose} className="mt-[8vh] w-[min(760px,calc(100vw-32px))]">
+    <Dialog open={trade !== null} label="Trade picture" onClose={onClose} className="mt-[8vh] w-[min(760px,calc(100vw-32px))]">
       {trade && (
         <div className="grid gap-4 p-4">
-          <h2 className="font-bold">{t('Image du trade {symbol}', { symbol: trade.symbol })}</h2>
+          <h2 className="font-bold">{t('Picture of the {symbol} trade', { symbol: trade.symbol })}</h2>
           <div className="aspect-[16/9] overflow-hidden rounded-control border border-rule bg-night">
-            {card ? <img src={card.url} alt={t('Aperçu de l’image du trade {symbol}', { symbol: trade.symbol })} className="block h-full w-full" /> : null}
+            {card ? <img src={card.url} alt={t('Preview of the {symbol} trade picture', { symbol: trade.symbol })} className="block h-full w-full" /> : null}
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            {check('amount', t('Montrer le résultat en {currency}', { currency }), trade.pnl === null)}
-            {check('r', t('Montrer le R'), trade.r === null)}
+            {check('amount', t('Show the result in {currency}', { currency }), trade.pnl === null)}
+            {check('r', 'Show the R', trade.r === null)}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {told && <span className="mr-auto text-2xs text-ink-2">{told}</span>}
             <button type="button" onClick={onClose} className="btn btn-secondary">
-              {t('Fermer')}
+              Close
             </button>
             <button
               type="button"
@@ -64,16 +64,16 @@ export function TradeCardDialog({ trade, currency, onClose }: { trade: TradeSumm
               onClick={() =>
                 card &&
                 copyImage(card.blob).then(
-                  () => setTold(t('Image copiée : colle-la dans un message.')),
-                  () => setTold(t('Copie refusée par le navigateur : enregistre-la plutôt.')),
+                  () => setTold('Picture copied: paste it in a message.'),
+                  () => setTold('The browser refused the copy: save it instead.'),
                 )
               }
               className="btn btn-secondary"
             >
-              {t('Copier')}
+              Copy
             </button>
             <button type="button" disabled={!card || drawing} onClick={() => card && downloadImage(card.blob, cardName(trade))} className="btn btn-primary">
-              {t('Enregistrer')}
+              Save
             </button>
           </div>
         </div>

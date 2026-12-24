@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useState } from 'react';
 import { zonedParts } from '../../../shared/time.ts';
 import { BROWSER_TIME_ZONE, dateFormat, type DateFormat } from '../format.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const TICK_MS = 1_000;
 // On 24 hours whatever the browser's language: a trader's clock.
 const clockIn = (timeZone: string) => dateFormat({ timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-// A zone named by its city, as the trader knows it: « Europe/Paris » is Paris.
+// A zone named by its city, as the trader knows it: "Europe/Paris" is Paris.
 const cityOf = (timeZone: string) => timeZone.split('/').at(-1)!.replaceAll('_', ' ');
 const at = (hour: number, minute = 0) => hour * 60 + minute;
 
@@ -18,42 +18,42 @@ export type Market = { label: string; name: string; exchange: string; zone: stri
 // Each exchange's day in its own minutes: its regular sessions, and around them the hours it still trades (US, 23 hours
 // since 6 Dec. 2026, from Sunday 21:00 to Friday 20:00) or holds its auctions.
 // ponytail: no holiday calendar; the lamp is a hint, the quotes say what trades.
-export const MARKETS: Market[] = translated([
+export const MARKETS: Market[] = [
   {
     label: 'NY',
     name: 'New York',
-    exchange: msg('Wall Street'),
+    exchange: 'Wall Street',
     zone: 'America/New_York',
     sessions: [
-      { name: msg('nuit'), from: at(21), to: at(4), state: 'extended' },
-      { name: msg('pré-marché'), from: at(4), to: at(9, 30), state: 'extended' },
-      { name: msg('séance'), from: at(9, 30), to: at(16), state: 'regular' },
-      { name: msg('après-bourse'), from: at(16), to: at(20), state: 'extended' },
+      { name: 'overnight', from: at(21), to: at(4), state: 'extended' },
+      { name: 'pre-market', from: at(4), to: at(9, 30), state: 'extended' },
+      { name: 'session', from: at(9, 30), to: at(16), state: 'regular' },
+      { name: 'after-hours', from: at(16), to: at(20), state: 'extended' },
     ],
   },
   {
     label: 'Paris',
     name: 'Paris',
-    exchange: msg('Euronext et Xetra'),
+    exchange: 'Euronext and Xetra',
     zone: 'Europe/Paris',
     sessions: [
-      { name: msg('séance'), from: at(9), to: at(17, 30), state: 'regular' },
-      { name: msg('enchère de clôture'), from: at(17, 30), to: at(17, 35), state: 'extended' },
+      { name: 'session', from: at(9), to: at(17, 30), state: 'regular' },
+      { name: 'closing auction', from: at(17, 30), to: at(17, 35), state: 'extended' },
     ],
   },
   {
     label: 'HK',
     name: 'Hong Kong',
-    exchange: msg('Bourse de Hong Kong'),
+    exchange: 'Hong Kong Stock Exchange',
     zone: 'Asia/Hong_Kong',
     sessions: [
-      { name: msg('pré-ouverture'), from: at(9), to: at(9, 30), state: 'extended' },
-      { name: msg('matin'), from: at(9, 30), to: at(12), state: 'regular' },
-      { name: msg('après-midi'), from: at(13), to: at(16), state: 'regular' },
-      { name: msg('enchère de clôture'), from: at(16), to: at(16, 10), state: 'extended' },
+      { name: 'pre-open', from: at(9), to: at(9, 30), state: 'extended' },
+      { name: 'morning', from: at(9, 30), to: at(12), state: 'regular' },
+      { name: 'afternoon', from: at(13), to: at(16), state: 'regular' },
+      { name: 'closing auction', from: at(16), to: at(16, 10), state: 'extended' },
     ],
   },
-]);
+];
 
 // The session an exchange is in now, by its own clock; none on a weekend or outside them. Weekdays from Monday, 0.
 export function sessionNow(market: Market, now: number): Session | null {
@@ -90,7 +90,7 @@ export function Clocks() {
     <div className="flex items-center gap-3">
       {CLOCKS.map(({ label, name, zone, market, format }) => (
         <div key={zone} tabIndex={market ? 0 : undefined} aria-describedby={market ? `hours-${label}` : undefined} className="group relative rounded-control outline-none focus-visible:ring-2 focus-visible:ring-set">
-          <div role="timer" aria-label={t('Heure {city}', { city: name })} className="grid leading-tight">
+          <div role="timer" aria-label={t('{city} time', { city: name })} className="grid leading-tight">
             <span className="flex items-center gap-1.5 text-2xs text-muted">
               {label}
               {market && <i aria-hidden="true" className={`inline-block size-1.5 rounded-full ${LAMP[sessionNow(market, now)?.state ?? 'closed']}`} />}

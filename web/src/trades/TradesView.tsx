@@ -15,7 +15,7 @@ import { LoadState, Menu, toolClass, ViewHeader } from '../ui.tsx';
 import { TradeCardDialog } from './TradeCardDialog.tsx';
 import { cardFigures } from './trade-card.ts';
 import { useTrades } from './use-trades.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const cell = 'px-3 py-2 text-right tabular-nums';
 // Every column shrinks to its content; the last one, empty, takes what is left.
@@ -46,7 +46,7 @@ function openPnl(trade: TradeSummary, account: Account | null, quote: Quote | un
 function Pnl({ trade, currency }: { trade: TradeSummary; currency: ListingCurrency }) {
   if (trade.pnl === null) return <span className={quiet}>—</span>;
   return (
-    <span className={signClass(trade.pnl)} title={trade.closedAt === null ? t('Latent, au dernier cours, sur la taille encore détenue') : t('Net des frais')}>
+    <span className={signClass(trade.pnl)} title={trade.closedAt === null ? 'Unrealized, at the last price, on the size still held' : 'Net of fees'}>
       <Money value={trade.pnl} currency={currency} signed />
     </span>
   );
@@ -58,9 +58,9 @@ const NO_SETUP = '!none';
 // Picked in the ticket, the setup is part of the decision and stays as sent; otherwise the trader sets it here, a
 // retired one still shown on the trades that carry it.
 function SetupCell({ trade, setups, onChange }: { trade: TradeSummary; setups: JournalTag[]; onChange: (setup: string | null) => void }) {
-  if (trade.decision?.setup) return <span title={t('Choisi dans le ticket')}>{tagName(setups, trade.decision.setup)}</span>;
+  if (trade.decision?.setup) return <span title="Picked in the ticket">{tagName(setups, trade.decision.setup)}</span>;
   return (
-    <select aria-label={t('Setup du trade {symbol}', { symbol: trade.symbol })} value={trade.setup ?? ''} onChange={(event) => onChange(event.target.value || null)} className="field max-w-40 max-desk:max-w-56 border-transparent bg-transparent px-1 py-0.5 text-2xs hover:border-rule">
+    <select aria-label={t('Setup of the {symbol} trade', { symbol: trade.symbol })} value={trade.setup ?? ''} onChange={(event) => onChange(event.target.value || null)} className="field max-w-40 max-desk:max-w-56 border-transparent bg-transparent px-1 py-0.5 text-2xs hover:border-rule">
       <option value="">—</option>
       {setups
         .filter((tag) => !tag.retired || tag.id === trade.setup)
@@ -81,13 +81,13 @@ function MistakesCell({ trade, mistakes, onChange }: { trade: TradeSummary; mist
   return (
     <Menu
       id={`mistakes-${trade.id}`}
-      label={t('Erreurs du trade {symbol}', { symbol: trade.symbol })}
+      label={t('Mistakes of the {symbol} trade', { symbol: trade.symbol })}
       className={`${toolClass} max-w-48 text-2xs`}
       button={
         trade.mistakes.length > 0 ? (
           <span className="truncate text-critical-ink">{names(trade.mistakes)}</span>
         ) : (
-          <span className="truncate text-muted">{proposed.length > 0 ? t('Hermes : {names}', { names: names(proposed) }) : '+'}</span>
+          <span className="truncate text-muted">{proposed.length > 0 ? t('Hermes: {names}', { names: names(proposed) }) : '+'}</span>
         )
       }
     >
@@ -101,7 +101,7 @@ function MistakesCell({ trade, mistakes, onChange }: { trade: TradeSummary; mist
               onChange={(event) => onChange(event.target.checked ? [...trade.mistakes, tag.id] : trade.mistakes.filter((id) => id !== tag.id))}
             />
             {tag.name}
-            {proposed.includes(tag.id) && <span className="ml-auto pl-3 text-muted">{t('proposée par Hermes')}</span>}
+            {proposed.includes(tag.id) && <span className="ml-auto pl-3 text-muted">proposed by Hermes</span>}
           </label>
         ))}
     </Menu>
@@ -119,7 +119,7 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
   return (
     <tr className="border-b border-rule bg-warning/10">
       <td className="py-2 pr-3">
-        <span className="rounded-control bg-warning/20 px-1.5 py-0.5 text-2xs font-bold text-warning">{t('en attente')}</span>
+        <span className="rounded-control bg-warning/20 px-1.5 py-0.5 text-2xs font-bold text-warning">waiting</span>
       </td>
       <td className="px-3 py-2">
         <span className={quiet}>—</span>
@@ -129,7 +129,7 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
       <td className={cell}>{formatQty(order.qty)}</td>
       <td className={cell}>
         {order.price === null ? (
-          <span title={t("Au marché : il partira à l'ouverture, au cours d'alors")}>{t('au marché')}</span>
+          <span title="At market: it fills at the open, at the price then">at market</span>
         ) : (
           <>
             {type && <span className="text-ink-2">{type} </span>}
@@ -155,15 +155,15 @@ function PendingRow({ order, tickOf, busy, onCancel }: PendingProps) {
             type="button"
             disabled={busy}
             onClick={() => onCancel(order)}
-            aria-label={t('Annuler l’entrée {symbol}', { symbol: order.symbol })}
-            title={order.bracket ? t('Annule aussi son stop et son objectif') : undefined}
+            aria-label={t('Cancel the {symbol} entry', { symbol: order.symbol })}
+            title={order.bracket ? 'Also cancels its stop and target' : undefined}
             className="rounded-control border border-rule px-2 py-1 text-2xs hover:border-set disabled:text-muted"
           >
-            {t('Annuler')}
+            Cancel
           </button>
         ) : (
-          <span className="text-2xs text-muted" title={t("IBKR ne laisse modifier un ordre que depuis l'outil qui l'a passé")}>
-            {t('passé hors du poste (TWS)')}
+          <span className="text-2xs text-muted" title="IBKR only lets you change an order from the tool that placed it">
+            placed outside the desk (TWS)
           </span>
         )}
       </td>
@@ -227,7 +227,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
   const [order, setOrder] = useState<Order>('recent');
   const [stock, setStock] = useState('');
   const [setupShown, setSetupShown] = useState('');
-  if (!trades) return <LoadState error={error} waiting={t('Chargement des trades…')} />;
+  if (!trades) return <LoadState error={error} waiting="Loading the trades…" />;
   const pending = (account?.orders ?? []).filter((order) => order.role === 'entry');
   const tickOf = (symbol: string) => tickOfStock(instruments, symbol);
   // The trader's tags on a trade: shown at once, put back if the engine refuses them.
@@ -238,12 +238,12 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
       setOutcome({ ok: false, message: errorText(failure) });
     });
   };
-  const header = <ViewHeader title={t('Trades')}>{t('Tes trades {where}, y compris ceux qui attendent leur entrée.', { where: atBroker(account?.simulated) })}</ViewHeader>;
+  const header = <ViewHeader title="Trades">{t('Your trades {where}, including those waiting for their entry.', { where: atBroker(account?.simulated) })}</ViewHeader>;
   if (trades.length === 0 && pending.length === 0) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-6 desk:px-8">
         {header}
-        <p className="text-ink-2">{account?.simulated ? t('Aucun trade pour l’instant. Ceux de la Simulation arrivent ici tout seuls.') : t('Aucun trade pour l’instant. Ceux d’IBKR arrivent ici tout seuls, même passés hors du poste.')}</p>
+        <p className="text-ink-2">{account?.simulated ? 'No trade yet. Simulation trades show up here on their own.' : 'No trade yet. IBKR trades show up here on their own, even those placed outside the desk.'}</p>
       </div>
     );
   }
@@ -252,19 +252,19 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
     .filter((trade) => (stock === '' || trade.symbol === stock) && (setupShown === '' || (setupShown === NO_SETUP ? trade.setup === null : trade.setup === setupShown)))
     .map((trade) => ({ trade, shown: trade.closedAt === null ? { ...trade, pnl: openPnl(trade, account, quotes[trade.symbol]) } : trade }))
     .toSorted(({ shown: a }, { shown: b }) => openFirst(a, b) || ORDERS[order](a, b));
-  const priceOf = (order: WorkingOrder) => (order.price === null ? t('au marché') : `${order.orderType ? `${ORDER_TYPE_COPY[order.orderType].word} ` : ''}${formatPrice(order.price, tickOf(order.symbol))}`);
+  const priceOf = (order: WorkingOrder) => (order.price === null ? 'at market' : `${order.orderType ? `${ORDER_TYPE_COPY[order.orderType].word} ` : ''}${formatPrice(order.price, tickOf(order.symbol))}`);
   // The picture of a trade: a closed one, its entry known.
   const pictured = (trade: TradeSummary) => cardFigures(trade, baseCurrency, { amount: false, r: false }) !== null;
   const rows = () => (
     <ul className="-mx-4 border-t border-rule">
       {pending.map((order) => (
-        <PhoneRow key={order.id} tone="bg-warning/10" symbol={order.symbol} side={SIDE_OF[order.action]} qty={order.qty} when={<span className="font-bold text-warning">{t('en attente')}</span>} result={<span>{priceOf(order)}</span>}>
+        <PhoneRow key={order.id} tone="bg-warning/10" symbol={order.symbol} side={SIDE_OF[order.action]} qty={order.qty} when={<span className="font-bold text-warning">waiting</span>} result={<span>{priceOf(order)}</span>}>
           {order.ownedByDesk ? (
-            <button type="button" disabled={busy} onClick={() => setAsking(order)} aria-label={t('Annuler l’entrée {symbol}', { symbol: order.symbol })} className="btn btn-secondary">
-              {order.bracket ? t('Annuler, avec son stop et son objectif') : t('Annuler')}
+            <button type="button" disabled={busy} onClick={() => setAsking(order)} aria-label={t('Cancel the {symbol} entry', { symbol: order.symbol })} className="btn btn-secondary">
+              {order.bracket ? 'Cancel, with its stop and its target' : 'Cancel'}
             </button>
           ) : (
-            <p className="text-2xs text-muted">{t('passé hors du poste (TWS)')}</p>
+            <p className="text-2xs text-muted">placed outside the desk (TWS)</p>
           )}
         </PhoneRow>
       ))}
@@ -278,7 +278,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
             symbol={trade.symbol}
             side={trade.side}
             qty={trade.qty}
-            when={open ? <span className="font-bold text-set">{t('en cours')}</span> : DATE_TIME.format(trade.closedAt!)}
+            when={open ? <span className="font-bold text-set">open</span> : DATE_TIME.format(trade.closedAt!)}
             result={
               <>
                 <Pnl trade={shown} currency={baseCurrency} />
@@ -287,24 +287,24 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
             }
           >
             <dl className="grid gap-1.5 tabular-nums">
-              <Figure label={t('Ouverture')}>{DATE_TIME.format(trade.openedAt)}</Figure>
-              <Figure label={t('Entrée')}>{trade.entryPrice === null ? <span className={quiet}>{t('avant l’historique')}</span> : formatQuote(trade.entryPrice)}</Figure>
-              {!open && <Figure label={t('Sortie')}>{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</Figure>}
-              <Figure label={t('Frais')}>
+              <Figure label="Opened">{DATE_TIME.format(trade.openedAt)}</Figure>
+              <Figure label="Entry">{trade.entryPrice === null ? <span className={quiet}>before the records</span> : formatQuote(trade.entryPrice)}</Figure>
+              {!open && <Figure label="Exit">{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</Figure>}
+              <Figure label="Fees">
                 <Money value={trade.commissions} currency={baseCurrency} />
               </Figure>
-              <Figure label={t('Setup')}>
+              <Figure label="Setup">
                 <SetupCell trade={trade} setups={setups} onChange={(setup) => tag(trade, { setup })} />
               </Figure>
               {!open && (
-                <Figure label={t('Erreurs')}>
+                <Figure label="Mistakes">
                   <MistakesCell trade={trade} mistakes={mistakes} onChange={(ids) => tag(trade, { mistakes: ids })} />
                 </Figure>
               )}
             </dl>
             {pictured(trade) && (
               <button type="button" onClick={() => setSharing(trade)} className="btn btn-secondary">
-                {t('Partager le trade en image')}
+                Share the trade as a picture
               </button>
             )}
           </PhoneRow>
@@ -318,17 +318,17 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
       <div className="mx-auto max-w-7xl">
         {header}
         <div className="mb-3 flex flex-wrap items-center gap-2 text-2xs max-desk:grid max-desk:grid-cols-2 max-desk:[&>*]:px-1 max-desk:[&>:last-child]:col-span-2">
-          <select aria-label={t('Valeur')} value={stock} onChange={(event) => setStock(event.target.value)} className="field py-1 text-2xs">
-            <option value="">{t('Toutes les valeurs')}</option>
+          <select aria-label="Symbol" value={stock} onChange={(event) => setStock(event.target.value)} className="field py-1 text-2xs">
+            <option value="">All symbols</option>
             {[...new Set(trades.map((trade) => trade.symbol))].sort().map((symbol) => (
               <option key={symbol} value={symbol}>
                 {symbol}
               </option>
             ))}
           </select>
-          <select aria-label={t('Setup')} value={setupShown} onChange={(event) => setSetupShown(event.target.value)} className="field py-1 text-2xs">
-            <option value="">{t('Tous les setups')}</option>
-            <option value={NO_SETUP}>{t('Sans setup')}</option>
+          <select aria-label="Setup" value={setupShown} onChange={(event) => setSetupShown(event.target.value)} className="field py-1 text-2xs">
+            <option value="">All setups</option>
+            <option value={NO_SETUP}>No setup</option>
             {setups
               .filter((tag) => !tag.retired || trades.some((trade) => trade.setup === tag.id))
               .map((tag) => (
@@ -337,9 +337,9 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
                 </option>
               ))}
           </select>
-          <select aria-label={t('Trier par')} value={order} onChange={(event) => setOrder(event.target.value as Order)} className="field py-1 text-2xs">
-            <option value="recent">{t('Les plus récents')}</option>
-            <option value="symbol">{t('Valeur')}</option>
+          <select aria-label="Sort by" value={order} onChange={(event) => setOrder(event.target.value as Order)} className="field py-1 text-2xs">
+            <option value="recent">Most recent</option>
+            <option value="symbol">Symbol</option>
             <option value="pnl">P&L</option>
             <option value="r">R</option>
           </select>
@@ -351,20 +351,20 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
         <table className="w-full border-collapse whitespace-nowrap">
           <thead className="sticky top-0 bg-night text-2xs text-muted">
             <tr className="border-b border-rule">
-              <th className={`${narrow} pl-0 text-left`}>{t('Ouverture')}</th>
-              <th className={`${narrow} text-left`}>{t('Fermeture')}</th>
-              <th className={`${narrow} text-left`}>{t('Valeur')}</th>
-              <th className={`${narrow} text-left`}>{t('Sens')}</th>
-              <th className={`${narrow} text-right`}>{t('Quantité')}</th>
-              <th className={`${narrow} text-right`}>{t('Entrée')}</th>
-              <th className={`${narrow} text-right`}>{t('Sortie')}</th>
+              <th className={`${narrow} pl-0 text-left`}>Opened</th>
+              <th className={`${narrow} text-left`}>Closed</th>
+              <th className={`${narrow} text-left`}>Symbol</th>
+              <th className={`${narrow} text-left`}>Side</th>
+              <th className={`${narrow} text-right`}>Quantity</th>
+              <th className={`${narrow} text-right`}>Entry</th>
+              <th className={`${narrow} text-right`}>Exit</th>
               <th className={`${narrow} text-right`}>P&L</th>
-              <th className={`${narrow} text-right`} title={t('Commissions IBKR de toutes ses exécutions, déjà déduites du P&L')}>
-                {t('Frais')}
+              <th className={`${narrow} text-right`} title={'IBKR commissions on all its fills, already deducted from the P&L'}>
+                Fees
               </th>
               <th className={`${narrow} text-right`}>R</th>
-              <th className={`${narrow} text-left`}>{t('Setup')}</th>
-              <th className={`${narrow} text-left`}>{t('Erreurs')}</th>
+              <th className={`${narrow} text-left`}>Setup</th>
+              <th className={`${narrow} text-left`}>Mistakes</th>
               <th className="py-2" />
             </tr>
           </thead>
@@ -378,15 +378,15 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
                 <tr key={trade.id} className={`border-b border-rule ${open ? 'bg-set/10' : ''}`}>
                   <td className="py-2 pr-3 tabular-nums text-ink-2">{DATE_TIME.format(trade.openedAt)}</td>
                   <td className="px-3 py-2 tabular-nums text-ink-2">
-                    {open ? <span className="rounded-control bg-set/20 px-1.5 py-0.5 text-2xs font-bold text-set">{t('en cours')}</span> : DATE_TIME.format(trade.closedAt!)}
+                    {open ? <span className="rounded-control bg-set/20 px-1.5 py-0.5 text-2xs font-bold text-set">open</span> : DATE_TIME.format(trade.closedAt!)}
                   </td>
                   <td className="px-3 py-2 font-bold">{trade.symbol}</td>
                   <td className="px-3 py-2">{SIDE_TAG[trade.side]}</td>
                   <td className={cell}>{formatQty(trade.qty)}</td>
                   <td className={cell}>
                     {trade.entryPrice === null ? (
-                      <span className={quiet} title={t('Position ouverte avant le début de l’historique du poste')}>
-                        {t('avant l’historique')}
+                      <span className={quiet} title="Position opened before the desk’s records begin">
+                        before the records
                       </span>
                     ) : (
                       formatQuote(trade.entryPrice)
@@ -409,7 +409,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
                   <td className="w-full py-1 pl-3">
                     {/* A closed trade with its entry known: its picture, seen before it is saved or copied. */}
                     {pictured(trade) && (
-                      <button type="button" onClick={() => setSharing(trade)} aria-label={t('Image du trade {symbol}', { symbol: trade.symbol })} title={t('Partager le trade en image')} className={toolClass}>
+                      <button type="button" onClick={() => setSharing(trade)} aria-label={t('Picture of the {symbol} trade', { symbol: trade.symbol })} title="Share the trade as a picture" className={toolClass}>
                         {/* Share: a box and the arrow leaving it, as the systems draw it. */}
                         <svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                           <path d="M8 10.5V1.8M5 4.6l3-2.8 3 2.8M5.5 7H3.5v7h9V7h-2" />

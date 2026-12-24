@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 // The indicators an analysis must read and carry: those of the chart's indicator template named after its kind, with
-// their settings, in the trader's templates kept with the chart preferences: « Elliott Wave » for an Elliott analysis,
-// « Fonda » or « Fondamentaux » for a fundamental one. None without such a template; the engine then still adds the
+// their settings, in the trader's templates kept with the chart preferences: "Elliott Wave" for an Elliott analysis,
+// "Fundamentals" for a fundamental one ("Fonda" too, as older desks named it). None without such a template; the engine then still adds the
 // Elliott Wave Oscillator on its own to an Elliott analysis.
-const TEMPLATE_NAME = { elliott: /elliott/i, fundamental: /fonda/i } as const;
+const TEMPLATE_NAME = { elliott: /elliott/i, fundamental: /f[ou]nda/i } as const;
 export type TemplateKind = keyof typeof TEMPLATE_NAME;
 const Templates = z.object({
   templates: z.array(z.object({ name: z.string(), indicators: z.array(z.object({ name: z.string(), params: z.array(z.number()).optional() })) }).nullable().catch(null)).catch([]),

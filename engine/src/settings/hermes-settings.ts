@@ -3,7 +3,6 @@ import { z } from 'zod';
 import type { HermesSettingsChange, RouteChange } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
 import { deskSetting } from '../db/desk-setting.ts';
-import { msg, t } from '../../../shared/i18n.ts';
 
 const KEY = 'hermes';
 const DEFAULT_MCP_PORT = 8652;
@@ -40,7 +39,7 @@ const hashOf = (token: string) => createHash('sha256').update(token).digest();
 const sameEndpoint = (a: McpEndpoint, b: McpEndpoint) => a.enabled === b.enabled && a.host === b.host && a.port === b.port;
 const targetOf = ({ enabled, url, secret }: z.infer<typeof Route>): RouteTarget | null => (enabled && url && secret ? { url, secret } : null);
 
-export const ROUTE_MISSING = msg('Pour joindre Hermes, donne l’adresse du webhook et son secret.');
+export const ROUTE_MISSING = 'To reach Hermes, give the webhook’s address and secret.';
 
 export function createHermesSettings(db: Db, now: () => number) {
   const setting = deskSetting(db, KEY, Stored);
@@ -61,7 +60,7 @@ export function createHermesSettings(db: Db, now: () => number) {
       const reviews = routeFrom(change.reviews, stored.reviews);
       const analyses = change.analyses ? routeFrom(change.analyses, stored.analyses) : stored.analyses;
       const trader = change.trader ? routeFrom(change.trader, stored.trader) : stored.trader;
-      if ([alerts, reviews, analyses, trader].some((r) => r.enabled && (r.url === null || r.secret === null))) return { error: t(ROUTE_MISSING) };
+      if ([alerts, reviews, analyses, trader].some((r) => r.enabled && (r.url === null || r.secret === null))) return { error: ROUTE_MISSING };
       const endpoint = { enabled: change.mcpEnabled, host: change.mcpHost, port: change.mcpPort };
       const since = reviews.enabled ? (stored.reviews.enabled ? stored.reviews.since : now()) : null;
       write({ mcp: { ...stored.mcp, ...endpoint }, alerts, analyses, trader, reviews: { ...reviews, since } });

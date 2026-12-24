@@ -16,14 +16,14 @@ describe('watchlists in the page', () => {
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         asked.push([init?.method ?? 'GET', url]);
-        if (init?.method === 'DELETE' && url === `${API.watchlists}/w0`) return json({ error: 'Garde au moins une liste.' }, 409);
-        return json(state(init?.method === 'POST' && url === API.watchlists ? ['Première', 'Seconde'] : ['Première']));
+        if (init?.method === 'DELETE' && url === `${API.watchlists}/w0`) return json({ error: 'Keep at least one list.' }, 409);
+        return json(state(init?.method === 'POST' && url === API.watchlists ? ['First', 'Second'] : ['First']));
       }),
     );
     const instruments = vi.fn();
     const { result } = renderHook(() => useWatchlists(instruments));
     await waitFor(() => expect(result.current.watchlists).toHaveLength(1));
-    await act(async () => void (await result.current.create('Seconde')));
+    await act(async () => void (await result.current.create('Second')));
     expect(result.current.watchlists).toHaveLength(2);
     expect(instruments).toHaveBeenCalledWith([{ symbol: 'AIR' }]);
     await act(async () => {
@@ -32,11 +32,11 @@ describe('watchlists in the page', () => {
       await result.current.removeItem('w0', 'ES1!');
       await result.current.reorder('w0', ['AIR']);
       await result.current.addSection('w0', 'Tech');
-      await result.current.renameSection('w0', 's1', 'Énergie');
+      await result.current.renameSection('w0', 's1', 'Energy');
       await result.current.removeSection('w0', 's1');
     });
     await act(async () => void (await result.current.remove('w0').catch(() => undefined)));
-    expect(result.current.error).toBe('Garde au moins une liste.');
+    expect(result.current.error).toBe('Keep at least one list.');
     expect(asked.slice(2)).toEqual([
       ['PATCH', `${API.watchlists}/w0`],
       ['POST', `${API.watchlists}/w0/items`],
@@ -52,6 +52,6 @@ describe('watchlists in the page', () => {
   it('says the lists did not load', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('fetch failed'))));
     const { result } = renderHook(() => useWatchlists(() => undefined));
-    await waitFor(() => expect(result.current.error).toMatch(/^Watchlists non chargées/));
+    await waitFor(() => expect(result.current.error).toMatch(/Watchlists not loaded: .*/));
   });
 });

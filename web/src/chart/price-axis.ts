@@ -93,7 +93,7 @@ export function showOrder(chart: Chart, scale: PriceScale, levels: readonly numb
   chart.overrideYAxis({ paneId: CANDLE_PANE, name: scale, createRange: aroundPrice(scale, last, levels) });
 }
 
-// TradingView's « Reset chart view »: the default zoom, the last candle in view, the price axis on the candles.
+// TradingView's "Reset chart view": the default zoom, the last candle in view, the price axis on the candles.
 export function resetView(chart: Chart, scale: PriceScale): void {
   chart.setBarSpace(DEFAULT_BAR_SPACE);
   chart.scrollToRealTime();

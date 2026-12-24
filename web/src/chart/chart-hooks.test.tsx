@@ -64,7 +64,7 @@ describe('chart hooks', () => {
     const { rerender } = renderHook((props: { quote: Quote | null }) => useSessionLine(chart as never, tokens, 'AIR|5m', { ...props, shown: 'regular', tickOf }), {
       initialProps: { quote: quote('pre', 153.2) },
     });
-    expect(chart.overlays.get('session-line')).toMatchObject({ points: [{ timestamp: 2, value: 153.2 }], extendData: { tag: 'PRÉ', priceText: '153,20' } });
+    expect(chart.overlays.get('session-line')).toMatchObject({ points: [{ timestamp: 2, value: 153.2 }], extendData: { tag: 'PRE', priceText: '153.20' } });
     rerender({ quote: quote('pre', 153.4) });
     expect(chart.overlays.get('session-line')!.points[0]!.value).toBe(153.4);
     rerender({ quote: quote('regular', 153.5) });
@@ -80,7 +80,7 @@ describe('chart hooks', () => {
       initialProps: { company: company([{ exDate: '2026-04-21', payDate: null, amount: 3.2 }, { exDate: '2025-04-15', payDate: null, amount: 2 }]) as Company | null },
     });
     const texts = () => [...chart.overlays.values()].map((o) => (o.extendData as { text: string }).text).sort();
-    expect(texts()).toEqual(['D 3,20', 'S 4:1']);
+    expect(texts()).toEqual(['D 3.20', 'S 4:1']);
     rerender({ company: company([]) });
     expect(texts()).toEqual(['S 4:1']);
     rerender({ company: null });
@@ -95,18 +95,18 @@ describe('chart hooks', () => {
       'fetch',
       vi.fn(async (url: string, init: RequestInit) => {
         asked.push([init.method!, url]);
-        return refuse ? new Response(JSON.stringify({ error: 'Ordre introuvable.' }), { status: 404 }) : new Response(null, { status: 204 });
+        return refuse ? new Response(JSON.stringify({ error: 'Order not found.' }), { status: 404 }) : new Response(null, { status: 204 });
       }),
     );
     const settled = vi.fn();
     const { result } = renderHook(() => useOrderActions('AIR', settled));
     act(() => result.current.confirmPrice('o1', 148.5));
-    await waitFor(() => expect(result.current.outcome).toEqual({ ok: true, text: 'Ordre déplacé chez IBKR.' }));
+    await waitFor(() => expect(result.current.outcome).toEqual({ ok: true, text: 'Order moved at IBKR.' }));
     expect(settled).toHaveBeenCalledWith('o1');
     act(() => result.current.cancel('o2'));
     act(() => result.current.merge('o3', 'o4', 44));
     act(() => result.current.closePosition());
-    await waitFor(() => expect(result.current.outcome).toEqual({ ok: true, text: 'Position AIR clôturée au marché.' }));
+    await waitFor(() => expect(result.current.outcome).toEqual({ ok: true, text: 'AIR position closed at market.' }));
     expect(asked).toEqual([
       ['PATCH', '/api/orders/o1'],
       ['DELETE', '/api/orders/o2'],
@@ -115,7 +115,7 @@ describe('chart hooks', () => {
     ]);
     refuse = true;
     act(() => result.current.cancel('o9'));
-    await waitFor(() => expect(result.current.outcome).toEqual({ ok: false, text: 'Ordre introuvable.' }));
+    await waitFor(() => expect(result.current.outcome).toEqual({ ok: false, text: 'Order not found.' }));
     await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
     expect(result.current.outcome).toBeNull();
     vi.useRealTimers();

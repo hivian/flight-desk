@@ -10,7 +10,7 @@ import type { AlertLog } from './alert-log.ts';
 import { clock, titled, type Alert } from './alerts.ts';
 import type { Notify } from './hermes.ts';
 import { CHANNEL_PREFIX, deliver, onChannel, ONCE } from './monitor.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // The key of a price alert's message to Hermes: the alert's id after this prefix.
 const PRICE_ALERT_KEY_PREFIX = 'price-alert:';
@@ -186,8 +186,8 @@ export const priceAlertMessage = ({ id, symbol, currency, price, note, closeUnit
   return {
     key: `${PRICE_ALERT_KEY_PREFIX}${id}`,
     message: titled(
-      t('{symbol} : alerte {price} déclenchée', { symbol, price: formatUnitPrice(price, currency) }),
-      closeUnit ? t('Clôture {unit} à {price} ({time}).', { unit: CLOSE_UNIT_COPY[closeUnit], ...reachedAt }) : t('Cours {price} à {time}.', reachedAt),
+      t('{symbol}: alert {price} triggered', { symbol, price: formatUnitPrice(price, currency) }),
+      closeUnit ? t('{unit} close at {price} ({time}).', { unit: CLOSE_UNIT_COPY[closeUnit], ...reachedAt }) : t('Price {price} at {time}.', reachedAt),
       ...(note ? [note] : []),
     ),
   };

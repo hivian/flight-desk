@@ -6,7 +6,8 @@ import { messageOf } from '../../shared/errors.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
-import { ACCOUNT_CHOICES, LanguageSchema, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace } from '../../shared/schemas.ts';
+import { t } from '../../shared/text.ts';
+import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace } from '../../shared/schemas.ts';
 import { alertKind, wants } from '../../shared/notices.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
@@ -52,9 +53,8 @@ import { checkAnthropicKey, controlAddress, createDockerStack, ownAddress } from
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
-import { msg, setLanguage, t } from '../../shared/i18n.ts';
 import { createJournalReader, LIVE_SNAPSHOT_KEY, type AccountSnapshot } from './trades/journal-reader.ts';
-import { createPrefStore, LANGUAGE_PREF } from './settings/pref-store.ts';
+import { createPrefStore } from './settings/pref-store.ts';
 
 const EXECUTIONS_POLL_MS = 15_000;
 const MONITOR_MS = 30_000;
@@ -87,10 +87,10 @@ const START_CHOSEN_MS = 75_000;
 process.umask(0o077);
 
 const config = readEngineConfig(process.env);
-if (config.leftoverBroker) console.warn('DESK_BROKER n’est plus lu (IB Gateway toujours essayé, la Simulation sur Alpaca) : retire-le du .env.');
+if (config.leftoverBroker) console.warn('DESK_BROKER is no longer read (IB Gateway is always tried, the Simulation runs on Alpaca): remove it from .env.');
 const auth = createDeskAuth(config.authPath, Date.now);
 // Without its account, the desk is shut and the first to open it creates it.
-if (!auth.required()) console.warn('Poste sans compte : ouvre-le dans ton navigateur pour le créer (ou npm run set-password).');
+if (!auth.required()) console.warn('No desk account yet: open the desk in your browser to create it (or npm run set-password).');
 
 // The account the desk trades, kept across restarts. Each has its own database: trades, decisions and verdicts of the
 // paper account never mix with the live one's.
@@ -109,10 +109,6 @@ const listsDb = openDatabase(config.listsPath);
 // The lab's bars and runs, apart from every account.
 const labDb = openDatabase(config.labPath);
 gatherLists(listsDb, [config.dbPath, config.liveDbPath]);
-// The desk's language, kept with the page's preferences: read before anything here writes a text, the news feed and the
-// accounts' failures included, whether an account opens or not. A change goes through the preferences' route.
-const language = LanguageSchema.safeParse(createPrefStore(listsDb).get(LANGUAGE_PREF));
-if (language.success) setLanguage(language.data);
 // The stocks of the open account, its positions and lists, whose headlines all pass; none between two accounts.
 const NO_STOCKS: ReadonlySet<string> = new Set();
 let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
@@ -122,7 +118,7 @@ const dataKeys = createDataKeys(join(dirname(config.authPath), 'data-keys.json')
 // The SMTP account the alerts are mailed with, given in the page.
 const mail = createMailSettings(join(dirname(config.authPath), 'mail.json'));
 // The trader's devices that take the desk's notifications, page closed included.
-const devices = createDevices(join(dirname(config.authPath), 'devices.json'), { warn: (failure) => console.warn('Notification non envoyée à un appareil', failure) });
+const devices = createDevices(join(dirname(config.authPath), 'devices.json'), { warn: (failure) => console.warn('Notification not sent to a device', failure) });
 // Alpaca's market data elsewhere (the tests' stand-in, ALPACA_MARKET_URL): its REST and its streams at that address.
 const alpacaAt = config.alpacaMarketUrl
   ? {
@@ -141,7 +137,7 @@ const news = createSwitchableNews(() => {
       ...alpacaAt,
       file: join(dirname(config.dbPath), 'news.json'),
       now: Date.now,
-      log: (message) => console.warn(`News : ${message}`),
+      log: (message) => console.warn(`News: ${message}`),
       followed: () => followedStocks(),
     })
   );
@@ -165,7 +161,7 @@ const savedChoice = (): AccountChoice => {
 const DB_PATH: Record<AccountChoice, string> = { paper: config.dbPath, live: config.liveDbPath, sim: config.simDbPath };
 // Alpaca's market data names no company: the lab's universe does.
 const nameOf = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol)?.name ?? null;
-const ACCOUNT_LOG: Record<AccountChoice, string> = { paper: 'Compte démo ouvert.', live: 'Compte RÉEL ouvert.', sim: 'Simulation ouverte.' };
+const ACCOUNT_LOG: Record<AccountChoice, string> = { paper: 'Paper account open.', live: 'LIVE account open.', sim: 'Simulation open.' };
 // Runs the docker command line, both outputs together: the live gateway's container log, its restart. In a container
 // (Docker Compose), the same two through the Docker API's proxy.
 const dockerApi = config.dockerUrl ? createDockerApi(config.dockerUrl) : null;
@@ -200,9 +196,9 @@ const shellOptions = {
   allowedHosts: localHostnames(config.extraAllowedHosts),
 };
 
-const LIVE_NOT_CONNECTED = msg('Compte réel non connecté : choisis-le dans le menu des comptes pour ouvrir sa fenêtre IB Gateway.');
-// Without a place: the page says where the keys go (below on the page with no account, Réglages › Données elsewhere).
-const SIM_NEEDS_KEYS = msg('La Simulation demande les clés gratuites d’Alpaca.');
+const LIVE_NOT_CONNECTED = 'Live account not connected: pick it in the account menu to open its IB Gateway window.';
+// Without a place: the page says where the keys go (below on the page with no account, Settings › Data elsewhere).
+const SIM_NEEDS_KEYS = 'The Simulation needs free Alpaca keys.';
 
 type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };
 const SIM_BOOK_KEY = 'sim-alpaca-book';
@@ -212,10 +208,10 @@ const SIM_BOOK_KEY = 'sim-alpaca-book';
 // opens SimulatedBroker on Alpaca's market, whose orders fill as its prices reach them, on its own journal.
 async function prepare(mode: AccountChoice): Promise<Prepared> {
   if (mode === 'live' && !auth.required()) {
-    throw new Error(t('Pose d’abord le mot de passe du poste (npm run set-password) : le compte réel ne s’ouvre pas sans.'));
+    throw new Error('Set the desk’s password first (npm run set-password): the live account does not open without it.');
   }
   const alpaca = mode === 'sim' ? dataKeys.alpaca() : null;
-  if (mode === 'sim' && !alpaca) throw new Error(t(SIM_NEEDS_KEYS));
+  if (mode === 'sim' && !alpaca) throw new Error(SIM_NEEDS_KEYS);
   const path = DB_PATH[mode];
   const fresh = !existsSync(path);
   const db = openDatabase(path);
@@ -228,7 +224,7 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
       // The lists are the desk's, as on the IBKR accounts: their US stocks on Alpaca's prices, the others listed
       // without any. Its own fills, kept in its journal, rebuild its positions and cash.
       watchlists.seed(FIRST_LIST, FIRST_WATCHLIST);
-      const market = createAlpacaMarket({ ...alpaca, ...alpacaAt, now: Date.now, log: (line) => console.warn(`Alpaca : ${line}`), nameOf });
+      const market = createAlpacaMarket({ ...alpaca, ...alpacaAt, now: Date.now, log: (line) => console.warn(`Alpaca: ${line}`), nameOf });
       // Its working orders kept in its journal's settings, beside the fills.
       const book = deskSetting(db, SIM_BOOK_KEY, z.custom<SimBook>((value) => typeof value === 'object' && value !== null && Array.isArray((value as SimBook).orders)));
       const gateway = new SimulatedBroker({ market, journal: createExecutionStore(db).all(), book, isins: usIsins });
@@ -248,15 +244,15 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
     const gateway = await IbkrGateway.connect({ ...config.ibkr, host, port, watchlist: followed, quoted: new Set(), failFast: mode === 'live' }).catch(async (failure: unknown) => {
       if (mode !== 'live') throw failure;
       // Hung on its way out (a STOP sent while it was cut from IBKR, a daily restart gone wrong): restarted now, the
-      // window the page opens is its login window, not « Shutdown progress » until the watchdog's turn.
+      // window the page opens is its login window, not "Shutdown progress" until the watchdog's turn.
       const log = await docker('logs', '--since', LOG_SPAN, config.liveContainer).catch(() => '');
       if (stuckRestart(log, Date.now(), HUNG_WHEN_PICKED_MS) !== null) await docker('restart', '-t', String(LIVE_STOP_SECONDS), config.liveContainer).catch(() => undefined);
-      throw new NeedsLogin(t(LIVE_NOT_CONNECTED));
+      throw new NeedsLogin(LIVE_NOT_CONNECTED);
     });
     if (gateway.account().mode !== mode) {
       const announced = gateway.account().mode;
       gateway.close();
-      throw new Error(t('IBKR annonce un {announced} sur le port du {wanted} : par sécurité, rien n’est ouvert.', { announced: MODE_COPY[announced].account.toLowerCase(), wanted: MODE_COPY[mode].account.toLowerCase() }));
+      throw new Error(t('IBKR reports a {announced} on the {wanted}’s port: for safety, nothing is opened.', { announced: MODE_COPY[announced].account.toLowerCase(), wanted: MODE_COPY[mode].account.toLowerCase() }));
     }
     const refusal = claimJournal(db, mode, gateway.accountId());
     if (refusal) {
@@ -284,13 +280,13 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // does not know the stock, why.
   const isinOf = async (symbol: string) => gateway.instruments().find((i) => i.symbol === symbol)?.isin ?? (await gateway.isinFor?.(symbol)) ?? null;
   const companyOf = async (symbol: string) => {
-    if (!company.configured) throw new Error(t(NO_KEY));
+    if (!company.configured) throw new Error(NO_KEY);
     const isin = await isinOf(symbol);
     return isin ? company.get(isin) : null;
   };
   // `chartPriced`, as the chart's route says it: the stock's own closes price the ratios.
   const fundamentalsOf = async (symbol: string) => {
-    if (!fundamentals.configured) throw new Error(t(NO_KEY));
+    if (!fundamentals.configured) throw new Error(NO_KEY);
     const instrument = gateway.instruments().find((i) => i.symbol === symbol);
     const isin = instrument ? await isinOf(symbol) : null;
     if (!instrument || !isin) return null;
@@ -316,7 +312,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     hermesDesk: voice.hermes,
     fundamentalsReady: () => dataKeys.eulerpool() !== null,
     liveJournal,
-    onMcpError: (failure) => app.log.error(failure, 'Appel MCP de Hermes en échec'),
+    onMcpError: (failure) => app.log.error(failure, 'MCP call from Hermes failed'),
     warn: (line) => app.log.warn(line),
     lists: listsDb,
     lab: labDb,
@@ -334,7 +330,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       return keys && stockNews(keys, symbol, from, to, Date.now, alpacaAt.fetcher);
     },
     // Told to the pages at once: the analysis and its drawings appear. Its result goes to Discord too, through the
-    // alert route, when the Réglages say so: the trader away from the desk reads it on the phone.
+    // alert route, when the Settings say so: the trader away from the desk reads it on the phone.
     // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.
     onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
     onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
@@ -344,11 +340,11 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       const target = desk.hermes.alertTarget();
       if (analysis.status !== 'done' || !target || !wanted('discord', 'analysis')) return;
       deliver([{ key: `analysis-done:${analysis.id}`, message: analysisBrief(analysis) }], hermesNotifier(target), desk.alertLog, Date.now(), ONCE).catch((failure: unknown) =>
-        app.log.warn(failure, 'Résultat d’analyse non envoyé à Hermes'),
+        app.log.warn(failure, 'Analysis result not sent to Hermes'),
       );
     },
   });
-  // What the trader takes away from the pages (Réglages › Notifications), read as each one leaves.
+  // What the trader takes away from the pages (Settings › Notifications), read as each one leaves.
   const wanted = (place: NoticePlace, kind: NoticeKind) => wants(desk.prefs.get('notifications'), place, kind);
   const { executions, account, limits, alertLog, hermes, mcp, accountHistory, observation } = desk;
   if (desk.labOn) {
@@ -382,11 +378,11 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   // Run by Docker Compose: Hermes reaches the desk on its own network, with the token and routes the desk made.
   if (stack) {
     const host = ownAddress(config.dockerUrl ? await controlAddress(new URL(config.dockerUrl).hostname) : null);
-    if (!host) app.log.warn('Adresse du poste pour Hermes introuvable : son MCP reste tel que les réglages le disent.');
-    else if (stack.adopt(hermes, host)) app.log.info(`Hermes relié au poste : MCP sur ${host}:${MCP_PORT}, routes et jeton de Docker Compose.`);
+    if (!host) app.log.warn('No address of the desk found for Hermes: its MCP stays as the settings give it.');
+    else if (stack.adopt(hermes, host)) app.log.info(`Hermes linked to the desk: MCP on ${host}:${MCP_PORT}, routes and token from Docker Compose.`);
   }
   const opened = await mcp.apply(hermes.current().mcp);
-  if (opened.error) app.log.warn(`MCP pour Hermes : ${opened.error}`);
+  if (opened.error) app.log.warn(`MCP for Hermes: ${opened.error}`);
 
   // Runs now and then every `ms`, a pass at a time: a slow broker or Hermes never stacks passes that would send the
   // same message twice. A failure, even a synchronous one, is logged and never stops the engine.
@@ -412,7 +408,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   }
 
   // The day's fills from every client: read again after a reconnection, so nothing missed while the engine was away.
-  await every('broker', EXECUTIONS_POLL_MS, 'Exécutions non relevées', async () => {
+  await every('broker', EXECUTIONS_POLL_MS, 'Executions not read', async () => {
     const now = Date.now();
     for (const fill of executions.record(await gateway.executions())) {
       if (fill.executedAt < now - FRESH_FILL_MS) continue;
@@ -422,13 +418,13 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   });
 
   if (config.alertRouteToImport && hermes.importAlertRoute(config.alertRouteToImport)) {
-    app.log.info('Route des alertes reprise du .env dans les réglages : HERMES_WEBHOOK_URL et HERMES_WEBHOOK_SECRET peuvent en être retirés.');
+    app.log.info('Alert route moved from .env to the settings: HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET can be removed from it.');
   }
   if (dataKeys.imported) {
-    app.log.info('Clés de données reprises du .env dans les réglages : ALPACA_API_KEY_ID, ALPACA_API_SECRET_KEY et EULERPOOL_API_KEY peuvent en être retirés.');
+    app.log.info('Data keys moved from .env to the settings: ALPACA_API_KEY_ID, ALPACA_API_SECRET_KEY and EULERPOOL_API_KEY can be removed from it.');
   }
 
-  // The alert route as set in the Réglages view, read at each send; nothing runs while it is off.
+  // The alert route as set in the Settings view, read at each send; nothing runs while it is off.
   // The next report and ex-dividend of each stock held, from the copies kept: a stock without one is asked for in the
   // background, four requests a week at most; the day of its report, the copy is asked again for the outcome.
   const heldEvents = (): Record<string, CompanyEvents> => {
@@ -461,7 +457,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     now: Date.now,
   });
   void every('broker', MONITOR_MS, 'Surveillance interrompue', check);
-  if (mode === 'live') void every('broker', SNAPSHOT_MS, 'Instantané du compte réel non enregistré', snapshotLive);
+  if (mode === 'live') void every('broker', SNAPSHOT_MS, 'Live account snapshot not saved', snapshotLive);
 
   // Each quote checked against the price alerts waiting on its stock: one reached is told to the pages at once, and to
   // Hermes' alert route within seconds.
@@ -470,35 +466,35 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   });
   // The alerts on a bar's close, judged on the chart's bars once one may have closed, told as the others are.
   const closeWatch = createCloseWatch(desk.priceAlerts, gateway);
-  void every('broker', CLOSE_ALERT_MS, 'Alertes à la clôture non vérifiées', async () => {
+  void every('broker', CLOSE_ALERT_MS, 'Close alerts not checked', async () => {
     for (const alert of await closeWatch(Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
   });
-  void every('broker', SCORE_ANALYSES_MS, 'Analyses de Hermes non notées', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D')));
+  void every('broker', SCORE_ANALYSES_MS, 'Analyses from Hermes not scored', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D')));
   // A request Hermes never answers is given up after a while and told to the pages, which would wait for ever.
-  void every('desk', ANALYSIS_SWEEP_MS, 'Analyses sans réponse non closes', () => {
+  void every('desk', ANALYSIS_SWEEP_MS, 'Unanswered analyses not closed', () => {
     const at = Date.now();
     for (const stale of desk.analyses.stalePending(at - ANALYSIS_TIMEOUT_MS)) {
-      const failed = desk.analyses.fail(stale.id, t('Hermes n’a pas répondu en {minutes} minutes. Relance la demande.', { minutes: ANALYSIS_TIMEOUT_MS / MINUTE_MS }), at);
+      const failed = desk.analyses.fail(stale.id, t('Hermes did not answer within {minutes} minutes. Ask again.', { minutes: ANALYSIS_TIMEOUT_MS / MINUTE_MS }), at);
       if (failed) pushes.push(STREAM_EVENT.analysis, failed);
     }
   });
-  void every('broker', PRICE_ALERT_SEND_MS, 'Alerte de prix non envoyée à Hermes', () => {
+  void every('broker', PRICE_ALERT_SEND_MS, 'Price alert not sent to Hermes', () => {
     const target = hermes.alertTarget();
     const at = Date.now();
     return target && wanted('discord', 'price') ? tellPriceAlerts(desk.priceAlerts, hermesNotifier(target), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
-  void every('broker', PRICE_ALERT_SEND_MS, 'Alerte de prix non envoyée par mail', () => {
+  void every('broker', PRICE_ALERT_SEND_MS, 'Price alert not sent by email', () => {
     const mailAccount = mail.account();
     const at = Date.now();
     return mailAccount && wanted('mail', 'price') ? mailPriceAlerts(desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
 
-  // The account's value day by day, once the Flex query is set in the Réglages view.
-  void every('desk', FLEX_CHECK_MS, 'Historique du compte non relevé', () => (accountHistory.due() ? accountHistory.sync() : undefined));
+  // The account's value day by day, once the Flex query is set in the Settings view.
+  void every('desk', FLEX_CHECK_MS, 'Account history not read', () => (accountHistory.due() ? accountHistory.sync() : undefined));
 
   // At the end of the month of observation, Hermes' coaching route is asked once for its assessment: the only message
   // that route gets, none per trade.
-  void every('desk', MONITOR_MS, 'Bilan d’observation non demandé', async () => {
+  void every('desk', MONITOR_MS, 'Observation review not requested', async () => {
     const target = hermes.reviewTarget();
     const last = observation.last();
     if (target && last && Date.now() >= last.until) await deliver([observationRequest(last)], hermesNotifier(target), alertLog, Date.now(), ONCE);
@@ -510,9 +506,9 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     container: config.liveContainer,
     docker,
     now: Date.now,
-    onRestart: (since) => app.log.warn(`Passerelle réelle bloquée sur son redémarrage de ${clock(since)} : conteneur redémarré, connexion à refaire.`),
+    onRestart: (since) => app.log.warn(`Live gateway stuck on its ${clock(since)} restart: container restarted, sign in again.`),
   });
-  void every('desk', WATCHDOG_MS, 'Chien de garde de la passerelle réelle en échec', watchdog);
+  void every('desk', WATCHDOG_MS, 'Live gateway watchdog failed', watchdog);
 
   const dropBroker = () => {
     for (const timer of timers.broker) clearInterval(timer);
@@ -542,7 +538,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
 async function idle(): Promise<Running> {
   const app = buildAccountlessServer({ ...shellOptions, prefs: createPrefStore(listsDb), now: Date.now });
   await app.listen({ host: config.host, port: config.port });
-  app.log.warn('Aucun compte ouvert : le poste sert sa page, où le trader en ouvre un.');
+  app.log.warn('No account open: the desk serves its page, where the trader opens one.');
   return { mode: null, stop: () => app.close(), dropBroker: () => undefined, connected: () => false };
 }
 
@@ -552,13 +548,13 @@ const session = createAccountSession<Prepared>({
   idle,
   discard,
   closeSession: async (mode) => {
-    if (mode === 'sim') throw new Error(t('La Simulation n’a pas de session IBKR.'));
+    if (mode === 'sim') throw new Error('The Simulation has no IBKR session.');
     if (mode === 'live') {
       // At its login window it has no session to close: closed, it would only restart, under the window the page
       // opens on it, which comes up black. Its log, as IBC writes it, tells.
       if (atLoginWindow(await docker('logs', config.liveContainer).catch(() => ''))) return;
       // Restarted, never told to stop: cut from IBKR's servers (every morning from 06:26, their maintenance), the
-      // gateway cannot close its API and IBC's STOP leaves it on « Shutdown progress » for good. A restart cannot
+      // gateway cannot close its API and IBC's STOP leaves it on "Shutdown progress" for good. A restart cannot
       // hang: the container is back at its login window within seconds, as after a STOP.
       await docker('restart', '-t', String(LIVE_STOP_SECONDS), config.liveContainer);
       return;
@@ -569,7 +565,7 @@ const session = createAccountSession<Prepared>({
   swapDelayMs: SWITCH_DELAY_MS,
   answerWithinMs: SWITCH_ANSWER_MS,
   chosenWithinMs: START_CHOSEN_MS,
-  log: (failure, message) => console.error(`${message} : ${messageOf(failure)}`),
+  log: (failure, message) => console.error(`${message}: ${messageOf(failure)}`),
 });
 
 // At start, the account last chosen; the paper one if the live gateway is not logged in, the Simulation if paper does not
@@ -588,7 +584,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     session.close().then(
       () => process.exit(0),
       (failure: unknown) => {
-        console.error(`Arrêt du poste en échec : ${messageOf(failure)}`);
+        console.error(`Desk shutdown failed: ${messageOf(failure)}`);
         process.exit(1);
       },
     );

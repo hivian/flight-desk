@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { API } from '../../../shared/api.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { CompanyQuery, TradeTagsInput, type TradeFill } from '../../../shared/schemas.ts';
 import type { Desk } from '../desk.ts';
 import { parsed } from '../http.ts';
@@ -14,9 +14,9 @@ export function registerTradeRoutes(app: FastifyInstance, { trades, executions, 
     const body = parsed(TradeTagsInput, request.body, reply);
     if (!body) return reply;
     const trade = trades().find((each) => each.id === request.params.id);
-    if (!trade) return reply.code(404).send({ error: t('Trade introuvable : {id}.', { id: request.params.id }) });
-    if (body.setup !== undefined && trade.decision?.setup) return reply.code(409).send({ error: t('Ce trade garde le setup choisi dans le ticket.') });
-    if (body.mistakes?.length && trade.closedAt === null) return reply.code(409).send({ error: t('Les erreurs se notent sur un trade clôturé.') });
+    if (!trade) return reply.code(404).send({ error: t('Trade not found: {id}.', { id: request.params.id }) });
+    if (body.setup !== undefined && trade.decision?.setup) return reply.code(409).send({ error: 'This trade keeps the setup picked in the ticket.' });
+    if (body.mistakes?.length && trade.closedAt === null) return reply.code(409).send({ error: 'Mistakes are tagged on a closed trade.' });
     tags.set(trade.id, body, now());
     return trades().find((each) => each.id === trade.id);
   });

@@ -9,7 +9,7 @@ import { Annunciator } from './Brand.tsx';
 import { usePhone } from './use-phone.ts';
 import { GatewayScreen } from './GatewayScreen.tsx';
 import { Cross, Dialog, Menu } from '../ui.tsx';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const MENU_ID = 'account-menu';
 const POLL_MS = 1000;
@@ -17,9 +17,9 @@ const POLL_MS = 1000;
 const LOGIN_POLL_MS = 3000;
 // How long the desk keeps asking to go back to paper while the engine still swaps to the live account.
 const BACK_TO_PAPER_TRIES = 30;
-const BACK_TO_PAPER_FAILED = msg('Le poste est passé sur le compte réel : repasse en démo depuis ce menu.');
+const BACK_TO_PAPER_FAILED = 'The desk switched to the live account: switch back to paper from this menu.';
 // IBKR's daily reset of its European servers: a login during it fails, and a gateway restarted then stays stuck.
-const IBKR_RESET_NOTE = msg('IBKR réinitialise ses serveurs chaque jour de 06:25 à 07:45. Aucune connexion ne passe pendant ce temps : attends la fin.');
+const IBKR_RESET_NOTE = 'IBKR resets its servers every day from 06:25 to 07:45. Logins fail during that time: wait until it is over.';
 const option = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised';
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -34,7 +34,7 @@ type SwitchState = { kind: 'idle' } | { kind: 'switching' } | { kind: 'waiting';
 
 // The Simulation beside its lamp: its source and delay, or why its stream is cut.
 function feedTitle(feed: MarketFeed): string {
-  const held = t('Flux Alpaca (SIP, différé de 15 min) : {streamed} valeurs sur {limit} en continu, {polled} relues chaque minute.', { streamed: feed.streamed, limit: feed.limit, polled: feed.polled });
+  const held = t('Alpaca feed (SIP, 15 min delayed): {streamed} of {limit} symbols streaming, {polled} refreshed every minute.', { streamed: feed.streamed, limit: feed.limit, polled: feed.polled });
   return feed.problem ? `${held}\n${feed.problem}` : held;
 }
 
@@ -80,7 +80,7 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
       if (outcome === 'switched') return setState({ kind: 'waiting', to: 'paper' });
       if (outcome !== 'again') return fail(outcome);
     }
-    setState({ kind: 'failed', message: t(BACK_TO_PAPER_FAILED) });
+    setState({ kind: 'failed', message: BACK_TO_PAPER_FAILED });
   }
 
   const live = mode === 'live';
@@ -149,23 +149,23 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
     <div className="relative">
       <Menu
         id={MENU_ID}
-        label={t('Changer de compte')}
+        label="Switch account"
         button={
           // The account as an annunciator: green for the paper one, red for the one that trades real money, amber while
           // it changes or has no IBKR session.
           <Annunciator
             lamp={changing || !connected || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
-            title={mode === null ? t('Aucun compte ouvert : choisis-en un dans ce menu.') : !connected ? t('{account} : aucune session IBKR. Reconnecte-le depuis ce menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
+            title={mode === null ? 'No account open: pick one in this menu.' : !connected ? t('{account}: no IBKR session. Reconnect it from this menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
-            {changing ? t('Changement…') : mode === null ? t('Aucun compte') : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : t('Déconnecté')}
+            {changing ? 'Switching…' : mode === null ? 'No account' : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : 'Disconnected'}
             {/* The delay is told once, by the stock's quote tag; the account says only a cut stream. */}
-            {!changing && feed && feed.state !== 'live' && <span className="font-normal normal-case opacity-80">{t('flux coupé')}</span>}
+            {!changing && feed && feed.state !== 'live' && <span className="font-normal normal-case opacity-80">stream cut</span>}
           </Annunciator>
         }
       >
-        <div role="menu" aria-label={t('Comptes')} className="grid w-72">
+        <div role="menu" aria-label="Accounts" className="grid w-72">
           {ACCOUNT_CHOICES.map((each) => {
-            // The Simulation without Alpaca's keys: its entry leads to them, in Réglages › Données.
+            // The Simulation without Alpaca's keys: its entry leads to them, in Settings › Data.
             const needsKeys = each === 'sim' && !alpacaKeys && mode !== 'sim';
             return (
               <button
@@ -180,8 +180,8 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
                 onClick={() => (needsKeys ? openSettings(DATA_SETTINGS_BLOCK) : switchTo(each))}
                 className={`${option} ${each === mode ? 'text-set' : 'text-ink-2'}`}
               >
-                <span>{each === mode && !connected ? t('Reconnecter le {account}', { account: MODE_COPY[each].account.toLowerCase() }) : MODE_COPY[each].account}</span>
-                <span className="shrink-0 text-2xs text-muted">{needsKeys ? t('clés Alpaca gratuites requises') : MODE_COPY[each].money}</span>
+                <span>{each === mode && !connected ? t('Reconnect the {account}', { account: MODE_COPY[each].account.toLowerCase() }) : MODE_COPY[each].account}</span>
+                <span className="shrink-0 text-2xs text-muted">{needsKeys ? 'needs free Alpaca keys' : MODE_COPY[each].money}</span>
               </button>
             );
           })}
@@ -196,7 +196,7 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
               onClick={logout}
               className={`${option} mt-1 border-t border-rule text-ink-2`}
             >
-              {t('Se déconnecter')}
+              Log out
             </button>
           )}
         </div>
@@ -205,27 +205,27 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
       {state.kind === 'failed' && (
         <div role="alert" className="absolute top-full right-0 z-30 mt-1 flex w-72 items-start gap-2 rounded-control border border-critical bg-panel p-2 text-2xs text-critical-ink shadow-pop">
           <span className="flex-1">{state.message}</span>
-          <button type="button" aria-label={t('Fermer le message')} onClick={() => setState({ kind: 'idle' })} className="text-muted hover:text-ink">
+          <button type="button" aria-label="Close the message" onClick={() => setState({ kind: 'idle' })} className="text-muted hover:text-ink">
             <Cross />
           </button>
         </div>
       )}
-      <Dialog open={loggingIn} label={t('Connexion au compte réel')} onClose={() => setLoggingIn(false)} className="mt-[4vh] w-fit max-w-[calc(100vw-32px)]">
+      <Dialog open={loggingIn} label="Live account login" onClose={() => setLoggingIn(false)} className="mt-[4vh] w-fit max-w-[calc(100vw-32px)]">
         <div className="grid gap-4 border-t-4 border-critical p-5">
-          <h2 className="font-bold text-ink">{t('Connexion au compte réel')}</h2>
+          <h2 className="font-bold text-ink">Live account login</h2>
           <GatewayScreen
             className="h-[min(560px,70vh)]"
             aside={
               <>
                 {changing && (
                   <p role="status" className="text-good-ink">
-                    {t('Connecté : passage en réel…')}
+                    Logged in: switching to live…
                   </p>
                 )}
                 {state.kind === 'failed' && <p className="text-2xs text-critical-ink">{state.message}</p>}
-                <p className="text-2xs text-muted">{t(IBKR_RESET_NOTE)}</p>
+                <p className="text-2xs text-muted">{IBKR_RESET_NOTE}</p>
                 <button type="button" onClick={() => setLoggingIn(false)} className="justify-self-start btn btn-ghost">
-                  {t('Rester en démo')}
+                  Stay on paper
                 </button>
               </>
             }
