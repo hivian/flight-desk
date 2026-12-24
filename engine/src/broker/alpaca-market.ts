@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import type { Bar, ChartSession, Instrument, MarketFeed, Period, Preset, Quote, QuoteSession, ScanCode, ScanMarket, ScanRow, SymbolMatch, WatchItem } from '../../../shared/schemas.ts';
-import { MINUTE_MS, zonedParts, zonedTime } from '../../../shared/time.ts';
+import { addDays, deskTimeZone, MINUTE_MS, pad, zonedParts, zonedTime } from '../../../shared/time.ts';
 import { foldedPage, foldOf, onFoldedBar, type MarketDay } from './folded-bars.ts';
 
 // Alpaca's market data, read only: the bars and last prices of US stocks for the Simulation on real prices and for the
@@ -154,6 +154,30 @@ const inRegular = (at: number, period: Period) => {
 export function sessionOf(at: number): QuoteSession {
   const { minute, close } = nyClock(at);
   return close === null || minute >= close ? 'post' : minute < OPEN_MINUTE ? 'pre' : 'regular';
+}
+// The US market now and its next sessions, for Hermes: with no calendar given, a model made one up (« closed today » on an
+// open 24 Dec., 2026). Written in the desk's zone, the day named: he quotes them as they are.
+const SESSIONS_AHEAD = 4;
+export function usMarket(at: number) {
+  const { year, month, day } = zonedParts(at, ZONE);
+  const sessions: { opens: number; closes: number; early: boolean }[] = [];
+  for (let date = `${year}-${pad(month)}-${pad(day)}`; sessions.length < SESSIONS_AHEAD; date = addDays(date, 1)) {
+    const weekend = [0, 6].includes(new Date(date).getUTCDay());
+    if (weekend || NYSE_CLOSED.has(date)) continue;
+    const [y, m, d] = date.split('-').map(Number) as [number, number, number];
+    const early = NYSE_EARLY_CLOSE.has(date);
+    const closes = zonedTime(ZONE, y, m, d, 0, early ? EARLY_CLOSE_MINUTE : CLOSE_MINUTE);
+    if (closes > at) sessions.push({ opens: zonedTime(ZONE, y, m, d, 0, OPEN_MINUTE), closes, early });
+  }
+  const dayName = new Intl.DateTimeFormat('en-US', { timeZone: deskTimeZone, weekday: 'long' });
+  const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: deskTimeZone, dateStyle: 'short', timeStyle: 'short' });
+  return {
+    market: 'NYSE and Nasdaq, regular hours',
+    timeZone: deskTimeZone,
+    now: `${dayName.format(at)} ${clock.format(at)}`,
+    open: sessions[0]!.opens <= at,
+    sessions: sessions.map(({ opens, closes, early }) => `${dayName.format(opens)} ${clock.format(opens)} to ${clock.format(closes).slice(-5)}${early ? ' (early close)' : ''}`),
+  };
 }
 // The session a trade sets the last price of, null for one the tape leaves out of the last sale; a Form T trade is the
 // extended hours', out of them when stamped in the regular session (reported late).

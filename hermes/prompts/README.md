@@ -9,4 +9,4 @@ Every text Hermes gets from Flight Desk is in this folder. `../setup.sh` applies
 
 The prompts are in English and Hermes writes in the desk's language: the engine names it in what he reads before writing (`language` in `get_account` and `get_analysis_request`, the system message at the desk; Hermes does not show his model an MCP server's instructions), so one set of prompts serves a French and an English desk. The phrases quoted « like this » are the ones he says in French, with their English beside them.
 
-Discord deliveries go to the `DISCORD_HOME_CHANNEL` set in `../.env`; without Discord (no bot or no channel there), to Hermes' log.
+Discord deliveries go to the `DISCORD_HOME_CHANNEL` set in `../.env`; without Discord (no bot or no channel there), a route's answer goes to Hermes' log and a job's stays in his files.

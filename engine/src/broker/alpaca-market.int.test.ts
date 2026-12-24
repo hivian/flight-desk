@@ -3,7 +3,8 @@ import Fastify from 'fastify';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bar, Quote, ScanCode, WatchItem } from '../../../shared/schemas.ts';
-import { alpacaDailyBars, bucketOf, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf } from './alpaca-market.ts';
+import { deskTimeZone, setDeskTimeZone } from '../../../shared/time.ts';
+import { alpacaDailyBars, bucketOf, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf, usMarket } from './alpaca-market.ts';
 import { SimulatedBroker, SIM_CASH_USD, type SimBook } from './simulated-broker.ts';
 import type { BrokerExecution } from './gateway.ts';
 
@@ -465,6 +466,26 @@ describe('Simulation on real prices', () => {
     await trade(275.5, '2026-12-21T14:30:05Z', ['@', 'B']);
     expect(await fills()).toEqual(['BUY 1 @276', 'BUY 10 @275.5']);
     market.close();
+  });
+
+  it('gives Hermes the next US sessions: an early close named, holidays and weekends skipped, in the desk’s zone', () => {
+    const zone = deskTimeZone;
+    setDeskTimeZone('Europe/Paris');
+    try {
+      // Christmas Eve, 12:30 in Paris: today still to come, then Monday.
+      expect(usMarket(Date.parse('2026-12-24T11:30:00Z'))).toMatchObject({
+        now: 'Thursday 2026-12-24 12:30',
+        open: false,
+        sessions: ['Thursday 2026-12-24 15:30 to 19:00 (early close)', 'Monday 2026-12-28 15:30 to 22:00', 'Tuesday 2026-12-29 15:30 to 22:00', 'Wednesday 2026-12-30 15:30 to 22:00'],
+      });
+      expect(usMarket(Date.parse('2026-12-24T17:00:00Z')).open).toBe(true);
+      // Past the early close: closed, and the next one is Monday's.
+      expect(usMarket(Date.parse('2026-12-24T18:30:00Z'))).toMatchObject({ open: false, sessions: expect.not.arrayContaining(['Thursday 2026-12-24 15:30 to 19:00 (early close)']) });
+      // The clocks change in New York three weeks before Paris: the bell rings at 14:30 there.
+      expect(usMarket(Date.parse('2027-03-14T12:00:00Z')).sessions[0]).toBe('Monday 2027-03-15 14:30 to 21:00');
+    } finally {
+      setDeskTimeZone(zone);
+    }
   });
 
   it('closes at 13:00 on an early close and not at all on a holiday: an order sent then waits for the next session', async () => {

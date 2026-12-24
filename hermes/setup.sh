@@ -50,6 +50,14 @@ fi
 # from landing beside them. A route profile keeps its own skills folder: the same skills land there, or it would run
 # on the copy made at its birth.
 if $in_container; then
+  # Docker Compose runs this at every start of the desk, several minutes of it: nothing to do when what it reads is what
+  # the last full run read (the project's files, the keys, Hermes' own version). The sum alone is kept, never a key.
+  applied=/opt/data/.flight-desk-applied
+  inputs=$({ cat "$0" config.yaml /opt/hermes/install-stamp.json 2>/dev/null; find prompts -type f | sort | xargs cat
+    for file in "$HERMES_SECRETS"/{anthropic_api_key,model_*,mcp_token,hermes_api_key,discord_*,route_*}; do echo "$file"; cat "$file" 2>/dev/null; done
+    env | grep -E '^(HERMES|FLIGHT_DESK)_' | sort; } | sha256sum)
+  [ "$(cat "$applied" 2>/dev/null)" = "$inputs" ] && { echo "Hermes is set up already, nothing changed."; exit 0; }
+  rm -f "$applied"
   # Hermes' own start wrote its default configuration: ours replaces it once, as the seed does before a first start.
   [ -f /opt/data/.flight-desk-seeded ] || { cp config.yaml /opt/data/config.yaml && touch /opt/data/.flight-desk-seeded && echo "Configuration seeded."; }
   for home in /opt/data /opt/data/profiles/*; do
@@ -145,11 +153,13 @@ use_provider() {
 # A prompt file: `key: value` header lines, a blank line, the text. `header FILE KEY` and `body FILE`.
 header() { awk -v key="$2" 'NF == 0 { exit } index($0, key ":") == 1 { sub("^" key ": *", ""); print; exit }' "$1"; }
 body() { awk 'found { print; next } NF == 0 { found = 1 }' "$1" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}'; }
-# Discord is optional: without its bot and its channel in .env, what would go there goes to Hermes' log (everything is
-# also recorded in the desk). Filled in later, the next run turns Discord on and sends the routes and jobs there.
+# Discord is optional: without its bot and its channel in .env, what would go there stays with Hermes, a route's answer in
+# his log, a job's in his files (everything is also recorded in the desk). Filled in later, the next run turns Discord on
+# and sends the routes and jobs there.
 discord=false
 [ -n "${DISCORD_BOT_TOKEN:-}" ] && [ -n "${DISCORD_HOME_CHANNEL:-}" ] && discord=true
-target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHANNEL}" || echo log; } || echo "$1"; }
+# Where a job's answer goes: `local`, not `log`, which is a route's word; Hermes blocks a job sent to `log` (24 Dec. 2026).
+target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHANNEL}" || echo local; } || echo "$1"; }
 
 # A route on its own model runs as a profile of its own: cloned from the main one (config, skills), given the model key
 # and the desk's MCP variables the main one reads from the container's environment, set on that model. Created once;
@@ -366,3 +376,5 @@ if ! $in_container; then
   echo
   echo "The desk's Settings › Hermes: MCP host $(sed 's#\(.*\)/.*#\1#;s#\.0$#.1#' <<<"$subnet"), port 8652, the token of .env (FLIGHT_DESK_MCP_TOKEN); the routes above."
 fi
+# The whole run done: the next start with the same inputs skips it.
+if $in_container; then echo "$inputs" >"$applied"; fi

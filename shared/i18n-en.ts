@@ -1833,7 +1833,7 @@ export const EN: Record<string, string | Plural> = {
   'Scénario {name} : il lui faut son comptage entier, tracé avec un outil de vagues (elliottImpulse, elliottCorrection…), pas seulement des niveaux.': 'Scenario {name}: it needs its whole count, drawn with a wave tool (elliottImpulse, elliottCorrection…), not levels alone.',
   'MFI, flux monétaire': 'MFI, money flow',
   'Comme le RSI, mais chaque bougie compte selon son volume. Par défaut, au-dessus de 80 les achats s’emballent, en dessous de 20 ce sont les ventes.': 'Like the RSI, but each bar counts by its volume. By default, above 80 buying is overheated, below 20 selling is.',
-  'L’analyse doit porter sa lecture technique sous un titre « ## Détail » : au-dessus l’essentiel en mots, dessous les chiffres.': 'The analysis must carry its technical reading under a « ## Détail » heading: words above, numbers below.',
+  'L’analyse doit porter sa lecture technique sous un titre « ## Détail » : au-dessus l’essentiel en mots, dessous les chiffres.': 'The analysis must carry its technical reading under a « ## Detail » heading: words above, numbers below.',
   'Analyse Elliott demandée (id {id}) : {symbol} en {period}.': 'Elliott analysis requested (id {id}): {symbol} on {period}.',
   'Analyse standard demandée (id {id}) : {symbol} en {period}, à partir du graphique tel qu’affiché.': 'Standard analysis requested (id {id}): {symbol} on {period}, from the chart as shown.',
   'Hors du graphique : {names}. L’analyse standard lit les indicateurs que le trader affiche, seulement : {known}.': 'Not on the chart: {names}. A standard analysis reads the indicators the trader shows, and those only: {known}.',
