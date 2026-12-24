@@ -10,3 +10,11 @@ export function followKeyboard() {
   seen.addEventListener('resize', measure);
   seen.addEventListener('scroll', measure);
 }
+
+// Whether the desk is used by touch, as data-touch: an iPhone rings a button the page focuses, or a finger does after a
+// field, as if a keyboard had led there. Tab says there is one: the ring is back.
+export function followTouch() {
+  const root = document.documentElement;
+  window.addEventListener('pointerdown', ({ pointerType }) => root.toggleAttribute('data-touch', pointerType === 'touch'), true);
+  window.addEventListener('keydown', ({ key }) => key === 'Tab' && root.removeAttribute('data-touch'), true);
+}

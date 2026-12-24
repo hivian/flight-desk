@@ -91,6 +91,16 @@ describe('top bar views', () => {
     expect(onFavorites).toHaveBeenCalledTimes(2);
   });
 
+  it('carries the unit on the menu’s own button where one alone fits, every other in the menu', () => {
+    const onChange = vi.fn();
+    HTMLElement.prototype.hidePopover = vi.fn();
+    render(<PeriodPicker period="4h" favorites={['1h', '1D']} onChange={onChange} onFavorites={vi.fn()} fits={1} />);
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Unité de temps : 4 heures' }).textContent).toBe('4h');
+    fireEvent.click(screen.getByRole('button', { name: '1 jour', hidden: true }));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith('1D');
+  });
+
   it('removes an interval of the trader’s own from the list, never one of the desk’s, and leaves it when it is on screen', () => {
     const onChange = vi.fn();
     const onFavorites = vi.fn();

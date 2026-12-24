@@ -33,6 +33,7 @@ import { IndicatorSettings } from './topbar/IndicatorSettings.tsx';
 import { SymbolSearch } from './topbar/SymbolSearch.tsx';
 import { ChartTools } from './topbar/ChartTools.tsx';
 import { usePullOpen } from './ticket/use-pull-open.ts';
+import { PeriodPicker } from './topbar/PeriodPicker.tsx';
 import { TopBar } from './topbar/TopBar.tsx';
 import { OnboardingSteps } from './shell/Onboarding.tsx';
 import { OPEN_SETTINGS } from './shell/open-settings.ts';
@@ -520,6 +521,7 @@ export function App() {
   // An interval of the trader's own is pinned as it is chosen: it is in no list otherwise.
   const choosePeriod = (period: Period) =>
     setPrefs((current) => ({ ...current, period, favoritePeriods: isPreset(period) || current.favoritePeriods.includes(period) ? current.favoritePeriods : [...current.favoritePeriods, period].sort(byLength) }));
+  const pinPeriods = (favoritePeriods: Period[]) => setPrefs((current) => ({ ...current, favoritePeriods }));
   // The chart's tools: in the bar at the top on the desk, under the chart on a phone.
   const tools = (
     <ChartTools
@@ -527,7 +529,7 @@ export function App() {
         period: prefs.period,
         favorites: prefs.favoritePeriods,
         onPeriod: choosePeriod,
-        onFavorites: (favoritePeriods) => setPrefs((current) => ({ ...current, favoritePeriods })),
+        onFavorites: pinPeriods,
         session: prefs.session,
         onSession: (session) => setPrefs((current) => ({ ...current, session })),
       }}
@@ -632,6 +634,7 @@ export function App() {
         onSearch={(query) => setSearch({ query, mode: 'open' })}
         onPeriod={choosePeriod}
         tools={phone ? null : tools}
+        unit={beside && <PeriodPicker period={prefs.period} favorites={prefs.favoritePeriods} onChange={choosePeriod} onFavorites={pinPeriods} fits={1} />}
       />
       <SymbolSearch
         open={search !== null}

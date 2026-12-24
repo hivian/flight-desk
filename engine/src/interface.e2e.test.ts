@@ -1535,10 +1535,29 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const name = ticket.getByText(/^Vendre .* stop limite à /);
     expect(await name.evaluate((each) => each.scrollHeight - each.clientHeight)).toBe(0);
 
+    // The thumb focused after a field typed in, as an iPhone does under a finger: no ring; Tab, there is a keyboard, brings it.
+    const ring = async (key: string) => {
+      await price.focus();
+      await phone.keyboard.press(key);
+      await ticket.getByRole('slider').focus();
+      return ticket.getByRole('slider').evaluate((each) => getComputedStyle(each).outlineStyle);
+    };
+    expect(await ring('End')).toBe('none');
+    expect(await ring('Tab')).toBe('solid');
+
     // Apple under 195, then Airbus under 155: the axis never spread around the one with the candles of the other.
     const axis = await phone.evaluate(() => (window as unknown as { written: string[] }).written.filter((text) => /^\d+,\d\d$/.test(text)).map((text) => Number(text.replace(',', '.'))));
     expect(axis).toContain(held.avgCost);
     expect(Math.max(...axis)).toBeLessThan(200);
+
+    // The chart's tools are under the window: its unit of time is in the bar at the top, whole, the stop typed still on the axis.
+    const unit = phone.getByRole('banner').getByRole('button', { name: /^Unité de temps : / });
+    expect((await unit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await unit.tap();
+    await phone.evaluate(() => ((window as unknown as { written: string[] }).written.length = 0));
+    await phone.getByRole('banner').getByRole('button', { name: '1 jour', exact: true }).tap();
+    await phone.getByRole('banner').getByRole('button', { name: 'Unité de temps : 1 jour' }).waitFor();
+    await expect.poll(() => phone.evaluate(() => (window as unknown as { written: string[] }).written)).toContain(await price.inputValue());
     await context.close();
     await desk.app.close();
   });

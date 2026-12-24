@@ -395,6 +395,7 @@ export const EN: Record<string, string | Plural> = {
   '5, 45, 240 ou 1h, 6h, J, 3J, S, 1M, 1A': '5, 45, 240 or 1h, 6h, D, 3D, W, 1M, 1Y',
   'Unité de temps': 'Timeframe',
   'Toutes les unités de temps': 'All timeframes',
+  'Unité de temps : {period}': 'Timeframe: {period}',
   'Retirer {period} de la barre': 'Remove {period} from the bar',
   'Épingler {period} dans la barre': 'Pin {period} to the bar',
   'Retirer de la barre': 'Remove from the bar',
