@@ -56,7 +56,7 @@ Alpaca's keys (optional, also in Settings › Data later), picks the broker, you
 
 For your IBKR paper and live accounts and Hermes, on macOS, Windows or Linux. **You need** [Docker](https://docs.docker.com/get-docker/)
 (Docker Desktop on macOS and Windows), an [Interactive Brokers](https://www.interactivebrokers.com) account, and, for
-Hermes, an [Anthropic API key](https://console.anthropic.com) or [another model provider](./docs/HERMES.md#another-model).
+Hermes, a [Claude API key](./docs/HERMES.md#the-claude-key).
 
 ```bash
 git clone https://github.com/hivian/flight-desk.git && cd flight-desk
@@ -65,7 +65,7 @@ docker compose up -d
 
 The first start builds the desk, a few minutes. Open **http://localhost:8650** as soon as `docker compose ps` shows the
 desk healthy: the command itself returns a few minutes later, once Hermes is set up. The page creates the desk's account
-and asks for your IBKR **paper** login, your model's key and, if you want it, Discord; they stay on your machine. The
+and asks for your IBKR **paper** login, your Claude key and, if you want it, Discord; they stay on your machine. The
 live account opens from the account menu, in IB Gateway's window. `COMPOSE_PROFILES=voice` in an `.env` beside the
 compose file adds the voice at the desk (about 4 GB of memory more). To update: `git pull && docker compose pull &&
 docker compose up -d --build`. To run the engine as a service on a Linux machine, the day-to-day commands and the data
@@ -81,7 +81,7 @@ from the 100 live quotes to the day's P&L, is in [docs/OPERATIONS.md](./docs/OPE
 - **One session per login**: TWS or the phone on the same login takes the data away; a login for the API alone avoids
   it, but IBKR bills market data per login, so that one needs its own subscriptions.
 - **You log in to the live account** again whenever IBKR ends the session: its weekly expiry, some early-morning resets.
-- **Hermes costs what its model costs**, billed by the provider to your key: [what each job costs](./docs/HERMES.md#what-it-costs).
+- **Hermes costs what Claude costs**, billed by Anthropic to your key: [what each job costs](./docs/HERMES.md#what-it-costs).
 
 ## Security
 

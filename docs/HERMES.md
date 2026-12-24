@@ -12,36 +12,47 @@ The daily signal (`signal-du-jour`) waits for IBKR: every quarter of an hour (:1
 
 A file named `*.local.md` is yours alone: git ignores it and `hermes/setup.sh` applies it like the others, which is where a personal daily message belongs.
 
-The simplest way is `./setup.sh` at the root of the project: it asks for the model key, Discord if you want it, and whether to run the voice at the desk, writes `hermes/.env` (with the key of Hermes' API, which it also gives the desk), runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the model key and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
+The simplest way is `./setup.sh` at the root of the project: it asks for the Claude key, Discord if you want it, and whether to run the voice at the desk, writes `hermes/.env` (with the key of Hermes' API, which it also gives the desk), runs `hermes/setup.sh`, then writes the routes, their secrets and the MCP host and token into the desk (`npm run set-hermes`). By hand, copy `hermes/.env.template` to `hermes/.env` and fill in the Claude key and the desk MCP token, then run `hermes/setup.sh`. It starts the container, creates the webhook routes and the scheduled jobs (the Friday review and the Sunday dossiers) and prints what the Settings view needs. The engine MCP listener must bind the gateway of that Docker network, `172.30.0.1` by default. Set it in Settings, Hermes, MCP host.
 
 Discord is optional. Without a bot and a channel in `hermes/.env`, the reviews and dossiers go to Hermes' log, the answers of his scheduled jobs (the daily signal among them) stay in his files, and all of them are recorded in the desk as well. The alert route is left out: it delivers its messages as written, to Discord alone, and the desk keeps it off until Discord is set. To add Discord later, fill in `DISCORD_BOT_TOKEN`, `DISCORD_ALLOWED_USERS` and `DISCORD_HOME_CHANNEL`, then run `./setup.sh` again: it turns Discord on and sends the routes and jobs there. One Discord bot token serves one Hermes gateway at a time: two instances started with the same token cut each other off.
 
-Run by Docker Compose (`docker-compose.yml` at the root of the project), Hermes needs none of this: the page takes the model key and Discord, the desk writes them in a volume it shares with the one-shot `hermes-setup` service, which runs `hermes/setup.sh` inside Hermes' image, then restarts Hermes. The desk makes the MCP token, the key of Hermes' API and each route's secret itself, and fills in its own Settings. A new key, a new version of the prompts or of Hermes takes a few minutes: the setup runs every step again. A start where nothing changed skips it; to run it whole all the same, delete `.flight-desk-applied` in Hermes' data and start again.
+Run by Docker Compose (`docker-compose.yml` at the root of the project), Hermes needs none of this: the page takes the Claude key and Discord, the desk writes them in a volume it shares with the one-shot `hermes-setup` service, which runs `hermes/setup.sh` inside Hermes' image, then restarts Hermes. The desk makes the MCP token, the key of Hermes' API and each route's secret itself, and fills in its own Settings. A new key, a new version of the prompts or of Hermes takes a few minutes: the setup runs every step again. A start where nothing changed skips it; to run it whole all the same, delete `.flight-desk-applied` in Hermes' data and start again.
 
 The container has no access to the rest of the machine. It only sees its own data folder and the prompts. There is no Docker socket, no new privileges, every kernel capability is dropped except the five needed at start, and the number of processes is capped. It can reach the engine MCP tools (read only), Discord and the model API, nothing else.
 
 The prompts folder is described in [`hermes/prompts/README.md`](../hermes/prompts/README.md).
 
+## The Claude key
+
+Hermes runs on Claude, each task on [its own model](#what-it-costs): that is what it is tuned and tried on. It needs an API key, billed per use to your Anthropic account, even if you already pay for a Claude plan.
+
+1. On the Claude Console's [API keys page](https://platform.claude.com/keys/api-keys), create a key for the desk alone:
+   - **Scope**: one workspace. A key scoped to the whole organization does not work with Hermes.
+   - **Expires**: this cannot be changed later, and Hermes stops on that day until you give another key. **Never** if you would rather replace it yourself from time to time.
+   - **Linked account**: you.
+2. Give it to the desk: in the first steps or Settings › Hermes under Docker Compose, where the desk tries it on Anthropic before keeping it; or to `./setup.sh`, which asks for it without trying it. By hand, it is `ANTHROPIC_API_KEY` in `hermes/.env`, then run `hermes/setup.sh`.
+3. Set a monthly [spend limit](https://platform.claude.com/spending/spend-limits), for the organization or for that workspace.
+
+The key stays on your machine, in a file its owner alone can read. The page never shows it again.
+
+**On a Max, Ultra or Team plan**, you have [API credits each month](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers). Claim them on claude.ai for the Console organization your key belongs to: Hermes spends them before any credit you buy. Free, Pro and Enterprise plans have none.
+
+A key the desk accepts can still have no credit behind it: Hermes then fails at its first answer. The balance is on the Console's [Billing page](https://platform.claude.com/spending/billing).
+
 ## Another model
 
-Hermes runs on Claude by default, each task on its own model, and that is what it is tuned and tried on. It can run on any provider Hermes Agent supports: OpenAI with a key, OpenAI Codex with your ChatGPT account, OpenRouter, DeepSeek, xAI, or a model on your own machine. The analyses, the drawings and the prepared orders all go through the desk's tools, so pick a model that calls tools well and takes a long context; a small local model will miss some.
-
-- **Under Docker Compose**: Settings › Hermes › Hermes' model, or the first steps. Pick the provider, type the model as that provider writes it, give its key.
-- **With `./setup.sh`**: it asks for the provider. By hand, in `hermes/.env`, then run `hermes/setup.sh`:
+The desk supports Claude only. Hermes Agent itself runs on other providers, and the setup passes these settings on, at your own risk: the analyses, the drawings and the prepared orders all go through the desk's tools, which a small model often misses. In `hermes/.env`, then run `hermes/setup.sh`:
 
 | Variable | What it holds |
 |---|---|
-| `HERMES_PROVIDER` | the provider's id: `openai-api`, `openai-codex`, `openrouter`, `deepseek`, `xai`, `custom`… (`docker exec -it flight-desk-hermes hermes model` lists them all) |
-| `HERMES_MODEL` | the model, for every task |
-| `HERMES_PROVIDER_KEY` | its API key; empty for an account you sign in with |
-| `HERMES_PROVIDER_URL` | the server's address, for `custom`: any server with an OpenAI-format API |
-| `HERMES_MODEL_ANALYST`, `_DESK`, `_VOICE` | a model of its own for one task |
+| `HERMES_PROVIDER` | the provider's id, as `docker exec -it flight-desk-hermes hermes model` lists them: `openrouter`, `openai-api`, `custom` for a server of yours… |
+| `HERMES_MODEL` | the model, for every task, as that provider names it (`HERMES_MODEL_ANALYST`, `_DESK`, `_VOICE`: one of its own for a task) |
+| `HERMES_PROVIDER_KEY` | its API key, if it takes one |
+| `HERMES_PROVIDER_URL` | the address of your server, for `custom` (Ollama on the same machine: `http://host.docker.internal:11434/v1`) |
 
-**Ollama on the same machine**: provider `custom`, address `http://host.docker.internal:11434/v1`. Ollama has to listen on more than the loopback (`OLLAMA_HOST=0.0.0.0`), and your firewall to keep that port off the network.
+Under Docker Compose, the same four are files of `/app/secrets` in the `desk` container: `model_provider`, `model_name`, `model_key` and `model_url`. Then `docker compose restart hermes-setup` and, once its log says it is done, `docker compose restart hermes`.
 
-**An account to sign in with** (`openai-codex`, `nous`, `xai-oauth`, `minimax-oauth`): once saved, sign in once with the command the page or the script prints, `hermes auth add <provider>` in Hermes' container.
-
-To go back to Claude, choose Anthropic in the page, or empty `HERMES_PROVIDER` and `HERMES_MODEL`, then run `hermes/setup.sh`.
+To go back to Claude, give its key in Settings › Hermes, or empty these variables and run `hermes/setup.sh`.
 
 ## Discord
 
@@ -138,7 +149,7 @@ Off until you set it:
 
 ## What it costs
 
-The desk is free; Hermes is billed by your model provider, per token. What spends, and on which model when that is Anthropic, the default ([another one](#another-model) runs everything on the model you name):
+The desk is free; Hermes is billed by Anthropic, per token, to [your key](#the-claude-key). What spends, and on which model:
 
 | Part | When | Model (default) |
 |---|---|---|
@@ -159,5 +170,5 @@ To spend less, in `hermes/.env`, then run `hermes/setup.sh` again:
 - `HERMES_MODEL_ANALYST=claude-sonnet-5-5`, `HERMES_REASONING_ANALYST=medium`: a cheaper model or effort for a route's profile (`ANALYST`, `DESK`, `VOICE`, `TRADER`).
 - `HERMES_MODEL=claude-sonnet-5-5`: the main profile's model.
 
-To cap the bill whatever happens, set a spend limit at your provider. At Anthropic, a monthly one on the key's workspace in the [Claude Console](https://console.anthropic.com) (Settings › Limits); its Usage page shows what each day cost.
+To cap the bill whatever happens, set a monthly [spend limit](https://platform.claude.com/spending/spend-limits) in the Claude Console, for the organization or for the key's workspace; its [Usage page](https://platform.claude.com/spending/api-usage) shows what each day cost.
 

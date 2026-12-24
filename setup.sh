@@ -68,24 +68,13 @@ if $gateway && $docker_ok; then
   docker compose -f gateway/docker-compose.yml up -d
 fi
 
-if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI assistant: needs an API key, Anthropic's or another provider's)?"; }; then
+if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI assistant: needs a Claude API key)?"; }; then
   say "Hermes"
   if [ ! -f hermes/.env ]; then
     cp hermes/.env.template hermes/.env
     chmod 600 hermes/.env
-    echo "Hermes is tuned and tried on Claude (anthropic). It also runs on openai-api, openai-codex (your ChatGPT account),"
-    echo "openrouter, deepseek, xai… or custom: any OpenAI-format server, such as Ollama. All of them: docs/HERMES.md."
-    model_provider=$(ask "Model provider? [anthropic]" anthropic)
-    if [ "$model_provider" = anthropic ]; then
-      set_var hermes/.env ANTHROPIC_API_KEY "$(ask_secret "Anthropic API key:")"
-    else
-      set_var hermes/.env HERMES_PROVIDER "$model_provider"
-      set_var hermes/.env HERMES_MODEL "$(ask "Model, as $model_provider names it:")"
-      set_var hermes/.env HERMES_PROVIDER_KEY "$(ask_secret "Its API key (empty: an account to sign in with, or a server without one):")"
-      case "$model_provider" in
-        custom | lmstudio | azure-foundry) set_var hermes/.env HERMES_PROVIDER_URL "$(ask "The server's address (Ollama on this machine: http://host.docker.internal:11434/v1):")" ;;
-      esac
-    fi
+    echo "Hermes runs on Claude, with an API key of yours: https://platform.claude.com/keys/api-keys"
+    set_var hermes/.env ANTHROPIC_API_KEY "$(ask_secret "Claude API key:")"
     # Discord is optional: everything Hermes posts there is also in the desk. Added later in hermes/.env, then ./setup.sh.
     if yes_no "Should Hermes also post on Discord (a bot of its own, made in Discord's developer portal)?"; then
       set_var hermes/.env DISCORD_BOT_TOKEN "$(ask_secret "Discord bot token:")"

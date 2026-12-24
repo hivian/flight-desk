@@ -3,9 +3,9 @@ import { lookup } from 'node:dns/promises';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { join } from 'node:path';
+import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
 import { t } from '../../../shared/i18n.ts';
-import { ANTHROPIC } from '../../../shared/model-providers.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
 import type { DockerApi } from '../broker/docker-api.ts';
 import type { createHermesSettings } from './hermes-settings.ts';
@@ -22,7 +22,7 @@ const FILE = {
   mcpToken: 'mcp_token',
   hermesApiKey: 'hermes_api_key',
   anthropicKey: 'anthropic_api_key',
-  // Another provider than Anthropic, its model, its key and its server's address, as it asks for them.
+  // Another provider than Anthropic, set by hand (docs/HERMES.md): a Claude key given in the page takes them off.
   modelProvider: 'model_provider',
   modelName: 'model_name',
   modelKey: 'model_key',
@@ -143,10 +143,11 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
       return true;
     },
     status(): StackStatus {
-      const provider = read(dir, FILE.modelProvider) ?? (read(dir, FILE.anthropicKey) === null ? null : ANTHROPIC);
+      const provider = read(dir, FILE.modelProvider);
+      const otherModel = provider && [provider, read(dir, FILE.modelName)].filter(Boolean).join(' · ');
       return {
         ibkr: { configured: read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null, login: read(dir, FILE.ibkrLogin) },
-        hermes: { configured: provider !== null, provider, model: read(dir, FILE.modelName), discord: read(dir, FILE.discordToken) !== null, ...hermes },
+        hermes: { configured: otherModel !== null || read(dir, FILE.anthropicKey) !== null, otherModel, discord: read(dir, FILE.discordToken) !== null, ...hermes },
       };
     },
     // The paper gateway waits for its login, then logs in with it: restarted, it takes a new one.
@@ -157,14 +158,9 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {
-      if (change.model) {
-        const { provider, model = '', key = '', url = '' } = change.model;
-        const other = provider !== ANTHROPIC;
-        if (!other) write(dir, FILE.anthropicKey, key);
-        write(dir, FILE.modelProvider, other ? provider : '');
-        write(dir, FILE.modelName, other ? model : '');
-        write(dir, FILE.modelKey, other ? key : '');
-        write(dir, FILE.modelUrl, other ? url : '');
+      if (change.anthropicKey !== undefined) {
+        write(dir, FILE.anthropicKey, change.anthropicKey);
+        for (const name of [FILE.modelProvider, FILE.modelName, FILE.modelKey, FILE.modelUrl]) write(dir, name, '');
       }
       if (change.discord !== undefined) {
         write(dir, FILE.discordToken, change.discord?.token ?? '');
@@ -188,6 +184,24 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
   };
 }
 export type DockerStack = ReturnType<typeof createDockerStack>;
+
+const ANTHROPIC_MODELS = 'https://api.anthropic.com/v1/models?limit=1';
+const ANTHROPIC_VERSION = '2026-10-21';
+const ANTHROPIC_TIMEOUT_MS = 10_000;
+const AnthropicError = z.object({ error: z.object({ message: z.string() }) });
+// The Claude key tried before the desk keeps it: the list of models, not a token spent. It does not say whether the
+// account has credits: only a paid call would.
+export async function checkAnthropicKey(key: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const response = await fetcher(ANTHROPIC_MODELS, { headers: { authorization: `Bearer ${key}`, 'anthropic-version': ANTHROPIC_VERSION }, signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS) }).catch((failure: unknown) => {
+    throw new Error(t('Anthropic injoignable, clé non vérifiée : {error}', { error: messageOf(failure) }));
+  });
+  if (response.ok) return;
+  if (response.status === 401) throw new Error(t('Anthropic refuse cette clé : vérifie qu’elle est copiée en entier, ni expirée ni supprimée.'));
+  const said = AnthropicError.safeParse(await response.json().catch(() => null)).data?.error.message ?? '';
+  // A key of the whole organization names a workspace at each call, which Hermes does not.
+  if (response.status === 400 && said.includes('anthropic-workspace-id')) throw new Error(t('Cette clé vaut pour toute l’organisation : crées-en une limitée à un espace de travail (Scope).'));
+  throw new Error(t('Anthropic a répondu {status}, clé non vérifiée : {message}', { status: response.status, message: said.slice(0, 200) }));
+}
 
 // The proxy's address, for the desk to tell its own networks apart; null when it is not resolved.
 export const controlAddress = (host: string) => lookup(host, { family: 4 }).then(({ address }) => address, () => null);

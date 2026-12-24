@@ -48,7 +48,7 @@ import { createPushFeed } from './http.ts';
 import { createNewsFeed, createSwitchableNews, stockNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createMailSettings } from './settings/mail-settings.ts';
-import { controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
+import { checkAnthropicKey, controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
@@ -195,6 +195,7 @@ const shellOptions = {
   news,
   logos,
   stack,
+  checkAnthropic: checkAnthropicKey,
   webRoot: config.webRoot,
   allowedHosts: localHostnames(config.extraAllowedHosts),
 };
