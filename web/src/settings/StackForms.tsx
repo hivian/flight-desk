@@ -75,27 +75,25 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
   else if (hermes.state === 'failed') state = 'Failed';
   return (
     <div className="grid gap-3">
-      <div className="grid gap-4 desk:grid-cols-2">
-        <Source
-          title="Claude API key"
-          adds="Claude does Hermes’ thinking. Anthropic bills what he uses to your account. Hermes then restarts, which takes a few minutes."
-          free={hermes.otherModel ? t('Current model: {model}', { model: hermes.otherModel }) : undefined}
-          where={ANTHROPIC_KEYS}
-          note={
-            <>
-              On a Claude Max, Ultra or Team plan?{' '}
-              <a href={PLAN_CREDITS} target="_blank" rel="noreferrer" className="text-set underline">
-                Claim your monthly API credits
-              </a>
-            </>
-          }
-          configured={hermes.configured}
-          state={state}
-          fields={[{ name: 'key', label: 'API key' }]}
-          onSave={(values) => send(API.stackHermes, { anthropicKey: values.key! })}
-          onFail={ignore}
-        />
-      </div>
+      <Source
+        title="Claude API key"
+        adds="Claude does Hermes’ thinking. Anthropic bills what he uses to your account. Hermes then restarts, which takes a few minutes."
+        free={hermes.otherModel ? t('Current model: {model}', { model: hermes.otherModel }) : undefined}
+        where={ANTHROPIC_KEYS}
+        note={
+          <>
+            On a Claude Max, Ultra or Team plan?{' '}
+            <a href={PLAN_CREDITS} target="_blank" rel="noreferrer" className="text-set underline">
+              Claim your monthly API credits
+            </a>
+          </>
+        }
+        configured={hermes.configured}
+        state={state}
+        fields={[{ name: 'key', label: 'API key' }]}
+        onSave={(values) => send(API.stackHermes, { anthropicKey: values.key! })}
+        onFail={ignore}
+      />
       <Failure of={hermes} />
     </div>
   );

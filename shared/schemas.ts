@@ -690,6 +690,10 @@ export const LimitChange = z.discriminatedUnion('kind', [
     })
     .refine((change) => change.kind !== 'TRADES_PER_DAY' || Number.isInteger(change.value), {
       error: () => 'The number of trades must be a whole number.',
+    })
+    // A position alone can be worth more than the equity, bought on margin.
+    .refine((change) => change.kind === 'TRADES_PER_DAY' || change.kind === 'POSITION_PCT' || change.value <= 100, {
+      error: () => 'This limit cannot go past 100%.',
     }),
   z.object({ kind: z.literal(DAY_LOCK), value: z.union([z.literal(0), z.literal(1)]), reason: LimitReason }),
 ]);

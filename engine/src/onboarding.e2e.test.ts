@@ -3,18 +3,23 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
+import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { AccountChoice, LimitConfig } from '../../shared/schemas.ts';
+import { createAccountSession, type LogoutResult, type Running, type SwitchResult, type SwitchState } from './account-session.ts';
+import { checkAlpacaKeys } from './broker/alpaca-market.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';
 import { webhookNotifier } from './monitor/webhook.ts';
 import { createSwitchableNews, type NewsFeed } from './news/news-feed.ts';
-import { buildServer } from './server.ts';
+import { checkEulerpoolKey } from './fundamentals/eulerpool.ts';
+import { buildAccountlessServer, buildServer } from './server.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
+import { checkAnthropicKey, createDockerStack } from './settings/docker-stack.ts';
+import { createPrefStore } from './settings/pref-store.ts';
 import { createWebhookSettings } from './settings/webhook-settings.ts';
 import { ScriptedBroker } from './test-fixtures.ts';
 
@@ -29,6 +34,10 @@ const VIEWPORT = { width: 1440, height: 900 };
 const STEP_TIMEOUT_MS = 10_000;
 const ALPACA = { key: 'PKTESTKEY0001', secret: 'secretsecret0001' };
 const EULERPOOL = 'eulerpool-key-0001';
+const CLAUDE = 'sk-ant-api03-theright-key-0001';
+const RIGHT_HOOK = 'https://chat.example.org/right';
+const NO_GATEWAY = 'IB Gateway is not answering.';
+const ENGINE_DOWN = 'The engine is not answering.';
 
 // A news feed that connects nowhere: live as soon as made, with nothing in it.
 const quietFeed = () =>
@@ -115,6 +124,88 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await app?.close();
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
+
+  // The desk as Docker Compose runs it (main.ts): its page alone while no account is open, its server closed then started
+  // again on the account picked. The desk's own code all along; what lies outside the machine is made up, to fail here.
+  const serveStack = async () => {
+    dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
+    const outside = {
+      // The four sources tried before they are kept, by the only credentials they take; cut, none answers.
+      cut: false,
+      gatewayLog: '',
+      hermesSetupCode: 0,
+      ibkr: async (): Promise<void> => undefined,
+    };
+    const fetcher = async (address: unknown, init?: RequestInit) => {
+      if (outside.cut) throw new TypeError('fetch failed');
+      const sent = `${String(address)} ${JSON.stringify(init?.headers)}`;
+      return new Response(null, { status: [ALPACA.secret, EULERPOOL, CLAUDE, RIGHT_HOOK].some((right) => sent.includes(right)) ? 200 : 401 });
+    };
+    const lists = openDatabase(':memory:');
+    const keys = createDataKeys(join(dir, 'data-keys.json'), { alpaca: null, eulerpool: null });
+    const news = createSwitchableNews(() => keys.alpaca() && quietFeed());
+    const stack = createDockerStack({
+      dir,
+      docker: { restart: async () => undefined, state: async () => ({ status: 'exited', exitCode: outside.hermesSetupCode }), logs: async () => outside.gatewayLog },
+      containers: { paperGateway: 'ib-gateway', hermes: 'hermes', hermesSetup: 'hermes-setup' },
+      hermesWebhooks: 'http://hermes:8644',
+      mcpPort: 8652,
+      log: () => undefined,
+      sleep: (ms) => new Promise((done) => setTimeout(done, ms / 30)),
+    });
+    const shell = {
+      auth: createDeskAuth(join(dir, 'desk-auth.json'), Date.now),
+      news,
+      stack,
+      dataSources: { keys, remakeNews: news.remake, checkAlpaca: (given: typeof ALPACA) => checkAlpacaKeys(given, fetcher), checkEulerpool: (key: string) => checkEulerpoolKey(key, fetcher) },
+      checkAnthropic: (key: string) => checkAnthropicKey(key, fetcher),
+      webhook: { settings: createWebhookSettings(join(dir, 'webhook.json')), notifier: (address: string) => webhookNotifier(address, fetcher) },
+      accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
+      allowedHosts: new Set(['127.0.0.1']),
+      logger: false,
+      webRoot: WEB_ROOT,
+    };
+    let port = 0;
+    let build: () => typeof app;
+    const listen = async (mode: AccountChoice | null, make: typeof build): Promise<Running> => {
+      build = make;
+      app = make();
+      port = Number(new URL(await app.listen({ host: '127.0.0.1', port })).port);
+      return { mode, stop: () => app.close(), dropBroker: () => undefined, connected: () => mode !== null };
+    };
+    const session = createAccountSession<{ mode: AccountChoice }>({
+      prepare: async (mode) => {
+        if (mode === 'sim' && !keys.alpaca()) throw new Error('The Simulation needs free Alpaca keys.');
+        if (mode === 'paper') await outside.ibkr();
+        return { mode };
+      },
+      start: ({ mode }) => {
+        const broker = new ScriptedBroker({ now: Date.now });
+        const account = broker.account.bind(broker);
+        broker.account = () => ({ ...account(), simulated: mode === 'sim' });
+        const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { lists, fundamentalsReady: () => keys.eulerpool() !== null });
+        return listen(mode, () => buildServer({ ...desk, ...shell }));
+      },
+      idle: () => listen(null, () => buildAccountlessServer({ ...shell, prefs: createPrefStore(lists), now: Date.now })),
+      discard: () => undefined,
+      closeSession: null,
+      remember: () => undefined,
+      swapDelayMs: 50,
+      answerWithinMs: 300,
+      chosenWithinMs: 300,
+      log: () => undefined,
+    });
+    outside.ibkr = async () => Promise.reject(new Error(NO_GATEWAY));
+    await session.open('paper');
+    // The engine gone, as during its restart, then back on the same address.
+    const restarted = async (during: () => Promise<void>) => {
+      await app.close();
+      await during();
+      app = build();
+      await app.listen({ host: '127.0.0.1', port });
+    };
+    return { url: `http://127.0.0.1:${port}`, outside, restarted };
+  };
 
   it('walks a newcomer from the welcome to the desk, and the next browser to the password', async () => {
     const url = await serve();
@@ -248,5 +339,165 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     expect(await stranger.getByRole('region', { name: 'Welcome' }).count()).toBe(0);
     expect((await stranger.request.post(`${url}${API.setup}`, { data: { name: 'Eve', password: 'a password' } })).status()).toBe(409);
     await other.close();
+  });
+
+  it('says each error of the setup Docker Compose runs, where it happens, and goes on once it is put right', async () => {
+    const { url, outside, restarted } = await serveStack();
+    await open(url);
+    const crashes: string[] = [];
+    page.on('pageerror', (failure) => crashes.push(failure.message));
+    const next = (on: Locator) => on.getByRole('button', { name: 'Continue' }).click();
+    // Nothing past the edge of the narrowest phone.
+    const fitsPhone = async () => {
+      await page.setViewportSize({ width: 360, height: 780 });
+      expect(await page.locator('main.login-panel').evaluate((panel) => panel.scrollWidth - panel.clientWidth)).toBe(0);
+      await page.setViewportSize(VIEWPORT);
+    };
+    const refusal = (field: Locator) => field.evaluate((input: HTMLInputElement) => [input === document.activeElement, input.validationMessage]);
+    await step('Welcome').getByRole('button', { name: 'Get started' }).click();
+
+    // The account: a password too short, then the engine away.
+    const account = step('Your account');
+    await account.getByLabel('First name').fill('Ada');
+    await account.getByLabel(/^Password/).fill('short');
+    await account.getByLabel('Confirm the password').fill('short');
+    await account.getByRole('button', { name: 'Create my account' }).click();
+    expect((await refusal(account.getByLabel(/^Password/)))[0]).toBe(true);
+    await account.getByLabel(/^Password/).fill('a password');
+    await account.getByLabel('Confirm the password').fill('a password');
+    await restarted(async () => {
+      await account.getByRole('button', { name: 'Create my account' }).click();
+      await account.getByText(ENGINE_DOWN).waitFor();
+      await fitsPhone();
+      await shot('stack-01-engine-away');
+    });
+    await account.getByRole('button', { name: 'Create my account' }).click();
+
+    // Alpaca out of reach, then its keys refused; left empty, the step can wait.
+    const alpaca = step('Alpaca keys');
+    await alpaca.getByLabel('Key ID').fill(ALPACA.key);
+    await alpaca.getByLabel('Secret Key').fill(ALPACA.secret);
+    outside.cut = true;
+    await next(alpaca);
+    await alpaca.getByText('Alpaca unreachable, keys not checked').waitFor();
+    outside.cut = false;
+    await alpaca.getByLabel('Secret Key').fill('wrongwrongwrong1');
+    await next(alpaca);
+    await alpaca.getByText('Alpaca refuses these keys').waitFor();
+    await fitsPhone();
+    await alpaca.getByLabel('Key ID').fill('');
+    await alpaca.getByLabel('Secret Key').fill('');
+    await next(alpaca);
+
+    // The broker: no going on without an account, and no account menu here.
+    const broker = step('Your broker');
+    const paper = broker.getByRole('radio', { name: /^Paper account/ });
+    const login = broker.getByRole('form', { name: 'IBKR paper account' });
+    const logIn = async (password: string) => {
+      await login.getByLabel('Username').fill('ada42');
+      await login.getByLabel('Password').fill(password);
+      await login.getByRole('button', { name: 'Log in' }).click();
+    };
+    await login.waitFor();
+    expect(await page.getByText('No account', { exact: true }).count()).toBe(0);
+    expect(await broker.getByRole('button', { name: 'Continue' }).isDisabled()).toBe(true);
+    expect([await paper.isDisabled(), await broker.getByRole('radio', { name: /^Simulation/ }).isDisabled()]).toEqual([true, true]);
+    await login.getByLabel('Username').fill('ada42');
+    await login.getByRole('button', { name: 'Log in' }).click();
+    expect(await refusal(login.getByLabel('Password'))).toEqual([true, 'Fill in this field.']);
+    // IBKR refuses the login: said, and the login asked again.
+    outside.gatewayLog = 'IBC: detected dialog entitled: Login failed; event=Opened';
+    await logIn('not the password');
+    await broker.getByText('Logging in, a minute or two…').waitFor();
+    await broker.getByRole('alert').getByText('IBKR refuses this login').waitFor();
+    await shot('stack-02-login-refused');
+    await fitsPhone();
+    expect(await paper.isDisabled()).toBe(true);
+    outside.gatewayLog = 'IBC: Login has completed';
+    await logIn('the password');
+    await paper.getByText('Ready to open.').waitFor();
+    expect(await page.content()).not.toContain('the password');
+    // A reload in the middle comes back here. The gateway silent, the account does not open, and the page says why.
+    await page.reload();
+    await paper.getByText('Ready to open.').waitFor();
+    await paper.click();
+    await broker.getByRole('alert').getByText(NO_GATEWAY).waitFor();
+    // Slow to open, past the engine's own wait: the page waits with it, reloaded too, then goes on.
+    let opened = () => undefined as void;
+    outside.ibkr = () => new Promise((done) => (opened = done));
+    await paper.click();
+    await paper.getByText('Switching…').waitFor();
+    await page.waitForTimeout(1_000);
+    await page.reload();
+    await paper.getByText('Switching…').waitFor();
+    expect(await broker.getByRole('alert').count()).toBe(0);
+    opened();
+    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
+    await next(broker);
+
+    // The limits: values that mean nothing, then the engine away.
+    const limits = step('Your risk limits');
+    const risk = limits.getByLabel('Risk on this trade');
+    for (const [typed, said] of [['', 'invalid value'], ['0', 'invalid value'], ['500', 'cannot go past 100%']] as const) {
+      await risk.fill(typed);
+      await next(limits);
+      await limits.getByRole('alert').getByText(said).waitFor();
+    }
+    await risk.fill('0.5');
+    await restarted(async () => {
+      await next(limits);
+      await limits.getByRole('alert').getByText(ENGINE_DOWN).waitFor();
+      await fitsPhone();
+      await shot('stack-03-limits-engine-away');
+    });
+    await next(limits);
+
+    // The optional sources: each refused on its own card, what is right beside it kept.
+    const data = step('Data, Hermes and alerts');
+    const card = (name: string) => data.getByRole('form', { name });
+    const eulerpool = card('Fundamentals (Eulerpool)');
+    const claude = card('Claude API key');
+    const webhook = card('Webhook');
+    await eulerpool.getByLabel('API key').fill('not-the-right-key');
+    await next(data);
+    await eulerpool.getByText('Eulerpool refuses this key').waitFor();
+    await eulerpool.getByLabel('API key').fill(EULERPOOL);
+    outside.cut = true;
+    await next(data);
+    await eulerpool.getByText('Eulerpool unreachable, key not checked').waitFor();
+    outside.cut = false;
+    await claude.getByLabel('API key').fill('sk-ant-api03-not-the-right-one');
+    await next(data);
+    await claude.getByText('Anthropic refuses this key').waitFor();
+    await eulerpool.getByText('On', { exact: true }).waitFor();
+    await shot('stack-04-claude-refused');
+    await fitsPhone();
+    await claude.getByLabel('API key').fill(CLAUDE);
+    await webhook.getByLabel('Webhook URL').fill('http://chat.example.org/right');
+    // Hermes' setup fails on the right key: said on the summary, then on his card.
+    outside.hermesSetupCode = 1;
+    await next(data);
+    await webhook.getByText('starts with https://').waitFor();
+    await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/wrong');
+    await next(data);
+    await webhook.getByText('The webhook answered 401').waitFor();
+    await webhook.getByLabel('Webhook URL').fill(RIGHT_HOOK);
+    await next(data);
+    const ready = step('All set, Ada.');
+    await ready.getByText('Failed: Settings › Hermes').waitFor();
+    await shot('stack-05-hermes-failed');
+    await fitsPhone();
+    await ready.getByRole('button', { name: 'Back' }).click();
+    await data.getByRole('alert').getByText("Hermes' setup failed (code 1)").waitFor();
+    outside.hermesSetupCode = 0;
+    await claude.getByRole('button', { name: 'Change' }).click();
+    await claude.getByLabel('API key').fill(CLAUDE);
+    await next(data);
+    await ready.getByText('Starting, a few minutes…').waitFor();
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Paper account', '0.5%', 'Off', 'On', 'Starting, a few minutes…', 'On']);
+    expect(await page.content()).not.toMatch(new RegExp([EULERPOOL, CLAUDE, RIGHT_HOOK].join('|')));
+    await ready.getByRole('button', { name: 'Open the desk' }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    expect(crashes).toEqual([]);
   });
 });
