@@ -145,7 +145,7 @@ const told = (items: readonly Headline[]) => items.map((n) => `${DESK_CLOCK.form
 const leftOut = ({ leftOut: out }: { leftOut?: { noise: number; unreadable: number } }) => (out ? ` (${out.noise} left out as noise, ${out.unreadable} unreadable.)` : '');
 
 export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoken'): string {
-  const { symbol, period, session, visible, bars, indicators, drawings, position, alerts, news } = screen;
+  const { usMarket, symbol, period, session, visible, bars, indicators, drawings, position, alerts, news } = screen;
   const unseen = (what: string, part: { reason: string }) => `${what}: not available (${part.reason}). You do not see them: say so if it matters, never guess them.`;
   const rows = bars.available ? bars.rows : [];
   // The rows' times and the range's are written by the same clock: they compare as text.
@@ -157,6 +157,7 @@ export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoke
   return [
     `${how === 'spoken' ? 'Spoken' : 'Written'} conversation at the desk, in front of the chart: ${symbol} on ${period}, ${session === 'extended' ? 'extended hours (pre-market, after-hours and night included)' : 'regular hours'}${visible ? `, range in view from ${visible.from} to ${visible.to}` : ''} (${deskTimeZone} time).`,
     language() === 'en' ? `The trader ${how === 'spoken' ? 'speaks English: answer in spoken' : 'writes in English: answer in written'} English.` : `The trader ${how === 'spoken' ? 'speaks French: answer in spoken' : 'writes in French: answer in written'} French, with tu.`,
+    `US market (${usMarket.market}): ${usMarket.open ? 'open' : 'closed'} now, ${usMarket.now} (${usMarket.timeZone}). Its next sessions: ${usMarket.sessions.join('; ')}. No other calendar: never a date or a closing of your own.`,
     !indicators.available
       ? unseen('Indicators', indicators)
       : indicators.items.length === 0

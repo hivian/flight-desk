@@ -38,7 +38,8 @@ const speechServer = (answer: (event: Heard, socket: Socket, heard: Heard[]) => 
 const RATE = 24_000;
 const PCM = Buffer.from([1, 2, 3, 4]);
 const unread = { available: false, reason: 'fermé' };
-const screen = { symbol: 'AIR', period: '1D', session: 'regular', visible: null, bars: unread, indicators: unread, drawings: unread, position: unread, alerts: unread, news: unread } as unknown as Screen;
+const usMarket = { market: 'NYSE', timeZone: 'Europe/Paris', now: 'Thursday 2026-12-24 12:30', open: false, sessions: ['Thursday 2026-12-24 15:30 to 19:00 (early close)', 'Monday 2026-12-28 15:30 to 22:00'] };
+const screen = { usMarket, symbol: 'AIR', period: '1D', session: 'regular', visible: null, bars: unread, indicators: unread, drawings: unread, position: unread, alerts: unread, news: unread } as unknown as Screen;
 
 async function desk({ words = ['Où est le support ?'], answer = ['Le support ', 'est à 150.'], hermesStatus = 200, ears = true, on = true }: { words?: string[]; answer?: string[]; hermesStatus?: number; ears?: boolean; on?: boolean } = {}) {
   const left = [...words];

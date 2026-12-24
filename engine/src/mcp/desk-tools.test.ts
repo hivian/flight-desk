@@ -215,8 +215,8 @@ describe('get_company and list_watchlists', () => {
 
 describe('get_account', () => {
   it('gives the account open with its limits, the same when asked the live one while on it', async () => {
-    expect(await fakeDesk().call('get_account')).toEqual({ language: 'fr', account: expect.objectContaining({ mode: 'paper' }), limits: LIMITS });
-    expect(await fakeDesk({ account: () => account('live') }).call('get_account', { account: 'live' })).toEqual({ language: 'fr', account: expect.objectContaining({ mode: 'live' }), limits: LIMITS });
+    expect(await fakeDesk().call('get_account')).toEqual({ language: 'fr', usMarket: expect.objectContaining({ open: expect.any(Boolean), sessions: expect.any(Array) }), account: expect.objectContaining({ mode: 'paper' }), limits: LIMITS });
+    expect(await fakeDesk({ account: () => account('live') }).call('get_account', { account: 'live' })).toEqual({ language: 'fr', usMarket: expect.objectContaining({ open: expect.any(Boolean), sessions: expect.any(Array) }), account: expect.objectContaining({ mode: 'live' }), limits: LIMITS });
     fakeDesk().rejects('get_account', { account: 'sim' });
   });
 
