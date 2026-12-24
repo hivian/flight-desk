@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
 import type { DataKeysChange, DataSourcesStatus } from '../../../shared/schemas.ts';
@@ -86,6 +86,10 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
 const newsState = ({ state, problem }: DataSourcesStatus['news']) =>
   state === 'live' ? null : problem ? t('Offline: {problem}', { problem }) : 'Connecting to the feed…';
 
+// The cards on a setup step: its Continue saves them, each giving here its save, true once there is nothing left to
+// save in it. Null outside the setup, where each card has its own Save.
+export const StepSaves = createContext<Set<() => Promise<boolean>> | null>(null);
+
 type SourceProps = {
   title: string;
   adds: string;
@@ -100,6 +104,9 @@ type SourceProps = {
   // Shown as typed, not hidden (a login); kept as typed, not trimmed (a password).
   fields: { name: string; label: string; shown?: boolean; asTyped?: boolean }[];
   changeLabel?: string;
+  // The card's own button, on a setup step too, where what it does takes a while.
+  action?: string;
+  // Resolved false: under way, a setup step stays on it.
   onSave: (values: Record<string, string>) => Promise<unknown>;
   // Absent: what is kept cannot be taken off, only changed.
   onRemove?: () => Promise<unknown>;
@@ -107,34 +114,50 @@ type SourceProps = {
 };
 
 // One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
-export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, onSave, onRemove, onFail }: SourceProps) {
+export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, action, onSave, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const run = (request: () => Promise<unknown>) => {
+  const run = (request: () => Promise<unknown>): Promise<boolean> => {
     setBusy(true);
     setProblem(null);
-    request()
-      .then(() => {
+    return request()
+      .then((done) => {
         setValues({});
         setEditing(false);
+        return done !== false;
       })
-      .catch((failure: unknown) => (failure instanceof Error ? setProblem(failure.message) : onFail(failure)))
+      .catch((failure: unknown) => {
+        if (failure instanceof Error) setProblem(failure.message);
+        else onFail(failure);
+        return false;
+      })
       .finally(() => setBusy(false));
   };
   const asking = !configured || editing;
+  const save = () => run(() => onSave(Object.fromEntries(fields.map(({ name, asTyped }) => [name, asTyped ? (values[name] ?? '') : (values[name] ?? '').trim()]))));
+  const form = useRef<HTMLFormElement>(null);
+  const step = useContext(StepSaves);
+  // Nothing typed, nothing to save; a field left empty beside another, the browser points at it.
+  useEffect(() => {
+    if (!step) return;
+    const saveTyped = async () => !asking || fields.every(({ name }) => !values[name]) || (form.current!.reportValidity() && (await save()));
+    step.add(saveTyped);
+    return () => void step.delete(saveTyped);
+  });
   let badge: ReactNode;
   if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? 'On'}</Badge>;
   else badge = <Badge tone="muted">Off</Badge>;
 
   return (
     <form
+      ref={form}
       aria-label={title}
       className="grid content-start gap-3 rounded-control border border-rule p-4"
       onSubmit={(event) => {
         event.preventDefault();
-        run(() => onSave(Object.fromEntries(fields.map(({ name, asTyped }) => [name, asTyped ? (values[name] ?? '') : (values[name] ?? '').trim()]))));
+        void save();
       }}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -160,7 +183,7 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
               <span className="text-2xs text-ink-2">{label}</span>
               <input
                 type={shown ? 'text' : 'password'}
-                autoComplete="off"
+                autoComplete={shown ? 'off' : 'new-password'}
                 spellCheck={false}
                 required
                 value={values[name] ?? ''}
@@ -179,8 +202,8 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
       <div className="flex flex-wrap gap-2">
         {asking ? (
           <>
-            <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
-              {busy ? 'Saving…' : 'Save'}
+            <button type="submit" hidden={step !== null && !action} disabled={busy} className="btn btn-primary btn-sm">
+              {busy ? 'Saving…' : (action ?? 'Save')}
             </button>
             {configured && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>
@@ -194,7 +217,7 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
               {changeLabel ?? 'Change the key'}
             </button>
             {onRemove && (
-              <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => run(onRemove)}>
+              <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => void run(onRemove)}>
                 Remove
               </button>
             )}

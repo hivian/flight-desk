@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, formatPct, parseDecimal } from '../format.ts';
-import { DataSourcesForm, useDataSources } from '../settings/DataSourcesForm.tsx';
+import { DataSourcesForm, StepSaves, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 import { AccountSwitcher } from './AccountSwitcher.tsx';
@@ -54,12 +54,11 @@ const AccountMenu = () => (
 );
 
 // The panel every step stands on: the night sky, the steps on top, the step's plate.
-function Panel({ step, menu = false, children }: { step: Step; menu?: boolean; children: ReactNode }) {
+function Panel({ step, children }: { step: Step; children: ReactNode }) {
   const at = ONBOARDING_STEPS.indexOf(step);
   return (
-    <main className={`cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 pb-10 ${menu ? 'pt-20' : 'pt-10'}`}>
+    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 py-10">
       <Backdrop />
-      {menu && <AccountMenu />}
       <div className="relative grid w-full max-w-2xl gap-6">
         <ol aria-label="Setup steps" className="flex flex-wrap justify-center gap-x-1 gap-y-2 text-2xs">
           {ONBOARDING_STEPS.map((each, index) => (
@@ -81,15 +80,37 @@ function Panel({ step, menu = false, children }: { step: Step; menu?: boolean; c
   );
 }
 
-function Plate({ title, lead, children, footer }: { title: string; lead: ReactNode; children?: ReactNode; footer?: ReactNode }) {
+type PlateProps = { title: string; lead: ReactNode; children?: ReactNode; footer?: ReactNode; onNext?: () => void; waiting?: boolean };
+// onNext: the step's Continue. What was typed in its cards is tried and saved first; one refused or half filled keeps
+// the trader on it. waiting: something else is needed before.
+function Plate({ title, lead, children, footer, onNext, waiting = false }: PlateProps) {
+  const [saves] = useState(() => new Set<() => Promise<boolean>>());
+  const [busy, setBusy] = useState(false);
+  const goOn = async () => {
+    setBusy(true);
+    let saved = true;
+    // A copy: each card gives its save again at every render.
+    for (const save of Array.from(saves)) saved = saved && (await save());
+    setBusy(false);
+    if (saved) onNext?.();
+  };
   return (
     <section aria-label={title} className="bezel-plate grid gap-5 p-6 desk:p-8">
       <div className="grid gap-1.5">
         <h2 className="text-xl font-bold text-ink">{title}</h2>
         <p className="max-w-prose text-sm text-ink-2">{lead}</p>
       </div>
-      {children}
-      {footer && <div className="flex flex-wrap items-center justify-end gap-3">{footer}</div>}
+      <StepSaves value={onNext ? saves : null}>{children}</StepSaves>
+      {(footer || onNext) && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          {footer}
+          {onNext && (
+            <button type="button" disabled={waiting || busy} className="btn btn-primary px-6 py-2.5" onClick={() => void goOn()}>
+              {busy ? 'Checking…' : 'Continue'}
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -210,26 +231,14 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
   );
 }
 
-// Alpaca's keys, which open the Simulation: optional, plainly skipped, given later in Settings › Data as well.
-function AlpacaStep({ menu, onNext }: { menu?: boolean; onNext: () => void }) {
-  const configured = useDataSources()?.news.configured ?? false;
+// Alpaca's keys, which open the Simulation: optional, given later in Settings › Data as well.
+function AlpacaStep({ onNext }: { onNext: () => void }) {
   return (
-    <Panel step="alpaca" menu={menu}>
+    <Panel step="alpaca">
       <Plate
         title="Alpaca keys"
-        lead="Optional: without them, the desk trades on IBKR only. You can add them later in Settings › Data."
-        footer={
-          <>
-            {!configured && (
-              <button type="button" className="btn btn-secondary" onClick={onNext}>
-                Later
-              </button>
-            )}
-            <button type="button" className="btn btn-primary px-6 py-2.5" onClick={onNext}>
-              Continue
-            </button>
-          </>
-        }
+        lead="Optional: without them, the desk trades on IBKR only. Leave them empty to add them later in Settings › Data."
+        onNext={onNext}
       >
         <DataSourcesForm only="alpaca" />
       </Plate>
@@ -243,21 +252,26 @@ const BROKER_LEAD: Record<AccountChoice, string> = {
   live: 'Real money. It opens from the account menu, once you log in to IBKR in IB Gateway’s window.',
 };
 
-// `opened` false: no account is open yet, and one has to be for the steps after this one.
+// `opened` false: no account is open yet, and one has to be for the steps after this one. Left for later (a trader with
+// a real account alone), the page with no account and its menu takes over, and the steps go on once one is open.
 function BrokerStep({ opened = true, onBack, onNext }: { opened?: boolean; onBack: () => void; onNext: () => void }) {
   return (
-    <Panel step="broker" menu={!opened}>
+    <Panel step="broker">
       <Plate
         title="Your broker"
-        lead={opened ? 'You can switch at any time from the account menu, top right.' : 'Open an account to go on. You can change it any time from the menu at the top right.'}
+        lead={opened ? 'You can switch at any time from the account menu, top right.' : 'Open an account to go on. You can switch at any time from the account menu.'}
+        onNext={onNext}
+        waiting={!opened}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
               Back
             </button>
-            <button type="button" disabled={!opened} className="btn btn-primary px-6 py-2.5" onClick={onNext}>
-              Continue
-            </button>
+            {!opened && (
+              <button type="button" className="btn btn-secondary" onClick={onNext}>
+                Later
+              </button>
+            )}
           </>
         }
       >
@@ -296,10 +310,15 @@ function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
       .finally(() => setSwitching(null));
   };
   // Run by Docker Compose: the paper account opens once its login is given below.
-  const waitsForLogin = stack.status !== null && !stack.status.ibkr.configured;
+  const ibkr = stack.status?.ibkr;
+  const loggingIn = ibkr?.state === 'applying';
+  let paperNote: string | null = 'Needs IB Gateway on the desk’s machine, installed with Docker Compose or ./setup.sh.';
+  if (session?.mode === 'paper') paperNote = null;
+  else if (loggingIn) paperNote = 'Opens once IBKR has taken its login, below.';
+  else if (ibkr) paperNote = ibkr.configured ? 'Ready to open.' : 'Log in to it below first.';
   const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
     { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? 'Needs free Alpaca keys, below.' : 'Needs Alpaca’s free keys, one step back.' },
-    { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? 'Enter its login below first.' : session?.mode === 'paper' ? null : 'Needs IB Gateway on the desk’s machine, installed with Docker Compose or ./setup.sh.' },
+    { mode: 'paper', available: !ibkr || (ibkr.configured && !loggingIn), note: paperNote },
     { mode: 'live', available: false, note: 'Later, from the account menu.' },
   ];
   return (
@@ -350,8 +369,8 @@ export function NoAccount({ failure }: { failure: string | null }) {
     window.addEventListener(OPEN_SETTINGS, show);
     return () => window.removeEventListener(OPEN_SETTINGS, show);
   }, []);
-  if (step === 'alpaca') return <AlpacaStep menu onNext={() => setOnboarding({ step: 'broker' })} />;
-  if (step === 'broker') return <BrokerStep opened={false} onBack={() => setOnboarding({ step: 'alpaca' })} onNext={() => undefined} />;
+  if (step === 'alpaca') return <AlpacaStep onNext={() => setOnboarding({ step: 'broker' })} />;
+  if (step === 'broker') return <BrokerStep opened={false} onBack={() => setOnboarding({ step: 'alpaca' })} onNext={() => setOnboarding({ step: 'limits' })} />;
   return (
     <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 pt-20 pb-10">
       <Backdrop />
@@ -462,15 +481,11 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
       <Plate
         title="Data and Hermes"
         lead="Optional: you can do this later in Settings. The keys stay on your machine."
+        onNext={onNext}
         footer={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={onBack}>
-              Back
-            </button>
-            <button type="button" className="btn btn-primary px-6 py-2.5" onClick={onNext}>
-              Continue
-            </button>
-          </>
+          <button type="button" className="btn btn-secondary" onClick={onBack}>
+            Back
+          </button>
         }
       >
         <DataSourcesForm only="eulerpool" />

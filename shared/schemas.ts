@@ -1196,7 +1196,8 @@ export type DataKeysChange = z.infer<typeof DataKeysChange>;
 // the browser. The state says what is set; Hermes' credentials apply in a minute or two (its setup run again, then
 // Hermes restarted).
 export type StackStatus = {
-  ibkr: { configured: boolean; login: string | null };
+  // state: the login just given, followed until IBKR takes it or refuses it (it is then taken off).
+  ibkr: { configured: boolean; login: string | null; state: 'ready' | 'applying' | 'failed'; error: string | null };
   // otherModel: what Hermes runs on when it was set by hand to something else than Claude (docs/HERMES.md); null on Claude.
   hermes: { configured: boolean; otherModel: string | null; discord: boolean; state: 'ready' | 'applying' | 'failed'; error: string | null };
 };

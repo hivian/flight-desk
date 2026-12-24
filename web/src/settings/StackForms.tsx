@@ -12,12 +12,12 @@ const HERMES_GUIDE = 'https://github.com/hivian/flight-desk/blob/main/docs/HERME
 
 // The desk run whole by Docker Compose (docker-compose.yml): the paper account's IBKR login and Hermes' keys are given
 // here. Its status stays null without it (the engine has no such route) and until read; read again while Hermes takes
-// new keys.
+// new keys, or IBKR a login.
 export function useStack() {
   const [status, setStatus] = useState<StackStatus | null>(null);
   const read = () => getJson<StackStatus>(API.stackSettings).then(setStatus, () => undefined);
   useEffect(() => void read(), []);
-  const applying = status?.hermes.state === 'applying';
+  const applying = status?.hermes.state === 'applying' || status?.ibkr.state === 'applying';
   useEffect(() => {
     if (!applying) return;
     const timer = setInterval(() => void read(), POLL_MS);
@@ -30,25 +30,40 @@ export function useStack() {
 type Stack = ReturnType<typeof useStack>;
 
 const ignore = () => undefined;
+const Failure = ({ of }: { of: { state: string; error: string | null } }) =>
+  of.state === 'failed' &&
+  of.error && (
+    <p role="alert" className="text-2xs text-critical-ink">
+      {of.error}
+    </p>
+  );
 
 // The paper account's login: IB Gateway waits for it, then logs in on its own and again each day.
 export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
+  const { ibkr } = status;
+  let state: string | null = null;
+  if (ibkr.state === 'applying') state = 'Logging in, a minute or two…';
+  else if (ibkr.state === 'failed') state = 'Failed';
   return (
-    <Source
-      title="IBKR paper account"
-      adds="The login of your paper account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day. You log in to the live account yourself, in IB Gateway’s window, from the account menu."
-      free={status.ibkr.login ? t('Username: {login}', { login: status.ibkr.login }) : undefined}
-      configured={status.ibkr.configured}
-      state={null}
-      fields={[
-        { name: 'login', label: 'Username', shown: true },
-        { name: 'password', label: 'Password', asTyped: true },
-      ]}
-      changeLabel="Change"
-      onSave={(values) => send(API.stackIbkr, { login: values.login!, password: values.password! })}
-      onFail={ignore}
-    />
+    <div className="grid gap-2">
+      <Source
+        title="IBKR paper account"
+        adds="The login of your paper account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day. You log in to the live account yourself, in IB Gateway’s window, from the account menu."
+        free={ibkr.login ? t('Username: {login}', { login: ibkr.login }) : undefined}
+        configured={ibkr.configured}
+        state={state}
+        fields={[
+          { name: 'login', label: 'Username', shown: true },
+          { name: 'password', label: 'Password', asTyped: true },
+        ]}
+        changeLabel="Change"
+        action="Log in"
+        onSave={(values) => send(API.stackIbkr, { login: values.login!, password: values.password! }).then(() => false)}
+        onFail={ignore}
+      />
+      <Failure of={ibkr} />
+    </div>
   );
 }
 
@@ -99,11 +114,7 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
           onFail={ignore}
         />
       </div>
-      {hermes.state === 'failed' && hermes.error && (
-        <p role="alert" className="text-2xs text-critical-ink">
-          {hermes.error}
-        </p>
-      )}
+      <Failure of={hermes} />
     </div>
   );
 }
