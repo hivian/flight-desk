@@ -210,7 +210,7 @@ describe('the desk with no account open', () => {
 });
 
 describe('the desk run whole by Docker Compose', () => {
-  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, ...ibkr }, hermes: { configured: false, provider: null, model: null, discord: false, state: 'ready', error: null, ...hermes } });
+  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, ...ibkr }, hermes: { configured: false, otherModel: null, discord: false, state: 'ready', error: null, ...hermes } });
   const session = { authenticated: true, mode: 'sim' };
 
   it('opens the paper account once its IBKR login is given, the password kept as typed and never shown again', async () => {
@@ -250,7 +250,7 @@ describe('the desk run whole by Docker Compose', () => {
     expect(screen.getByText('Hermes', { selector: 'dt' }).nextSibling!.textContent).toBe(said);
   });
 
-  it('gives Hermes his model and, if wanted, Discord, and says while he takes them', async () => {
+  it('gives Hermes his Claude key and, if wanted, Discord, and says while he takes them', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'data' }));
     const calls = engine({
       [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
@@ -261,23 +261,12 @@ describe('the desk run whole by Docker Compose', () => {
     render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
     await settle();
     expect(document.body.textContent).not.toContain('./setup.sh');
-    // Claude by default, a key alone; another provider asks for its model, a server of yours for its address.
-    const model = screen.getByRole('form', { name: 'Modèle de Hermes' });
-    const asked = () => [...model.querySelectorAll('input')].map((input) => input.labels![0]!.textContent);
-    const choose = (provider: string) => fireEvent.change(model.querySelector('select')!, { target: { value: provider } });
-    expect(asked()).toEqual(['Clé d’API']);
-    choose('openai-codex');
-    expect(asked()).toEqual(['Modèle, tel que le fournisseur l’écrit']);
-    choose('custom');
-    expect(asked()).toHaveLength(3);
-    choose('openai-api');
-    expect(asked()).toEqual(['Modèle, tel que le fournisseur l’écrit', 'Clé d’API']);
-    const [name, key] = model.querySelectorAll('input');
-    fireEvent.change(name!, { target: { value: 'some-model' } });
-    fireEvent.change(key!, { target: { value: 'sk-proj-abcdefghij' } });
+    const model = screen.getByRole('form', { name: 'Clé API Claude' });
+    expect([...model.querySelectorAll('a')].map((link) => link.textContent)).toEqual(['Créer une clé', 'Active tes crédits API du mois']);
+    fireEvent.change(model.querySelector('input')!, { target: { value: ' sk-ant-api03-abcdefghij ' } });
     fireEvent.submit(model);
     await settle();
-    expect(calls.find((call) => call.url === API.stackHermes)?.body).toEqual({ model: { provider: 'openai-api', model: 'some-model', key: 'sk-proj-abcdefghij' } });
+    expect(calls.find((call) => call.url === API.stackHermes)?.body).toEqual({ anthropicKey: 'sk-ant-api03-abcdefghij' });
     expect(model.textContent).toContain('Hermes redémarre, quelques minutes…');
     // Discord stays optional: its card asks nothing until filled in, and offers nothing to take off.
     expect(screen.getByRole('form', { name: 'Discord (facultatif)' }).textContent).not.toContain('Retirer');

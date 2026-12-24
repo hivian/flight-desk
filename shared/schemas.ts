@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { LANGUAGES, msg, t } from './i18n.ts';
 import { MAX_TAGS, TagId } from './journal-tags.ts';
-import { ANTHROPIC, modelProvider } from './model-providers.ts';
 
 const SIDES = ['LONG', 'SHORT'] as const;
 // STPLMT: a stop that places a limit once triggered, the one stop IBKR fills outside regular hours.
@@ -1201,8 +1200,8 @@ export type DataKeysChange = z.infer<typeof DataKeysChange>;
 // Hermes restarted).
 export type StackStatus = {
   ibkr: { configured: boolean; login: string | null };
-  // provider and model: what Hermes runs on; the model null on Anthropic, where each task has its own (docs/HERMES.md).
-  hermes: { configured: boolean; provider: string | null; model: string | null; discord: boolean; state: 'ready' | 'applying' | 'failed'; error: string | null };
+  // otherModel: what Hermes runs on when it was set by hand to something else than Claude (docs/HERMES.md); null on Claude.
+  hermes: { configured: boolean; otherModel: string | null; discord: boolean; state: 'ready' | 'applying' | 'failed'; error: string | null };
 };
 // Kept as typed: a password's spaces are its own.
 const OneLine = (max: number) =>
@@ -1246,34 +1245,9 @@ const Snowflakes = z
   .string()
   .trim()
   .regex(/^\d{5,25}(\s*,\s*\d{5,25})*$/, { error: () => t('Des identifiants Discord : des nombres, séparés par des virgules.') });
-// Any provider's key: longer than a data source's, with the signs some use.
-const ModelKey = z
-  .string()
-  .trim()
-  .regex(/^[A-Za-z0-9._:/+=-]{4,512}$/, { error: () => t('Une clé est une suite de lettres et de chiffres, sans espace.') });
-// The model Hermes runs on: a provider of MODEL_PROVIDERS, with what that one asks for. On Anthropic each task keeps its
-// own model, so none is given.
-const HermesModel = z
-  .object({
-    provider: z.string().refine((id) => modelProvider(id) !== undefined, { error: () => t('Un fournisseur que Hermes ne connaît pas.') }),
-    model: z
-      .string()
-      .trim()
-      .regex(/^[A-Za-z0-9._:/@+-]{1,200}$/, { error: () => t('Le nom du modèle, tel que le fournisseur l’écrit, sans espace.') })
-      .optional(),
-    key: ModelKey.optional(),
-    url: z.url({ protocol: /^https?$/, error: () => t('L’adresse du serveur, comme http://host.docker.internal:11434/v1.') }).optional(),
-  })
-  .superRefine(({ provider, model, key, url }, { addIssue }) => {
-    const known = modelProvider(provider);
-    if (!known) return;
-    if (known.key === 'required' && !key) addIssue({ code: 'custom', path: ['key'], message: t('Ce fournisseur demande une clé d’API.') });
-    if (known.address && !url) addIssue({ code: 'custom', path: ['url'], message: t('L’adresse du serveur, comme http://host.docker.internal:11434/v1.') });
-    if (provider !== ANTHROPIC && !model) addIssue({ code: 'custom', path: ['model'], message: t('Le nom du modèle, tel que le fournisseur l’écrit, sans espace.') });
-  });
-// The model given, or Discord given or taken off (null); absent, left as they are.
+// The model's key given, or Discord given or taken off (null); absent, left as they are.
 export const HermesKeysChange = z.object({
-  model: HermesModel.optional(),
+  anthropicKey: DataKey.optional(),
   discord: z
     .object({
       token: z

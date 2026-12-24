@@ -503,8 +503,8 @@ function hermesRow(stack: StackStatus | null, hermes: HermesSettings | null): { 
   return stack ? { value: t('Il démarre, quelques minutes…'), on: false } : { value: t('Pas encore relié'), on: false };
 }
 
-// Hermes, the AI assistant: its own container on the machine, with the model provider the trader chose; the desk says whether he
-// is there and where to start, or takes his keys when Docker Compose runs it all.
+// Hermes, the AI assistant: its own container on the machine, with the trader's Claude key; the desk says whether he is
+// there and where to start, or takes his keys when Docker Compose runs it all.
 function HermesCard() {
   const stack = useStack();
   const [hermes, setHermes] = useState<HermesSettings | null>(null);
@@ -516,7 +516,7 @@ function HermesCard() {
         <h3 className="font-bold text-ink">{t('Hermes, l’assistant IA')}</h3>
         <span className={`rounded-full border px-2 py-0.5 text-2xs ${linked ? 'border-good/50 text-good-ink' : 'border-rule text-muted'}`}>{linked ? t('Relié') : t('Pas encore relié')}</span>
       </div>
-      <p className="text-2xs text-ink-2">{t('Il lit le graphique avec toi, prépare tes ordres à la voix et te coache. Il tourne sur ta machine, avec le modèle de ton choix, payé à l’usage : Claude, OpenAI, OpenRouter, un modèle local…')}</p>
+      <p className="text-2xs text-ink-2">{t('Il lit le graphique avec toi, prépare tes ordres à la voix et te coache. Il tourne sur ta machine, avec ta clé API Claude.')}</p>
       {stack.status && <HermesKeysCards stack={stack} />}
       {!linked && !stack.status && (
         <p className="text-2xs text-muted">

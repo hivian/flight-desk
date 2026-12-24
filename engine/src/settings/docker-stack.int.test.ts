@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -7,7 +7,7 @@ import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { openDatabase } from '../db/database.ts';
-import { createDockerStack, HERMES_ROUTES, ownAddress, type StackOptions } from './docker-stack.ts';
+import { checkAnthropicKey, createDockerStack, HERMES_ROUTES, ownAddress, type StackOptions } from './docker-stack.ts';
 import { createHermesSettings } from './hermes-settings.ts';
 
 const ROUTES_DIR = join(import.meta.dirname, '..', '..', '..', 'hermes', 'prompts', 'routes');
@@ -74,8 +74,8 @@ describe('the desk run by Docker Compose', () => {
   it('applies Hermes’ keys: its setup run again to its end, then Hermes restarted', async () => {
     const { dir, calls, states, stack: made } = stack();
     states.push({ status: 'running', exitCode: 0 }, { status: 'exited', exitCode: 0 });
-    made.setHermes({ model: { provider: 'anthropic', key: 'sk-ant-api03-abcdefghij' }, discord: { token: 'MTIz.abc-def_ghijklmnopqrst', users: '123456, 654321', channel: '987654321' } });
-    expect(made.status().hermes).toEqual({ configured: true, provider: 'anthropic', model: null, discord: true, state: 'applying', error: null });
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij', discord: { token: 'MTIz.abc-def_ghijklmnopqrst', users: '123456, 654321', channel: '987654321' } });
+    expect(made.status().hermes).toEqual({ configured: true, otherModel: null, discord: true, state: 'applying', error: null });
     await made.settled();
     expect(calls).toEqual(['restart fd-hermes-setup-1', 'state fd-hermes-setup-1', 'state fd-hermes-setup-1', 'restart fd-hermes-1']);
     expect(made.status().hermes.state).toBe('ready');
@@ -85,24 +85,37 @@ describe('the desk run by Docker Compose', () => {
     expect(made.status().hermes).toMatchObject({ configured: true, discord: false });
   });
 
-  it('runs Hermes on another provider, its files gone once back on Anthropic', async () => {
-    const { dir, states, stack: made } = stack();
-    const kept = (name: string) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8').trim() : '');
-    states.push({ status: 'exited', exitCode: 0 }, { status: 'exited', exitCode: 0 });
-    made.setHermes({ model: { provider: 'custom', model: 'qwen3:32b', url: 'http://host.docker.internal:11434/v1' } });
+  it('names a model set by hand, its files gone once a Claude key is given', async () => {
+    const { dir, stack: made } = stack();
+    const byHand = { model_provider: 'custom', model_name: 'qwen3:32b', model_key: 'abcd', model_url: 'http://host.docker.internal:11434/v1' };
+    for (const [name, value] of Object.entries(byHand)) writeFileSync(join(dir, name), `${value}\n`);
+    expect(made.status().hermes).toMatchObject({ configured: true, otherModel: 'custom · qwen3:32b' });
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
     await made.settled();
-    expect(made.status().hermes).toMatchObject({ configured: true, provider: 'custom', model: 'qwen3:32b' });
-    expect(['model_provider', 'model_name', 'model_url', 'model_key'].map(kept)).toEqual(['custom', 'qwen3:32b', 'http://host.docker.internal:11434/v1', '']);
-    made.setHermes({ model: { provider: 'anthropic', key: 'sk-ant-api03-abcdefghij' } });
-    await made.settled();
-    expect(made.status().hermes).toMatchObject({ configured: true, provider: 'anthropic', model: null });
-    expect(['model_provider', 'model_name', 'model_url', 'model_key'].map(kept)).toEqual(['', '', '', '']);
+    expect(made.status().hermes).toMatchObject({ configured: true, otherModel: null });
+    for (const name of Object.keys(byHand)) expect(readFileSync(join(dir, name), 'utf8'), name).toBe('');
+  });
+
+  it('tries a Claude key on Anthropic, and says what is wrong with it', async () => {
+    const asked: [string, RequestInit][] = [];
+    const answering = (answer: () => Response | Promise<Response>) => (async (url: string, init: RequestInit) => {
+      asked.push([url, init]);
+      return answer();
+    }) as unknown as typeof fetch;
+    await checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => new Response('{}')));
+    expect(asked[0]![0]).toBe('https://api.anthropic.com/v1/models?limit=1');
+    expect(asked[0]![1].headers).toMatchObject({ authorization: 'Bearer sk-ant-api03-abcdefghij' });
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => new Response('{}', { status: 401 })))).rejects.toThrow('refuse cette clé');
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 })))).rejects.toThrow('529, clé non vérifiée : Overloaded');
+    const unscoped = { type: 'error', error: { type: 'invalid_request_error', message: 'This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header.' } };
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Response.json(unscoped, { status: 400 })))).rejects.toThrow('toute l’organisation');
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Promise.reject(new Error('no network'))))).rejects.toThrow('no network');
   });
 
   it('says Hermes’ setup failed, and leaves Hermes as it was', async () => {
     const { calls, states, stack: made } = stack();
     states.push({ status: 'exited', exitCode: 1 });
-    made.setHermes({ model: { provider: 'anthropic', key: 'sk-ant-api03-abcdefghij' } });
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
     await made.settled();
     expect(made.status().hermes).toMatchObject({ state: 'failed', error: expect.stringContaining('hermes-setup') });
     expect(calls).not.toContain('restart fd-hermes-1');
@@ -118,18 +131,22 @@ describe('the desk run by Docker Compose', () => {
 
   it('takes the credentials from the page, refuses them malformed, and never sends them back', async () => {
     const { calls, stack: made } = stack();
-    const app = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, stack: made });
+    const checkAnthropic = async (key: string) => {
+      if (key.endsWith('wrong')) throw new Error('refused');
+    };
+    const app = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, stack: made, checkAnthropic });
     expect((await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'two words', password: 'x' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'line\nbreak' } })).statusCode).toBe(400);
     const given = await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'secret pass' } });
     expect(given.json().ibkr).toEqual({ configured: true, login: 'ada42' });
     expect(calls).toEqual(['restart fd-ib-gateway-1']);
     expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { discord: { token: 'short', users: '1', channel: '2' } } })).statusCode).toBe(400);
-    // Each provider is held to what it asks for: a key, a model, an address.
-    for (const model of [{ provider: 'nobody', model: 'm', key: 'abcd' }, { provider: 'anthropic' }, { provider: 'openai-api', model: 'm' }, { provider: 'openai-api', key: 'abcd' }, { provider: 'custom', model: 'm' }, { provider: 'custom', model: 'm', url: 'file:///etc/passwd' }, { provider: 'custom', model: 'two words', url: 'http://localhost:1/v1' }]) {
-      expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { model } })).statusCode, JSON.stringify(model)).toBe(400);
-    }
-    expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { model: { provider: 'anthropic', key: 'sk-ant-api03-abcdefghij' } } })).json().hermes.state).toBe('applying');
+    expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'two words' } })).statusCode).toBe(400);
+    // A key Anthropic refuses is never kept.
+    const refused = await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'sk-ant-api03-wrong' } });
+    expect([refused.statusCode, refused.json().error]).toEqual([422, 'refused']);
+    expect(made.status().hermes.configured).toBe(false);
+    expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'sk-ant-api03-abcdefghij' } })).json().hermes.state).toBe('applying');
     await made.settled();
     const read = await app.inject(API.stackSettings);
     expect(read.json().hermes).toMatchObject({ configured: true, state: 'ready' });

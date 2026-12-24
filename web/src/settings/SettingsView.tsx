@@ -78,7 +78,7 @@ export function SettingsView() {
           <Block
             id="settings-hermes"
             title={t('Hermes')}
-            lead={stack.status ? t('L’assistant IA du poste. Il ne lui faut que la clé de ton fournisseur d’IA.') : t('L’assistant IA du poste. Docker Compose ou ./setup.sh l’installe et le relie.')}
+            lead={stack.status ? t('L’assistant IA du poste. Il ne lui faut que ta clé API Claude.') : t('L’assistant IA du poste. Docker Compose ou ./setup.sh l’installe et le relie.')}
           >
             <HermesKeysCards stack={stack} />
             <div className="grid gap-4 desk:grid-cols-2">

@@ -61,6 +61,8 @@ type ShellOptions = {
   devices?: Devices | null;
   // The desk run whole by Docker Compose: the IBKR login and Hermes' keys given in the page; absent otherwise.
   stack?: DockerStack | null;
+  // The Claude key tried on Anthropic before it is kept.
+  checkAnthropic?: (key: string) => Promise<void>;
   // IB Gateway's window, relayed for the IBKR login; absent in the tests.
   gatewayScreen?: GatewayScreen;
   // The most one order may commit (DESK_MAX_ORDER_VALUE); unset, no cap.
@@ -117,7 +119,7 @@ const hostnameOf = (url: string) => {
 
 // Who may call the desk (origin, password, session), and what it serves whether an account is open or not; `mode`, the
 // account open, null while none is.
-function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, devices = null, stack = null, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
+function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, devices = null, stack = null, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -234,6 +236,13 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.put(API.stackHermes, async (request, reply) => {
       const body = HermesKeysChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? t(INVALID_REQUEST) });
+      if (body.data.anthropicKey !== undefined && checkAnthropic) {
+        try {
+          await checkAnthropic(body.data.anthropicKey);
+        } catch (failure) {
+          return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
+        }
+      }
       stack.setHermes(body.data);
       return stack.status();
     });
@@ -322,8 +331,8 @@ export function buildAccountlessServer({ prefs, now, ...options }: ShellOptions 
 }
 
 // The desk's API and its page, on the account open: the shell, then each part's routes.
-export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, devices, stack, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
-  const app = shell({ allowedHosts, auth, dataSources, mail, devices, stack, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
+export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
+  const app = shell({ allowedHosts, auth, dataSources, mail, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
   const quotes = createQuoteFeed(desk.gateway);
   const interest = createQuoteInterest(desk.gateway, {
     alerted: () => desk.priceAlerts.followed().map((item) => item.symbol),
