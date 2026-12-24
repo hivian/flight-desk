@@ -9,7 +9,7 @@ import { createDesk, type Desk } from '../desk.ts';
 import { airbusOrder, SIMULATED_NOW } from '../test-fixtures.ts';
 import { canonicalOrder } from '../trading/decision-store.ts';
 import { OrderRequest } from '../../../shared/schemas.ts';
-import { MCP_PATH } from '../../../shared/api.ts';
+import { MCP_PATH, RUN_ENDED_PATH } from '../../../shared/api.ts';
 import { setLanguage } from '../../../shared/i18n.ts';
 import { createJournalReader } from '../trades/journal-reader.ts';
 
@@ -110,6 +110,31 @@ describe('MCP listener for Hermes', () => {
     expect(desk.trades()[0]!.review).toMatchObject({ verdict: 'plan_followed' });
     expect(desk.mcp.status().lastCallAt).toBe(SIMULATED_NOW);
     await client.close();
+  });
+
+  it('closes an analysis still waiting once Hermes says his run is over, tells the pages why, and leaves one answered as it is', async () => {
+    const told: unknown[] = [];
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { onAnalysis: (analysis) => told.push(analysis) });
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const asked = () => desk.analyses.create({ symbol: 'AIR', period: '1D', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, SIMULATED_NOW).id;
+    const delivered = (id: string) => `sha256:${id}`;
+    const ended = (body: unknown, token = TOKEN) =>
+      fetch(`http://${HOST}:${PORT}${RUN_ENDED_PATH}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((answer) => answer.status);
+    const [broke, silent, answered] = [asked(), asked(), asked()];
+    for (const id of [broke, silent, answered]) desk.analyses.sent(id, delivered(id));
+    desk.analyses.record(answered, { answer: 'Haussier.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: null }, SIMULATED_NOW);
+    expect(await ended({ delivery: delivered(broke), said: '' }, 'wrong')).toBe(401);
+    expect(await ended({ said: '' })).toBe(400);
+    // A run on something else than an analysis: the weekly review, an alert.
+    expect(await ended({ delivery: 'sha256:other', said: 'Done.' })).toBe(204);
+    expect(told).toEqual([]);
+    for (const [id, said] of [[broke, 'Billing or credits exhausted: HTTP 402'], [silent, 'Pick a different model with /model.\n\nProvider said: HTTP 400: not a valid model ID'], [answered, 'Recorded.']] as const) expect(await ended({ delivery: delivered(id), said })).toBe(204);
+    expect(told).toEqual([
+      expect.objectContaining({ id: broke, status: 'failed', answer: expect.stringContaining('plus de crédit') }),
+      expect.objectContaining({ id: silent, status: 'failed', answer: 'Hermes s’est arrêté sans analyse : HTTP 400: not a valid model ID' }),
+    ]);
+    expect(desk.analyses.get(answered)).toMatchObject({ status: 'done', answer: 'Haussier.' });
   });
 
   it('stays closed until a token exists, and closes again when the settings say so', async () => {

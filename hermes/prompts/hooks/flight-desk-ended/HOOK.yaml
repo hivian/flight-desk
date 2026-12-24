@@ -1,0 +1,4 @@
+name: flight-desk-ended
+description: Tells the desk that a run on one of its requests is over
+events:
+  - agent:end

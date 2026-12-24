@@ -1,8 +1,10 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { json } from 'node:stream/consumers';
+import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { type McpStatus } from '../../../shared/schemas.ts';
-import { MCP_PATH } from '../../../shared/api.ts';
+import { MCP_PATH, RUN_ENDED_PATH } from '../../../shared/api.ts';
 import type { McpEndpoint } from '../settings/hermes-settings.ts';
 import { registerAnalysisTools, type AnalysisDesk } from './analysis-tools.ts';
 import { registerChartTools, type ChartDesk } from './chart-tools.ts';
@@ -34,11 +36,15 @@ type ListenerDeps = {
   chart?: ChartDesk;
   // The desk driven by voice: the screen of the page in conversation; absent in the tests of the other tools.
   voice?: VoiceDesk;
+  // Hermes' run on one of the desk's requests is over, with his last words: an analysis still waiting then will get no answer.
+  onRunEnded?: (delivery: string, said: string) => void;
   tokenMatches: (token: string) => boolean;
   tokenSet: () => boolean;
   now: () => number;
   onError: (failure: unknown) => void;
 };
+
+const RunEnded = z.object({ delivery: z.string().min(1).max(200), said: z.string().max(1000) });
 
 const send = (res: ServerResponse, status: number, error: string) => {
   res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify({ error }));
@@ -46,7 +52,7 @@ const send = (res: ServerResponse, status: number, error: string) => {
 
 // Its own listener, apart from the desk's API: the order routes do not exist here, whatever the token allows.
 // Stateless: each request gets a fresh server, nothing kept between Hermes' calls.
-export function createMcpListener({ desk, analysis, lab, chart, voice, tokenMatches, tokenSet, now, onError }: ListenerDeps) {
+export function createMcpListener({ desk, analysis, lab, chart, voice, onRunEnded, tokenMatches, tokenSet, now, onError }: ListenerDeps) {
   let server: Server | null = null;
   // Where the server listens, to leave it be when asked the same again.
   let bound: Pick<McpEndpoint, 'host' | 'port'> | null = null;
@@ -55,10 +61,18 @@ export function createMcpListener({ desk, analysis, lab, chart, voice, tokenMatc
   let applying: Promise<unknown> = Promise.resolve();
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
-    if (new URL(req.url ?? '/', 'http://desk').pathname !== MCP_PATH) return send(res, 404, 'Not found');
+    const path = new URL(req.url ?? '/', 'http://desk').pathname;
+    if (path !== MCP_PATH && path !== RUN_ENDED_PATH) return send(res, 404, 'Not found');
     const token = BEARER.exec(req.headers.authorization ?? '')?.[1];
     if (!token || !tokenMatches(token)) return send(res, 401, t('Jeton MCP refusé.'));
     status = { ...status, lastCallAt: now() };
+    if (path === RUN_ENDED_PATH) {
+      const ended = RunEnded.safeParse(await json(req).catch(() => null));
+      if (!ended.success) return send(res, 400, 'Bad request');
+      onRunEnded?.(ended.data.delivery, ended.data.said);
+      res.writeHead(204).end();
+      return;
+    }
     const mcp = new McpServer(SERVER_INFO, { instructions: `${INSTRUCTIONS}${lab ? LAB_INSTRUCTIONS : ''} ${LANGUAGE_NOTE[language()]}` });
     registerDeskTools(mcp, desk);
     if (analysis) registerAnalysisTools(mcp, analysis);
