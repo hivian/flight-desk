@@ -99,6 +99,15 @@ describe('the desk run by Docker Compose', () => {
     expect(calls).toEqual(['restart fd-ib-gateway-1', 'restart fd-ib-gateway-1']);
   });
 
+  it('says at once that the user is logged in elsewhere, and leaves the gateway waiting for another', async () => {
+    const { calls, logs, stack: made } = stack();
+    logs.push('', '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Existing session detected; event=Opened');
+    made.setIbkr(LOGIN);
+    await made.settled();
+    expect(made.status().ibkr).toEqual({ configured: false, login: null, state: 'failed', error: expect.stringContaining('already logged in elsewhere') });
+    expect(calls).toEqual(['restart fd-ib-gateway-1', 'restart fd-ib-gateway-1']);
+  });
+
   it('keeps a login IBKR does not answer, and says so after five minutes', async () => {
     let clock = 0;
     const { logs, stack: made } = stack({ now: () => clock, sleep: async () => void (clock += 100_000) });

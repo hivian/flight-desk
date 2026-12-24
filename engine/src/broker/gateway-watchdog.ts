@@ -57,10 +57,12 @@ export function atLoginWindow(log: string): boolean {
   return atWindow;
 }
 
-// IBKR's answer to a login, once IBC gave it: taken, or refused in the window IB Gateway then opens. Null while neither
-// is in the log.
+// IBKR's answer to a login, once IBC gave it: taken, or, in the window IB Gateway then opens, refused or held by the
+// user's session elsewhere (IBKR takes one a user). Null while none is in the log.
 const REFUSED = /IBC: detected (?:dialog|frame) entitled: .*(?:Login failed|Unrecognized Username or Password|Too many failed login attempts)/i;
-export const loginAnswer = (log: string): 'taken' | 'refused' | null => (LOGGED_IN.test(log) ? 'taken' : REFUSED.test(log) ? 'refused' : null);
+const IN_USE = /IBC: detected (?:dialog|frame) entitled: Existing session detected/i;
+export const loginAnswer = (log: string): 'taken' | 'refused' | 'inUse' | null =>
+  LOGGED_IN.test(log) ? 'taken' : REFUSED.test(log) ? 'refused' : IN_USE.test(log) ? 'inUse' : null;
 
 type Deps = {
   container: string;

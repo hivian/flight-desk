@@ -49,7 +49,10 @@ const SETUP_WAIT_MS = 10 * 60_000;
 const SETUP_POLL_MS = 3_000;
 // IB Gateway starts, then logs in, in a minute or two; past this IBKR does not answer.
 const LOGIN_WAIT_MS = 5 * 60_000;
-const LOGIN_REFUSED = 'IBKR refuses this login: check the username and the password. They are the paper account’s own, not the live one’s.';
+const LOGIN_FAILED = {
+  refused: 'IBKR refuses this login: check the username and the password. They are the paper account’s own, not the live one’s.',
+  inUse: 'This IBKR user is already logged in elsewhere: log out there, or use another user.',
+};
 const LOGIN_SILENT = 'IB Gateway has not logged in after five minutes. IBKR may be down for maintenance: docker compose logs ib-gateway';
 
 function read(dir: string, name: string): string | null {
@@ -115,8 +118,9 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
   let loginTry = 0;
   let loggingIn: Promise<void> = Promise.resolve();
 
-  // The paper gateway restarted on the login just given, then its log followed to IBKR's answer. Refused, the login is
-  // taken off and the gateway left waiting for another: tried again on its own, a wrong one locks the IBKR account.
+  // The paper gateway restarted on the login just given, then its log followed to IBKR's answer. Refused or in use
+  // elsewhere, the login is taken off and the gateway left waiting for another: tried again on its own, a wrong one
+  // locks the IBKR account.
   // Another login given meanwhile takes this one's place.
   async function logIn(current: () => boolean): Promise<void> {
     if (!docker) return;
@@ -125,11 +129,11 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     while (current()) {
       const answer = loginAnswer(await docker.logs(containers.paperGateway, `${Math.ceil((now() - started) / SECOND_MS)}s`));
       if (answer === 'taken' || !current()) return;
-      if (answer === 'refused') {
+      if (answer) {
         write(dir, FILE.ibkrLogin, '');
         write(dir, FILE.ibkrPassword, '');
         await docker.restart(containers.paperGateway);
-        throw new Error(LOGIN_REFUSED);
+        throw new Error(LOGIN_FAILED[answer]);
       }
       if (now() - started > LOGIN_WAIT_MS) throw new Error(LOGIN_SILENT);
       await sleep(SETUP_POLL_MS);

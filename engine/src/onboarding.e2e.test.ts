@@ -442,6 +442,11 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // Found again by a page reloaded.
     await page.reload();
     await broker.getByRole('alert').getByText('IBKR refuses this login').waitFor();
+    // The same user logged in elsewhere: said too, and the login asked again.
+    outside.gatewayLog = 'IBC: detected dialog entitled: Existing session detected; event=Opened';
+    await logIn('the password');
+    await login.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    await fitsPhone('stack-06-login-in-use');
     // Taken, the account is opened at once; the gateway silent, the page says why it did not open.
     outside.gatewayLog = 'IBC: Login has completed';
     await logIn('the password');
