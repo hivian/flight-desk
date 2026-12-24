@@ -76,10 +76,10 @@ describe('discreetBehaviour and discreetReport', () => {
 
 describe('maskHoldings', () => {
   it('takes the shares held and the results out of an analysis, its prices and its indicators left', () => {
-    const chart = 'RSI 62 and EMA 20 hold; support at $178.50, range $170-$180, stop 1.5 ATR below, −2 ATR from the high, €12.40 a share.';
+    const chart = 'RSI 62 and EMA 20 hold; support at $178.50, range $170-$180, stop 1.5 ATR below, −2 ATR from the high, €12.40 a share, BTC-USD 97,000 resistance, USD-CHF 0.8850.';
     expect(maskHoldings(chart)).toBe(chart);
-    expect(maskHoldings('You hold 200 shares, +$1,234 (+2.3%), after -1 234 € in May and -CHF 1,234 or -900 SEK in June.')).toBe(
-      'You hold [quantity] shares, [amount] (+2.3%), after [amount] in May and [amount] or [amount] in June.',
+    expect(maskHoldings('You hold 200 shares, +$1,234 (+2.3%), after -1 234 € in May and -CHF 1,234, +EUR500, -CNH 80 or -900 SEK in June.')).toBe(
+      'You hold [quantity] shares, [amount] (+2.3%), after [amount] in May and [amount], [amount], [amount] or [amount] in June.',
     );
   });
 });
