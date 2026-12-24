@@ -23,7 +23,7 @@ const analysis: ChartAnalysis = {
 };
 
 describe('analysis notice', () => {
-  it('briefs the analysis for Discord: title with the bias, the verdict, "In brief" and "Levels" only, cut under 2,000 characters', () => {
+  it('briefs the analysis for the webhook: title with the bias, the verdict, "In brief" and "Levels" only', () => {
     const brief = analysisBrief(analysis);
     expect(brief.split('\n')).toEqual([
       '**Analysis of NVDA on 1D: bullish**',
@@ -36,9 +36,6 @@ describe('analysis notice', () => {
       '- 128–131 — extension',
       'The rest is in Hermes’ window, on the desk.',
     ]);
-    const long = analysisBrief({ ...analysis, bias: null, answer: `Verdict.\n## In brief\n${'- a long line\n'.repeat(300)}` });
-    expect(long.length).toBeLessThanOrEqual(1800);
-    expect(long.endsWith('…')).toBe(true);
-    expect(long.startsWith('**Analysis of NVDA on 1D: no bias**')).toBe(true);
+    expect(analysisBrief({ ...analysis, bias: null }).startsWith('**Analysis of NVDA on 1D: no bias**')).toBe(true);
   });
 });

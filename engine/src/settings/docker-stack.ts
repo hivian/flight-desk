@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import type { createHermesSettings } from './hermes-settings.ts';
 // with the gateways and Hermes' setup, one file each, readable by their owner alone (the same account in every
 // container). The desk makes the internal ones at its first start (the gateway window's password, the MCP token, the
 // key of Hermes' API, the routes' secrets) and takes the others from the page: the paper account's IBKR login, the
-// model's key, Discord. Given, they are applied by restarting what reads them, through the Docker API's proxy.
+// model's key. Given, they are applied by restarting what reads them, through the Docker API's proxy.
 const FILE = {
   ibkrLogin: 'tws_userid',
   ibkrPassword: 'tws_password',
@@ -29,14 +29,10 @@ const FILE = {
   modelName: 'model_name',
   modelKey: 'model_key',
   modelUrl: 'model_url',
-  discordToken: 'discord_bot_token',
-  discordUsers: 'discord_allowed_users',
-  discordChannel: 'discord_home_channel',
 } as const;
 // Hermes' webhook routes, by the desk's name for each: the route file of hermes/prompts/routes and the profile it runs
 // on (its `profile:`), which serves it under /p/<profile>/. Its test checks them against those files.
 export const HERMES_ROUTES = {
-  alerts: { hook: 'flight-desk', profile: null },
   reviews: { hook: 'flight-desk-coach', profile: null },
   analyses: { hook: 'flight-desk-analyst', profile: 'analyst' },
   trader: { hook: 'flight-desk-trader', profile: 'trader' },
@@ -104,6 +100,8 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
   const mcpToken = made(dir, FILE.mcpToken, KEY_BYTES);
   const hermesApiKey = made(dir, FILE.hermesApiKey, KEY_BYTES);
   made(dir, FILE.vncPassword, VNC_BYTES);
+  // The Discord bot Hermes had until 24 Dec. 2026: its token is not left behind.
+  for (const name of ['discord_bot_token', 'discord_allowed_users', 'discord_home_channel']) rmSync(join(dir, name), { force: true });
   const routes = Object.fromEntries(
     ROUTE_NAMES.map((name) => {
       const { hook, profile } = HERMES_ROUTES[name];
@@ -160,15 +158,13 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     hermesApiKey,
     // The MCP listener's address and token and the routes, as the desk's Hermes settings take them: adopted when they
     // differ, so that a route turned off in the page stays off.
-    // The alert route delivers to Discord alone (its messages as written): first on only with Discord, then as the page
-    // turns it.
     adopt(settings: HermesSettings, mcpHost: string): boolean {
       const stored = settings.current();
       const same = (name: RouteName) => stored[name].url === routes[name].url && stored[name].secret === routes[name].secret;
       const mcpSame = stored.mcp.enabled && stored.mcp.host === mcpHost && stored.mcp.port === mcpPort && settings.tokenMatches(mcpToken);
       if (mcpSame && ROUTE_NAMES.every(same)) return false;
-      const route = (name: RouteName) => (same(name) ? { enabled: stored[name].enabled, url: stored[name].url } : { enabled: name !== 'alerts' || read(dir, FILE.discordToken) !== null, ...routes[name] });
-      const outcome = settings.change({ mcpEnabled: true, mcpHost, mcpPort, alerts: route('alerts'), reviews: route('reviews'), analyses: route('analyses'), trader: route('trader') });
+      const route = (name: RouteName) => (same(name) ? { enabled: stored[name].enabled, url: stored[name].url } : { enabled: true, ...routes[name] });
+      const outcome = settings.change({ mcpEnabled: true, mcpHost, mcpPort, reviews: route('reviews'), analyses: route('analyses'), trader: route('trader') });
       if ('error' in outcome) throw new Error(outcome.error);
       if (!settings.tokenMatches(mcpToken)) settings.setToken(mcpToken);
       return true;
@@ -178,7 +174,7 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
       const otherModel = provider && [provider, read(dir, FILE.modelName)].filter(Boolean).join(' · ');
       return {
         ibkr: { configured: read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null, login: read(dir, FILE.ibkrLogin), ...ibkr },
-        hermes: { configured: otherModel !== null || read(dir, FILE.anthropicKey) !== null, otherModel, discord: read(dir, FILE.discordToken) !== null, ...hermes },
+        hermes: { configured: otherModel !== null || read(dir, FILE.anthropicKey) !== null, otherModel, ...hermes },
       };
     },
     // The paper gateway waits for its login, then logs in with it: restarted, it takes a new one.
@@ -201,15 +197,8 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {
-      if (change.anthropicKey !== undefined) {
-        write(dir, FILE.anthropicKey, change.anthropicKey);
-        for (const name of [FILE.modelProvider, FILE.modelName, FILE.modelKey, FILE.modelUrl]) write(dir, name, '');
-      }
-      if (change.discord !== undefined) {
-        write(dir, FILE.discordToken, change.discord?.token ?? '');
-        write(dir, FILE.discordUsers, change.discord?.users.replace(/\s+/g, '') ?? '');
-        write(dir, FILE.discordChannel, change.discord?.channel ?? '');
-      }
+      write(dir, FILE.anthropicKey, change.anthropicKey);
+      for (const name of [FILE.modelProvider, FILE.modelName, FILE.modelKey, FILE.modelUrl]) write(dir, name, '');
       hermes = { state: 'applying', error: null };
       applying = applying.then(() =>
         applyHermes().then(

@@ -28,7 +28,7 @@ const surprise = (value: number) => new Intl.NumberFormat(LOCALE, { maximumFract
 const pct = (value: number, signed = false) => formatPct(value, 1, signed);
 const money = (value: number, currency: ListingCurrency) => formatMoney(value, currency, true);
 const price = formatQuote;
-// Discord shows the first line in bold, as Hermes' verdicts do: what happened, then the detail.
+// The first line in bold: what happened, then the detail.
 export const titled = (title: string, ...lines: string[]) => [`**${title}**`, ...lines].join('\n');
 // A time of day in the desk's zone, as the messages give it: 00 to 23, as the page does.
 export const clock = (at: number) =>

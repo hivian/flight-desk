@@ -9,7 +9,7 @@ import { ProcessRules } from './limits/ProcessRules.tsx';
 import { JournalTagsEditor } from './limits/JournalTagsEditor.tsx';
 import type { JournalTags } from '../../shared/journal-tags.ts';
 import { FlexSettingsForm } from './settings/FlexSettingsForm.tsx';
-import { HermesSettingsForm, useHermesSettings } from './settings/HermesSettingsForm.tsx';
+import { HermesSettingsForm } from './settings/HermesSettingsForm.tsx';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 type Route = (url: string, init?: RequestInit) => Response | undefined;
@@ -216,30 +216,29 @@ describe('rules and settings', () => {
     expect(kept.at(-1)!.mistakes).toHaveLength(7);
   });
 
-  it('saves the Hermes alert route, and says when it lacks its address', async () => {
+  it('says when a Hermes route lacks its address, then saves it', async () => {
+    const off = { enabled: false, url: null, secretSet: false };
     let settings = {
       mcp: { enabled: false, host: '172.18.0.1', port: 8652, tokenSet: false, status: { state: 'off', error: null, lastCallAt: null } },
-      alerts: { enabled: false, url: null, secretSet: false },
-      reviews: { enabled: false, url: null, secretSet: false },
-      analyses: { enabled: false, url: null, secretSet: false },
-      trader: { enabled: false, url: null, secretSet: false },
+      reviews: off,
+      analyses: off,
+      trader: off,
     };
     engine((url, init) => {
       if (url !== API.hermesSettings) return undefined;
       if (init?.method === 'PUT') {
         const change = JSON.parse(init.body as string);
-        if (change.alerts.enabled && !change.alerts.url) return json({ error: 'Give the route’s address and secret.' }, 400);
-        settings = { ...settings, alerts: { enabled: change.alerts.enabled, url: change.alerts.url, secretSet: true } };
+        if (change.analyses.enabled && !change.analyses.url) return json({ error: 'Give the route’s address and secret.' }, 400);
+        settings = { ...settings, analyses: { enabled: change.analyses.enabled, url: change.analyses.url, secretSet: true } };
       }
       return json(settings);
     });
-    const Alerts = () => <HermesSettingsForm part="alerts" hermes={useHermesSettings()} />;
-    render(<Alerts />);
-    fireEvent.click(await screen.findByLabelText(/Send the alerts/));
+    render(<HermesSettingsForm />);
+    fireEvent.click(await screen.findByLabelText(/Send my questions to Hermes/));
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Give the route’s address and secret.');
-    fireEvent.change(screen.getByLabelText('Webhook address'), { target: { value: 'http://127.0.0.1:8644/webhooks/flight-desk' } });
-    fireEvent.change(screen.getByLabelText('Webhook secret'), { target: { value: 'a-route-secret-16' } });
+    fireEvent.change(screen.getAllByLabelText('Webhook address')[0]!, { target: { value: 'http://127.0.0.1:8644/webhooks/analyst' } });
+    fireEvent.change(screen.getAllByLabelText('Webhook secret')[0]!, { target: { value: 'a-route-secret-16' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await screen.findByText('Saved.');
   });

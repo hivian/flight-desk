@@ -3,11 +3,13 @@ import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
 import { LIMIT_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import { z } from 'zod';
-import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus } from '../../../shared/schemas.ts';
+import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus, type WebhookStatus } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, formatPct, parseDecimal } from '../format.ts';
 import { DataSourcesForm, StepSaves, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
+import { WebhookForm } from '../settings/WebhookForm.tsx';
+import { useEngineData } from '../use-engine.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 import { AccountSwitcher } from './AccountSwitcher.tsx';
 import { Backdrop } from './Backdrop.tsx';
@@ -476,10 +478,11 @@ function LimitsStep({ config, onChanged, onBack, onNext }: { config: LimitConfig
 }
 
 function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+  const webhook = useEngineData<WebhookStatus>(API.webhookSettings);
   return (
     <Panel step="data">
       <Plate
-        title="Data and Hermes"
+        title="Data, Hermes and alerts"
         lead="Optional: you can do this later in Settings. The keys stay on your machine."
         onNext={onNext}
         footer={
@@ -490,6 +493,7 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
       >
         <DataSourcesForm only="eulerpool" />
         <HermesCard />
+        <WebhookForm webhook={webhook} />
       </Plate>
     </Panel>
   );
@@ -535,11 +539,13 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
   const [session, setSession] = useState<SessionState | null>(null);
   const [data, setData] = useState<DataSourcesStatus | null>(null);
   const [hermes, setHermes] = useState<HermesSettings | null>(null);
+  const [webhook, setWebhook] = useState<WebhookStatus | null>(null);
   const stack = useStack().status;
   useEffect(() => {
     void getJson<HermesSettings>(API.hermesSettings).then(setHermes, () => undefined);
     void getJson<SessionState>(API.session).then(setSession, () => undefined);
     void getJson<DataSourcesStatus>(API.dataSettings).then(setData, () => undefined);
+    void getJson<WebhookStatus>(API.webhookSettings).then(setWebhook, () => undefined);
   }, []);
   const rows: { label: string; value: string; on: boolean }[] = [
     { label: 'Account', value: session?.name ?? '…', on: true },
@@ -548,6 +554,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
     { label: 'Alpaca keys', value: data?.news.configured ? 'On' : 'Off', on: data?.news.configured ?? false },
     { label: 'Fundamentals', value: data?.fundamentals.configured ? 'On' : 'Off', on: data?.fundamentals.configured ?? false },
     { label: 'Hermes', ...hermesRow(stack, hermes) },
+    { label: 'Webhook', value: webhook?.configured ? 'On' : 'Off', on: webhook?.configured ?? false },
   ];
   return (
     <Panel step="ready">

@@ -17,7 +17,7 @@ export const smtpOptions = ({ host, port, user, password }: MailSettingsChange) 
   socketTimeout: TIMEOUT_MS,
 });
 
-// An alert by mail: its first line, bold for Discord, is the subject; the rest the body.
+// An alert by mail: its first line, in bold, is the subject; the rest the body.
 const plain = (line: string) => line.replaceAll('**', '');
 export function mailNotifier(account: MailSettingsChange, transport: Transporter = createTransport(smtpOptions(account))): Notify {
   return async ({ message }) => {

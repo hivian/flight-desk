@@ -62,29 +62,29 @@ describe('monitor', () => {
     expect(monitor.delivered.map((a) => a.key)).toEqual(['margin-low', 'margin-low']);
   });
 
-  it('shows each alert on the page, sends it to Hermes and mail, and tries again on the one channel that failed', async () => {
+  it('shows each alert on the page, sends it to the webhook and mail, and tries again on the one channel that failed', async () => {
     const log = createAlertLog(openDatabase(':memory:'));
     const page: Alert[] = [];
-    let hermesDown = true;
+    let webhookDown = true;
     const monitor = createMonitor({
       read: () => ({ account: account({ marginCushion: 0.18 }), limits: DEFAULT_LIMIT_CONFIG.limits }),
       channels: () => [
         { prefix: CHANNEL_PREFIX.page, notify: async (alert) => void page.push(alert) },
         {
-          prefix: CHANNEL_PREFIX.hermes,
+          prefix: CHANNEL_PREFIX.webhook,
           notify: async () => {
-            if (hermesDown) throw new Error('Hermes answered 502');
+            if (webhookDown) throw new Error('The webhook answered 502');
           },
         },
         { prefix: CHANNEL_PREFIX.mail, notify: async () => undefined },
       ],
       log,
-      now: () => TUESDAY + (hermesDown ? 0 : 10 * 60_000),
+      now: () => TUESDAY + (webhookDown ? 0 : 10 * 60_000),
     });
     expect((await monitor()).map((a) => a.key)).toEqual(['margin-low', 'mail:margin-low']);
-    expect(log.lastDelivered('hermes:margin-low')).toBeNull();
-    hermesDown = false;
-    expect((await monitor()).map((a) => a.key)).toEqual(['hermes:margin-low']);
+    expect(log.lastDelivered('webhook:margin-low')).toBeNull();
+    webhookDown = false;
+    expect((await monitor()).map((a) => a.key)).toEqual(['webhook:margin-low']);
     expect(page).toHaveLength(1);
     // What the trader received, once, whatever the channels.
     expect(log.deliveredSince(0).map((a) => a.message)).toHaveLength(1);
@@ -95,13 +95,13 @@ describe('monitor', () => {
     let taken = false;
     const monitor = createMonitor({
       read: () => ({ account: account({ marginCushion: 0.18 }), limits: DEFAULT_LIMIT_CONFIG.limits }),
-      channels: () => [{ prefix: CHANNEL_PREFIX.page, notify: async () => undefined }, { prefix: CHANNEL_PREFIX.hermes, notify: async () => undefined, wanted: () => taken }],
+      channels: () => [{ prefix: CHANNEL_PREFIX.page, notify: async () => undefined }, { prefix: CHANNEL_PREFIX.webhook, notify: async () => undefined, wanted: () => taken }],
       log,
       now: () => TUESDAY,
     });
     expect((await monitor()).map((a) => a.key)).toEqual(['margin-low']);
     taken = true;
-    expect((await monitor()).map((a) => a.key)).toEqual(['hermes:margin-low']);
+    expect((await monitor()).map((a) => a.key)).toEqual(['webhook:margin-low']);
   });
 });
 

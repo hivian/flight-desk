@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { openDatabase } from '../db/database.ts';
 import { createHermesSettings, ROUTE_MISSING } from './hermes-settings.ts';
 
-const off = { enabled: false, url: null };
 const reviewsOn = { enabled: true, url: 'http://127.0.0.1:8644/webhooks/coach' };
-const change = { mcpEnabled: false, mcpHost: '127.0.0.1', mcpPort: 8652, alerts: off, reviews: reviewsOn };
+const change = { mcpEnabled: false, mcpHost: '127.0.0.1', mcpPort: 8652, reviews: reviewsOn };
 
 describe('Hermes settings', () => {
   it('starts reviews from the moment they are turned on, so the history is not sent at once', () => {
@@ -35,17 +34,6 @@ describe('Hermes settings', () => {
     expect(settings.reviewTarget()).toMatchObject({ since: 5000 });
     now = 9000;
     expect(settings.reviewTarget()).toMatchObject({ since: 5000 });
-  });
-
-  it('takes the alert route from the .env once, and keeps the one set in the desk afterwards', () => {
-    const settings = createHermesSettings(openDatabase(':memory:'), () => 0);
-    const route = { url: 'http://127.0.0.1:8644/webhooks/flight-desk', secret: 'the-env-secret-16' };
-    expect(settings.importAlertRoute(route)).toBe(true);
-    expect(settings.alertTarget()).toEqual(route);
-    expect(settings.importAlertRoute({ ...route, secret: 'another-secret-16' })).toBe(false);
-    expect(settings.change({ ...change, alerts: { enabled: false, url: route.url }, reviews: off })).toEqual({ mcpChanged: false });
-    expect(settings.alertTarget()).toBeNull();
-    expect(settings.importAlertRoute(route)).toBe(false);
   });
 
   it('refuses a stored document it cannot read rather than falling back to defaults over the secret', () => {

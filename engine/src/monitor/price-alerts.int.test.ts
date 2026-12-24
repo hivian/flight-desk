@@ -9,7 +9,8 @@ import { buildServer } from '../server.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
 import { releaseIfUnused } from '../watchlist/following.ts';
 import type { Alert } from './alerts.ts';
-import { createCloseWatch, mailPriceAlerts, priceAlertMessage, REARM_MS, tellPriceAlerts } from './price-alerts.ts';
+import { CHANNEL_PREFIX } from './monitor.ts';
+import { createCloseWatch, priceAlertMessage, REARM_MS, sendPriceAlerts } from './price-alerts.ts';
 
 const AIR = { symbol: 'AIR', currency: 'EUR', primaryExchange: 'SBF' } as const;
 const quote = (last: number, symbol = 'AIR'): Quote => ({ symbol, last, previousClose: null, session: 'regular' });
@@ -73,7 +74,7 @@ describe('price alerts', () => {
     expect(priceAlerts.reachedBy(quote(154), 1_000 + REARM_MS)).toMatchObject([{ direction: 'below', triggeredPrice: 154 }]);
     expect(priceAlerts.waiting()).toMatchObject([{ id: alert.id, direction: 'above' }]);
     // A message to Hermes for each crossing.
-    expect(priceAlerts.untold(0).map((a) => a.triggeredPrice)).toEqual([155.5, 154]);
+    expect(priceAlerts.reachedSince(0).map((a) => a.triggeredPrice)).toEqual([155.5, 154]);
     // Set back to once: the next crossing is its last.
     priceAlerts.change(alert.id, 155, 150, 1_000 + REARM_MS, { repeat: false });
     expect(priceAlerts.reachedBy(quote(156), 1_000 + 2 * REARM_MS)).toMatchObject([{ id: alert.id }]);
@@ -102,7 +103,7 @@ describe('price alerts', () => {
     // The next one closes above it: triggered at its close, once.
     expect(await watch(MONDAY + 12 * HOUR)).toMatchObject([{ id: close.id, triggeredAt: MONDAY + 12 * HOUR, triggeredPrice: 155.5, closeUnit: '1h' }]);
     expect(priceAlerts.waiting()).toEqual([]);
-    expect(priceAlertMessage(priceAlerts.untold(0).find((a) => a.id === close.id)!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR: alert €155.00 triggered**\n1 h close at €155.50 (13:00).');
+    expect(priceAlertMessage(priceAlerts.reachedSince(0).find((a) => a.id === close.id)!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR: alert €155.00 triggered**\n1 h close at €155.50 (13:00).');
     expect(broker.reads).toEqual(['regular', 'regular', 'regular']);
   });
 
@@ -146,53 +147,53 @@ describe('price alerts', () => {
     // Up through it, back down through it, up again; the closes on the side it waits from are not crossings.
     expect(told).toEqual([155.5, 154.5, 155.1]);
     expect(priceAlerts.waiting()).toMatchObject([{ id: alert.id, direction: 'below', repeat: true, closeUnit: '15m' }]);
-    expect(priceAlerts.untold(0).map((a) => a.closeUnit)).toEqual(['15m', '15m', '15m']);
+    expect(priceAlerts.reachedSince(0).map((a) => a.closeUnit)).toEqual(['15m', '15m', '15m']);
   });
 
-  it('tells Hermes each alert reached, once, tries again after a failure, and leaves the older ones', async () => {
-    const { priceAlerts, alertLog } = deskOf();
-    const alert = priceAlerts.add(AIR, 155, 150, 1);
+  it('says an alert reached: its level, the price and the time, its note under it', () => {
+    const { priceAlerts } = deskOf();
+    priceAlerts.add(AIR, 155, 150, 1);
     const [reached] = priceAlerts.reachedBy(quote(155.25), Date.UTC(2026, 10, 13, 14, 32));
     expect(priceAlertMessage(reached!).message.replace(/[\u00a0\u202f]/g, ' ')).toBe('**AIR: alert €155.00 triggered**\nPrice €155.25 at 15:32.');
-    // The note, under it.
     expect(priceAlertMessage({ ...reached!, note: 'Range breakout' }).message.split('\n').at(-1)).toBe('Range breakout');
+  });
+
+  it('sends each alert reached once on a channel, tries again after a failure, and leaves the older ones', async () => {
+    const { priceAlerts, alertLog } = deskOf();
+    priceAlerts.add(AIR, 155, 150, 1);
+    const at = Date.UTC(2026, 10, 13, 14, 32);
+    const [reached] = priceAlerts.reachedBy(quote(155.25), at);
     const sent: Alert[] = [];
     let down = true;
     const notify = async (message: Alert) => {
-      if (down) throw new Error('Hermes answered 502');
+      if (down) throw new Error('The webhook answered 502');
       sent.push(message);
     };
-    const at = reached!.triggeredAt!;
-    await tellPriceAlerts(priceAlerts, notify, alertLog, at, at - MINUTE);
-    expect(priceAlerts.untold(0)).toHaveLength(1);
+    const send = (now: number, since = at - MINUTE) => sendPriceAlerts(CHANNEL_PREFIX.webhook, priceAlerts, notify, alertLog, now, since);
+    await send(at);
     down = false;
     // Within the few minutes after a failure, not tried again; after them, sent.
-    await tellPriceAlerts(priceAlerts, notify, alertLog, at + MINUTE, at - MINUTE);
+    await send(at + MINUTE);
     expect(sent).toEqual([]);
-    await tellPriceAlerts(priceAlerts, notify, alertLog, at + 6 * MINUTE, at - MINUTE);
-    expect(sent.map((m) => m.key)).toEqual([`price-alert:${alert.id}`]);
-    await tellPriceAlerts(priceAlerts, notify, alertLog, at + 12 * MINUTE, at - MINUTE);
+    await send(at + 6 * MINUTE);
+    expect(sent.map((m) => m.key)).toEqual([`webhook:price-alert:${reached!.id}`]);
+    await send(at + 12 * MINUTE);
     expect(sent).toHaveLength(1);
-    expect(priceAlerts.untold(0)).toEqual([]);
     // One reached before the window is not sent late.
     priceAlerts.add(AIR, 160, 150, 2);
     priceAlerts.reachedBy(quote(161), at);
-    await tellPriceAlerts(priceAlerts, notify, alertLog, at + 20 * MINUTE, at + MINUTE);
+    await send(at + 20 * MINUTE, at + MINUTE);
     expect(sent).toHaveLength(1);
   });
 
-  it('mails each alert reached once, apart from what Hermes was told', async () => {
+  it('counts an alert once among what the trader received, whatever the channels', async () => {
     const { priceAlerts, alertLog } = deskOf();
     priceAlerts.add(AIR, 155, 150, 1);
     const [reached] = priceAlerts.reachedBy(quote(155.25), 100 * MINUTE);
-    const mailed: Alert[] = [];
-    const told: Alert[] = [];
-    await tellPriceAlerts(priceAlerts, async (alert) => void told.push(alert), alertLog, 100 * MINUTE, 99 * MINUTE);
-    await mailPriceAlerts(priceAlerts, async (alert) => void mailed.push(alert), alertLog, 100 * MINUTE, 99 * MINUTE);
-    await mailPriceAlerts(priceAlerts, async (alert) => void mailed.push(alert), alertLog, 101 * MINUTE, 99 * MINUTE);
-    expect(mailed.map((alert) => alert.key)).toEqual([`mail:price-alert:${reached!.id}`]);
-    expect(told).toHaveLength(1);
-    // What the trader received: the alert once, not its copy by mail.
+    alertLog.record(priceAlertMessage(reached!), null, 100 * MINUTE);
+    const sent: string[] = [];
+    for (const prefix of [CHANNEL_PREFIX.webhook, CHANNEL_PREFIX.mail]) await sendPriceAlerts(prefix, priceAlerts, async ({ key }) => void sent.push(key), alertLog, 100 * MINUTE, 99 * MINUTE);
+    expect(sent).toEqual([`webhook:price-alert:${reached!.id}`, `mail:price-alert:${reached!.id}`]);
     expect(alertLog.deliveredSince(0)).toHaveLength(1);
   });
 

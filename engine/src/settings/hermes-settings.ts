@@ -14,7 +14,6 @@ const NO_ROUTE = { enabled: false, url: null, secret: null };
 const Stored = z.object({
   mcp: z.object({ enabled: z.boolean(), host: z.string(), port: z.number(), tokenHash: z.string().nullable() }),
   // Added after the first settings were stored: absent means not set yet.
-  alerts: Route.default(NO_ROUTE),
   analyses: Route.default(NO_ROUTE),
   // The lab's trader route: Hermes is posted each turn of a run there.
   trader: Route.default(NO_ROUTE),
@@ -29,7 +28,6 @@ export type RouteTarget = { url: string; secret: string };
 
 const DEFAULTS: Stored = {
   mcp: { enabled: false, host: '127.0.0.1', port: DEFAULT_MCP_PORT, tokenHash: null },
-  alerts: NO_ROUTE,
   analyses: NO_ROUTE,
   trader: NO_ROUTE,
   reviews: { ...NO_ROUTE, since: null },
@@ -56,22 +54,14 @@ export function createHermesSettings(db: Db, now: () => number) {
     // `mcpChanged`: whether the listener must be reopened; an error when a route is turned on without its address.
     change: (change: HermesSettingsChange): { error: string } | { mcpChanged: boolean } => {
       const stored = read();
-      const alerts = routeFrom(change.alerts, stored.alerts);
       const reviews = routeFrom(change.reviews, stored.reviews);
       const analyses = change.analyses ? routeFrom(change.analyses, stored.analyses) : stored.analyses;
       const trader = change.trader ? routeFrom(change.trader, stored.trader) : stored.trader;
-      if ([alerts, reviews, analyses, trader].some((r) => r.enabled && (r.url === null || r.secret === null))) return { error: ROUTE_MISSING };
+      if ([reviews, analyses, trader].some((r) => r.enabled && (r.url === null || r.secret === null))) return { error: ROUTE_MISSING };
       const endpoint = { enabled: change.mcpEnabled, host: change.mcpHost, port: change.mcpPort };
       const since = reviews.enabled ? (stored.reviews.enabled ? stored.reviews.since : now()) : null;
-      write({ mcp: { ...stored.mcp, ...endpoint }, alerts, analyses, trader, reviews: { ...reviews, since } });
+      write({ mcp: { ...stored.mcp, ...endpoint }, analyses, trader, reviews: { ...reviews, since } });
       return { mcpChanged: !sameEndpoint(stored.mcp, endpoint) };
-    },
-    // The route the .env used to hold, taken once while the desk has none of its own.
-    importAlertRoute: (route: RouteTarget): boolean => {
-      const stored = read();
-      if (stored.alerts.url !== null) return false;
-      write({ ...stored, alerts: { enabled: true, ...route } });
-      return true;
     },
     setToken: (token: string | null) => {
       const settings = read();
@@ -83,7 +73,6 @@ export function createHermesSettings(db: Db, now: () => number) {
       return stored !== null && timingSafeEqual(hashOf(token), Buffer.from(stored, 'hex'));
     },
     // Where each route sends, or null while it is off.
-    alertTarget: () => targetOf(read().alerts),
     analysisTarget: () => targetOf(read().analyses),
     traderTarget: () => targetOf(read().trader),
     reviewTarget: (): (RouteTarget & { since: number }) | null => {

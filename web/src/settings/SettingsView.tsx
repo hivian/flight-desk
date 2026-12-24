@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
-import { NOTICE_KINDS, NOTICE_PLACES, type MailStatus, type NoticeKind, type NoticePlace, type SessionState } from '../../../shared/schemas.ts';
+import { NOTICE_KINDS, NOTICE_PLACES, type MailStatus, type NoticeKind, type NoticePlace, type SessionState, type WebhookStatus } from '../../../shared/schemas.ts';
 import { DeviceForm, signOff } from './DeviceForm.tsx';
 import { useNotificationPrefs } from './notification-prefs.ts';
 import { useHermesPrefs } from './hermes-prefs.ts';
@@ -14,9 +14,10 @@ import { useEngineData } from '../use-engine.ts';
 import { DataSourcesForm } from './DataSourcesForm.tsx';
 import { FlexSettingsForm } from './FlexSettingsForm.tsx';
 import { DATA_SETTINGS_BLOCK, IBKR_SETTINGS_BLOCK } from '../shell/open-settings.ts';
-import { HermesSettingsForm, useHermesSettings } from './HermesSettingsForm.tsx';
+import { HermesSettingsForm } from './HermesSettingsForm.tsx';
 import { MailForm } from './MailForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from './StackForms.tsx';
+import { WebhookForm } from './WebhookForm.tsx';
 import { MANTRA_READ_KEY, exampleMantra, useMantra } from '../shell/mantra.ts';
 import { VOICE_KEY } from '../voice/use-voice.ts';
 
@@ -35,7 +36,7 @@ const BLOCKS = [
 export function SettingsView() {
   const theme = useThemeChoice();
   const stack = useStack();
-  const hermes = useHermesSettings();
+  const webhook = useEngineData<WebhookStatus>(API.webhookSettings);
   const scroller = useRef<HTMLDivElement>(null);
   return (
     <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
@@ -73,17 +74,17 @@ export function SettingsView() {
             <details className="rounded-control border border-rule p-4">
               <summary className="cursor-pointer font-bold text-ink">Connection to the desk (MCP and webhooks)</summary>
               <div className="mt-4">
-                <HermesSettingsForm part="link" hermes={hermes} />
+                <HermesSettingsForm />
               </div>
             </details>
           </Block>
           <Block id="settings-notifications" title="Notifications">
             <div className="grid gap-4 desk:grid-cols-2">
-              <NoticesSection />
+              <NoticesSection webhook={webhook.data?.configured ?? false} />
               <DeviceForm />
               <AlertsSection />
               <MailForm />
-              <HermesSettingsForm part="alerts" hermes={hermes} />
+              <WebhookForm webhook={webhook} />
             </div>
           </Block>
           <Block id={DATA_SETTINGS_BLOCK} title="Data" lead="Optional: each key is free and adds a feature. Keys stay on this machine and are never shown again.">
@@ -120,17 +121,17 @@ const KIND_COPY: Record<NoticeKind, string> = {
   analysis: 'Hermes’ analyses',
   signal: 'Daily signal',
   weekly: 'Weekly review',
-  note: 'Notes by stock',
+  note: 'Sunday notes',
   conversation: 'Conversation notes',
 };
-const PLACE_COPY: Record<NoticePlace, string> = { phone: 'Phone', discord: 'Discord', mail: 'Email' };
+const PLACE_COPY: Record<NoticePlace, string> = { phone: 'Phone', webhook: 'Webhook', mail: 'Email' };
 
 // What leaves the desk, kind by kind and place by place; nothing ticked, it stays on screen and in the journal.
-// ponytail: the mail's column comes once its account is set, at the next opening of the page.
-function NoticesSection() {
+// The webhook's column comes once it is set; ponytail: the mail's too, at the next opening of the page.
+function NoticesSection({ webhook }: { webhook: boolean }) {
   const [prefs, setPrefs] = useNotificationPrefs();
   const { data: mail } = useEngineData<MailStatus>(API.mailSettings);
-  const places: NoticePlace[] = mail?.configured ? ['phone', 'discord', 'mail'] : ['phone', 'discord'];
+  const places: NoticePlace[] = ['phone', ...(webhook ? (['webhook'] as const) : []), ...(mail?.configured ? (['mail'] as const) : [])];
   const flip = (place: NoticePlace, kind: NoticeKind) =>
     setPrefs((current) => ({ ...current, [place]: current[place].includes(kind) ? current[place].filter((each) => each !== kind) : [...current[place], kind] }));
   return (

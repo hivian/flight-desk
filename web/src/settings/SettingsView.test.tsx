@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import { HermesPrefs, NotificationPrefs } from '../../../shared/schemas.ts';
@@ -13,11 +13,15 @@ const NOTIFICATIONS = NotificationPrefs.parse({});
 
 let saved: Record<string, unknown>;
 let sessionRefusal: string | null;
+let webhookRefusal: string | null;
 let mail: unknown;
+let webhook: { configured: boolean; host: string | null };
 beforeEach(() => {
   saved = { hermes: HERMES, notifications: NOTIFICATIONS, mantra: '' };
   sessionRefusal = null;
+  webhookRefusal = null;
   mail = null;
+  webhook = { configured: false, host: null };
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
@@ -27,6 +31,15 @@ beforeEach(() => {
       if (url === API.session && init?.method === 'DELETE') return Promise.resolve(sessionRefusal ? json({ error: sessionRefusal }, 503) : new Response(null, { status: 204 }));
       if (url === API.session) return Promise.resolve(json({ required: true, open: true }));
       if (url === API.mailSettings && mail) return Promise.resolve(json(mail));
+      if (url === API.webhookSettings) {
+        if (init?.method === 'PUT') {
+          saved.webhook = JSON.parse(init.body as string);
+          if (webhookRefusal) return Promise.resolve(json({ error: webhookRefusal }, 422));
+          webhook = { configured: true, host: 'discord.com' };
+        }
+        if (init?.method === 'DELETE') webhook = { configured: false, host: null };
+        return Promise.resolve(json(webhook));
+      }
       // The other cards (the broker's login, the keys, the devices) have their own tests: theirs never answer here.
       return new Promise<Response>(() => undefined);
     }),
@@ -54,26 +67,43 @@ describe('the settings', () => {
     });
   });
 
-  it('chooses what the phone and Discord get, kind by kind, and offers mail once it has an account', async () => {
+  it('chooses what the phone gets, kind by kind, and offers mail once it has an account', async () => {
     const { unmount } = render(<SettingsView />);
     await screen.findByRole('button', { name: 'Log out' });
     const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
-    // As before the choice existed: all on the phone, all Discord can take but the analyses.
+    // As before the choice existed: all on the phone.
     expect(box('Conversation notes, Phone').checked).toBe(true);
-    expect([box('Daily signal, Discord').checked, box('Hermes’ analyses, Discord').checked]).toEqual([true, false]);
-    // A fill never went to Discord.
-    expect(screen.queryByRole('checkbox', { name: 'Orders filled, Discord' })).toBeNull();
-    expect(screen.queryByRole('columnheader', { name: 'Email' })).toBeNull();
+    for (const name of ['Email', 'Webhook']) expect(screen.queryByRole('columnheader', { name })).toBeNull();
     fireEvent.click(box('Daily signal, Phone'));
-    fireEvent.click(box('Daily signal, Discord'));
-    fireEvent.click(box('Hermes’ analyses, Discord'));
-    await waitFor(() => expect(saved.notifications).toEqual({ ...NOTIFICATIONS, phone: NOTIFICATIONS.phone.filter((kind) => kind !== 'signal'), discord: [...NOTIFICATIONS.discord.filter((kind) => kind !== 'signal'), 'analysis'] }));
+    await waitFor(() => expect(saved.notifications).toEqual({ ...NOTIFICATIONS, phone: NOTIFICATIONS.phone.filter((kind) => kind !== 'signal') }));
     unmount();
     mail = { configured: true, host: 'smtp.example.org', port: 587, user: 'u', from: 'a@example.org', to: 'a@example.org' };
     render(<SettingsView />);
     expect(await screen.findByRole('columnheader', { name: 'Email' })).toBeTruthy();
     fireEvent.click(box('Price alerts, Email'));
     await waitFor(() => expect(saved.notifications).toMatchObject({ mail: ['account', 'events'] }));
+  });
+
+  it('takes the trader’s webhook once a message has reached it, then what goes there', async () => {
+    render(<SettingsView />);
+    const card = await screen.findByRole('form', { name: 'Webhook' });
+    const field = within(card).getByLabelText<HTMLInputElement>('Webhook URL');
+    const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+    webhookRefusal = 'The webhook answered 404: check its address.';
+    fireEvent.change(field, { target: { value: ' https://discord.com/api/webhooks/1/x ' } });
+    fireEvent.submit(card);
+    expect(await within(card).findByText(webhookRefusal)).toBeTruthy();
+    expect(screen.queryByRole('columnheader', { name: 'Webhook' })).toBeNull();
+    webhookRefusal = null;
+    fireEvent.submit(card);
+    expect(await screen.findByRole('columnheader', { name: 'Webhook' })).toBeTruthy();
+    expect(saved.webhook).toEqual({ url: 'https://discord.com/api/webhooks/1/x' });
+    expect(card.textContent).toContain('The desk posts to your channel on discord.com.');
+    // All it can take but the analyses; a fill never goes there.
+    expect([box('Daily signal, Webhook').checked, box('Hermes’ analyses, Webhook').checked]).toEqual([true, false]);
+    expect(screen.queryByRole('checkbox', { name: 'Orders filled, Webhook' })).toBeNull();
+    fireEvent.click(box('Hermes’ analyses, Webhook'));
+    await waitFor(() => expect(saved.notifications).toMatchObject({ webhook: [...NOTIFICATIONS.webhook, 'analysis'] }));
   });
 
   it('starts the mantra from the example, keeps the trader’s own words, and reads it again on demand', async () => {

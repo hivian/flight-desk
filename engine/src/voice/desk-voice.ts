@@ -2,7 +2,7 @@ import type { DeskCommand, VoiceEvent } from '../../../shared/desk-voice.ts';
 import type { ChartView } from '../../../shared/schemas.ts';
 
 // The page talking with Hermes, while one of its turns runs: the words heard are shown on it, and what Hermes does on
-// the desk meanwhile reaches that page alone, by its session. Out of a turn (another tab, Hermes called from Discord)
+// the desk meanwhile reaches that page alone, by its session. Out of a turn (another tab, a scheduled job)
 // a command changes nothing on any screen. What that page shows (its chart, as sent with the words) is what Hermes reads
 // with get_screen.
 export function createDeskVoice(push: (event: VoiceEvent) => void) {

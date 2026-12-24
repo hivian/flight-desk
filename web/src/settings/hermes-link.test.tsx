@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { HermesSettings, HermesSettingsChange } from '../../../shared/schemas.ts';
-import { HermesSettingsForm, useHermesSettings } from './HermesSettingsForm.tsx';
+import { HermesSettingsForm } from './HermesSettingsForm.tsx';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ROUTE = { enabled: false, url: null, secretSet: false };
 const START: HermesSettings = {
   mcp: { enabled: true, host: '172.30.0.1', port: 8652, tokenSet: false, status: { state: 'off', error: null, lastCallAt: null } },
-  alerts: { enabled: true, url: 'http://127.0.0.1:8645/webhooks/flight-desk', secretSet: true }, reviews: ROUTE, analyses: ROUTE, trader: ROUTE,
+  reviews: ROUTE, analyses: ROUTE, trader: ROUTE,
 };
-const setUp = (part: 'alerts' | 'link', refuse: () => string | null = () => null) => {
+const setUp = () => {
   let settings = START;
   const saved: HermesSettingsChange[] = [];
   const asked: string[] = [];
@@ -19,8 +19,6 @@ const setUp = (part: 'alerts' | 'link', refuse: () => string | null = () => null
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method) asked.push(`${init.method} ${url}`);
-      if (init?.method && refuse()) return json({ error: refuse() }, 502);
-      if (url === API.testAlert) return json({});
       if (url === API.mcpToken) {
         settings = { ...settings, mcp: { ...settings.mcp, tokenSet: init!.method === 'POST' } };
         return json(init!.method === 'POST' ? { token: `token-${asked.length}`, settings } : settings);
@@ -29,8 +27,7 @@ const setUp = (part: 'alerts' | 'link', refuse: () => string | null = () => null
       return json(settings);
     }),
   );
-  const Form = () => <HermesSettingsForm part={part} hermes={useHermesSettings()} />;
-  const { container } = render(<Form />);
+  const { container } = render(<HermesSettingsForm />);
   return { saved, asked, container };
 };
 const press = (name: string) => act(async () => void fireEvent.click(screen.getByRole('button', { name })));
@@ -44,7 +41,7 @@ describe('the link with Hermes', () => {
   it('makes a token, shown this once to be copied; replaced or revoked only after asking', async () => {
     const written = vi.fn();
     vi.stubGlobal('navigator', { language: 'fr-FR', languages: ['fr-FR'], clipboard: { writeText: written } });
-    const { asked, container } = setUp('link');
+    const { asked, container } = setUp();
     await screen.findByText('None: the connection stays closed.');
     // The first one takes nothing away: no question.
     await press('Generate a token');
@@ -66,8 +63,8 @@ describe('the link with Hermes', () => {
     expect(container.querySelector('pre')!.textContent).toContain('Bearer ${FLIGHT_DESK_MCP_TOKEN}');
   });
 
-  it('saves its own part, the alerts’ route sent back as stored and a secret left empty kept', async () => {
-    const { saved } = setUp('link');
+  it('saves the connection and the routes, a secret left empty kept', async () => {
+    const { saved } = setUp();
     fireEvent.change(await screen.findByLabelText('Port'), { target: { value: '8700' } });
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: ' 127.0.0.1 ' } });
     fireEvent.click(screen.getByLabelText(/Send my questions to Hermes/));
@@ -77,25 +74,11 @@ describe('the link with Hermes', () => {
     expect(saved).toEqual([
       {
         mcpEnabled: true, mcpHost: '127.0.0.1', mcpPort: 8700,
-        alerts: { enabled: true, url: START.alerts.url },
         analyses: { enabled: true, url: 'http://127.0.0.1:8645/webhooks/analyst' },
         reviews: { enabled: true, url: null },
         trader: { enabled: false, url: null },
       },
     ]);
     expect(screen.getByText('Saved.')).toBeTruthy();
-  });
-
-  it('tries the alerts’ route, and says why it failed', async () => {
-    let refuse: string | null = null;
-    const { asked } = setUp('alerts', () => refuse);
-    await screen.findByRole('button', { name: "Send a test alert" });
-    await press("Send a test alert");
-    expect(asked).toEqual([`POST ${API.testAlert}`]);
-    expect(screen.getByText('Sent: check your Discord channel.')).toBeTruthy();
-    refuse = 'Hermes answered 401.';
-    await press("Send a test alert");
-    await waitFor(() => expect(screen.getByText('Hermes answered 401.')).toBeTruthy());
-    expect(screen.queryByText('Sent: check your Discord channel.')).toBeNull();
   });
 });

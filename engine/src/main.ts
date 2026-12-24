@@ -7,8 +7,8 @@ import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/text.ts';
-import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace } from '../../shared/schemas.ts';
-import { alertKind, wants } from '../../shared/notices.ts';
+import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace, type PriceAlert } from '../../shared/schemas.ts';
+import { alertKind, noteKind, wants } from '../../shared/notices.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { z } from 'zod';
@@ -42,14 +42,17 @@ import { scoreAnalyses } from './analysis/analysis-scoring.ts';
 import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, stuckRestart } from './broker/gateway-watchdog.ts';
 import { hermesNotifier } from './monitor/hermes.ts';
 import { analysisBrief } from './analysis/analysis-notice.ts';
-import { CHANNEL_PREFIX, createMonitor, deliver, ONCE } from './monitor/monitor.ts';
+import { CHANNEL_PREFIX, createMonitor, deliver, onChannel, ONCE } from './monitor/monitor.ts';
 import { createDevices } from './monitor/devices.ts';
 import { mailNotifier } from './monitor/mail.ts';
-import { createCloseWatch, createPriceAlertStore, mailPriceAlerts, tellPriceAlerts } from './monitor/price-alerts.ts';
+import { createCloseWatch, createPriceAlertStore, priceAlertMessage, sendPriceAlerts } from './monitor/price-alerts.ts';
 import { createPushFeed } from './http.ts';
 import { createNewsFeed, createSwitchableNews, stockNews } from './news/news-feed.ts';
 import { createDataKeys } from './settings/data-keys.ts';
 import { createMailSettings } from './settings/mail-settings.ts';
+import { createWebhookSettings } from './settings/webhook-settings.ts';
+import { webhookNotifier } from './monitor/webhook.ts';
+import type { Alert } from './monitor/alerts.ts';
 import { checkAnthropicKey, controlAddress, createDockerStack, ownAddress } from './settings/docker-stack.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
@@ -118,6 +121,8 @@ let followedStocks = (): ReadonlySet<string> => NO_STOCKS;
 const dataKeys = createDataKeys(join(dirname(config.authPath), 'data-keys.json'), { alpaca: config.alpaca, eulerpool: config.eulerpoolKey });
 // The SMTP account the alerts are mailed with, given in the page.
 const mail = createMailSettings(join(dirname(config.authPath), 'mail.json'));
+// The trader's webhook, given in the page.
+const webhook = createWebhookSettings(join(dirname(config.authPath), 'webhook.json'));
 // The trader's devices that take the desk's notifications, page closed included.
 const devices = createDevices(join(dirname(config.authPath), 'devices.json'), { warn: (failure) => console.warn('Notification not sent to a device', failure) });
 // Alpaca's market data elsewhere (the tests' stand-in, ALPACA_MARKET_URL): its REST and its streams at that address.
@@ -186,6 +191,7 @@ const shellOptions = {
   // Each key tried on its source, read-only, before it is kept.
   dataSources: { keys: dataKeys, remakeNews: news.remake, checkAlpaca: (keys: AlpacaKeys) => checkAlpacaKeys(keys, alpacaAt.fetcher), checkEulerpool: checkEulerpoolKey },
   mail: { settings: mail, notifier: mailNotifier },
+  webhook: { settings: webhook, notifier: webhookNotifier },
   devices,
   gatewayScreen: config.gatewayScreen,
   accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), logout: () => session.logout(), state: () => session.state() },
@@ -330,23 +336,29 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       const keys = dataKeys.alpaca();
       return keys && stockNews(keys, symbol, from, to, Date.now, alpacaAt.fetcher);
     },
-    // Told to the pages at once: the analysis and its drawings appear. Its result goes to Discord too, through the
-    // alert route, when the Settings say so: the trader away from the desk reads it on the phone.
     // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.
     onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
     onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
-    onNote: (note) => pushes.push(STREAM_EVENT.note, note),
+    // A note as Hermes wrote it, and a finished analysis in brief, go to the trader's webhook too; of Sunday's notes, the
+    // summary alone, which has a line on each stock.
+    onNote: (note) => {
+      pushes.push(STREAM_EVENT.note, note);
+      if (note.kind !== 'note' || !note.symbol) post(noteKind(note.kind), { key: `note:${note.id}`, message: note.body });
+    },
     onAnalysis: (analysis) => {
       pushes.push(STREAM_EVENT.analysis, analysis);
-      const target = desk.hermes.alertTarget();
-      if (analysis.status !== 'done' || !target || !wanted('discord', 'analysis')) return;
-      deliver([{ key: `analysis-done:${analysis.id}`, message: analysisBrief(analysis) }], hermesNotifier(target), desk.alertLog, Date.now(), ONCE).catch((failure: unknown) =>
-        app.log.warn(failure, 'Analysis result not sent to Hermes'),
-      );
+      if (analysis.status === 'done') post('analysis', { key: `analysis-done:${analysis.id}`, message: analysisBrief(analysis) });
     },
   });
   // What the trader takes away from the pages (Settings › Notifications), read as each one leaves.
   const wanted = (place: NoticePlace, kind: NoticeKind) => wants(desk.prefs.get('notifications'), place, kind);
+  // Posted once to the trader's webhook, when it is set and takes that kind.
+  // ponytail: not tried again when the webhook does not answer; the journal has it.
+  function post(kind: NoticeKind, message: Alert): void {
+    const url = webhook.url();
+    if (!url || !wanted('webhook', kind)) return;
+    deliver([onChannel(CHANNEL_PREFIX.webhook, message)], webhookNotifier(url), desk.alertLog, Date.now(), ONCE).catch((failure: unknown) => app.log.warn(failure, 'Webhook send not recorded'));
+  }
   const { executions, account, limits, alertLog, hermes, mcp, accountHistory, observation } = desk;
   if (desk.labOn) {
     // The lab's runs left playing or mid-turn at the last stop go on.
@@ -418,14 +430,10 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
     }
   });
 
-  if (config.alertRouteToImport && hermes.importAlertRoute(config.alertRouteToImport)) {
-    app.log.info('Alert route moved from .env to the settings: HERMES_WEBHOOK_URL and HERMES_WEBHOOK_SECRET can be removed from it.');
-  }
   if (dataKeys.imported) {
     app.log.info('Data keys moved from .env to the settings: ALPACA_API_KEY_ID, ALPACA_API_SECRET_KEY and EULERPOOL_API_KEY can be removed from it.');
   }
 
-  // The alert route as set in the Settings view, read at each send; nothing runs while it is off.
   // The next report and ex-dividend of each stock held, from the copies kept: a stock without one is asked for in the
   // background, four requests a week at most; the day of its report, the copy is asked again for the outcome.
   const heldEvents = (): Record<string, CompanyEvents> => {
@@ -441,16 +449,16 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       }),
     );
   };
-  // The account watched always: each alert on the pages at once, with a sound; to Discord through Hermes' alert route
-  // and by mail too, when they are set.
+  // The account watched always: each alert on the pages at once, with a sound; to the trader's webhook and by mail
+  // too, when they are set.
   const check = createMonitor({
     read: () => ({ account: account(), limits: limits.current().limits, events: heldEvents() }),
     channels: () => {
-      const target = hermes.alertTarget();
+      const url = webhook.url();
       const mailAccount = mail.account();
       return [
         { prefix: CHANNEL_PREFIX.page, notify: async (alert) => pushes.push(STREAM_EVENT.alert, { ...alert, at: Date.now() } satisfies DeskAlert) },
-        ...(target ? [{ prefix: CHANNEL_PREFIX.hermes, notify: hermesNotifier(target), wanted: ({ key }: { key: string }) => wanted('discord', alertKind({ key })) }] : []),
+        ...(url ? [{ prefix: CHANNEL_PREFIX.webhook, notify: webhookNotifier(url), wanted: ({ key }: { key: string }) => wanted('webhook', alertKind({ key })) }] : []),
         ...(mailAccount ? [{ prefix: CHANNEL_PREFIX.mail, notify: mailNotifier(mailAccount), wanted: ({ key }: { key: string }) => wanted('mail', alertKind({ key })) }] : []),
       ];
     },
@@ -460,15 +468,19 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
   void every('broker', MONITOR_MS, 'Surveillance interrompue', check);
   if (mode === 'live') void every('broker', SNAPSHOT_MS, 'Live account snapshot not saved', snapshotLive);
 
-  // Each quote checked against the price alerts waiting on its stock: one reached is told to the pages at once, and to
-  // Hermes' alert route within seconds.
+  // Each quote checked against the price alerts waiting on its stock: one reached is told to the pages at once and
+  // logged as such, then to the webhook and by mail within seconds.
+  const reached = (alert: PriceAlert) => {
+    pushes.push(STREAM_EVENT.priceAlert, alert);
+    alertLog.record(priceAlertMessage(alert), null, Date.now());
+  };
   const stopAlerts = gateway.onQuote((quote) => {
-    for (const alert of desk.priceAlerts.reachedBy(quote, Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
+    for (const alert of desk.priceAlerts.reachedBy(quote, Date.now())) reached(alert);
   });
   // The alerts on a bar's close, judged on the chart's bars once one may have closed, told as the others are.
   const closeWatch = createCloseWatch(desk.priceAlerts, gateway);
   void every('broker', CLOSE_ALERT_MS, 'Close alerts not checked', async () => {
-    for (const alert of await closeWatch(Date.now())) pushes.push(STREAM_EVENT.priceAlert, alert);
+    for (const alert of await closeWatch(Date.now())) reached(alert);
   });
   void every('broker', SCORE_ANALYSES_MS, 'Analyses from Hermes not scored', () => scoreAnalyses(desk.analyses, (symbol) => gateway.bars(symbol, '1D')));
   // A request Hermes never answers is given up after a while and told to the pages, which would wait for ever.
@@ -479,15 +491,15 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
       if (failed) pushes.push(STREAM_EVENT.analysis, failed);
     }
   });
-  void every('broker', PRICE_ALERT_SEND_MS, 'Price alert not sent to Hermes', () => {
-    const target = hermes.alertTarget();
+  void every('broker', PRICE_ALERT_SEND_MS, 'Price alert not sent to the webhook', () => {
+    const url = webhook.url();
     const at = Date.now();
-    return target && wanted('discord', 'price') ? tellPriceAlerts(desk.priceAlerts, hermesNotifier(target), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
+    return url && wanted('webhook', 'price') ? sendPriceAlerts(CHANNEL_PREFIX.webhook, desk.priceAlerts, webhookNotifier(url), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
   void every('broker', PRICE_ALERT_SEND_MS, 'Price alert not sent by email', () => {
     const mailAccount = mail.account();
     const at = Date.now();
-    return mailAccount && wanted('mail', 'price') ? mailPriceAlerts(desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
+    return mailAccount && wanted('mail', 'price') ? sendPriceAlerts(CHANNEL_PREFIX.mail, desk.priceAlerts, mailNotifier(mailAccount), alertLog, at, at - PRICE_ALERT_RETRY_MS) : undefined;
   });
 
   // The account's value day by day, once the Flex query is set in the Settings view.

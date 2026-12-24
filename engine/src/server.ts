@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -22,6 +22,7 @@ import type { DataKeys } from './settings/data-keys.ts';
 import type { DockerStack } from './settings/docker-stack.ts';
 import { deviceLabel, type Devices } from './monitor/devices.ts';
 import type { MailSettings } from './settings/mail-settings.ts';
+import type { WebhookSettings } from './settings/webhook-settings.ts';
 import { messageOf } from '../../shared/errors.ts';
 import { titled } from './monitor/alerts.ts';
 import type { Notify } from './monitor/hermes.ts';
@@ -57,6 +58,8 @@ type ShellOptions = {
   // The SMTP account the alerts are mailed with, given in the page, and how a mail is sent; absent in the tests of the
   // other routes.
   mail?: { settings: MailSettings; notifier: (account: MailSettingsChange) => Notify } | null;
+  // The trader's webhook, given in the page, and how a message is posted to it; absent in the tests of the other routes.
+  webhook?: { settings: WebhookSettings; notifier: (url: string) => Notify } | null;
   // The devices that take the desk's notifications; absent in the tests of the other routes.
   devices?: Devices | null;
   // The desk run whole by Docker Compose: the IBKR login and Hermes' keys given in the page; absent otherwise.
@@ -119,7 +122,7 @@ const hostnameOf = (url: string) => {
 
 // Who may call the desk (origin, password, session), and what it serves whether an account is open or not; `mode`, the
 // account open, null while none is.
-function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, devices = null, stack = null, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
+function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = null, webhook = null, devices = null, stack = null, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos = null }: ShellOptions, mode: () => AccountChoice | null) {
   // Closing cuts the page's open streams (quotes, bars, account): waiting for them would hold an account switch forever.
   const app = Fastify({ logger, forceCloseConnections: true });
 
@@ -206,6 +209,25 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
       }
     });
   }
+  // The trader's webhook: kept once a first message has reached it; taken off.
+  if (webhook) {
+    app.get(API.webhookSettings, async () => webhook.settings.status());
+    app.put(API.webhookSettings, async (request, reply) => {
+      const body = WebhookChange.safeParse(request.body);
+      if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
+      try {
+        await webhook.notifier(body.data.url)({ key: 'webhook-hello', message: titled('Flight Desk is connected', 'What you tick under Webhook in Settings › Notifications arrives here.') });
+      } catch (failure) {
+        return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
+      }
+      webhook.settings.change(body.data.url);
+      return webhook.settings.status();
+    });
+    app.delete(API.webhookSettings, async () => {
+      webhook.settings.change(null);
+      return webhook.settings.status();
+    });
+  }
   // The devices that take the desk's notifications: this browser signed up, told so at once; one taken off.
   if (devices) {
     app.get(API.devices, async () => devices.status());
@@ -236,7 +258,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
       const body = HermesKeysChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
       try {
-        if (body.data.anthropicKey !== undefined) await checkAnthropic?.(body.data.anthropicKey);
+        await checkAnthropic?.(body.data.anthropicKey);
       } catch (failure) {
         return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
       }
@@ -328,8 +350,8 @@ export function buildAccountlessServer({ prefs, now, ...options }: ShellOptions 
 }
 
 // The desk's API and its page, on the account open: the shell, then each part's routes.
-export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
-  const app = shell({ allowedHosts, auth, dataSources, mail, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
+export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, webhook, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
+  const app = shell({ allowedHosts, auth, dataSources, mail, webhook, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
   const quotes = createQuoteFeed(desk.gateway);
   const interest = createQuoteInterest(desk.gateway, {
     alerted: () => desk.priceAlerts.followed().map((item) => item.symbol),

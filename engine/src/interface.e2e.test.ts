@@ -19,6 +19,8 @@ import { createRulesStore } from './coaching/rules-store.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createNewsFeed, PUSH_DELAY_MS } from './news/news-feed.ts';
 import { createDeskAuth, setDeskPassword } from './settings/desk-auth.ts';
+import { createWebhookSettings } from './settings/webhook-settings.ts';
+import { webhookNotifier } from './monitor/webhook.ts';
 import { fillEvent } from './trades/fill-events.ts';
 import { createPushFeed } from './http.ts';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
@@ -2249,18 +2251,32 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(async () => (await alerts()).length).toBe(0);
   });
 
-  it('keeps the Hermes alert route from the settings, and asks for the Flex token the first time', async () => {
+  it('tries the webhook before keeping it, then offers what to send there; asks for the Flex token the first time', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'webhook-e2e-'));
+    const channel: string[] = [];
+    const chat = async (address: unknown, init?: RequestInit) => {
+      if (String(address).endsWith('/wrong')) return new Response(null, { status: 404 });
+      channel.push(init!.body as string);
+      return new Response(null, { status: 204 });
+    };
+    await restart({ webhook: { settings: createWebhookSettings(join(dir, 'webhook.json')), notifier: (address) => webhookNotifier(address, chat as typeof fetch) } });
     await open();
     await page.getByRole('button', { name: 'Settings' }).click();
-    // In Notifications, its own form: the other routes stay folded in Hermes.
-    const discord = page.getByRole('form', { name: 'Alerts on Discord' });
-    await discord.getByLabel('Send the alerts').check();
-    await discord.getByLabel('Webhook address').fill('http://127.0.0.1:8644/webhooks/flight-desk');
-    await discord.getByLabel('Webhook secret').fill('a-route-secret-16');
-    await discord.getByRole('button', { name: 'Save', exact: true }).click();
-    await discord.getByText('Saved.', { exact: true }).waitFor();
-    const saved = JSON.parse((db.prepare("SELECT value_json AS v FROM desk_setting WHERE key = 'hermes'").get() as { v: string }).v);
-    expect(saved.alerts).toMatchObject({ enabled: true, url: 'http://127.0.0.1:8644/webhooks/flight-desk' });
+    const webhook = page.getByRole('form', { name: 'Webhook' });
+    const column = page.getByRole('columnheader', { name: 'Webhook' });
+    await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/wrong');
+    await webhook.getByRole('button', { name: 'Save', exact: true }).click();
+    await webhook.getByText('The webhook answered 404').waitFor();
+    expect([await column.count(), channel]).toEqual([0, []]);
+    await webhook.getByLabel('Webhook URL').fill('https://chat.example.org/right');
+    await webhook.getByRole('button', { name: 'Save', exact: true }).click();
+    await column.waitFor();
+    expect(channel).toEqual([expect.stringContaining('Flight Desk is connected')]);
+    await page.getByRole('checkbox', { name: 'Hermes’ analyses, Webhook' }).check();
+    await expect.poll(async () => (await page.request.get(`${url}${API.prefs}/notifications`)).json()).toMatchObject({ webhook: expect.arrayContaining(['analysis']) });
+    await webhook.getByRole('button', { name: 'Remove' }).click();
+    await expect.poll(() => column.count()).toBe(0);
+    rmSync(dir, { recursive: true, force: true });
 
     await page.getByLabel('Query ID').fill('123456');
     await page.getByRole('button', { name: 'Save and fetch' }).click();

@@ -12,7 +12,6 @@ import {
   TradeReviewInput,
   awaitsReview,
   type Account,
-  type CoachingKind,
   type CoachingNote,
   type Limits,
   type ObservationState,
@@ -68,13 +67,8 @@ export type DeskReader = {
   told?: (text: string, open?: 'journal') => void;
   // A note just kept in the journal, told to the pages.
   onNote?: (note: CoachingNote) => void;
-  // Whether a scheduled job posts a note of this kind on Discord too, the trader's choice.
-  noteToDiscord: (kind: CoachingKind) => boolean;
   now: () => number;
 };
-
-// Hermes sends no message for a job whose answer is that word alone.
-const JOURNAL_ONLY = 'The trader reads this kind of note in the journal alone, not on Discord. In a scheduled job, once every note is recorded, reply exactly [SILENT] and nothing else. In a conversation, answer him as usual.';
 
 const MONEY_NOTE =
   `Prices are in the stock's own currency, a London stock's in pence (currency GBX, a hundredth of a pound); pnl and commissions in the account's base currency (baseCurrency), a USD trade converted at its fills' exchange rate, so pnl is not (exit − entry) × qty in dollars. r is pnl over the risk to the planned stop, both in the base currency. Times are ${deskTimeZone}.`;
@@ -257,7 +251,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
   server.registerTool(
     'list_alerts',
     {
-      description: 'Alerts the desk sent to the trader on Discord (margin, day loss, company events on a stock held, price alerts reached, session summary), newest first.',
+      description: 'Alerts the desk gave the trader (margin, day loss, company events on a stock held, price alerts reached, session summary), newest first.',
       inputSchema: { days: z.number().int().min(1).max(MAX_ALERT_DAYS).default(DEFAULT_ALERT_DAYS) },
       annotations: READ_ONLY,
     },
@@ -344,7 +338,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
       const id = desk.coaching.recordNote(kind, body, writtenAt, symbol ?? null);
       desk.onNote?.({ id, kind, body, writtenAt, symbol: symbol ?? null });
       desk.told?.(symbol ? t('Note on {symbol} kept in your journal.', { symbol }) : 'Note kept in your journal.', 'journal');
-      return readable({ recorded: true, id, ...(!desk.noteToDiscord(kind) && { delivery: JOURNAL_ONLY }) });
+      return readable({ recorded: true, id });
     },
   );
 }

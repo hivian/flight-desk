@@ -1,6 +1,5 @@
 import type { Socket } from 'node:net';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer as createHttpServer } from 'node:http';
 import { createServer as createTcpServer, type Server as TcpServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -126,39 +125,6 @@ describe('bars', () => {
     barsLiveFeed({ onBar }, { symbol: 'AIR', period: '5m' })!(send);
     expect(onBar.mock.calls[0]!.slice(0, 2)).toEqual(['AIR', '5m']);
     expect(send).toHaveBeenCalledWith(STREAM_EVENT.bar, expect.objectContaining({ close: 1.5 }));
-  });
-});
-
-describe("Hermes' test alert", () => {
-  it('asks for the route first, then posts one signed message, and says when Hermes refuses it', async () => {
-    const received: { body: string; signature: string | undefined }[] = [];
-    let status = 200;
-    const hermes = createHttpServer((request, response) => {
-      let body = '';
-      request.on('data', (chunk) => (body += chunk));
-      request.on('end', () => {
-        received.push({ body, signature: request.headers['x-webhook-signature'] as string | undefined });
-        response.writeHead(status).end();
-      });
-    });
-    await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve));
-    closers.push(() => new Promise((resolve) => hermes.close(resolve)));
-    const url = `http://127.0.0.1:${(hermes.address() as { port: number }).port}/webhooks/flight-desk`;
-
-    const app = serve();
-    expect((await app.inject({ method: 'POST', url: API.testAlert })).statusCode).toBe(409);
-    const saved = await app.inject({
-      method: 'PUT',
-      url: API.hermesSettings,
-      payload: { mcpEnabled: false, mcpHost: '127.0.0.1', mcpPort: 8652, alerts: { enabled: true, url, secret: 'a-route-secret-16' }, reviews: { enabled: false, url: null } },
-    });
-    expect(saved.statusCode).toBe(200);
-    expect((await app.inject({ method: 'POST', url: API.testAlert })).statusCode).toBe(204);
-    expect(JSON.parse(received[0]!.body).message).toMatch(/Test alert/);
-    status = 500;
-    const refused = await app.inject({ method: 'POST', url: API.testAlert });
-    expect(refused.statusCode).toBe(503);
-    expect(refused.json().error).toMatch(/Hermes did not receive the alert: .*\./);
   });
 });
 

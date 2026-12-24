@@ -46,10 +46,15 @@ describe('what a trader away from the desk is told', () => {
   it('goes where the trader ticked its kind, as before the choice existed until he does', () => {
     // Never set, unreadable, or from when the analyses on Discord were the only choice.
     for (const pref of [undefined, null, { alertSound: false }, { phone: 'all' }, { analysisDiscord: false, analysisPhone: true }]) {
-      expect([wants(pref, 'phone', 'analysis'), wants(pref, 'discord', 'signal'), wants(pref, 'discord', 'analysis'), wants(pref, 'mail', 'price')]).toEqual([true, true, false, true]);
+      expect([wants(pref, 'phone', 'analysis'), wants(pref, 'webhook', 'signal'), wants(pref, 'webhook', 'analysis'), wants(pref, 'mail', 'price')]).toEqual([true, true, false, true]);
     }
-    expect(wants({ analysisDiscord: true }, 'discord', 'analysis')).toBe(true);
-    expect(wants({ analysisDiscord: true, discord: ['price'] }, 'discord', 'analysis')).toBe(false);
-    expect([wants({ phone: [] }, 'phone', 'account'), wants({ phone: [] }, 'discord', 'account')]).toEqual([false, true]);
+    expect([wants({ phone: [] }, 'phone', 'account'), wants({ phone: [] }, 'webhook', 'account')]).toEqual([false, true]);
+  });
+
+  it('keeps for the webhook what was ticked for Discord, until the trader ticks again', () => {
+    expect(wants({ analysisDiscord: true }, 'webhook', 'analysis')).toBe(true);
+    expect([wants({ discord: ['price'] }, 'webhook', 'price'), wants({ discord: ['price'] }, 'webhook', 'signal')]).toEqual([true, false]);
+    expect(wants({ analysisDiscord: true, discord: ['price'] }, 'webhook', 'analysis')).toBe(false);
+    expect(wants({ discord: ['price'], webhook: ['signal'] }, 'webhook', 'price')).toBe(false);
   });
 });

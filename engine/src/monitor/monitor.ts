@@ -7,15 +7,15 @@ import { deskDay } from '../../../shared/time.ts';
 import { messageOf } from '../../../shared/errors.ts';
 
 const REMIND_AFTER_MS = DAY_MS;
-// A failed send waits this long before the next try, instead of one try per pass while Hermes is down.
+// A failed send waits this long before the next try, instead of one try per pass while the webhook is down.
 const RETRY_AFTER_FAILURE_MS = 5 * MINUTE_MS;
 const DAY_FORMAT = new Intl.DateTimeFormat(LOCALE, { timeZone: deskTimeZone, day: 'numeric', month: 'short', year: 'numeric' });
 
-// Where an alert goes: the page always, Hermes' alert route (Discord) and mail when set. Each keeps its own record in
+// Where an alert goes: the page always, the trader's webhook and mail when set. Each keeps its own record in
 // the alert log, its keys under its prefix (the page's bare, as the alerts the trader received): one down is tried
 // again without sending again on the others. `wanted`: whether the trader takes this alert there, always when left out.
 export type Channel = { prefix: string; notify: Notify; wanted?: (alert: Alert) => boolean };
-export const CHANNEL_PREFIX = { page: '', hermes: 'hermes:', mail: 'mail:' } as const;
+export const CHANNEL_PREFIX = { page: '', webhook: 'webhook:', mail: 'mail:' } as const;
 export const onChannel = (prefix: string, { key, message }: Alert): Alert => ({ key: `${prefix}${key}`, message });
 
 type MonitorDeps = {

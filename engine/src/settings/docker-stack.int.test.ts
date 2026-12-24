@@ -41,7 +41,15 @@ describe('the desk run by Docker Compose', () => {
     expect(again.hermesApiKey).toBe(first.hermesApiKey);
     expect(readFileSync(first.vncPasswordFile, 'utf8').trim()).toHaveLength(8);
     for (const name of readdirSync(dir)) expect(statSync(join(dir, name)).mode & 0o777, name).toBe(0o600);
-    expect(readdirSync(dir).sort()).toEqual(['hermes_api_key', 'mcp_token', 'route_flight-desk', 'route_flight-desk-analyst', 'route_flight-desk-coach', 'route_flight-desk-trader', 'vnc_password']);
+    expect(readdirSync(dir).sort()).toEqual(['hermes_api_key', 'mcp_token', 'route_flight-desk-analyst', 'route_flight-desk-coach', 'route_flight-desk-trader', 'vnc_password']);
+  });
+
+  it('leaves no Discord token of a desk from before the webhook', () => {
+    const { dir, stack: made } = stack();
+    writeFileSync(join(dir, 'discord_bot_token'), 'an-old-token\n');
+    const again = createDockerStack({ dir, docker: null, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644', mcpPort: 8652, log: () => undefined });
+    expect(readdirSync(dir)).not.toContain('discord_bot_token');
+    expect(again.hermesApiKey).toBe(made.hermesApiKey);
   });
 
   it('names Hermes’ routes as their files do, with the profile each runs on', () => {
@@ -59,10 +67,9 @@ describe('the desk run by Docker Compose', () => {
     expect(stored.mcp).toMatchObject({ enabled: true, host: '172.20.0.3', port: 8652 });
     expect(settings.tokenMatches(readFileSync(join(dir, 'mcp_token'), 'utf8').trim())).toBe(true);
     expect(stored.analyses).toEqual({ enabled: true, url: 'http://hermes:8644/p/analyst/webhooks/flight-desk-analyst', secret: readFileSync(join(dir, 'route_flight-desk-analyst'), 'utf8').trim() });
-    expect(stored.alerts).toMatchObject({ enabled: false, url: 'http://hermes:8644/webhooks/flight-desk' });
     expect(stored.reviews.enabled).toBe(true);
     expect(made.adopt(settings, '172.20.0.3')).toBe(false);
-    settings.change({ mcpEnabled: true, mcpHost: '172.20.0.3', mcpPort: 8652, alerts: { enabled: false, url: stored.alerts.url }, reviews: { enabled: false, url: stored.reviews.url } });
+    settings.change({ mcpEnabled: true, mcpHost: '172.20.0.3', mcpPort: 8652, reviews: { enabled: false, url: stored.reviews.url } });
     expect(made.adopt(settings, '172.20.0.4')).toBe(true);
     expect(settings.current().reviews.enabled).toBe(false);
     expect(settings.current().mcp.host).toBe('172.20.0.4');
@@ -124,15 +131,12 @@ describe('the desk run by Docker Compose', () => {
   it('applies Hermes’ keys: its setup run again to its end, then Hermes restarted', async () => {
     const { dir, calls, states, stack: made } = stack();
     states.push({ status: 'running', exitCode: 0 }, { status: 'exited', exitCode: 0 });
-    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij', discord: { token: 'MTIz.abc-def_ghijklmnopqrst', users: '123456, 654321', channel: '987654321' } });
-    expect(made.status().hermes).toEqual({ configured: true, otherModel: null, discord: true, state: 'applying', error: null });
+    made.setHermes({ anthropicKey: 'sk-ant-api03-abcdefghij' });
+    expect(made.status().hermes).toEqual({ configured: true, otherModel: null, state: 'applying', error: null });
     await made.settled();
     expect(calls).toEqual(['restart fd-hermes-setup-1', 'state fd-hermes-setup-1', 'state fd-hermes-setup-1', 'restart fd-hermes-1']);
     expect(made.status().hermes.state).toBe('ready');
-    expect(readFileSync(join(dir, 'discord_allowed_users'), 'utf8')).toBe('123456,654321\n');
-    made.setHermes({ discord: null });
-    await made.settled();
-    expect(made.status().hermes).toMatchObject({ configured: true, discord: false });
+    expect(readFileSync(join(dir, 'anthropic_api_key'), 'utf8')).toBe('sk-ant-api03-abcdefghij\n');
   });
 
   it('names a model set by hand, its files gone once a Claude key is given', async () => {
@@ -190,7 +194,7 @@ describe('the desk run by Docker Compose', () => {
     const given = await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'secret pass' } });
     expect(given.json().ibkr).toEqual({ configured: true, login: 'ada42', state: 'applying', error: null });
     expect(calls).toEqual(['restart fd-ib-gateway-1']);
-    expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { discord: { token: 'short', users: '1', channel: '2' } } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: {} })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'two words' } })).statusCode).toBe(400);
     // A key Anthropic refuses is never kept.
     const refused = await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'sk-ant-api03-wrong' } });

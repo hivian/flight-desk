@@ -340,7 +340,7 @@ describe('a trade judged by Hermes', () => {
   it('is read and judged through MCP once closed, then carries its verdict', async () => {
     // The coaching route turned on a minute before the trade.
     const desk = createDesk(db, broker, () => SIMULATED_NOW - 60_000);
-    desk.hermes.change({ mcpEnabled: true, mcpHost: MCP.host, mcpPort: MCP.port, alerts: { enabled: false, url: null }, reviews: route });
+    desk.hermes.change({ mcpEnabled: true, mcpHost: MCP.host, mcpPort: MCP.port, reviews: route });
     desk.hermes.setToken(MCP.token);
     expect(await desk.mcp.apply({ enabled: true, host: MCP.host, port: MCP.port })).toMatchObject({ state: 'listening' });
     const server = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
@@ -384,7 +384,6 @@ describe('a trade of the test suites', () => {
       mcpEnabled: false,
       mcpHost: '127.0.0.1',
       mcpPort: 8652,
-      alerts: { enabled: false, url: null },
       reviews: { enabled: true, url: 'http://127.0.0.1:8644/webhooks/flight-desk-coach', secret: 'a-route-secret-16' },
     });
     const server = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });

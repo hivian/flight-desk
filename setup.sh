@@ -75,12 +75,6 @@ if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI a
     chmod 600 hermes/.env
     echo "Hermes runs on Claude, with an API key of yours: https://platform.claude.com/keys/api-keys"
     set_var hermes/.env ANTHROPIC_API_KEY "$(ask_secret "Claude API key:")"
-    # Discord is optional: everything Hermes posts there is also in the desk. Added later in hermes/.env, then ./setup.sh.
-    if yes_no "Should Hermes also post on Discord (a bot of its own, made in Discord's developer portal)?"; then
-      set_var hermes/.env DISCORD_BOT_TOKEN "$(ask_secret "Discord bot token:")"
-      set_var hermes/.env DISCORD_ALLOWED_USERS "$(ask "Discord user ids allowed to talk to it (comma-separated):")"
-      set_var hermes/.env DISCORD_HOME_CHANNEL "$(ask "Discord channel id it posts in:")"
-    fi
     set_var hermes/.env FLIGHT_DESK_MCP_TOKEN "$(random_key)"
     # The voice at the desk (Cmd+E): two speech servers on this machine, unless some already answer on their ports.
     if (exec 3<>/dev/tcp/127.0.0.1/10300) 2>/dev/null && (exec 3<>/dev/tcp/127.0.0.1/10200) 2>/dev/null; then
@@ -106,7 +100,7 @@ if $docker_ok && { [ -f hermes/.env ] || yes_no "Run the desk's own Hermes (AI a
   mcp_host=$(sed 's#\(.*\)/.*#\1#;s#\.0$#.1#' <<<"${subnet:-172.30.0.0/24}")
   args=(--mcp-host "$mcp_host" --mcp-port 8652)
   # A route on its own profile (prompts/routes/<name>.md, `profile:`) answers under /p/<profile>/.
-  for pair in "alerts flight-desk" "reviews flight-desk-coach" "analyses flight-desk-analyst" "trader flight-desk-trader"; do
+  for pair in "reviews flight-desk-coach" "analyses flight-desk-analyst" "trader flight-desk-trader"; do
     set -- $pair
     secret=$(secret_of "$2")
     profile=$(sed -n 's/^profile: *//p' "hermes/prompts/routes/$2.md" | head -1)

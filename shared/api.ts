@@ -47,6 +47,7 @@ export const API = {
   dataSettings: '/api/settings/data',
   // The SMTP account the alerts are mailed with: GET, PUT, DELETE; POST …/test sends a mail to try it.
   mailSettings: '/api/settings/mail',
+  webhookSettings: '/api/settings/webhook',
   mailTest: '/api/settings/mail/test',
   // The devices that take the desk's notifications: GET, POST the browser's subscription, DELETE …/:id.
   devices: '/api/settings/devices',
@@ -57,7 +58,6 @@ export const API = {
   // A turn of the spoken conversation with Hermes: the trader's words in, his voice out.
   voiceTurn: '/api/voice/turn',
   mcpToken: '/api/settings/hermes/token',
-  testAlert: '/api/settings/hermes/test-alert',
   observation: '/api/observation',
   // The page's preferences kept by the engine, by key: /:key, read and replaced whole.
   prefs: '/api/prefs',

@@ -36,7 +36,7 @@ export const isCritical = ({ key }: Pick<DeskAlert, 'key'>) => key === 'margin-l
 export const alertKind = (alert: Pick<DeskAlert, 'key'>): NoticeKind => (isCritical(alert) ? 'account' : 'events');
 // The observation month's review goes with the week's.
 export const noteKind = (kind: CoachingKind): NoticeKind => (kind === 'review' ? 'weekly' : kind);
-// An alert's first line, bold for Discord, is its title.
+// An alert's first line, in bold, is its title.
 export function alertNotice({ message }: Pick<DeskAlert, 'message'>) {
   const [title = '', ...rest] = message.split('\n').map((line) => line.replaceAll('**', ''));
   return { title, body: rest.join('\n') };

@@ -8,7 +8,6 @@ import { Source } from './DataSourcesForm.tsx';
 const POLL_MS = 5_000;
 const ANTHROPIC_KEYS = 'https://platform.claude.com/keys/api-keys';
 const PLAN_CREDITS = 'https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers';
-const HERMES_GUIDE = 'https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md';
 
 // The desk run whole by Docker Compose (docker-compose.yml): the paper account's IBKR login and Hermes' keys are given
 // here. Its status stays null without it (the engine has no such route) and until read; read again while Hermes takes
@@ -67,7 +66,7 @@ export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
   );
 }
 
-// Hermes' Claude key and, if wanted, its Discord: applied by running its setup again, then restarting it.
+// Hermes' Claude key: applied by running its setup again, then restarting it.
 export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
   const { hermes } = status;
@@ -94,23 +93,6 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
           state={state}
           fields={[{ name: 'key', label: 'API key' }]}
           onSave={(values) => send(API.stackHermes, { anthropicKey: values.key! })}
-          onFail={ignore}
-        />
-        <Source
-          title="Discord (optional)"
-          adds="Hermes posts his analyses and proposals in a Discord channel, and you can write to him there. Alerts are set under Notifications."
-          where={`${HERMES_GUIDE}#discord`}
-          whereLabel="Create the bot"
-          configured={hermes.discord}
-          state={null}
-          fields={[
-            { name: 'token', label: 'Bot token' },
-            { name: 'users', label: 'Your Discord user ID (separate several with commas)', shown: true },
-            { name: 'channel', label: 'Channel ID', shown: true },
-          ]}
-          changeLabel="Change"
-          onSave={(values) => send(API.stackHermes, { discord: { token: values.token!, users: values.users!, channel: values.channel! } })}
-          onRemove={() => send(API.stackHermes, { discord: null })}
           onFail={ignore}
         />
       </div>

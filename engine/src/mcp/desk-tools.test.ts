@@ -76,7 +76,6 @@ function fakeDesk(patch: Partial<DeskReader> = {}) {
     marketContext: async () => null,
     discreet: () => false,
     watchlists: (): Watchlist[] => [{ id: 'w1', name: 'Tech', symbols: ['NVDA', 'AMD'], rows: [{ kind: 'symbol', symbol: 'NVDA' }, { kind: 'section', id: 's', title: 'Puces' }, { kind: 'symbol', symbol: 'AMD' }] }],
-    noteToDiscord: () => true,
     scan: async () => [{ rank: 1, symbol: 'SMCI', name: 'SUPER MICRO COMPUTER INC', currency: 'USD', exchange: 'NASDAQ' }],
     now: () => NOW,
     ...patch,
@@ -344,10 +343,6 @@ describe('the rules and the notes', () => {
     expect(recordNote).toHaveBeenCalledWith('signal', 'Daily signal, December 18, 2026: SYM.', NOW, 'SYM');
     await call('record_coaching_note', { kind: 'review', body: "Observation period review." });
     expect(recordNote).toHaveBeenCalledWith('review', "Observation period review.", NOW, null);
-    // Kept off Discord by the trader: the job that wrote it posts nothing.
-    const quiet = fakeDesk({ noteToDiscord: (kind) => kind !== 'signal' });
-    expect(await quiet.call('record_coaching_note', { kind: 'signal', body: 'Daily signal: SYM.' })).toEqual({ recorded: true, id: 7, delivery: expect.stringContaining('[SILENT]') });
-    expect(await quiet.call('record_coaching_note', { kind: 'weekly', body: 'A quiet week.' })).toEqual({ recorded: true, id: 7 });
     rejects('record_coaching_note', { kind: 'daily', body: 'A quiet week.' });
     rejects('record_coaching_note', { kind: 'note', body: '' });
   });

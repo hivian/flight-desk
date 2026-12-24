@@ -18,7 +18,7 @@ git clone https://github.com/hivian/flight-desk.git && cd flight-desk
 ```
 
 `setup.sh` checks the prerequisites, installs the dependencies, writes `.env`, starts the two IB Gateways (paper and
-live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes (Discord optional) and the voice
+live; the logins are asked once and kept in `gateway/secrets`), optionally starts Hermes and the voice
 at the desk and connects them, builds the page and installs the engine as a user service. Run it again after a pull: it
 skips what is already done.
 
@@ -107,6 +107,14 @@ Log in with the desk password, then pick an account in the top-right menu. Paper
 
 The service and the development engine use the same port, so run only one of them at a time. All data lives in `data/`. That is the SQLite journal of each account, the watchlists, the password, the sessions and the Eulerpool caches. The paper gateway shows `healthy` in `./desk status` when it is connected to IBKR.
 
+## Notifications
+
+The desk shows everything on screen and keeps it in the journal. What should also reach you elsewhere is ticked in **Settings › Notifications**, kind by kind: on your phone, by mail once an SMTP account is set there, and in a channel of yours through a webhook. A price alert is sent once, when the price reaches it, or, for an alert on a bar's close, when a bar of its unit (5 min to 1 day, the regular session's) closes beyond it.
+
+The webhook is an address your chat gives a channel. In Discord: the channel's settings, **Integrations › Webhooks › New webhook**, then **Copy webhook URL** ([Discord's guide](https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks)). Slack, Mattermost and Google Chat make one too. Paste it in the desk, which keeps it once a first message has reached the channel, in `data/webhook.json`, readable by its owner alone. Whoever holds the address can write in the channel: the desk never shows it again.
+
+The desk writes there itself, Hermes stopped or not: your alerts, his analyses in brief, his daily signal, his weekly review and Sunday's summary. A message stops at 2,000 characters, Discord's limit; the rest is on the desk. A note or an analysis the channel does not take is not sent again; an alert is, a few minutes later.
+
 ## Going live
 
 1. The desk account (step 3 above). Without it the desk will not open the login window.
@@ -152,7 +160,7 @@ Flight Desk sees the market through your IBKR account, and inherits its limits.
 
 ## Run by Docker Compose
 
-`docker compose up -d` at the root runs the whole desk in containers, on any machine with Docker: `desk`, `ib-gateway`, `ib-gateway-live`, `hermes-setup` (a one-shot run of `hermes/setup.sh` in Hermes' image), `hermes`, `docker-proxy`, and `stt` and `tts` with `COMPOSE_PROFILES=voice`. The first start builds the desk from the clone, a few minutes. The page takes the paper account's IBKR login, the Claude key and Discord (Settings › IBKR account and Settings › Hermes); the desk writes them, with the secrets it makes for the others (the gateway window's password, Hermes' MCP token, API key and route secrets), in the `secrets` volume, mode 600, and never shows them again. Each gateway waits there for what it needs. A new IBKR login restarts the paper gateway; new Hermes keys run `hermes-setup` again, then restart Hermes.
+`docker compose up -d` at the root runs the whole desk in containers, on any machine with Docker: `desk`, `ib-gateway`, `ib-gateway-live`, `hermes-setup` (a one-shot run of `hermes/setup.sh` in Hermes' image), `hermes`, `docker-proxy`, and `stt` and `tts` with `COMPOSE_PROFILES=voice`. The first start builds the desk from the clone, a few minutes. The page takes the paper account's IBKR login and the Claude key (Settings › IBKR account and Settings › Hermes); the desk writes them, with the secrets it makes for the others (the gateway window's password, Hermes' MCP token, API key and route secrets), in the `secrets` volume, mode 600, and never shows them again. Each gateway waits there for what it needs. A new IBKR login restarts the paper gateway; new Hermes keys run `hermes-setup` again, then restart Hermes.
 
 The desk reaches the Docker API through `docker-proxy`, an HAProxy on a network of its own with the desk alone ([deploy/docker-api-proxy.cfg](../deploy/docker-api-proxy.cfg)): the log, state and restart of the gateways and Hermes, everything else refused. An optional `.env` beside the compose file sets `DESK_PORT`, `TZ`, the data keys and `COMPOSE_PROFILES`.
 
@@ -316,7 +324,7 @@ longer opened by the desk.
 | `npm run test:unit` | unit tests (`*.test.ts`). Pure logic, no database, disk, network or broker. Engine side: risk, schemas, indicators, Fibonacci, Flex parsing, dates, alerts, order outcome messages. Interface side: formats, preferences, API client and its stream, chart overlays and custom indicators (KLineChart is replaced by a recorder that keeps each model and calls it with chosen coordinates). Hooks and views (`*.test.tsx`) are rendered in jsdom with the engine replaced: order submission and retry, plan, single order, cancellation, preferences, watchlists, engine data, login, earnings menu, Trades |
 | `npm run test:integration` | integration tests (`*.int.test.ts`). The engine started as the service starts it (`main.ts`, including account switch), SQLite in memory, disk, sockets, server through `inject`, the tests' broker and a fake Alpaca market, MCP server on a real port, the full life cycle of a trade, each route and its refusals, the IBKR gateway against a fake IB API (connection, account, quotes, search, brackets, refusals, changes, close, fills), the password script as run at the terminal |
 | `npm run test:coverage` | coverage of the two suites above (the e2e suite is not counted) |
-| `npm run test:e2e` | builds the interface, then runs Chromium against the engine on the Simulation (the fake Alpaca, US stocks) and, for what only an IBKR account has (positions and orders placed elsewhere, ISIN search, indices and futures, Eulerpool's reports), on the IBKR double; never the live account. Covers the first opening (account, Alpaca's keys, broker, limits, data keys, the closed window), the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). Then a price alert end to end up to the real Hermes, with the engine started as the service on the Simulation (a fake Alpaca market on this machine) and the alerts route of the paper account. One Discord message per run, skipped without a route |
+| `npm run test:e2e` | builds the interface, then runs Chromium against the engine on the Simulation (the fake Alpaca, US stocks) and, for what only an IBKR account has (positions and orders placed elsewhere, ISIN search, indices and futures, Eulerpool's reports), on the IBKR double; never the live account. Covers the first opening (account, Alpaca's keys, broker, limits, data keys, the closed window), the order path (plan, decision, submission, lost answer, reload, double-click) and the interface (plan without resizing, panes, settings by double-click, log scale and its button, light theme, templates, sections, right column, news, symbol kept on reload, open trades, fill notice, earnings menu, fundamentals, Hermes and Flex settings, limits changed during observation, price alerts). |
 | `npm run test:paper` | real orders on the IBKR paper account, far from the price and cancelled at the end. Bracket, resends, simultaneous submissions, refusals, restart |
 | `npm run test:paper-trades` | real trades of one share on the paper account, during the US session (skipped otherwise; `PAPER_TRADES_MARKET=paris` or `xetra` for a European session). Market buy closed at the target, short sale closed at the stop, a target on part of a position paired with the stop on all of it. Values are checked against IBKR fills, orders are cancelled and shares returned at the end. Their decisions are written in the paper journal at submission as desk trades, judged by Hermes like the others and marked "test" |
 | `npm run test:all` | everything above: types, tests, e2e, then the two paper suites |
@@ -349,4 +357,3 @@ kept by the engine like the other preferences (`/api/prefs/mantra`), in `data/`,
 | `DESK_WEB_ROOT` | `dist/web` | interface served in production |
 | `DESK_ALLOWED_HOSTS` | the machine addresses | extra host names accepted |
 | `ALPACA_API_KEY_ID` / `ALPACA_API_SECRET_KEY` / `EULERPOOL_API_KEY` | unset | former location of the data keys, now entered in Settings › Data (kept in `data/data-keys.json`). Imported there at the start when it has none for that source, then safe to remove. Eulerpool: at most nine requests per stock per week, monthly cap of 20,000 set by the desk |
-| `HERMES_WEBHOOK_URL` / `HERMES_WEBHOOK_SECRET` | unset | former location of the alerts route. Imported into Settings once, then safe to remove |
