@@ -73,7 +73,7 @@ describe('the lab tools', () => {
   it('serve a run to Hermes: bars never past the clock, an order guarded, filled on the next turn, the trades and stats after', async () => {
     const tools = (await client.listTools()).tools.map((t) => t.name);
     expect(tools).toEqual(expect.arrayContaining(['lab_get_run', 'lab_place_order', 'lab_end_turn', 'lab_write_strategy']));
-    const run = desk.lab.player.createRun({ name: 'Essai', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    const run = desk.lab.player.createRun({ name: 'Trial', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     expect(json(await call('lab_list_runs', {}))).toMatchObject([{ id: run.id, status: 'ready' }]);
     expect((await call('lab_end_turn', { run_id: run.id, wake: { bars: 1 } })).isError).toBe(true);
 
@@ -88,24 +88,24 @@ describe('the lab tools', () => {
     const indicators = json(await call('lab_get_indicators', { run_id: run.id, symbol: 'AAPL', indicators: [{ name: 'MA', params: [1] }], count: 5 })) as { times: string[] };
     expect(indicators.times).toEqual(['2020-01-02']);
 
-    expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V1\nRepli sur MM20.', reason: 'Première version.' }))).toEqual({ written: true, version: 1 });
-    expect(json(await call('lab_get_strategy', { run_id: run.id }))).toMatchObject({ version: 1, strategies: [{ version: 1, body: '# V1\nRepli sur MM20.' }] });
+    expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V1\nPullback to the 20-day average.', reason: 'First version.' }))).toEqual({ written: true, version: 1 });
+    expect(json(await call('lab_get_strategy', { run_id: run.id }))).toMatchObject({ version: 1, strategies: [{ version: 1, body: '# V1\nPullback to the 20-day average.' }] });
 
     // Too much risk: refused, the limit named; sized by the risk: placed.
-    const tooBig = await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, qty: 100, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' });
+    const tooBig = await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, qty: 100, thesis: 'Pullback to support', invalidation: 'Close below 95', setup: 'pullback' });
     expect(tooBig.isError).toBe(true);
-    expect((tooBig.content as { text: string }[])[0]!.text).toContain('Limite dépassée');
-    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' })) as { placed: boolean; bracket: string; qty: number };
+    expect((tooBig.content as { text: string }[])[0]!.text).toContain('Limit breached:');
+    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Pullback to support', invalidation: 'Close below 95', setup: 'pullback' })) as { placed: boolean; bracket: string; qty: number };
     expect(placed).toMatchObject({ placed: true, qty: 20 });
     expect(json(await call('lab_draw', { run_id: run.id, symbol: 'AAPL', drawings: [{ tool: 'horizontalRayLine', points: [{ time: '2020-01-02', price: 95 }] }] }))).toMatchObject({ drawn: [expect.any(String)], removed: [] });
     expect(json(await call('lab_get_drawings', { run_id: run.id, symbol: 'AAPL' }))).toMatchObject([{ tool: 'horizontalRayLine', points: [{ time: '2020-01-02', price: 95 }] }]);
-    expect(json(await call('lab_write_note', { run_id: run.id, kind: 'turn', body: 'Achat AAPL sur repli, stop 95.' }))).toMatchObject({ recorded: true });
+    expect(json(await call('lab_write_note', { run_id: run.id, kind: 'turn', body: 'Buy AAPL on a pullback, stop 95.' }))).toMatchObject({ recorded: true });
 
     // The stop moved to the wrong side is refused; cut to half, accepted.
     expect((await call('lab_change_order', { run_id: run.id, order_id: `${placed.bracket}-stop`, price: 101 })).isError).toBe(true);
     expect(json(await call('lab_change_order', { run_id: run.id, order_id: `${placed.bracket}-stop`, price: 96 }))).toMatchObject({ changed: true, order: { price: 96 } });
 
-    const ended = json(await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true }, summary: 'Achat AAPL' })) as { ended: boolean; status: string; events: { kind: string }[] };
+    const ended = json(await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true }, summary: 'Buy AAPL' })) as { ended: boolean; status: string; events: { kind: string }[] };
     expect(ended).toMatchObject({ ended: true, status: 'playing', events: [{ kind: 'fill' }] });
     await settle();
     // The next turn could not be posted (no Hermes at that address): the run says so, and still answers.
@@ -125,18 +125,18 @@ describe('the lab tools', () => {
 
     // The trade in full: its plan as placed, the stop's move kept with the session it was made at, the target's fill.
     const [full] = desk.lab.player.tradesInFull(run.id);
-    expect(full!.plan).toMatchObject({ orderType: 'LMT', entry: 100, stop: 95, stopSource: 'placed', target: 110, targetSource: 'placed', riskAsked: 1, riskPct: 1, riskLimit: 1, nav: 10_000, thesis: 'Repli sur support' });
+    expect(full!.plan).toMatchObject({ orderType: 'LMT', entry: 100, stop: 95, stopSource: 'placed', target: 110, targetSource: 'placed', riskAsked: 1, riskPct: 1, riskLimit: 1, nav: 10_000, thesis: 'Pullback to support' });
     expect(full!.steps.map((step) => step.kind === 'change' ? `${step.at === day(0) ? 'day0' : step.at} ${step.role} ${step.before}→${step.after}` : step.kind === 'fill' ? `fill ${step.role}` : step.kind)).toEqual(['placed', 'day0 stop 95→96', 'fill entry', 'fill target']);
     expect(full).toMatchObject({ exit: 'target', risk: 100, changesFrom: null, excursion: { bars: 2, adverse: 0.5, favourable: 11 } });
     expect(desk.lab.store.changes.of(run.id)).toEqual([{ orderId: `${placed.bracket}-stop`, at: day(0), change: 'price', before: 95, after: 96 }]);
   });
 
   it('closes a position at the market and cancels its exits, and refuses what is not working', async () => {
-    const run = desk.lab.player.createRun({ name: 'Essai', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    const run = desk.lab.player.createRun({ name: 'Trial', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
     expect((await call('lab_close_position', { run_id: run.id, symbol: 'AAPL' })).isError).toBe(true);
-    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'MKT', stop: 95, target: 120, risk_pct: 1, thesis: 'Cassure', invalidation: 'Retour sous 100', setup: 'breakout' })) as { bracket: string };
+    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'MKT', stop: 95, target: 120, risk_pct: 1, thesis: 'Breakout', invalidation: 'Back below 100', setup: 'breakout' })) as { bracket: string };
     await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true } });
     await settle();
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
@@ -145,7 +145,7 @@ describe('the lab tools', () => {
     expect(closing).toMatchObject({ closing: true, cancelled: [`${placed.bracket}-stop`, `${placed.bracket}-target`] });
     expect((await call('lab_cancel_order', { run_id: run.id, order_id: `${placed.bracket}-stop` })).isError).toBe(true);
     const ended = json(await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true } })) as { events: { text: string }[] };
-    expect(ended.events[0]!.text).toContain('101,99');
+    expect(ended.events[0]!.text).toContain('101.99');
     expect(json(await call('lab_get_run', { run_id: run.id }))).toMatchObject({ positions: [], workingOrders: [] });
 
     // Closed by Hermes: the exits he cancelled kept with the session, the close read from what filled, his turn with it.
@@ -157,10 +157,10 @@ describe('the lab tools', () => {
   });
 
   it('rebuilds the stop of an order placed before stops were kept from the risk measured, flagged, a move before the log undated', async () => {
-    const run = desk.lab.player.createRun({ name: 'Ancien', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    const run = desk.lab.player.createRun({ name: 'Former', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
-    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli', invalidation: 'Sous 95', setup: 'pullback' })) as { bracket: string };
+    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Pullback', invalidation: 'Below 95', setup: 'pullback' })) as { bracket: string };
     await call('lab_end_turn', { run_id: run.id, wake: { on_fill: true } });
     await settle();
     // As an order of before 12 Dec. 2026 was kept: no stop nor target in its decision, its stop since moved to 97 with
@@ -192,48 +192,48 @@ describe('the lab\'s own rules', () => {
   it('refuses an entry under the liquidity floor, the day before a report, or while a review is due; proposes only from a proved version', async () => {
     // A report in two days, harvested before the run is made: it plays the events.
     desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }], 0);
-    const run = desk.lab.player.createRun({ name: 'Règles', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    const run = desk.lab.player.createRun({ name: 'Rules', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
-    const order = { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' };
+    const order = { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Pullback to support', invalidation: 'Close below 95', setup: 'pullback' };
     const text = async (r: Awaited<ReturnType<Client['callTool']>>) => (r.content as { text: string }[])[0]!.text;
-    expect(await text(await call('lab_place_order', order))).toContain('Résultats AAPL le 2020-01-04');
+    expect(await text(await call('lab_place_order', order))).toContain('AAPL reports on 2020-01-04');
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { symbols: { symbol: string; liquid: boolean; nextReport: string | null; dollarVolumeM: number }[] };
     expect(screen.symbols[0]).toMatchObject({ symbol: 'AAPL', liquid: true, nextReport: '2020-01-04' });
     desk.lab.store.events.replace('AAPL', [], 0);
     // Thin: the bars' volume cut down.
     desk.lab.store.bars.insert('AAPL', AAPL.map((bar) => ({ ...bar, volume: 10 })));
-    expect(await text(await call('lab_place_order', order))).toContain('plancher de liquidité');
+    expect(await text(await call('lab_place_order', order))).toContain('liquidity floor');
     desk.lab.store.bars.insert('AAPL', AAPL);
     // A review due: the NAV fell since the version (written before the clock, as a turn earlier would have).
     desk.lab.store.strategy.write(run.id, { version: 1, writtenAt: run.clock - 2, body: '# V1', reason: 'first' });
     desk.lab.store.runs.update(run.id, { strategyVersion: 1 });
     desk.lab.store.equity.record(run.id, { time: run.clock - 1, nav: 10_000, cash: 10_000 });
     desk.lab.store.equity.record(run.id, { time: run.clock, nav: 9_000, cash: 9_000 });
-    expect(await text(await call('lab_place_order', order))).toContain('Revue exigée');
+    expect(await text(await call('lab_place_order', order))).toContain('Review due');
     expect(json(await call('lab_get_run', { run_id: run.id }))).toMatchObject({ reviewDue: true, reviewReason: expect.stringContaining('fell') });
-    await call('lab_write_note', { run_id: run.id, kind: 'review', body: 'Lu : la baisse vient de deux stops serrés.' });
+    await call('lab_write_note', { run_id: run.id, kind: 'review', body: 'Read: the fall comes from two tight stops.' });
     expect(json(await call('lab_place_order', order))).toMatchObject({ placed: true });
     // Proposals: never from the research period; from a holdout run, refused under sixty trades.
-    expect(await text(await call('lab_propose_trade', { ...order, run_id: run.id }))).toContain('Seul un run de validation');
+    expect(await text(await call('lab_propose_trade', { ...order, run_id: run.id }))).toContain('Only a holdout run');
     const holdout = desk.lab.player.createRun({ name: 'Validation', capital: 10_000, maxTurns: 300, startDay: '2023-01-02', baseCurrency: 'EUR', fromRun: { runId: run.id, version: 1 } }, { EUR: 1, USD: 1, HKD: 0.11 });
     expect(holdout).toMatchObject({ holdout: true, source: { runId: run.id, version: 1 }, strategyVersion: 1 });
-    expect(await text(await call('lab_propose_trade', { ...order, run_id: holdout.id }))).toContain('il en faut 60');
+    expect(await text(await call('lab_propose_trade', { ...order, run_id: holdout.id }))).toContain('it takes 60');
     expect(json(await call('lab_list_proposals', {}))).toEqual([]);
     // Frozen there: no new version, no backtest; and the version plays the holdout once, even through a copy.
-    expect(await text(await call('lab_write_strategy', { run_id: holdout.id, body: '# V2', reason: 'test' }))).toContain('figée');
-    expect(await text(await call('lab_backtest', { run_id: holdout.id, name: 'x', hypothesis: 'Une hypothèse écrite avant.', entry: 'close > 1', stop: 'low' }))).toContain('pas de backtest');
-    const again = { name: 'Encore', capital: 10_000, maxTurns: 300, startDay: '2023-01-02', baseCurrency: 'EUR' as const };
-    expect(() => desk.lab.player.createRun({ ...again, fromRun: { runId: run.id, version: 1 } }, { EUR: 1, USD: 1, HKD: 0.11 })).toThrow(/une seule fois par version/);
-    expect(() => desk.lab.player.createRun({ ...again, fromRun: { runId: holdout.id, version: 1 } }, { EUR: 1, USD: 1, HKD: 0.11 })).toThrow(/une seule fois par version/);
-    expect(() => desk.lab.player.createRun(again, { EUR: 1, USD: 1, HKD: 0.11 })).toThrow(/reprends-en une/);
+    expect(await text(await call('lab_write_strategy', { run_id: holdout.id, body: '# V2', reason: 'test' }))).toContain('frozen');
+    expect(await text(await call('lab_backtest', { run_id: holdout.id, name: 'x', hypothesis: 'A hypothesis written before.', entry: 'close > 1', stop: 'low' }))).toContain('Holdout run: no backtest, the strategy is frozen and the period must teach the research nothing.');
+    const again = { name: 'Left', capital: 10_000, maxTurns: 300, startDay: '2023-01-02', baseCurrency: 'EUR' as const };
+    expect(() => desk.lab.player.createRun({ ...again, fromRun: { runId: run.id, version: 1 } }, { EUR: 1, USD: 1, HKD: 0.11 })).toThrow(/This strategy version already played the holdout: once per version\./);
+    expect(() => desk.lab.player.createRun({ ...again, fromRun: { runId: holdout.id, version: 1 } }, { EUR: 1, USD: 1, HKD: 0.11 })).toThrow(/This strategy version already played the holdout: once per version\./);
+    expect(() => desk.lab.player.createRun(again, { EUR: 1, USD: 1, HKD: 0.11 })).toThrow(/The holdout \(from .*\) is played with a strategy written on the research period: take one over\./);
   });
 
   it('erases the drawings tied to a bracket when it closes', async () => {
-    const run = desk.lab.player.createRun({ name: 'Tracés', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    const run = desk.lab.player.createRun({ name: 'Drawings', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
-    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'MKT', stop: 95, target: 102.5, risk_pct: 1, thesis: 'Cassure', invalidation: 'Retour sous 100', setup: 'breakout' })) as { bracket: string };
+    const placed = json(await call('lab_place_order', { run_id: run.id, symbol: 'AAPL', side: 'LONG', order_type: 'MKT', stop: 95, target: 102.5, risk_pct: 1, thesis: 'Breakout', invalidation: 'Back below 100', setup: 'breakout' })) as { bracket: string };
     await call('lab_draw', { run_id: run.id, symbol: 'AAPL', bracket: placed.bracket, drawings: [{ tool: 'horizontalRayLine', points: [{ time: '2020-01-02', price: 95 }] }] });
     await call('lab_draw', { run_id: run.id, symbol: 'AAPL', drawings: [{ tool: 'horizontalRayLine', points: [{ time: '2020-01-02', price: 90 }], text: 'support' }] });
     expect(json(await call('lab_get_drawings', { run_id: run.id, symbol: 'AAPL' }))).toHaveLength(2);
@@ -250,16 +250,16 @@ describe('the lab tools, at their edges', () => {
     expect(r.isError, `${name} should refuse`).toBe(true);
     return text(r);
   };
-  const playing = (name = 'Bords') => {
+  const playing = (name = 'Edges') => {
     const run = desk.lab.player.createRun({ name, capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { turnOpenedAt: SIMULATED_NOW, status: 'playing' });
     desk.lab.store.turns.open(run.id, { n: 1, clockStart: run.clock, openedAt: SIMULATED_NOW });
     return run;
   };
-  const order = { symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Repli sur support', invalidation: 'Clôture sous 95', setup: 'pullback' };
+  const order = { symbol: 'AAPL', side: 'LONG', order_type: 'LMT', entry: 100, stop: 95, target: 110, risk_pct: 1, thesis: 'Pullback to support', invalidation: 'Close below 95', setup: 'pullback' };
 
   it('plays a run made before the companies’ events were harvested without them: no blackout, no dates, and says so', async () => {
-    const run = playing('Avant les événements');
+    const run = playing('Before the events');
     desk.lab.store.events.replace('AAPL', [{ kind: 'report', day: '2020-01-04', amount: null }], 0);
     expect((json(await call('lab_get_run', { run_id: run.id })) as { run: Record<string, unknown> }).run).toMatchObject({ barSource: 'ibkr', companyEvents: false });
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { symbols: Record<string, unknown>[] };
@@ -270,7 +270,7 @@ describe('the lab tools, at their edges', () => {
   it('keeps a version\'s rules setup by setup, and refuses a field it does not know or one past its length', async () => {
     const run = playing();
     expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V1', reason: 'first' }))).toEqual({ written: true, version: 1 });
-    const rules = [{ setup: 'pullback', timeframe: '1D', universe: 'SBF 120', entry: 'Limite au retour sur MM20', stop: 'Sous le dernier creux', exit: 'Objectif 2R', size: '1 % de la NAV', invalidation: 'Clôture sous MM50' }, { setup: 'breakout' }];
+    const rules = [{ setup: 'pullback', timeframe: '1D', universe: 'SBF 120', entry: 'Limit on the return to the 20-day average', stop: 'Below the last low', exit: '2R target', size: '1% of the NAV', invalidation: 'Close below the 50-day average' }, { setup: 'breakout' }];
     expect(json(await call('lab_write_strategy', { run_id: run.id, body: '# V2', reason: 'rules', rules }))).toEqual({ written: true, version: 2 });
     expect(json(await call('lab_get_strategy', { run_id: run.id }))).toMatchObject({ version: 2, strategies: [{ version: 2, rules }, { version: 1 }] });
     expect(desk.lab.store.strategy.all(run.id).find((s) => s.version === 1)).not.toHaveProperty('rules');
@@ -287,7 +287,7 @@ describe('the lab tools, at their edges', () => {
       ['lab_list_trades', {}], ['lab_get_stats', {}], ['lab_get_strategy', {}], ['lab_get_drawings', { symbol: 'AAPL' }], ['lab_place_order', order], ['lab_change_order', { order_id: 'x', price: 1 }], ['lab_cancel_order', { order_id: 'x' }],
       ['lab_close_position', { symbol: 'AAPL' }], ['lab_write_strategy', { body: 'x', reason: 'y' }], ['lab_write_note', { kind: 'turn', body: 'x' }], ['lab_draw', { symbol: 'AAPL' }], ['lab_propose_trade', order], ['lab_end_turn', { wake: { bars: 1 } }],
     ] as const) {
-      expect(await refused(name, { run_id, ...args })).toContain('Run introuvable');
+      expect(await refused(name, { run_id, ...args })).toContain('Run not found');
     }
   });
 
@@ -314,9 +314,9 @@ describe('the lab tools, at their edges', () => {
     // Harvested under an older list, out of the universe since: not served.
     desk.lab.store.symbols.upsert({ symbol: 'ZZZZ', name: 'Gone', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
     desk.lab.store.bars.insert('ZZZZ', AAPL);
-    expect(await refused('lab_get_bars', { run_id: run.id, symbol: 'ZZZZ' })).toContain('Aucune bougie pour ZZZZ');
+    expect(await refused('lab_get_bars', { run_id: run.id, symbol: 'ZZZZ' })).toContain('No bar for ZZZZ');
     // In the universe, not harvested.
-    expect(await refused('lab_get_bars', { run_id: run.id, symbol: 'MSFT' })).toContain('Aucune bougie pour MSFT');
+    expect(await refused('lab_get_bars', { run_id: run.id, symbol: 'MSFT' })).toContain('No bar for MSFT');
   });
 
   it('screens the stocks at the clock: none out of the universe, failed or without bars; the changes null while the bars are too few', async () => {
@@ -331,7 +331,7 @@ describe('the lab tools, at their edges', () => {
     desk.lab.store.symbols.upsert({ symbol: 'NVDA', name: 'Nvidia', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
     // Harvested, then refused when harvested again from Alpaca: its bars are whole, it stays.
     desk.lab.store.symbols.harvested('AAPL', 1, 'ibkr', 'split');
-    desk.lab.store.symbols.failed('AAPL', 'Alpaca a répondu 500');
+    desk.lab.store.symbols.failed('AAPL', 'Alpaca answered 500');
     const screen = json(await call('lab_list_symbols', { run_id: run.id })) as { clock: string; benchmark: string; symbols: Record<string, unknown>[] };
     expect(screen.benchmark).toBe('SPY');
     expect(screen.symbols.map((s) => s.symbol)).toEqual(['AAPL']);
@@ -346,9 +346,9 @@ describe('the lab tools, at their edges', () => {
     const asked = json(await call('lab_get_indicators', { run_id: run.id, symbol: 'AAPL', count: 2, indicators: [{ name: 'MA', params: [2] }, { name: 'MA' }, { name: 'FOO' }, { name: 'RS' }, { name: 'VRVP' }] })) as { times: string[]; indicators: Record<string, unknown>[] };
     expect(asked.times).toEqual(['2020-01-07', '2020-01-08']);
     expect(asked.indicators[0]).toMatchObject({ name: 'MA', params: [2], lines: expect.any(Object) });
-    expect(asked.indicators[1]).toMatchObject({ name: 'MA', params: 'défaut' });
-    expect(asked.indicators[2]).toMatchObject({ name: 'FOO', error: expect.stringContaining('Inconnu ici') });
-    expect(asked.indicators[3]).toMatchObject({ name: 'RS', error: expect.stringContaining('Aucune bougie pour SPY') });
+    expect(asked.indicators[1]).toMatchObject({ name: 'MA', params: 'default' });
+    expect(asked.indicators[2]).toMatchObject({ name: 'FOO', error: expect.stringContaining('Unknown here') });
+    expect(asked.indicators[3]).toMatchObject({ name: 'RS', error: expect.stringContaining('No bar for SPY') });
     expect(asked.indicators[4]).toMatchObject({ name: 'VRVP' });
     // Against a benchmark the lab holds, on the weekly unit.
     desk.lab.store.symbols.upsert({ symbol: 'QQQ', name: 'QQQ', currency: 'USD', exchange: 'NASDAQ', minTick: 0.01 });
@@ -356,7 +356,7 @@ describe('the lab tools, at their edges', () => {
     const weekly = json(await call('lab_get_indicators', { run_id: run.id, symbol: 'AAPL', period: '1W', indicators: [{ name: 'RS', benchmark: 'QQQ' }] })) as { times: string[]; indicators: Record<string, unknown>[] };
     expect(weekly.times).toEqual(['2020-01-02', '2020-01-06']);
     expect(weekly.indicators[0]).toMatchObject({ name: 'RS', benchmark: 'QQQ' });
-    expect(await refused('lab_get_indicators', { run_id: run.id, symbol: 'MSFT', indicators: [{ name: 'MA' }] })).toContain('Aucune bougie pour MSFT');
+    expect(await refused('lab_get_indicators', { run_id: run.id, symbol: 'MSFT', indicators: [{ name: 'MA' }] })).toContain('No bar for MSFT');
   });
 
   it('finds the swings at three degrees, or at the thresholds asked, and none without bars', async () => {
@@ -367,19 +367,19 @@ describe('the lab tools, at their edges', () => {
     expect(degrees.degrees.map((d) => d.name)).toHaveLength(3);
     const asked = json(await call('lab_get_swings', { run_id: run.id, symbol: 'AAPL', thresholds: [2, 5] })) as { degrees: { name: string; thresholdPct: number }[] };
     expect(asked.degrees).toMatchObject([{ name: 'threshold 1', thresholdPct: 2 }, { name: 'threshold 2', thresholdPct: 5 }]);
-    expect(await refused('lab_get_swings', { run_id: run.id, symbol: 'MSFT' })).toContain('Aucune bougie');
+    expect(await refused('lab_get_swings', { run_id: run.id, symbol: 'MSFT' })).toContain('No bar');
   });
 
   it('refuses an order on a run over, a market order with a price or a limit without one, and a stock failed or unknown to the lab', async () => {
     const run = playing();
-    expect(await refused('lab_place_order', { run_id: run.id, ...order, order_type: 'MKT' })).toContain('marché');
-    expect(await refused('lab_place_order', { run_id: run.id, ...order, entry: undefined })).toContain('marché');
-    expect(await refused('lab_place_order', { run_id: run.id, ...order, symbol: 'MSFT' })).toContain('Aucune bougie pour MSFT');
+    expect(await refused('lab_place_order', { run_id: run.id, ...order, order_type: 'MKT' })).toContain('market');
+    expect(await refused('lab_place_order', { run_id: run.id, ...order, entry: undefined })).toContain('market');
+    expect(await refused('lab_place_order', { run_id: run.id, ...order, symbol: 'MSFT' })).toContain('No bar for MSFT');
     desk.lab.store.symbols.failed('AAPL', 'IBKR 162');
-    expect(await refused('lab_place_order', { run_id: run.id, ...order })).toContain('Aucune bougie pour AAPL');
+    expect(await refused('lab_place_order', { run_id: run.id, ...order })).toContain('No bar for AAPL');
     desk.lab.store.runs.update(run.id, { status: 'done' });
-    expect(await refused('lab_place_order', { run_id: run.id, ...order })).toContain('Fin de l’historique');
-    expect(await refused('lab_close_position', { run_id: run.id, symbol: 'AAPL' })).toContain('Fin de l’historique');
+    expect(await refused('lab_place_order', { run_id: run.id, ...order })).toContain('End of the history: the simulation is over.');
+    expect(await refused('lab_close_position', { run_id: run.id, symbol: 'AAPL' })).toContain('End of the history: the simulation is over.');
   });
 
   it('changes a working order within its rules: a price or a size is needed, an entry keeps its size, an exit never grows past the position', async () => {
@@ -388,30 +388,30 @@ describe('the lab tools, at their edges', () => {
     const entry = `${placed.bracket}-entry`;
     const stop = `${placed.bracket}-stop`;
     const target = `${placed.bracket}-target`;
-    expect(await refused('lab_change_order', { run_id: run.id, order_id: stop })).toContain('Donne un prix ou une quantité');
-    expect(await refused('lab_change_order', { run_id: run.id, order_id: entry, qty: 5 })).toContain('La taille d’une entrée ne se change pas');
+    expect(await refused('lab_change_order', { run_id: run.id, order_id: stop })).toContain('Give a price or a quantity.');
+    expect(await refused('lab_change_order', { run_id: run.id, order_id: entry, qty: 5 })).toContain('An entry’s size does not change: cancel it and place it again.');
     // Before the entry fills, an exit's size may be cut to a part of the order, never raised.
-    expect(await refused('lab_change_order', { run_id: run.id, order_id: stop, qty: placed.qty + 1 })).toContain('ne peut pas dépasser 20');
+    expect(await refused('lab_change_order', { run_id: run.id, order_id: stop, qty: placed.qty + 1 })).toContain('cannot exceed 20');
     expect(json(await call('lab_change_order', { run_id: run.id, order_id: stop, qty: placed.qty - 5 }))).toMatchObject({ changed: true, order: { role: 'stop', qty: placed.qty - 5 } });
     // The target against the entry's price while it waits: under it, a losing target on a purchase.
-    expect(await refused('lab_change_order', { run_id: run.id, order_id: target, price: 99 })).toMatch(/objectif/i);
+    expect(await refused('lab_change_order', { run_id: run.id, order_id: target, price: 99 })).toMatch(/target/i);
     expect(json(await call('lab_change_order', { run_id: run.id, order_id: target, price: 115 }))).toMatchObject({ changed: true, order: { role: 'target', price: 115 } });
     // The entry itself moves without a side check.
     expect(json(await call('lab_change_order', { run_id: run.id, order_id: entry, price: 99 }))).toMatchObject({ changed: true, order: { role: 'entry', price: 99 } });
     // An order of another run is not this run's.
-    const other = playing('Autre');
-    expect(await refused('lab_change_order', { run_id: other.id, order_id: stop, price: 96 })).toContain('Ordre introuvable');
-    expect(await refused('lab_cancel_order', { run_id: other.id, order_id: stop })).toContain('Ordre introuvable');
+    const other = playing('Other');
+    expect(await refused('lab_change_order', { run_id: other.id, order_id: stop, price: 96 })).toContain('Order not found');
+    expect(await refused('lab_cancel_order', { run_id: other.id, order_id: stop })).toContain('Order not found');
   });
 
   it('refuses to price a market entry, and cancels a bracket whole from its entry, an exit alone', async () => {
     const run = playing();
     const market = json(await call('lab_place_order', { run_id: run.id, ...order, order_type: 'MKT', entry: undefined })) as { bracket: string };
-    expect(await refused('lab_change_order', { run_id: run.id, order_id: `${market.bracket}-entry`, price: 101 })).toContain('marché');
+    expect(await refused('lab_change_order', { run_id: run.id, order_id: `${market.bracket}-entry`, price: 101 })).toContain('market');
     expect(json(await call('lab_cancel_order', { run_id: run.id, order_id: `${market.bracket}-stop` }))).toEqual({ cancelled: [`${market.bracket}-stop`] });
     expect(json(await call('lab_cancel_order', { run_id: run.id, order_id: `${market.bracket}-entry` }))).toEqual({ cancelled: [`${market.bracket}-entry`, `${market.bracket}-target`] });
-    expect(await refused('lab_cancel_order', { run_id: run.id, order_id: `${market.bracket}-entry` })).toContain('plus en attente (cancelled)');
-    expect(await refused('lab_change_order', { run_id: run.id, order_id: `${market.bracket}-entry`, price: 100 })).toContain('plus en attente (cancelled)');
+    expect(await refused('lab_cancel_order', { run_id: run.id, order_id: `${market.bracket}-entry` })).toContain('no longer working (cancelled)');
+    expect(await refused('lab_change_order', { run_id: run.id, order_id: `${market.bracket}-entry`, price: 100 })).toContain('no longer working (cancelled)');
   });
 
   it('lists the trades by status, the stats since a version, and the run with its turn in flight', async () => {
@@ -467,44 +467,44 @@ describe('the lab tools, at their edges', () => {
     expect(rect).not.toHaveProperty('text');
     expect(json(await call('lab_draw', { run_id: run.id, symbol: 'AAPL', remove: [drawn.drawn[0], 'ghost'] }))).toEqual({ drawn: [], removed: [drawn.drawn[0]] });
     expect(json(await call('lab_get_drawings', { run_id: run.id, symbol: 'AAPL' }))).toHaveLength(1);
-    expect(await refused('lab_draw', { run_id: run.id, symbol: 'AAPL', drawings: [{ tool: 'rect', points: [{ time: '2020-01-02', price: 95 }] }] })).toContain('2 point(s) attendu(s), 1 reçu(s)');
-    expect(await refused('lab_draw', { run_id: run.id, symbol: 'AAPL', drawings: [{ tool: 'simpleTag', points: [{ time: 'hier', price: 95 }] }] })).toContain('ni YYYY-MM-DD');
+    expect(await refused('lab_draw', { run_id: run.id, symbol: 'AAPL', drawings: [{ tool: 'rect', points: [{ time: '2020-01-02', price: 95 }] }] })).toContain('2 point(s) expected, 1 received');
+    expect(await refused('lab_draw', { run_id: run.id, symbol: 'AAPL', drawings: [{ tool: 'simpleTag', points: [{ time: 'yesterday', price: 95 }] }] })).toContain('nor YYYY-MM-DD');
   });
 
   it('proposes nothing without a strategy, and lists the proposals of one run or of all', async () => {
     const run = playing();
-    expect(await refused('lab_propose_trade', { run_id: run.id, ...order })).toContain('Seul un run de validation');
+    expect(await refused('lab_propose_trade', { run_id: run.id, ...order })).toContain('Only a holdout run');
     expect(json(await call('lab_list_proposals', { run_id: run.id }))).toEqual([]);
     expect(json(await call('lab_list_proposals', {}))).toEqual([]);
   });
 
   it('starts a run of Hermes’ own and plays it, one at a time, the holdout only with a strategy taken over', async () => {
-    expect(await refused('lab_start_run', { name: 'Validation', start_day: '2023-01-02' })).toContain('La période de validation');
-    const started = json(await call('lab_start_run', { name: 'Recherche 2', max_turns: 120, capital: 5000, base_currency: 'USD' })) as { run: { id: string; status: string; maxTurns: number; capital: number; holdout: boolean } };
+    expect(await refused('lab_start_run', { name: 'Validation', start_day: '2023-01-02' })).toContain('The holdout');
+    const started = json(await call('lab_start_run', { name: 'Research 2', max_turns: 120, capital: 5000, base_currency: 'USD' })) as { run: { id: string; status: string; maxTurns: number; capital: number; holdout: boolean } };
     expect(started.run).toMatchObject({ status: 'playing', maxTurns: 120, capital: 5000, holdout: false });
     expect(desk.lab.store.runs.get(started.run.id)?.limits).toEqual(DEFAULT_LIMIT_CONFIG);
     // Its first turn may already have failed on the unreachable route: playing again, it blocks a second start.
     desk.lab.store.runs.update(started.run.id, { status: 'playing' });
-    expect(await refused('lab_start_run', { name: 'Encore' })).toContain('joue déjà');
+    expect(await refused('lab_start_run', { name: 'Left' })).toContain('” is already playing: one run at a time.');
   });
 
   it('ends no turn on a wake that asks nothing, nor on a fill while no order waits', async () => {
     const run = playing();
-    expect(await refused('lab_end_turn', { run_id: run.id, wake: {} })).toContain('Un réveil demande des bougies');
-    expect(await refused('lab_end_turn', { run_id: run.id, wake: { on_fill: true } })).toContain('Aucun ordre en attente');
-    expect(await refused('lab_end_turn', { run_id: run.id, wake: { levels: [] } })).toContain('Un réveil demande des bougies');
+    expect(await refused('lab_end_turn', { run_id: run.id, wake: {} })).toContain('A wake asks for bars, a fill or a level.');
+    expect(await refused('lab_end_turn', { run_id: run.id, wake: { on_fill: true } })).toContain('No order waiting');
+    expect(await refused('lab_end_turn', { run_id: run.id, wake: { levels: [] } })).toContain('A wake asks for bars, a fill or a level.');
   });
 
   it('backtests a rule on the run’s stocks up to its clock, keeps it, and counts it as a trial', async () => {
     desk.lab.store.symbols.upsert({ symbol: 'SPY', name: 'SPY', currency: 'USD', exchange: 'ARCA', minTick: 0.01 });
     desk.lab.store.bars.insert('SPY', AAPL);
-    const run = desk.lab.player.createRun({ name: 'Recherche', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
+    const run = desk.lab.player.createRun({ name: 'Research', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, { EUR: 1, USD: 1, HKD: 0.11 });
     desk.lab.store.runs.update(run.id, { clock: AAPL.at(-1)!.time });
-    const rule = { run_id: run.id, name: 'hausse', hypothesis: 'Une bougie verte annonce la suivante.', entry: 'close > open', stop: 'low - 1', target_r: 1 };
+    const rule = { run_id: run.id, name: 'rise', hypothesis: 'A green candle announces the next one.', entry: 'close > open', stop: 'low - 1', target_r: 1 };
     const tested = json(await call('lab_backtest', rule)) as { trial: number; result: { symbols: number; from: number; to: number }; trades: unknown[] };
     expect(tested).toMatchObject({ trial: 1, result: { symbols: 2, to: AAPL.at(-1)!.time } });
-    expect(text(await call('lab_backtest', { ...rule, entry: 'close > SMB(3)' }))).toContain('Nom inconnu');
-    expect(json(await call('lab_list_backtests', { run_id: run.id }))).toMatchObject({ total: 1, backtests: [{ name: 'hausse', spec: { hypothesis: rule.hypothesis } }] });
+    expect(text(await call('lab_backtest', { ...rule, entry: 'close > SMB(3)' }))).toContain('Unknown name');
+    expect(json(await call('lab_list_backtests', { run_id: run.id }))).toMatchObject({ total: 1, backtests: [{ name: 'rise', spec: { hypothesis: rule.hypothesis } }] });
     expect(json(await call('lab_get_stats', { run_id: run.id }))).toMatchObject({ backtests: 1, benchmark: { symbol: 'SPY' } });
   });
 });

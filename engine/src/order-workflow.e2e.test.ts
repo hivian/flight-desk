@@ -38,31 +38,31 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     ({ app, url } = await serveDesk(db, broker, WEB_ROOT));
   };
   // The Simulation's order ids, as it names a bracket: its run, the order's rank, the stock.
-  const sentAs = (rank: number) => new RegExp(`^Achat envoyé : ordre SIM-[a-z0-9]+-${rank}-NVDA\\.$`);
+  const sentAs = (rank: number) => new RegExp(`^Buy order sent: order SIM-[a-z0-9]+-${rank}-NVDA\\.$`);
 
   const decisions = () => db.prepare('SELECT client_order_id AS id, request_json AS request FROM trade_decision').all() as { id: string; request: string }[];
   const status = (text: RegExp) => page.getByRole('status').filter({ hasText: text }).first().waitFor();
-  const sendButton = () => page.getByRole('button', { name: /^Acheter/ });
-  const confirmButton = () => page.getByRole('button', { name: "Confirmer l'envoi" });
+  const sendButton = () => page.getByRole('button', { name: /^Buy \d/ });
+  const confirmButton = () => page.getByRole('button', { name: "Confirm and send" });
   const sendOrder = async () => {
     await sendButton().click();
     await confirmButton().waitFor();
     await page.waitForTimeout(CONFIRM_DELAY_MS);
     await confirmButton().click();
   };
-  const pendingOrders = () => page.locator('section', { has: page.getByRole('heading', { name: 'Ordres en attente' }) });
+  const pendingOrders = () => page.locator('section', { has: page.getByRole('heading', { name: 'Working orders' }) });
 
   async function preparePlan(): Promise<void> {
     await page.goto(url);
-    await page.getByRole('button', { name: /^Valeur :/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NVDA');
+    await page.getByRole('button', { name: /Symbol: .*, .*\./ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill('NVDA');
     await page.getByRole('option', { name: /^NVDA\b/ }).click();
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    await page.getByLabel("Ordre avec stop et objectif").check();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await page.getByLabel("Order with stop and target").check();
   }
 
   beforeAll(async () => {
-    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
     browser = await chromium.launch();
   });
   afterAll(() => browser?.close());
@@ -90,7 +90,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
 
     // Confirmed, the summary and the order's window close; the outcome is told at the foot of the screen.
     await status(sentAs(1));
-    expect(await page.getByRole('dialog', { name: 'Ordre' }).isVisible()).toBe(false);
+    expect(await page.getByRole('dialog', { name: 'Order' }).isVisible()).toBe(false);
     expect(broker.calls).toHaveLength(1);
     expect(decisions()).toHaveLength(1);
     // The plan posed at the last price has a tight stop: at its risk it puts much of the Simulation's capital in NVDA.
@@ -107,7 +107,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     expect(sent).toHaveLength(0);
     if (await confirmButton().isVisible()) await confirmButton().click();
     else await sendOrder();
-    await status(/^Achat envoyé/);
+    await status(/^Buy order sent/);
     expect(sent).toHaveLength(1);
     expect(broker.calls).toHaveLength(1);
   });
@@ -117,30 +117,30 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await preparePlan();
     // Just over the stop, itself under the last low: closer to the market, the bar under way during the American session
     // has already traded there, and the entry fills at once.
-    const plan = page.getByRole('dialog', { name: 'Ordre' });
-    const entry = plan.getByLabel('Entrée', { exact: true });
-    await entry.fill((Number((await plan.getByLabel('Stop', { exact: true }).inputValue()).replace(',', '.')) + 0.3).toFixed(2).replace('.', ','));
+    const plan = page.getByRole('dialog', { name: 'Order' });
+    const entry = plan.getByLabel('Entry', { exact: true });
+    await entry.fill((Number((await plan.getByLabel('Stop', { exact: true }).inputValue())) + 0.3).toFixed(2));
     await entry.press('Enter');
     await sendOrder();
-    await status(/^Achat envoyé/);
+    await status(/^Buy order sent/);
     // Confirmed, the order's window closed: the chart's buy button opens it again on the order sent.
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
 
-    const stopPrice = pendingOrders().getByLabel('Prix stop');
+    const stopPrice = pendingOrders().getByLabel('Stop price');
     // Ten cents lower: the risk stays within the 1 % a trade, whatever the stop the plan was posed with.
-    const newStop = (Number((await stopPrice.inputValue()).replace(',', '.')) - 0.1).toFixed(2).replace('.', ',');
+    const newStop = (Number((await stopPrice.inputValue())) - 0.1).toFixed(2);
     await stopPrice.fill(newStop);
-    await pendingOrders().getByRole('button', { name: 'Appliquer' }).click();
-    await pendingOrders().getByText(`Le stop passe à ${newStop}.`).waitFor();
-    expect(broker.account().orders.find((o) => o.ownedByDesk && o.role === 'stop')?.price).toBe(Number(newStop.replace(',', '.')));
+    await pendingOrders().getByRole('button', { name: 'Apply' }).click();
+    await pendingOrders().getByText(`The stop moves to ${newStop}.`).waitFor();
+    expect(broker.account().orders.find((o) => o.ownedByDesk && o.role === 'stop')?.price).toBe(Number(newStop));
 
-    await pendingOrders().getByRole('listitem').filter({ hasText: 'Achat' }).getByRole('button', { name: 'Annuler' }).click();
+    await pendingOrders().getByRole('listitem').filter({ hasText: 'Buy' }).getByRole('button', { name: 'Cancel' }).click();
     // Asked first: the entry, its account, and its stop and target going with it.
-    const asked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
-    await asked.getByText('Son stop et son objectif sont annulés aussi.').waitFor();
-    await asked.getByRole('button', { name: "Supprimer l'ordre" }).click();
+    const asked = page.getByRole('dialog', { name: "Cancel order" });
+    await asked.getByText('Its stop and target are cancelled too.').waitFor();
+    await asked.getByRole('button', { name: "Cancel order" }).click();
     // The stock's last order gone, its confirmation stays where the section was.
-    await pendingOrders().getByText('Ordre annulé.').waitFor();
+    await pendingOrders().getByText('Order cancelled.').waitFor();
     expect(broker.account().orders.filter((o) => o.ownedByDesk)).toEqual([]);
     expect(db.prepare('SELECT change FROM order_change ORDER BY id').all()).toEqual([{ change: 'price' }, { change: 'cancel' }]);
   });
@@ -157,9 +157,9 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await preparePlan();
     await sendOrder();
 
-    await status(/l'ordre est peut-être parti/);
-    await page.getByRole('button', { name: 'Renvoyer le même ordre' }).click();
-    await status(/déjà enregistré, pas de doublon/);
+    await status(/the order may have been sent/);
+    await page.getByRole('button', { name: 'Resend the same order' }).click();
+    await status(/.*: order .*, already recorded, no duplicate\./);
     expect(sent.map((order) => order.clientOrderId)).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
     expect(broker.calls).toHaveLength(1);
     expect(decisions()).toHaveLength(1);
@@ -170,8 +170,8 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await preparePlan();
     await sendOrder();
 
-    await status(/Le courtier n'a pas confirmé l'ordre \(connexion perdue\)/);
-    await page.getByRole('button', { name: 'Renvoyer le même ordre' }).click();
+    await status(/The broker did not confirm the order \(connection lost\)/);
+    await page.getByRole('button', { name: 'Resend the same order' }).click();
     await status(sentAs(1));
     expect(broker.calls).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
   });
@@ -181,17 +181,17 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.route(ORDERS_PATH, (route) => route.abort('connectionreset'), { times: 1 });
     await preparePlan();
     await sendOrder();
-    await status(/l'ordre est peut-être parti/);
+    await status(/the order may have been sent/);
 
     await page.reload();
-    await status(/Envoi interrompu avant la réponse du moteur/);
-    await page.getByRole('button', { name: /^Valeur : NVDA,/ }).waitFor();
-    await page.getByRole('button', { name: 'Renvoyer le même ordre' }).click();
+    await status(/Interrupted before the engine answered: the order may have been sent\./);
+    await page.getByRole('button', { name: /^Symbol: NVDA,/ }).waitFor();
+    await page.getByRole('button', { name: 'Resend the same order' }).click();
 
     await status(sentAs(1));
     expect(sent.map((order) => order.clientOrderId)).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
     await page.reload();
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
   });
 
   it('shows a disconnected broker and blocks the order until the link is back, on an IBKR account', async () => {
@@ -199,25 +199,25 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     broker.offline = true;
     await preparePlan();
 
-    await page.getByRole('alert').filter({ hasText: 'IBKR déconnecté' }).waitFor();
-    await status(/^IBKR est déconnecté : envoi impossible/);
+    await page.getByRole('alert').filter({ hasText: 'IBKR disconnected' }).waitFor();
+    await status(/IBKR is disconnected: nothing can be sent until it reconnects\./);
     expect(await sendButton().isDisabled()).toBe(true);
     // The caution's button opens the account in use again, as the account menu does.
     const switched = page.waitForRequest((request) => request.url().endsWith('/api/account/switch') && request.method() === 'POST');
-    await page.getByRole('alert').filter({ hasText: 'IBKR déconnecté' }).getByRole('button', { name: /^Reconnecter le / }).click();
+    await page.getByRole('alert').filter({ hasText: 'IBKR disconnected' }).getByRole('button', { name: /Reconnect the .*/ }).click();
     await switched;
   });
 
   it('shows an unreachable engine', async () => {
     await startEngine();
     await page.goto(url);
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     // An engine that stops drops its open streams; close() alone would wait for them.
     const stopped = app.close();
     app.server.closeAllConnections();
     await stopped;
 
-    await page.getByRole('alert').filter({ hasText: 'Moteur injoignable' }).waitFor();
+    await page.getByRole('alert').filter({ hasText: 'Engine unreachable' }).waitFor();
   });
 
   it('keeps a drawing across a reload, and deletes it with Backspace', async () => {
@@ -227,18 +227,18 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
       for (let tries = 0; !done() && tries < 50; tries += 1) await page.waitForTimeout(100);
     };
     await page.goto(url);
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     const chartBox = (await page.locator('main').boundingBox())!;
     const spot = { x: chartBox.x + chartBox.width * 0.4, y: chartBox.y + chartBox.height * 0.35 };
 
-    await page.getByRole('button', { name: 'Lignes : tous les outils' }).click();
-    await page.getByRole('menuitemradio', { name: 'Ligne horizontale' }).click();
+    await page.getByRole('button', { name: 'Lines: all tools' }).click();
+    await page.getByRole('menuitemradio', { name: 'Horizontal line' }).click();
     await page.mouse.click(spot.x, spot.y);
     await until(() => saved().length === 1);
     expect(saved()).toEqual([{ symbol: 'AAPL', tool: 'horizontalStraightLine' }]);
 
     await page.reload();
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     // The drawing comes back some time after the page: picked and deleted again until it was there.
     for (let tries = 0; saved().length > 0 && tries < 20; tries += 1) {
       await page.mouse.click(spot.x, spot.y);
@@ -251,22 +251,22 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
   it('changes a limit with its reason, and the journal keeps the change', async () => {
     await startEngine();
     await page.goto(url);
-    await page.getByRole('radio', { name: 'Règles' }).click();
-    const dayLoss = page.getByRole('listitem').filter({ hasText: 'Perte du jour' });
+    await page.getByRole('radio', { name: 'Rules' }).click();
+    const dayLoss = page.getByRole('listitem').filter({ hasText: 'Day loss' });
 
-    await dayLoss.getByRole('button', { name: 'Modifier' }).click();
-    await dayLoss.getByLabel('Nouvelle valeur').fill('2,5');
-    await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
-    await dayLoss.getByText('Écris pourquoi tu changes cette limite.').waitFor();
-    await dayLoss.getByLabel('Pourquoi tu la changes').fill('Compte démo, positions anciennes sans stop');
-    await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
+    await dayLoss.getByRole('button', { name: 'Change' }).click();
+    await dayLoss.getByLabel('New value').fill('2.5');
+    await dayLoss.getByRole('button', { name: 'Save' }).click();
+    await dayLoss.getByText('Write why you change this limit.').waitFor();
+    await dayLoss.getByLabel('Why are you changing it?').fill('Paper account, old positions without a stop');
+    await dayLoss.getByRole('button', { name: 'Save' }).click();
 
-    await dayLoss.getByText(/^2,5\s%$/).waitFor();
+    await dayLoss.getByText(/^2\.5%$/).waitFor();
     // The history, folded at the foot of the page.
-    await page.getByRole('heading', { name: 'Historique des changements (1)' }).click();
-    await page.getByRole('cell', { name: 'Compte démo, positions anciennes sans stop' }).waitFor();
+    await page.getByRole('heading', { name: 'Change history (1)' }).click();
+    await page.getByRole('cell', { name: 'Paper account, old positions without a stop' }).waitFor();
     expect(db.prepare("SELECT kind, value, reason FROM risk_limit_change WHERE kind = 'DAY_LOSS_PCT'").all()).toEqual([
-      { kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Compte démo, positions anciennes sans stop' },
+      { kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Paper account, old positions without a stop' },
     ]);
   });
 
@@ -277,14 +277,14 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
       { execId: 'tws-2', permId: 8, orderRef: null, symbol: 'TTE', currency: 'EUR', side: 'SELL', qty: 10, price: 61, executedAt: Date.now() - 60_000, fxToBase: 1, commission: 3 },
     ]);
     await preparePlan();
-    await page.getByRole('status').filter({ hasText: /En envoyant, tu acceptes de perdre/ }).waitFor();
+    await page.getByRole('status').filter({ hasText: /By sending, you accept a loss of .* if .* hits .*\./ }).waitFor();
     expect(await sendButton().isDisabled()).toBe(false);
 
     await page.getByRole('radio', { name: 'Trades' }).click();
     // Listed as any other, with no thesis asked; its setup set here afterwards, a mistake ticked once closed.
     await page.getByRole('row').filter({ hasText: 'TTE' }).first().waitFor();
-    await page.getByRole('combobox', { name: 'Setup du trade TTE' }).selectOption({ label: 'Pullback' });
-    await page.getByRole('button', { name: 'Erreurs du trade TTE' }).click();
+    await page.getByRole('combobox', { name: 'Setup of the TTE trade' }).selectOption({ label: 'Pullback' });
+    await page.getByRole('button', { name: 'Mistakes of the TTE trade' }).click();
     await page.getByRole('checkbox', { name: 'FOMO' }).check();
     const tags = () => db.prepare('SELECT setup, mistakes FROM trade_tag WHERE trade_id = ?').get('tws-1');
     await expect.poll(tags).toEqual({ setup: 'pullback', mistakes: '["fomo"]' });
@@ -295,13 +295,13 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.route(ORDERS_PATH, (route) => route.abort('connectionreset'), { times: 1 });
     await preparePlan();
     await sendOrder();
-    await status(/l'ordre est peut-être parti/);
+    await status(/the order may have been sent/);
 
-    await page.getByRole('button', { name: 'Abandonner cet envoi' }).click();
+    await page.getByRole('button', { name: 'Abandon this order' }).click();
     // Nothing left to resend, the window confirmed shut stays shut.
-    await page.getByRole('dialog', { name: 'Ordre' }).waitFor({ state: 'hidden' });
+    await page.getByRole('dialog', { name: 'Order' }).waitFor({ state: 'hidden' });
     await page.reload();
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     expect(decisions()).toEqual([]);
   });
 });

@@ -1,19 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { DataKeysChange, DataSourcesStatus } from '../../../shared/schemas.ts';
 import { errorText, getJson, putJson } from '../api.ts';
 import { useEngineData } from '../use-engine.ts';
 
 // What each optional source adds, and its free plan, as docs/OPERATIONS.md's table says.
 const ALPACA = {
-  adds: msg('La Simulation, un compte d’entraînement sur les vrais cours des actions US (différés de 15 min), et l’onglet News, les titres Benzinga sur tes positions et tes listes.'),
-  free: msg('Un compte gratuit suffit : actions US seulement, 30 valeurs en continu, 200 requêtes par minute. Les clés ne vont jamais dans le navigateur.'),
+  adds: 'The Simulation, a practice account on real US stock prices (15 minutes delayed), and the News tab, with Benzinga headlines on your positions and lists.',
+  free: 'A free account is enough: US stocks only, 30 streaming symbols, 200 requests a minute. The keys never reach the browser.',
   where: 'https://alpaca.markets',
 };
 const FUNDAMENTALS = {
-  adds: msg('L’analyse fondamentale de Hermes, les ratios et les marges sur le graphique, les dates de résultats, de dividendes et de splits, et les alertes de résultats.'),
-  free: msg('Gratuit, sans carte bancaire : 1 000 requêtes par mois. Une valeur en prend 9, puis reste gardée une semaine.'),
+  adds: 'Hermes’ fundamental analysis, ratios and margins on the chart, earnings, dividend and split dates, and earnings alerts.',
+  free: 'Free, no card needed: 1,000 requests a month. A stock takes 9, then is kept for a week.',
   where: 'https://eulerpool.com/developers',
 };
 
@@ -44,21 +44,21 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
       (failure: unknown) => Promise.reject(new Error(errorText(failure))),
     );
   if (error) return <p className="text-sm text-critical-ink">{error}</p>;
-  if (!status) return <p className="text-sm text-muted">{t('Chargement…')}</p>;
+  if (!status) return <p className="text-sm text-muted">Loading…</p>;
   return (
     <div className={`grid gap-4 ${only ? '' : 'desk:grid-cols-2'}`}>
       {only !== 'eulerpool' && (
         <Source
-          title={t('Alpaca : cours US et news')}
-          adds={t(ALPACA.adds)}
-          free={t(ALPACA.free)}
+          title="Alpaca: US prices and news"
+          adds={ALPACA.adds}
+          free={ALPACA.free}
           where={ALPACA.where}
-          whereLabel={t('Ouvrir un compte gratuit')}
+          whereLabel="Open a free account"
           configured={status.news.configured}
           state={status.news.configured ? newsState(status.news) : null}
           fields={[
-            { name: 'key', label: t('Identifiant de clé (Key ID)') },
-            { name: 'secret', label: t('Clé secrète (Secret Key)') },
+            { name: 'key', label: 'Key ID' },
+            { name: 'secret', label: 'Secret Key' },
           ]}
           onSave={(values) => send({ alpaca: { key: values.key!, secret: values.secret! } })}
           onRemove={() => send({ alpaca: null })}
@@ -67,13 +67,13 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
       )}
       {only !== 'alpaca' && (
         <Source
-          title={t('Fondamentaux (Eulerpool)')}
-          adds={t(FUNDAMENTALS.adds)}
-          free={t(FUNDAMENTALS.free)}
+          title="Fundamentals (Eulerpool)"
+          adds={FUNDAMENTALS.adds}
+          free={FUNDAMENTALS.free}
           where={FUNDAMENTALS.where}
           configured={status.fundamentals.configured}
           state={null}
-          fields={[{ name: 'key', label: t('Clé d’API') }]}
+          fields={[{ name: 'key', label: 'API key' }]}
           onSave={(values) => send({ eulerpool: values.key! })}
           onRemove={() => send({ eulerpool: null })}
           onFail={fail}
@@ -84,7 +84,7 @@ export function DataSourcesForm({ only }: { only?: 'alpaca' | 'eulerpool' }) {
 }
 
 const newsState = ({ state, problem }: DataSourcesStatus['news']) =>
-  state === 'live' ? null : problem ? t('Hors ligne : {problem}', { problem }) : t('Connexion au flux…');
+  state === 'live' ? null : problem ? t('Offline: {problem}', { problem }) : 'Connecting to the feed…';
 
 type SourceProps = {
   title: string;
@@ -125,8 +125,8 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
   };
   const asking = !configured || editing;
   let badge: ReactNode;
-  if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? t('Active')}</Badge>;
-  else badge = <Badge tone="muted">{t('Désactivée')}</Badge>;
+  if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? 'On'}</Badge>;
+  else badge = <Badge tone="muted">Off</Badge>;
 
   return (
     <form
@@ -147,7 +147,7 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
           {free}{' '}
           {where && (
             <a href={where} target="_blank" rel="noreferrer" className="text-set underline">
-              {whereLabel ?? t('Créer une clé')}
+              {whereLabel ?? 'Get a key'}
             </a>
           )}
         </p>
@@ -180,22 +180,22 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
         {asking ? (
           <>
             <button type="submit" disabled={busy} className="btn btn-primary btn-sm">
-              {busy ? t('Enregistrement…') : t('Enregistrer')}
+              {busy ? 'Saving…' : 'Save'}
             </button>
             {configured && (
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>
-                {t('Annuler')}
+                Cancel
               </button>
             )}
           </>
         ) : (
           <>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
-              {changeLabel ?? t('Changer la clé')}
+              {changeLabel ?? 'Change the key'}
             </button>
             {onRemove && (
               <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => run(onRemove)}>
-                {t('Retirer')}
+                Remove
               </button>
             )}
           </>

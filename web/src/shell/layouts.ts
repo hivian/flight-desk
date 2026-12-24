@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { NAME_LENGTH } from '../../../shared/schemas.ts';
-import { locale } from '../format.ts';
+import { LOCALE } from '../format.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 
 // A layout as TradingView saves one: the whole chart (stock, unit of time and favourites, style and scale, session,
@@ -20,7 +20,7 @@ export const Layout = z.object({
   }),
 });
 export type Layout = z.infer<typeof Layout>;
-const byName = (a: Layout, b: Layout) => a.name.localeCompare(b.name, locale());
+const byName = (a: Layout, b: Layout) => a.name.localeCompare(b.name, LOCALE);
 
 export function parseLayouts(stored: unknown): Layout[] {
   const parsed = z.array(Layout).safeParse(stored);

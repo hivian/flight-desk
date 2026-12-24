@@ -4,11 +4,11 @@ import { MODE_COPY } from '../../shared/copy.ts';
 import { reconnect } from './shell/AccountSwitcher.tsx';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { ENGINE_DOWN, errorText, getJson, listen } from './api.ts';
-import { t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 
 export const ENGINE_RETRY_MS = 3000;
 const COUNTDOWN_TICK_MS = 250;
-export const engineRetrying = (seconds = ENGINE_RETRY_MS / 1000) => `${t(ENGINE_DOWN)} ${t('Nouvel essai dans {seconds} s.', { seconds })}`;
+export const engineRetrying = (seconds = ENGINE_RETRY_MS / 1000) => `${ENGINE_DOWN} ${t('Retrying in {seconds} s.', { seconds })}`;
 
 // The whole seconds left before a retry due at `retryAt` (none: 0), counted down as they pass, from the start again
 // with each new attempt; never below one while a retry is due.
@@ -24,7 +24,7 @@ export function useRetryCountdown(retryAt: number | null): number {
 }
 
 // A view's data from the engine, asked again whenever its address changes; an answer for an address left behind is
-// dropped, and a failure says why in the trader's language. `set` takes the data an action answered with.
+// dropped, and a failure says why in the trader's words. `set` takes the data an action answered with.
 export function useEngineData<T>(url: string) {
   const [state, setState] = useState<{ url: string; data: T | null; error: string | null }>({ url, data: null, error: null });
   useEffect(() => {
@@ -121,10 +121,10 @@ export type LinkProblem = { title: string; detail: string; action?: { label: str
 
 // What keeps the desk from trading on live figures, if anything: shown over the chart.
 export function linkProblem(account: Account | null, engineReachable: boolean): LinkProblem | null {
-  if (!engineReachable) return { title: t('Moteur injoignable'), detail: t('Cours et compte figés.') };
+  if (!engineReachable) return { title: 'Engine unreachable', detail: 'Prices and account frozen.' };
   if (account && !account.connected) {
-    const label = t('Reconnecter le {account}', { account: MODE_COPY[accountChoice(account)].account.toLowerCase() });
-    return { title: t('IBKR déconnecté'), detail: t('Cours figés, aucun ordre ne part.'), action: { label, run: reconnect } };
+    const label = t('Reconnect the {account}', { account: MODE_COPY[accountChoice(account)].account.toLowerCase() });
+    return { title: 'IBKR disconnected', detail: 'Prices frozen, no order can be sent.', action: { label, run: reconnect } };
   }
   return null;
 }

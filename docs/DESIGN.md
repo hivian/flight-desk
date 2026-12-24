@@ -1,141 +1,142 @@
 # Design system
 
-Flight Desk reprend le code couleur des écrans de vol Airbus (ECAM) : chaque couleur a un seul sens. Le cyan est ce que le
-pilote sélectionne, le vert ce qui va bien, l'ambre la prudence, le rouge le danger, le blanc les valeurs ; l'horizon
-artificiel donne le bleu ciel et le cuivre de la terre. Ni magenta ni violet, ni orange (en cockpit, l'orange se lit
-prudence et se confond avec l'ambre, le cuivre et le rouge : ΔE 12 à 14, sous le seuil de 15). Les tokens vivent dans
-`web/src/styles.css` (thème sombre dans `@theme`, thème clair sous `:root[data-theme="light"]`) ; le graphique les lit
-par `web/src/tokens.ts`.
+Flight Desk takes the colour code of Airbus flight displays (ECAM): each colour has a single meaning. Cyan is what the
+pilot selects, green what is well, amber caution, red danger, white the values; the artificial horizon gives the sky
+blue and the copper of the ground. No magenta nor purple, no orange (in a cockpit, orange reads as caution and is
+mistaken for amber, copper and red: ΔE 12 to 14, under the threshold of 15). The tokens live in `web/src/styles.css`
+(dark theme in `@theme`, light theme under `:root[data-theme="light"]`); the chart reads them through
+`web/src/tokens.ts`.
 
-## Rôles
+## Roles
 
-| Rôle | Token | Sombre | Clair | Usage |
+| Role | Token | Dark | Light | Use |
 |---|---|---|---|---|
-| Primaire | `primary` / `on-primary` | `#e8e9e4` / `#181c20` | `#0b0e14` / `#f8f9fb` | L'action décisive d'un écran : envoyer, confirmer, enregistrer. Encre pleine, jamais confondue avec un P&L. |
-| Accent, le plan | `set` / `on-set` | `#52d3ea` / `#13161c` | `#0b6a83` / `#ffffff` | Le cyan des valeurs sélectionnées par le pilote : sélection, focus, onglet actif, et tout ce qui touche au plan du trade (ligne d'entrée, outil de position, barre de risque du ticket, poignées d'un tracé sélectionné). Jamais pour des données. |
-| Secondaire | `rule-strong` → `set` au survol | | | Les autres actions : contour, texte `ink-2`. |
-| Gain | `good` / `good-ink` | `#3fae66` / `#6fd496` | `#127a3e` / `#0d6633` | Réservé au gain et à ce qui va bien. |
-| Perte, danger | `critical` / `critical-ink` | `#d94a42` / `#ff8a80` | `#c42b2b` / `#a3201f` | Réservé à la perte, au stop, à l'arrêt d'urgence, au compte réel. |
-| Prudence | `warning` | `#f3ad3d` | `#8a4b00` | Réservé aux alertes, et au signal du jour dans le journal de Hermes. |
-| Hermès | `hermes` | `#f4c534` | `#6b4f0f` | L'or de son caducée : sa marque (le titre de sa fenêtre, tête de chaque réponse, conversation vide), le filet à gauche de ses réponses, sa marque qui respire pendant l'attente. Sa bulle en bas à droite et la barre de sa voix sont un voyant (`hermes-bubble`, `hermes-voice`) : verre sombre et or `#f4c534` la nuit, verre pâle et or foncé le jour, la même lueur or dans les deux, pastille des réponses à lire dans le même or, comme celle des notes non lues sur le Journal de la colonne des vues (« 9+ » au-delà de neuf) et le filet de l'avis d'une note qui arrive. Jamais pour une donnée ni une action. |
-| Surfaces | `night`, `panel`, `raised` | `#181c20`, `#252b30`, `#30373d` | `#f0f2f6`, `#e1e5ec`, `#f8f9fb` | Contenu et graphique ; barres autour ; champs et sélections. |
-| Filets | `rule`, `rule-strong` | `#3a4249`, `#4f5861` | `#c3c9d4`, `#9aa2b1` | Séparations ; contours de boutons. |
-| Encres | `ink`, `ink-2`, `muted` | `#e8e9e4`, `#b9bfbf`, `#9aa3a7` | `#0b0e14`, `#2a2f3a`, `#4a505c` | Ce qu'on lit ; texte secondaire ; libellés. Les données des pages (courbes, points) sont en `ink`. |
+| Primary | `primary` / `on-primary` | `#e8e9e4` / `#181c20` | `#0b0e14` / `#f8f9fb` | A screen's decisive action: send, confirm, save. Solid ink, never mistaken for a P&L. |
+| Accent, the plan | `set` / `on-set` | `#52d3ea` / `#13161c` | `#0b6a83` / `#ffffff` | The cyan of the values the pilot selects: selection, focus, active tab, and all that touches the trade's plan (entry line, position tool, the ticket's risk bar, the handles of a selected drawing). Never for data. |
+| Secondary | `rule-strong` → `set` on hover | | | The other actions: an outline, `ink-2` text. |
+| Gain | `good` / `good-ink` | `#3fae66` / `#6fd496` | `#127a3e` / `#0d6633` | Kept for a gain and for what is well. |
+| Loss, danger | `critical` / `critical-ink` | `#d94a42` / `#ff8a80` | `#c42b2b` / `#a3201f` | Kept for a loss, a stop, the emergency stop, the live account. |
+| Caution | `warning` | `#f3ad3d` | `#8a4b00` | Kept for alerts, and for the daily signal in Hermes' journal. |
+| Hermes | `hermes` | `#f4c534` | `#6b4f0f` | The gold of his caduceus: his mark (his window's title, the head of each answer, an empty conversation), the rule at the left of his answers, his mark breathing while you wait. His bubble at the bottom right and his voice bar are a lamp (`hermes-bubble`, `hermes-voice`): dark glass and gold `#f4c534` at night, pale glass and dark gold by day, the same gold glow in both; the badge of the answers to read in the same gold, like the one of the unread notes on the Journal in the views' column ("9+" past nine) and the rule of a new note's notice. Never for a figure nor an action. |
+| Surfaces | `night`, `panel`, `raised` | `#181c20`, `#252b30`, `#30373d` | `#f0f2f6`, `#e1e5ec`, `#f8f9fb` | Content and chart; the bars around; fields and selections. |
+| Rules | `rule`, `rule-strong` | `#3a4249`, `#4f5861` | `#c3c9d4`, `#9aa2b1` | Dividers; button outlines. |
+| Inks | `ink`, `ink-2`, `muted` | `#e8e9e4`, `#b9bfbf`, `#9aa3a7` | `#0b0e14`, `#2a2f3a`, `#4a505c` | What is read; secondary text; labels. The data of the pages (curves, points) is in `ink`. |
 
-Tous les textes et accents atteignent 4,5:1 sur chaque surface.
+Every text and accent reaches 4.5:1 on every surface.
 
-## Données du graphique
+## Chart data
 
-Trois teintes, vérifiées pour la séparation daltonienne et la vision normale sur chaque fond, paires toutes confondues
-(méthode dataviz) : `series-1` cuivre (`#c06d33` / `#a04a0d`), `series-3` bleu ciel (`#4687d8` / `#2b61b6`), `series-4`
-sarcelle (`#24997f` / `#027051`, aussi la couleur des tracés libres). S'y ajoutent `series-5`, le blanc de l'ECAM (`#c5ccd6`,
-ardoise `#3d4452` en clair), et `series-2`, le jaune (`#e6c84a` / `#7c5f08`), hors des défauts. Une quatrième teinte
-saturée qui passe le validateur n'existe qu'en rose ou en violet : d'où le blanc. Les niveaux des oscillateurs en `level`. Les bougies restent sobres (blanc et noir en clair, comme le
-graphique TradingView du trader). Les tracés de Fibonacci gardent les couleurs de TradingView, réglables niveau par niveau.
+Three hues, checked for colour-blind separation and normal vision on each background, all pairs together (the dataviz
+method): `series-1` copper (`#c06d33` / `#a04a0d`), `series-3` sky blue (`#4687d8` / `#2b61b6`), `series-4` teal
+(`#24997f` / `#027051`, also the colour of free drawings). `series-5` joins them, the ECAM's white (`#c5ccd6`, slate
+`#3d4452` in the light theme), and `series-2`, the yellow (`#e6c84a` / `#7c5f08`), out of the defaults. A fourth
+saturated hue that passes the validator exists only in pink or purple: hence the white. The oscillators' levels are in
+`level`. The candles stay sober (white and black in the light theme, like the trader's TradingView chart). Fibonacci
+drawings keep TradingView's colours, set level by level.
 
-La valeur du jour de chaque indicateur est étiquetée sur l'axe de son volet, à l'encre `night` sur la couleur de sa
-courbe ou de sa barre : toute couleur qu'une courbe ou une barre peut prendre (les séries, `series-6`, les gris du
-volume, `level`, les encres des histogrammes) contraste donc à 4,5:1 au moins avec `night`, dans les deux thèmes, et
-reste pleine (`web/src/chart/value-tags.test.ts`). Une courbe décochée ou un volet replié n'ont pas d'étiquette.
+Each indicator's value of the day is tagged on its pane's axis, in `night` ink on the colour of its curve or bar: any
+colour a curve or a bar can take (the series, `series-6`, the volume's greys, `level`, the histograms' inks) therefore
+contrasts at 4.5:1 at least with `night`, in both themes, and stays solid (`web/src/chart/value-tags.test.ts`). An
+unticked curve or a folded pane has no tag.
 
-Les étiquettes d'un même axe ne se cachent pas l'une l'autre (`web/src/chart/axis-tags.ts`) : celles des indicateurs
-et, sur l'axe des prix, le dernier cours, le plan (entrée, stop, objectif), la position, les ordres, les alertes et le
-cours hors séance. Chacune reste au plus près de sa valeur ; deux qui se chevauchent s'écartent l'une de l'autre, dans
-l'ordre des valeurs, du moins de pixels possible au total, sans sortir du volet (un volet trop court pour toutes les
-répartit également). Le nombre écrit est toujours la vraie valeur : seule l'étiquette se déplace, et un trait la relie
-à son niveau exact sur l'axe, comme sur TradingView. Une valeur hors du volet attend au bord qu'elle a passé, un
-triangle pointé vers elle (sauf les lignes du compte, dont l'étiquette du graphique le dit déjà). Une graduation
-qu'une étiquette couvre, même en partie, est masquée.
+The tags of one axis never hide one another (`web/src/chart/axis-tags.ts`): the indicators' and, on the price axis, the
+last price, the plan (entry, stop, target), the position, the orders, the alerts and the price outside regular hours.
+Each stays as near its value as it can; two that overlap move apart, in the order of the values, by the fewest pixels
+in total, without leaving the pane (a pane too short for all of them spreads them evenly). The number written is always
+the true value: only the tag moves, and a line ties it to its exact level on the axis, as on TradingView. A value out
+of the pane waits at the edge it went past, a triangle pointing to it (except the account's lines, whose tag on the
+chart already says so). A tick that a tag covers, even in part, is hidden.
 
-## Identité
+## Identity
 
-Un panneau d'avionique : métal gris acier en thème sombre, gris clair en thème clair ; la barre du haut et le panneau
-de connexion traités en métal (`panel-metal` : un reflet en haut, une rainure en bas).
+An avionics panel: steel grey metal in the dark theme, light grey in the light one; the top bar and the sign-in panel
+are treated as metal (`panel-metal`: a highlight at the top, a groove at the bottom).
 
-- Hermès (`AnalysesPanel.tsx`, `Caduceus`) : le caducée, bâton ailé aux deux serpents, dessiné en SVG dans la couleur
-  `hermes`. Il signe sa bulle (`HermesBubble`, un voyant rond fixe en bas à droite : verre sombre comme les autres
-  voyants, lampe or qui luit, halo plus large au survol et fenêtre ouverte, 48 px), le titre de sa fenêtre (`HermesWindow`, déplaçable, qui grandit depuis la bulle), l'entête
-  de chaque réponse (« ☤ Hermes » et un filet or à gauche du texte), la conversation vide, et respire pendant l'attente
-  à la place de l'anneau générique. La barre vocale (`VoiceBar.tsx`) est le même voyant couché : l'état au-dessus
-  des barres du son, puis la prochaine étape sur un bouton or plein (« Couper », en sourdine) avec son raccourci à
-  10 px. Son liseré ne s'allume que micro ouvert. Une panne s'écrit au-dessus d'elle, jamais à la place de l'état.
+- Hermes (`AnalysesPanel.tsx`, `Caduceus`): the caduceus, a winged staff with two snakes, drawn in SVG in the `hermes`
+  colour. It signs his bubble (`HermesBubble`, a round lamp fixed at the bottom right: dark glass like the other lamps,
+  a glowing gold light, a wider halo on hover and while the window is open, 48 px), the title of his window
+  (`HermesWindow`, which moves and grows out of the bubble), the head of each answer ("☤ Hermes" and a gold rule at the
+  left of the text), the empty conversation, and breathes while you wait, in place of the generic ring. The voice bar
+  (`VoiceBar.tsx`) is the same lamp lying down: the state above the sound bars, then the next step on a solid gold
+  button ("Interrupt", muted) with its shortcut at 10 px. Its edge lights only while the microphone is open. A failure
+  is written above it, never in the state's place.
+- Logo (`web/src/Brand.tsx`, `web/public/favicon.svg`): an artificial horizon whose horizon is a rising price curve,
+  the yellow aircraft symbol ringed in dark above it. Fixed colours whatever the theme, like a marking.
+- The name in stencil, Saira Stencil One (`font-stencil`), like a marking on a fuselage: the sign-in screen, and the top
+  bar from 1,760 px.
+- Sign-in screen (`LoginGate.tsx`, classes `cockpit`, `login-panel`, `bezel-plate`): a night sky seen from the cockpit
+  whatever the theme, from deep blue to blue-green at the horizon, a few twinkling stars, and three price curves in
+  layers for the terrain (synthetic vision), the nearest one lit, its last price pulsing. Still when the system asks for
+  less motion, drawn at 30 frames a second otherwise, and kept as it is on a resize. Logo and name laid on the sky, the
+  password in a screwed plate whose field keeps the night in both themes; a single state line under the field (a mistake
+  in red, the engine or the session in amber, "Checking…" and caps lock in grey), the button never greyed out, a wrong
+  password selected again. Nothing until the engine has answered: a desk already open never sees the screen go by.
+- Setup (`Onboarding.tsx`): the same night sky, the six steps numbered above (ticked once passed, the current one in
+  cyan), a screwed plate per step, with a title, a sentence of intent, the content, then the buttons at the right, the
+  main action last. The first two (welcome, account) come before the account exists; the others over the desk, in a
+  full-screen dialog, kept as a preference so that a reload comes back to them. Always in the night's colours: the theme
+  is chosen later, in Settings.
+- Lamps (`Annunciator`, class `annunciator`): dark glass lit in the state's colour, the same in both themes. Green for
+  the paper account, red for the live one, amber for the observation month, amber too while the account changes. Kept for
+  the states that must stay in sight at all times.
+- Hermes' journal (`JournalView.tsx`): each note carries a badge and a rule at the left in its section's accent, echoed
+  by a dot in the filter. Amber for the signals (the day's irregularity, which asks for a look), cyan for the reviews
+  (they judge the plan), ink for the conversations, a quiet grey for the notes by stock and the others. Hermes' gold is
+  left out: at ΔE 9.5 from the amber, the two cannot be told apart. A note not read yet on opening carries "New" in ink
+  on a `rule` badge, for the length of the visit.
 
-- Logo (`web/src/Brand.tsx`, `web/public/favicon.svg`) : un horizon artificiel dont l'horizon est une courbe de cours qui
-  monte, la maquette d'avion jaune cerclée de sombre au-dessus. Couleurs fixes quel que soit le thème, comme un marquage.
-- Nom au pochoir, Saira Stencil One (`font-stencil`), comme un marquage de fuselage : écran de connexion, et barre du
-  haut à partir de 1 760 px.
-- Écran de connexion (`LoginGate.tsx`, classes `cockpit`, `login-panel`, `bezel-plate`) : un ciel de nuit vu du cockpit
-  quel que soit le thème, du bleu profond à un bleu-vert à l'horizon, quelques étoiles qui scintillent, et trois courbes
-  de cours en couches pour le relief (vision synthétique), la plus proche lumineuse avec son dernier cours qui pulse.
-  Figé si le système demande moins d'animations, dessiné à 30 images par seconde sinon, et gardé tel quel au
-  redimensionnement. Logo et nom posés sur le ciel, mot de passe dans une plaque vissée dont le champ garde la nuit
-  dans les deux thèmes ; une seule ligne d'état sous le champ (faute en rouge, moteur ou session en ambre,
-  « Vérification… » et verrouillage des majuscules en gris), le bouton jamais grisé, le mot de passe faux resélectionné.
-  Rien tant que le moteur n'a pas répondu : un poste déjà ouvert ne voit pas passer l'écran.
-- Mise en route (`Onboarding.tsx`) : le même ciel de nuit, les six étapes numérotées au-dessus (cochées une fois
-  passées, l'étape en cours en cyan), une plaque vissée par étape, titre, phrase d'intention, contenu, puis les boutons à
-  droite, l'action principale en dernier. Les deux premières (accueil, compte) avant que le compte existe ; les autres
-  par-dessus le poste, en dialogue plein écran, gardées en préférence pour qu'un rechargement y revienne.
-- Voyants (`Annunciator`, classe `annunciator`) : verre sombre allumé dans la couleur de l'état, identique dans les deux
-  thèmes. Vert compte démo, rouge compte réel, ambre mois d'observation (« Obs. J5/30 »), ambre aussi pendant un
-  changement de compte. Réservés aux états qui doivent rester visibles en permanence.
-- Journal de Hermes (`JournalView.tsx`) : chaque note porte une pastille et un filet à gauche dans l'accent de sa section,
-  rappelé par un point dans le filtre. Ambre pour les signaux (l'irrégularité du jour qui demande un coup d'œil), cyan pour
-  les revues (elles jugent le plan), encre pour les conversations, gris discret pour les notes par valeur et les autres. L'or
-  de Hermès n'y entre pas : à ΔE 9,5 de l'ambre, il ne s'en distingue pas. Une note pas encore lue à l'ouverture porte
-  « Nouveau » en encre sur une pastille `rule`, le temps de la visite.
+## Typography
 
-## Typographie
+Atkinson Hyperlegible for words, as on the site, and B612 (the typeface of Airbus cockpits) for every figure
+(`tabular-nums`: digits of one width, comma and colon kept tight). Scale: 12 (`2xs`, labels, data), 14 (text), 15
+(`base`), 20 (`figure`, key figures), 28 (`display`). Bold for titles and primary actions only.
 
-Atkinson Hyperlegible pour les mots, comme sur le site, et B612 (la police des cockpits Airbus) pour tous les chiffres
-(`tabular-nums` : chiffres d'une même largeur, virgule et deux-points serrés). Échelle : 12 (`2xs`, libellés, données), 14 (texte), 15 (`base`), 20 (`figure`, chiffres clés), 28 (`display`). Gras pour les titres et les actions primaires seulement.
+On a phone (under 1100 px), the same names go up a size: 14, 15, 17, 22 and 32; 13, 14, 16, 20 and 32 under 380 px wide.
+Nothing under 12 px.
 
-Sur téléphone (sous 1100 px), les mêmes noms prennent une taille de plus : 14, 15, 17, 22 et 32 ; 13, 14, 16, 20 et 32
-sous 380 px de large. Rien sous 12 px.
+## Shapes and elevation
 
-## Formes et élévation
+A 3 px radius for controls (`rounded-control`), 6 px for windows. Panels are flat; only menus (`shadow-pop`) and windows
+(`shadow-dialog`) cast a shadow.
 
-Rayon 3 px pour les contrôles (`rounded-control`), 6 px pour les fenêtres. Les panneaux sont plats ; seuls les menus
-(`shadow-pop`) et les fenêtres (`shadow-dialog`) portent une ombre.
+## On a phone
 
-## Sur téléphone
+- Windows and menus are sheets at the foot of the screen: the handle is pulled down to close, the height follows the
+  keyboard (`--keyboard`). Only the mantra stays in the middle (`in-the-middle`).
+- A target is 44 px at least (`touch`), an icon 20 px at least; the cross is drawn (`<Cross />`).
+- No row slides sideways: what does not fit goes into a menu, named in full.
 
-- Fenêtres et menus sont des feuilles au pied de l'écran : la poignée se tire vers le bas pour fermer, la hauteur suit
-  le clavier (`--keyboard`). Seul le mantra reste au milieu (`in-the-middle`).
-- Une cible fait 44 px au moins (`touch`), une icône 20 px au moins ; la croix est dessinée (`<Cross />`).
-- Aucune rangée ne glisse de côté : ce qui ne tient pas va dans un menu, nommé en entier.
+## Components
 
-## Composants
+In `styles.css`, layer `components`:
 
-Dans `styles.css`, couche `components` :
+- `btn` + `btn-primary` | `btn-secondary` | `btn-danger` | `btn-ghost`, and `btn-sm` for the small ones.
+- `field` for fields (`rule` border, `raised` background, the accent on focus, red when `aria-invalid`).
+- Checkboxes take the accent.
 
-- `btn` + `btn-primary` | `btn-secondary` | `btn-danger` | `btn-ghost`, et `btn-sm` pour les petits.
-- `field` pour les champs (bordure `rule`, fond `raised`, accent au focus, rouge si `aria-invalid`).
-- Les cases à cocher prennent l'accent.
+A new screen does not write its own button or field colours: it takes these classes.
 
-Un nouvel écran n'écrit pas ses propres couleurs de bouton ou de champ : il prend ces classes.
+## Indicators
 
-## Indicateurs
+One colour per role, the same in every indicator (`ROLE` in `web/src/chart/indicator-catalog.ts`):
 
-Une couleur par rôle, la même dans tous les indicateurs (`ROLE` dans `web/src/chart/indicator-catalog.ts`) :
-
-| Rôle | Couleur | Exemples |
+| Role | Colour | Examples |
 |---|---|---|
-| Ligne principale d'un oscillateur | blanc `series-5` | RSI, MACD, K du stochastique, ROC, OBV, ATR, ADR %, CCI, ADX, bandes de Bollinger |
-| Signal, moyenne d'une ligne | cuivre `series-1` | moyenne du RSI, signal du MACD, D du stochastique, ADXR, médiane de Bollinger |
-| Troisième ligne, repères bas | sarcelle `series-4` | J du stochastique, fractales basses |
-| Prix de référence | bleu ciel `series-3` | VWAP |
-| Mouvement haussier, baissier | sarcelle, bleu ciel | +DI, −DI |
-| Niveaux | gris `level`, pointillés 3/3, zone entre les deux extrêmes à 8 % de la ligne principale | RSI et KDJ 70/30 et 80/20, CCI ±100, %R −20/−80, ADX 25, zéro du MACD, du ROC et de l'AO |
-| Profil de volume | un seul bleu `profile`, les vendeurs plus légers, POC en or `profile-poc` | volume profile |
-| Ouvertures | jour en encre `ink-2`, semaine en bleu `open-week`, mois en violet `open-month`, année en blanc `series-5` | DO WO MO YO, et celles d'avant en pointillé |
+| Main line of an oscillator | white `series-5` | RSI, MACD, stochastic K, ROC, OBV, ATR, ADR%, CCI, ADX, Bollinger bands |
+| Signal, average of a line | copper `series-1` | the RSI's average, the MACD's signal, stochastic D, ADXR, Bollinger's middle line |
+| Third line, low markers | teal `series-4` | stochastic J, low fractals |
+| Reference price | sky blue `series-3` | VWAP |
+| Move up, move down | teal, sky blue | +DI, −DI |
+| Levels | grey `level`, dashed 3/3, the zone between the two extremes at 8% of the main line | RSI and KDJ 70/30 and 80/20, CCI ±100, %R −20/−80, ADX 25, the zero of the MACD, the ROC and the AO |
+| Volume profile | a single blue `profile`, the sellers lighter, the POC in gold `profile-poc` | volume profile |
+| Opens | day in ink `ink-2`, week in blue `open-week`, month in purple `open-month`, year in white `series-5` | DO WO MO YO, and the previous ones dashed |
 
-Moyennes mobiles (simples et exponentielles) : la couleur suit l'horizon, jamais le rang. Jusqu'à 21 bougies cuivre,
-jusqu'à 60 sarcelle, jusqu'à 120 bleu ciel, au-delà blanc ; deux moyennes du même horizon ne partagent jamais une teinte.
-Le jaune (`series-2`) n'est donné par défaut à aucune ligne : il reste au choix du trader.
+Moving averages (simple and exponential): the colour follows the horizon, never the rank. Copper up to 21 candles, teal
+up to 60, sky blue up to 120, white beyond; two averages of one horizon never share a hue. The yellow (`series-2`) is
+given to no line by default: it is left for the trader to choose.
 
-Traits de 1,5 px par défaut (réglables 1 à 3). Fond d'une zone (bande du RSI, canal de Bollinger) à 8 % de la couleur
-de ses bords ; bandes de Fibonacci à 6 %. Histogrammes du MACD, de l'EWO et de l'AO dans les encres du gain et de la perte : la
-barre qui s'éloigne de zéro en pleine couleur, celle qui y revient estompée à 65 %, jamais creuse (l'étiquette de l'axe garde
-la couleur pleine) ; de même pour le volume faible. Barres de volume : gris au quotidien, sarcelle et cuivre pour le volume fort,
-blanc pour le churn. Fibonacci : couleurs de TradingView, réglables.
+Lines of 1.5 px by default (set from 1 to 3). A zone's background (the RSI's band, Bollinger's channel) at 8% of the
+colour of its edges; Fibonacci's bands at 6%. The histograms of the MACD, the EWO and the AO in the inks of gain and
+loss: a bar moving away from zero in full colour, one coming back faded to 65%, never hollow (the axis tag keeps the full
+colour); the same for low volume. Volume bars: grey day to day, teal and copper for high volume, white for churn.
+Fibonacci: TradingView's colours, adjustable.

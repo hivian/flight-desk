@@ -9,7 +9,7 @@ import { getJson } from '../api.ts';
 import { Block, dash } from '../analysis/performance-pieces.tsx';
 import { formatPct, formatR } from '../format.ts';
 import { Money } from '../Money.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { DAY } from './LabJournal.tsx';
 import { closedHolds, MEAN_HELD_HOW, sessionCounter, sessionsText, tenths } from './sessions.ts';
 
@@ -58,7 +58,7 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
   const y = (v: number) => CURVE.pad + (1 - (v - low) / span) * (CURVE.height - 2 * CURVE.pad);
 
   return (
-    <Block id="lab-compare" title={t('Comparer les runs')} lead={t('La valeur de chaque run, en base 100 depuis sa première bougie, et ses chiffres côte à côte : deux stratégies sur les mêmes bougies, ou une stratégie sur deux périodes.')}>
+    <Block id="lab-compare" title="Compare the runs" lead="Each run’s value, indexed at 100 from its first bar, and their figures side by side: two strategies on the same bars, or one strategy on two periods.">
       <div className="flex flex-wrap gap-x-4 gap-y-2 text-2xs text-ink-2">
         {runs.map((run, i) => (
           <label key={run.id} className="flex items-center gap-1.5">
@@ -72,15 +72,15 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
       </div>
       {series.length > 0 && (
         <figure className="grid gap-1">
-          <svg viewBox={`0 0 ${CURVE.width} ${CURVE.height}`} preserveAspectRatio="none" role="img" aria-label={t('Valeur des runs en base 100')} className="h-48 w-full">
+          <svg viewBox={`0 0 ${CURVE.width} ${CURVE.height}`} preserveAspectRatio="none" role="img" aria-label="The runs’ value indexed at 100" className="h-48 w-full">
             <line x1="0" x2={CURVE.width} y1={y(100)} y2={y(100)} className="stroke-rule" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
             {series.map((s, i) => (
               <polyline key={s.run.id} points={s.values.map((v, j) => `${x(j)},${y(v)}`).join(' ')} fill="none" className="stroke-ink" strokeWidth="1.5" strokeDasharray={DASHES[i]} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
           <figcaption className="flex justify-between text-2xs text-muted">
-            <span>{t('Base 100 au départ de chaque run ; l’axe compte les séances.')}</span>
-            <span>{t('{count} séance', { count: longest })}</span>
+            <span>100 at each run’s start; the axis counts sessions.</span>
+            <span>{t('{count} sessions', { count: longest })}</span>
           </figcaption>
         </figure>
       )}
@@ -89,17 +89,17 @@ export function CompareBlock({ runs }: { runs: readonly LabRun[] }) {
           <table className="w-full text-2xs tabular-nums">
             <thead className="text-left text-muted">
               <tr>
-                <th className="py-1 pr-3 font-normal">{t('Run')}</th>
-                <th className="py-1 pr-3 font-normal">{t('Période')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Valeur du compte')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Rendement')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Drawdown max')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Trades')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Gagnants')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Espérance (R)')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Profit factor')}</th>
-                <th className="py-1 text-right font-normal" title={t(MEAN_HELD_HOW)}>
-                  {t('Durée moyenne')}
+                <th className="py-1 pr-3 font-normal">Run</th>
+                <th className="py-1 pr-3 font-normal">Period</th>
+                <th className="py-1 pr-3 text-right font-normal">Account value</th>
+                <th className="py-1 pr-3 text-right font-normal">Return</th>
+                <th className="py-1 pr-3 text-right font-normal">Max drawdown</th>
+                <th className="py-1 pr-3 text-right font-normal">Trades</th>
+                <th className="py-1 pr-3 text-right font-normal">Winners</th>
+                <th className="py-1 pr-3 text-right font-normal">Expectancy (R)</th>
+                <th className="py-1 pr-3 text-right font-normal">Profit factor</th>
+                <th className="py-1 text-right font-normal" title={MEAN_HELD_HOW}>
+                  Average duration
                 </th>
               </tr>
             </thead>

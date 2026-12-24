@@ -6,8 +6,8 @@ import { DEFAULT_FIB } from './fib.ts';
 import { templatesOf, ToolTemplates, withoutTemplate, withTemplate, type ToolTemplate } from './tool-templates.ts';
 import { ToolTemplateMenu } from './ToolTemplateMenu.tsx';
 
-const primary: ToolTemplate = { tool: 'elliott', name: 'Primaire bleu', style: { ...DEFAULT_ELLIOTT, degree: 'primary', color: '#2962ff' } };
-const golden: ToolTemplate = { tool: 'retracement', name: 'Primaire bleu', style: { ...DEFAULT_FIB.retracement, extend: 'right' } };
+const primary: ToolTemplate = { tool: 'elliott', name: 'Blue primary', style: { ...DEFAULT_ELLIOTT, degree: 'primary', color: '#2962ff' } };
+const golden: ToolTemplate = { tool: 'retracement', name: 'Blue primary', style: { ...DEFAULT_FIB.retracement, extend: 'right' } };
 
 describe('tool templates', () => {
   afterEach(() => cleanup());
@@ -19,7 +19,7 @@ describe('tool templates', () => {
     expect(templatesOf(all, 'extension')).toEqual([]);
     const thicker = { ...primary, style: { ...primary.style, width: 3 } };
     expect(templatesOf(withTemplate(all, thicker), 'elliott')).toEqual([thicker]);
-    expect(withoutTemplate(all, 'elliott', 'Primaire bleu')).toEqual([golden]);
+    expect(withoutTemplate(all, 'elliott', 'Blue primary')).toEqual([golden]);
     expect(ToolTemplates.parse([primary, { tool: 'elliott', name: 'x', style: { degree: 'tiny' } }, 'nope'])).toEqual([primary]);
     expect(ToolTemplates.parse('nope')).toEqual([]);
   });
@@ -30,18 +30,18 @@ describe('tool templates', () => {
     const onSave = vi.fn();
     const onRemove = vi.fn();
     render(<ToolTemplateMenu templates={templatesOf([primary], 'elliott')} onApply={onApply} onDefault={onDefault} onSave={onSave} onRemove={onRemove} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Primaire bleu', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Blue primary', hidden: true }));
     expect(onApply).toHaveBeenCalledWith(primary.style);
-    fireEvent.click(screen.getByRole('button', { name: 'Valeurs par défaut', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Defaults', hidden: true }));
     expect(onDefault).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Supprimer le modèle Primaire bleu', hidden: true }));
-    expect(onRemove).toHaveBeenCalledWith('Primaire bleu');
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer sous…', hidden: true }));
-    const field = screen.getByPlaceholderText('Fibo court terme, vagues primaires…');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete template Blue primary', hidden: true }));
+    expect(onRemove).toHaveBeenCalledWith('Blue primary');
+    fireEvent.click(screen.getByRole('button', { name: 'Save as…', hidden: true }));
+    const field = screen.getByPlaceholderText('Short-term Fibo, primary waves…');
     // The templates saved are offered: one picked again replaces it, under its own spelling.
-    fireEvent.change(field, { target: { value: 'primaire BLEU' } });
-    expect(screen.getByText('Remplace « Primaire bleu ».', { hidden: true } as never)).toBeTruthy();
+    fireEvent.change(field, { target: { value: 'blue PRIMARY' } });
+    expect(screen.getByText('Replaces “Blue primary”.', { hidden: true } as never)).toBeTruthy();
     fireEvent.submit(field.closest('form')!);
-    expect(onSave).toHaveBeenCalledWith('Primaire bleu');
+    expect(onSave).toHaveBeenCalledWith('Blue primary');
   });
 });

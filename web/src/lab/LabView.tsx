@@ -23,7 +23,7 @@ import { closedHolds, sessionCounter, sessionsText, tenths } from './sessions.ts
 import { BLIND_PRICES, shownSymbol, TradesBlock } from './LabTrades.tsx';
 import { ProofBlock } from './LabStrategy.tsx';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../../../shared/risk.ts';
 
 
@@ -31,9 +31,9 @@ const MOMENT = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', min
 const FAST_MS = 3000;
 const SLOW_MS = 15_000;
 // What the lab trades, by the engine's rules (shared/lab.ts, player.ts): said in the form and on every run.
-const TIMEFRAME = msg('Unité de temps : la bougie journalière (1D). Hermes décide entre deux séances, et un ordre passé s’exécute au plus tôt à la séance suivante : ni scalp ni intraday.');
+const TIMEFRAME = 'Timeframe: the daily bar (1D). Hermes decides between two sessions, and an order placed fills at the next session at the earliest: no scalping, no intraday.';
 
-const STATUS: Record<LabRunStatus, string> = translated({ ready: msg('Prêt'), playing: msg('En lecture'), paused: msg('En pause'), done: msg('Terminé'), stuck: msg('Bloqué') });
+const STATUS: Record<LabRunStatus, string> = { ready: 'Ready', playing: 'Playing', paused: 'Paused', done: 'Done', stuck: 'Stuck' };
 const STATUS_CLASS: Record<LabRunStatus, string> = { ready: 'text-ink-2', playing: 'text-good-ink', paused: 'text-ink-2', done: 'text-ink', stuck: 'text-critical-ink' };
 
 const field = 'field w-full tabular-nums';
@@ -55,16 +55,14 @@ const localCost = () => {
 // A trade Hermes proposes for the paper account: what the trader opens in the ticket.
 type ProposalToOpen = Pick<LabProposal, 'symbol' | 'side' | 'orderType' | 'entry' | 'stop' | 'target' | 'thesis' | 'invalidation' | 'setup' | 'runName'>;
 // The unit each limit is set in; the trades a day are a count.
-const LIMIT_UNIT: Record<LimitKind, () => string> = { TRADE_RISK_PCT: () => '%', POSITION_PCT: () => '%', DAY_LOSS_PCT: () => '%', TRADES_PER_DAY: () => t('trades'), MARGIN_CUSHION_PCT: () => '%' };
+const LIMIT_UNIT: Record<LimitKind, () => string> = { TRADE_RISK_PCT: () => '%', POSITION_PCT: () => '%', DAY_LOSS_PCT: () => '%', TRADES_PER_DAY: () => 'trades', MARGIN_CUSHION_PCT: () => '%' };
 
 // Where the lab's bars come from, as the page names it.
-const BAR_SOURCE = translated<Record<LabBarSource, string>>({ ibkr: msg('IBKR (bougies TRADES, ajustées des splits)'), alpaca: msg('Alpaca (toutes les places US, ajustées des splits)'), simulated: msg('simulées (démo)') });
+const BAR_SOURCE: Record<LabBarSource, string> = { ibkr: 'IBKR (TRADES bars, split-adjusted)', alpaca: 'Alpaca (every US venue, split-adjusted)', simulated: 'simulated (demo)' };
 const barSourcesText = (sources: readonly LabBarSource[]) => sources.map((source) => BAR_SOURCE[source]).join(' + ');
 // What harvesting again from Alpaca does to the runs, said before it is done. Measured on 21 Dec. 2026 over the 40
 // stocks, 2019 to 2026 (docs/OPERATIONS.md).
-const REPLACE_WARNING = msg(
-  'Remplacer les bougies IBKR par celles d’Alpaca ? Chaque run garde les bougies sur lesquelles il a été créé : ses graphiques, Hermes et la suite d’un run pas fini liront les bougies IBKR, gardées à part ; les runs créés ensuite joueront sur celles d’Alpaca. Clôtures d’Alpaca prises à l’enchère de clôture : les mêmes qu’IBKR à 0,1 % près sauf 12 jours de 2019 à 2026 ; Merck avant le 3 juin 2021 laissé de côté (Alpaca n’ajuste pas la scission d’Organon). Volumes d’Alpaca 1,8 fois ceux d’IBKR en médiane (tout le flux consolidé) : le plancher de liquidité est relevé d’autant sur elles.',
-);
+const REPLACE_WARNING = 'Replace IBKR’s bars with Alpaca’s? Each run keeps the bars it was created on: its charts, Hermes and the rest of a run not over read IBKR’s, kept apart; the runs created afterwards play on Alpaca’s. Alpaca’s closes are taken at the closing auction: the same as IBKR’s within 0.1% except on 12 days from 2019 to 2026; Merck before 3 June 2021 is left out (Alpaca does not adjust for the Organon spin-off). Alpaca’s volumes are 1.8 times IBKR’s in median (the whole consolidated tape): the liquidity floor is raised as much on them.';
 
 // What the lab trades, and how far its bars are harvested: from Alpaca once its keys are set, from the broker otherwise.
 function HarvestBlock() {
@@ -73,7 +71,7 @@ function HarvestBlock() {
   const { data: status, error, reload } = usePolled<HarvestStatus>(`${API.lab}/harvest`, busy ? FAST_MS : SLOW_MS);
   const running = status?.running ?? false;
   const start = (replace: boolean) => {
-    if (replace && !window.confirm(t(REPLACE_WARNING))) return;
+    if (replace && !window.confirm(REPLACE_WARNING)) return;
     setBusy(true);
     setFailure(null);
     void postJson<HarvestStatus>(`${API.lab}/harvest`, replace ? { replace } : {})
@@ -85,20 +83,20 @@ function HarvestBlock() {
   return (
     <Block
       id="lab-harvest"
-      title={t('Historique')}
+      title="History"
       lead={
         alpaca
-          ? t('Les bougies journalières réelles de {count} valeurs américaines depuis {from}, lues une fois chez Alpaca, sans passerelle.', { count: status.total, from: LAB_DEFAULTS.historyFrom })
-          : t('Les bougies journalières réelles de {count} valeurs américaines depuis {from}, lues une fois chez IBKR avec la passerelle démo connectée.', { count: status?.total ?? 0, from: LAB_DEFAULTS.historyFrom })
+          ? t('The real daily bars of {count} US stocks since {from}, read once from Alpaca, without the gateway.', { count: status.total, from: LAB_DEFAULTS.historyFrom })
+          : t('The real daily bars of {count} US stocks since {from}, read once from IBKR with the paper gateway connected.', { count: status?.total ?? 0, from: LAB_DEFAULTS.historyFrom })
       }
       controls={
         <>
           <button type="button" disabled={busy || running} onClick={() => start(false)} className="btn btn-secondary text-2xs">
-            {running ? t('Récolte en cours…') : t('Récolter l’historique')}
+            {running ? 'Harvesting…' : 'Harvest the history'}
           </button>
           {replaceable && (
             <button type="button" disabled={busy || running} onClick={() => start(true)} className="btn btn-secondary text-2xs">
-              {t('Récolter à nouveau depuis Alpaca')}
+              Harvest again from Alpaca
             </button>
           )}
         </>
@@ -107,10 +105,10 @@ function HarvestBlock() {
       {(error ?? failure) && <p className="text-2xs text-critical-ink">{error ?? failure}</p>}
       {status && (
         <p className="text-2xs text-ink-2">
-          {t('{done} valeurs sur {total} récoltées.', { done: status.done, total: status.total })}
-          {status.sources.length > 0 && ` ${t('Bougies : {source}.', { source: barSourcesText(status.sources) })}`}
-          {status.current && ` ${t('En cours : {symbol}.', { symbol: status.current })}`}
-          {status.failed.length > 0 && ` ${t('Refusées : {symbols}.', { symbols: status.failed.slice(0, FAILED_SHOWN).map((f) => f.symbol).join(', ') + (status.failed.length > FAILED_SHOWN ? ` (+${status.failed.length - FAILED_SHOWN})` : '') })}`}
+          {t('{done} stocks of {total} harvested.', { done: status.done, total: status.total })}
+          {status.sources.length > 0 && ` ${t('Bars: {source}.', { source: barSourcesText(status.sources) })}`}
+          {status.current && ` ${t('Now: {symbol}.', { symbol: status.current })}`}
+          {status.failed.length > 0 && ` ${t('Refused: {symbols}.', { symbols: status.failed.slice(0, FAILED_SHOWN).map((f) => f.symbol).join(', ') + (status.failed.length > FAILED_SHOWN ? ` (+${status.failed.length - FAILED_SHOWN})` : '') })}`}
         </p>
       )}
     </Block>
@@ -157,20 +155,20 @@ function NewRunForm({ onCreated, open, runs }: { onCreated: (run: LabRun) => voi
     <details open={open} className="group rounded-control border border-rule">
       <summary className="cursor-pointer list-none px-4 py-3 font-bold text-ink marker:content-none [&::-webkit-details-marker]:hidden">
         <span aria-hidden="true" className="mr-2 inline-block text-ink-2 transition-transform group-open:rotate-90">▸</span>
-        {t('Nouveau run')}
+        New run
       </summary>
       <form onSubmit={submit} className="grid gap-4 border-t border-rule px-4 pt-4 pb-4">
         <div className="grid gap-3 sm:grid-cols-6">
           <label className={`${label} sm:col-span-2`}>
-            {t('Nom')}
+            Name
             <input required value={name} onChange={(e) => setName(e.target.value)} className={field} />
           </label>
           <label className={label}>
-            {t('Capital')}
+            Equity
             <input type="number" min="100" step="100" value={capital} onChange={(e) => setCapital(e.target.value)} className={field} />
           </label>
           <label className={label}>
-            {t('Devise')}
+            Currency
             <select value={currency} onChange={(e) => setCurrency(e.target.value as (typeof LAB_CURRENCIES)[number])} className={field}>
               {LAB_CURRENCIES.map((each) => (
                 <option key={each} value={each}>
@@ -180,21 +178,21 @@ function NewRunForm({ onCreated, open, runs }: { onCreated: (run: LabRun) => voi
             </select>
           </label>
           <label className={label}>
-            {t('Premier jour')}
+            First day
             <input type="date" value={startDay} onChange={(e) => setStartDay(e.target.value)} className={field} />
           </label>
           <label className={label}>
-            {t('Dernier jour')}
+            Last day
             <input type="date" value={endDay} onChange={(e) => setEndDay(e.target.value)} className={field} />
           </label>
           <label className={label}>
-            {t('Plafond de tours')}
+            Cap of turns
             <input type="number" min="1" step="1" value={maxTurns} onChange={(e) => setMaxTurns(e.target.value)} className={field} />
           </label>
           <label className={`${label} sm:col-span-3`}>
-            {t('Reprendre la stratégie de')}
+            Take the strategy of
             <select value={fromRun} onChange={(e) => setFromRun(e.target.value)} className={field}>
-              <option value="">{t('Aucun run : Hermes écrit la sienne au premier tour')}</option>
+              <option value="">No run: Hermes writes its own on the first turn</option>
               {runs
                 .filter((run) => run.strategyVersion > 0)
                 .map((run) => (
@@ -207,13 +205,13 @@ function NewRunForm({ onCreated, open, runs }: { onCreated: (run: LabRun) => voi
         </div>
         <label className="flex items-center gap-2 text-2xs text-ink-2">
           <input type="checkbox" checked={blind} onChange={(e) => setBlind(e.target.checked)} />
-          {t('Run aveugle : Hermes ne voit ni les noms, ni les prix réels, ni les dates')}
+          Blind run: Hermes sees neither the names, nor the real prices, nor the dates
         </label>
-        <p className="text-2xs text-muted">{t(TIMEFRAME)}</p>
-        <p className="text-2xs text-muted">{t('En dollars, un run sur des valeurs américaines ne subit aucun change ; en euros, le taux est figé à la création. Un dernier jour fait un contre-test : la stratégie reprise joue une période qu’elle n’a pas vue.')}</p>
-        <p className="text-2xs text-muted">{t('Avant le {day}, la période de recherche : un run y cherche, ses backtests aussi, et s’arrête à la veille. Dès le {day}, la période de validation : un run y reprend une stratégie, figée, et chaque version ne la joue qu’une fois. Seul un run de validation propose au compte démo.', { day: LAB_DEFAULTS.holdoutFrom })}</p>
+        <p className="text-2xs text-muted">{TIMEFRAME}</p>
+        <p className="text-2xs text-muted">In dollars, a run on US stocks bears no exchange rate; in euros, the rate is fixed at creation. A last day makes a counter-test: the strategy taken over plays a period it has not seen.</p>
+        <p className="text-2xs text-muted">{t('Before {day}, the research period: a run searches there, its backtests too, and stops on the eve. From {day}, the holdout: a run takes a strategy over there, frozen, and each version plays it once. Only a holdout run proposes to the paper account.', { day: LAB_DEFAULTS.holdoutFrom })}</p>
         <fieldset className="grid gap-2">
-          <legend className="text-2xs font-bold text-muted">{t('Limites du run')}</legend>
+          <legend className="text-2xs font-bold text-muted">The run’s limits</legend>
           <div className="grid gap-3 sm:grid-cols-5">
             {LIMIT_KINDS.map((kind) => (
               <label key={kind} className={label}>
@@ -224,11 +222,11 @@ function NewRunForm({ onCreated, open, runs }: { onCreated: (run: LabRun) => voi
               </label>
             ))}
           </div>
-          <p className="text-2xs text-muted">{t('Les limites sont celles du poste : Hermes ne peut pas les changer, un ordre qui les dépasse est refusé.')}</p>
+          <p className="text-2xs text-muted">The limits are the desk’s: Hermes cannot change them, an order past them is refused.</p>
         </fieldset>
         <div className="flex items-baseline gap-3">
           <button type="submit" disabled={busy} className="btn btn-primary">
-            {t('Créer le run')}
+            Create the run
           </button>
           {error && <span className="text-2xs text-critical-ink">{error}</span>}
         </div>
@@ -244,20 +242,20 @@ function BacktestsBlock({ base, revision, run }: { base: string; revision: unkno
   const { data: backtests } = usePolled<LabBacktest[]>(`${base}/backtests?limit=50`, SLOW_MS, revision);
   if (!backtests || backtests.length === 0) return null;
   return (
-    <Block id="lab-backtests" title={t('Recherches de Hermes')} lead={t('Chaque règle testée sur toutes les valeurs, de l’historique jusqu’à l’horloge, avec l’hypothèse écrite avant le test. Chaque essai compte : plus il y en a, plus un bon chiffre peut devoir au hasard.')}>
+    <Block id="lab-backtests" title="Hermes' research" lead="Each rule tested on every stock, from the history's start to the clock, with the hypothesis written before the test. Every trial counts: the more there are, the more a good figure may owe to luck.">
       <div className="overflow-x-auto">
         <table className="w-full text-2xs tabular-nums">
           <thead className="text-left text-muted">
             <tr>
-              <th className="py-1 pr-3 font-normal">{t('Règle')}</th>
-              <th className="py-1 pr-3 font-normal">{t('Horloge')}</th>
-              <th className="py-1 pr-3 text-right font-normal">{t('Trades')}</th>
-              <th className="py-1 pr-3 text-right font-normal">{t('Gagnants')}</th>
-              <th className="py-1 pr-3 text-right font-normal">{t('Espérance (R)')}</th>
+              <th className="py-1 pr-3 font-normal">Rule</th>
+              <th className="py-1 pr-3 font-normal">Clock</th>
+              <th className="py-1 pr-3 text-right font-normal">Trades</th>
+              <th className="py-1 pr-3 text-right font-normal">Winners</th>
+              <th className="py-1 pr-3 text-right font-normal">Expectancy (R)</th>
               <th className="py-1 pr-3 text-right font-normal">PF</th>
-              <th className="py-1 pr-3 text-right font-normal">{t('Rendement')}</th>
-              <th className="py-1 pr-3 text-right font-normal">{t('Drawdown')}</th>
-              <th className="py-1 pr-3 text-right font-normal">{t('Référence')}</th>
+              <th className="py-1 pr-3 text-right font-normal">Return</th>
+              <th className="py-1 pr-3 text-right font-normal">Drawdown</th>
+              <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
               <th className="py-1 text-right font-normal">Alpha</th>
             </tr>
           </thead>
@@ -302,7 +300,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
   const [maxTurns, setMaxTurns] = useState<string | null>(null);
   const [turnCost, setTurnCost] = useRemotePrefs<number>('lab-turn-cost', TURN_COST_KEY, localCost, parseCost);
 
-  if (!shown) return <LoadState error={error} waiting={t('Chargement du run…')} />;
+  if (!shown) return <LoadState error={error} waiting="Loading the run…" />;
   const { run, positions, orders, events, reviewDue } = shown;
   const baseCurrency: Currency = run.baseCurrency;
   const act = (action: 'play' | 'pause' | 'step') => {
@@ -323,7 +321,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
       .catch((f: unknown) => setFailure(errorText(f)));
   };
   const remove = () => {
-    if (!window.confirm(t('Supprimer le run « {name} » et tout son registre ?', { name: run.name }))) return;
+    if (!window.confirm(t('Delete the run “{name}” and its whole ledger?', { name: run.name }))) return;
     deleteJson(base).then(onDeleted, (f: unknown) => setFailure(errorText(f)));
   };
   // On the real calendar, for the curve's dates; the sessions below count the run's own bar times.
@@ -352,74 +350,74 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         <h2 className="text-base font-bold text-ink">{run.name}</h2>
         <span className={`text-2xs font-bold ${STATUS_CLASS[run.status]}`}>{STATUS[run.status]}</span>
         <span className="text-2xs text-ink-2">
-          {run.holdout ? t('Validation hors échantillon, stratégie figée') : t('Recherche')}
-          {run.blind && ` · ${t('aveugle')}`}
+          {run.holdout ? 'Out-of-sample validation, strategy frozen' : 'Research'}
+          {run.blind && ` · blind`}
         </span>
-        <span className="text-2xs text-ink-2">{t('Horloge au {day}, tour {n} sur {max}.', { day: DAY.format(realTime(run, run.clock)), n: run.turns, max: run.maxTurns })}</span>
+        <span className="text-2xs text-ink-2">{t('Clock at {day}, turn {n} of {max}.', { day: DAY.format(realTime(run, run.clock)), n: run.turns, max: run.maxTurns })}</span>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" disabled={acting || run.status === 'done' || playing || capped} onClick={() => act('play')} className="btn btn-primary text-2xs">
-            {t('Lire')}
+            Play
           </button>
           <button type="button" disabled={acting || run.status === 'done' || playing || capped} onClick={() => act('step')} className="btn btn-secondary text-2xs">
-            {t('Un tour')}
+            One turn
           </button>
           <button type="button" disabled={acting || !playing} onClick={() => act('pause')} className="btn btn-secondary text-2xs">
-            {t('Pause')}
+            Pause
           </button>
           {/* Apart from the run's controls, and in red: it takes the run and its whole ledger away. */}
           <button type="button" onClick={remove} className="btn btn-secondary ml-4 border-critical text-2xs text-critical-ink hover:bg-critical hover:text-on-critical">
-            {t('Supprimer')}
+            Delete
           </button>
         </div>
       </div>
       <p className="text-2xs text-ink-2">
-        {t(TIMEFRAME)} {t('Bougies jouées : {source}.', { source: BAR_SOURCE[run.barSource] })}
-        {!run.companyEvents && ` ${t('Sans dividendes ni blocage avant les résultats : run créé avant leur récolte.')}`}
-        {perTurn !== null && <span title={t('Les séances passées du départ du run à l’horloge, une par bougie du run, divisées par les tours joués.')}>{` ${t('En moyenne, {count} séance par tour.', { count: perTurn })}`}</span>}
+        {TIMEFRAME} {t('Bars played: {source}.', { source: BAR_SOURCE[run.barSource] })}
+        {!run.companyEvents && ` No dividends and no earnings blackout: run created before they were harvested.`}
+        {perTurn !== null && <span title="The sessions passed from the run’s start to the clock, one per bar of the run, divided by the turns played.">{` ${t('On average, {count} sessions per turn.', { count: perTurn })}`}</span>}
       </p>
       {(run.notice || failure) && !capped && <p role="status" className={`text-2xs ${run.status === 'stuck' || failure ? 'text-critical-ink' : 'text-ink-2'}`}>{failure ?? run.notice}</p>}
       {capped && (
         <div role="status" className="flex flex-wrap items-center gap-2 text-2xs text-warning">
-          <span>{failure ?? t('Plafond de {count} tours atteint : relève-le pour continuer.', { count: run.maxTurns })}</span>
+          <span>{failure ?? t('Cap of {count} turns reached: raise it to go on.', { count: run.maxTurns })}</span>
           <label className="flex items-center gap-2 text-ink-2">
-            {t('Plafond de tours')}
+            Cap of turns
             <input type="number" min={run.turns + 1} step="1" value={maxTurns ?? String(run.maxTurns)} onChange={(e) => setMaxTurns(e.target.value)} className="field w-20 px-2 py-1 text-2xs tabular-nums" />
           </label>
           <button type="button" disabled={maxTurns === null || Number(maxTurns) <= run.turns} onClick={saveCap} className="btn btn-secondary text-2xs">
-            {t('Relever le plafond')}
+            Raise the cap
           </button>
         </div>
       )}
-      {reviewDue && <p role="status" className="text-2xs text-warning">{t('Revue exigée : Hermes doit relire ses statistiques et écrire une revue (ou une nouvelle version) avant tout nouvel ordre.')}</p>}
-      {run.endTime !== null && <p className="text-2xs text-ink-2">{t('Dernier jour du run : {day}.', { day: DAY.format(realTime(run, run.endTime)) })}</p>}
-      {run.blind && <p className="text-2xs text-ink-2">{t('Run aveugle : la page montre les vraies dates, et la vraie valeur entre parenthèses, pour toi seul ; Hermes voit des alias et des dates décalées de 56 ans. Les prix restent ceux du run, ramenés à 100 au départ : pas les cours réels.')}</p>}
-      {run.turnOpenedAt !== null && <p className="text-2xs text-ink-2">{t('Tour en cours chez Hermes depuis {at}.', { at: MOMENT.format(run.turnOpenedAt) })}</p>}
+      {reviewDue && <p role="status" className="text-2xs text-warning">Review due: Hermes must read its statistics again and write a review (or a new version) before any new order.</p>}
+      {run.endTime !== null && <p className="text-2xs text-ink-2">{t('Last day of the run: {day}.', { day: DAY.format(realTime(run, run.endTime)) })}</p>}
+      {run.blind && <p className="text-2xs text-ink-2">Blind run: this page shows the real dates, and the real stock in brackets, for you alone; Hermes sees aliases and dates moved 56 years on. The prices stay the run’s, brought to 100 at the start: not the real quotes.</p>}
+      {run.turnOpenedAt !== null && <p className="text-2xs text-ink-2">{t('Turn in progress at Hermes since {at}.', { at: MOMENT.format(run.turnOpenedAt) })}</p>}
 
-      <Block id="lab-figures" title={t('Le compte du labo')} lead={t('Capital de départ, valeur au jour de l’horloge, et les trades clôturés mesurés comme dans Performance.')}>
+      <Block id="lab-figures" title="The lab’s account" lead="The starting capital, the value at the clock’s day, and the closed trades measured as in Performance.">
         <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
-          <Tile label={t('Valeur du compte')} value={<Money value={run.nav} currency={baseCurrency} />} hint={t('{capital} au départ, {pct}', { capital: formatMoney(run.capital, baseCurrency), pct: formatPct(returnPct, 1, true) })} />
+          <Tile label="Account value" value={<Money value={run.nav} currency={baseCurrency} />} hint={t('{capital} at the start, {pct}', { capital: formatMoney(run.capital, baseCurrency), pct: formatPct(returnPct, 1, true) })} />
           {benchmarkPct !== null && (
-            <Tile label={t('{symbol} acheté et gardé', { symbol: run.benchmark })} value={<Money value={run.benchmarkNav!} currency={baseCurrency} />} hint={t('{pct}, écart du run {gap} (hors dividendes)', { pct: formatPct(benchmarkPct, 1, true), gap: formatPct(returnPct - benchmarkPct, 1, true) })} />
+            <Tile label={t('{symbol} bought and held', { symbol: run.benchmark })} value={<Money value={run.benchmarkNav!} currency={baseCurrency} />} hint={t("{pct}, the run's gap {gap} (dividends left out)", { pct: formatPct(benchmarkPct, 1, true), gap: formatPct(returnPct - benchmarkPct, 1, true) })} />
           )}
-          <Tile label={t('Liquidités')} value={<Money value={run.cash} currency={baseCurrency} />} hint={t('{count} position', { count: positions.length })} />
-          <Tile label={t('Drawdown max')} value={account ? formatPct(account.maxDrawdown * 100, 1) : dash} hint={t('du plus haut de la valeur')} />
-          <Tile label={t('Trades clôturés')} value={String(stats.trades)} hint={stats.winRate === null ? dash : t('{pct} gagnants', { pct: formatPct(stats.winRate * 100, 0) })} />
-          <Tile label={t('Résultat net')} value={<Money value={stats.pnl} currency={baseCurrency} signed />} hint={t('{fees} de commissions', { fees: formatMoney(stats.commissions, baseCurrency) })} />
-          <Tile label={t('Espérance (R)')} value={stats.expectancyR === null ? dash : formatR(stats.expectancyR, true)} hint={t('sur {count} trade avec R', { count: stats.withR })} />
-          <Tile label={t('Profit factor')} value={stats.profitFactor === null ? dash : stats.profitFactor.toFixed(2)} hint={t('gains sur pertes')} />
-          <Tile label={t('Durée moyenne d’un trade')} value={sessionsText(meanHeld == null ? null : tenths(meanHeld))} hint={holds && holds.length > 0 ? t('médiane {median}, de la bougie d’entrée à celle de sortie', { median: median(holds) }) : dash} />
-          <Tile label={t('Stratégie')} value={run.strategyVersion === 0 ? dash : `v${run.strategyVersion}`} hint={t('{count} tour joué', { count: run.turns })} />
+          <Tile label="Cash" value={<Money value={run.cash} currency={baseCurrency} />} hint={t('{count} positions', { count: positions.length })} />
+          <Tile label="Max drawdown" value={account ? formatPct(account.maxDrawdown * 100, 1) : dash} hint="from the value’s peak" />
+          <Tile label="Trades closed" value={String(stats.trades)} hint={stats.winRate === null ? dash : t('{pct} winners', { pct: formatPct(stats.winRate * 100, 0) })} />
+          <Tile label="Net result" value={<Money value={stats.pnl} currency={baseCurrency} signed />} hint={t('{fees} of commissions', { fees: formatMoney(stats.commissions, baseCurrency) })} />
+          <Tile label="Expectancy (R)" value={stats.expectancyR === null ? dash : formatR(stats.expectancyR, true)} hint={t('over {count} trades with an R', { count: stats.withR })} />
+          <Tile label="Profit factor" value={stats.profitFactor === null ? dash : stats.profitFactor.toFixed(2)} hint="gains over losses" />
+          <Tile label="Average trade length" value={sessionsText(meanHeld == null ? null : tenths(meanHeld))} hint={holds && holds.length > 0 ? t('median {median}, from the entry bar to the exit bar', { median: median(holds) }) : dash} />
+          <Tile label="Strategy" value={run.strategyVersion === 0 ? dash : `v${run.strategyVersion}`} hint={t('{count} turns played', { count: run.turns })} />
         </div>
         <div className="grid gap-6 lg:grid-cols-2">
           {account && (
             <section className="grid gap-2">
-              <h3 className="text-2xs font-bold text-muted">{t('Valeur du compte, bougie par bougie')}</h3>
-              <AccountCurve stats={account} currency={baseCurrency} count={t('{count} séance', { count: account.days.length })} />
+              <h3 className="text-2xs font-bold text-muted">The account’s value, bar by bar</h3>
+              <AccountCurve stats={account} currency={baseCurrency} count={t('{count} sessions', { count: account.days.length })} />
             </section>
           )}
           {closed.length > 0 && (
             <section className="grid gap-2">
-              <h3 className="text-2xs font-bold text-muted">{t('Résultat cumulé en R, trade après trade')}</h3>
+              <h3 className="text-2xs font-bold text-muted">Cumulative result in R, trade after trade</h3>
               <TradeCurve points={stats.curve} unit="r" currency={baseCurrency} />
             </section>
           )}
@@ -428,12 +426,12 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
 
       <Block
         id="lab-chart"
-        title={t('Le graphique de Hermes')}
-        lead={t('Les bougies jusqu’à l’horloge, ses tracés, et chaque exécution en flèche au prix : achat à gauche de la bougie, vente à droite.')}
+        title="Hermes’ chart"
+        lead="The bars up to the clock, its drawings, and each fill as an arrow at its price: a buy left of the bar, a sale right of it."
         controls={
           symbol && (
             <label className="flex items-center gap-2 text-2xs text-ink-2">
-              {t('Valeur')}
+              Symbol
               <select value={symbol} onChange={(e) => setPicked(e.target.value)} className="field px-2 py-1 text-2xs">
                 {candidates.map((s) => (
                   <option key={s} value={s}>
@@ -445,18 +443,18 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           )
         }
       >
-        {symbol ? <LabChart run={run} symbol={symbol} trades={trades ?? []} /> : <p className="text-ink-2">{t('Récolte l’historique pour voir un graphique.')}</p>}
-        {symbol && run.blind && <p className="text-2xs text-muted">{`${t(BLIND_PRICES)} ${t('Le graphique, ses tracés, et les positions et ordres ci-dessous sont dans ces prix.')}`}</p>}
+        {symbol ? <LabChart run={run} symbol={symbol} trades={trades ?? []} /> : <p className="text-ink-2">Harvest the history to see a chart.</p>}
+        {symbol && run.blind && <p className="text-2xs text-muted">{`${BLIND_PRICES} The chart, its drawings, and the positions and orders below are in these prices.`}</p>}
         {(positions.length > 0 || orders.length > 0) && (
           <div className="grid gap-1 text-2xs text-ink-2">
             {positions.map((p) => (
               <p key={p.symbol}>
-                {t('Position {symbol} : {qty} à {cost}, dernier {last}.', { symbol: shownSymbol(p.symbol), qty: formatQty(p.qty), cost: formatQuote(p.avgCost), last: Number.isFinite(p.marketPrice) ? formatQuote(p.marketPrice) : dash })}
+                {t('Position {symbol}: {qty} at {cost}, last {last}.', { symbol: shownSymbol(p.symbol), qty: formatQty(p.qty), cost: formatQuote(p.avgCost), last: Number.isFinite(p.marketPrice) ? formatQuote(p.marketPrice) : dash })}
               </p>
             ))}
             {orders.map((o) => (
               <p key={o.id}>
-                {t('Ordre {role} {symbol} : {type} {qty} à {price}.', { role: t(LEVEL_COPY[o.role].label).toLowerCase(), symbol: shownSymbol(o.symbol), type: t(ORDER_TYPE_COPY[o.orderType].word), qty: formatQty(o.qty), price: o.price === null ? t('au marché') : formatQuote(o.price) })}
+                {t('Order {role} {symbol}: {type} {qty} at {price}.', { role: LEVEL_COPY[o.role].label.toLowerCase(), symbol: shownSymbol(o.symbol), type: ORDER_TYPE_COPY[o.orderType].word, qty: formatQty(o.qty), price: o.price === null ? 'at market' : formatQuote(o.price) })}
               </p>
             ))}
           </div>
@@ -465,7 +463,7 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
           <ul className="grid gap-0.5 text-2xs text-ink-2">
             {events.map((e, i) => (
               <li key={i}>
-                {t('{label} :', { label: DAY.format(realTime(run, e.at)) })} {e.text}
+                {t('{label}:', { label: DAY.format(realTime(run, e.at)) })} {e.text}
               </li>
             ))}
           </ul>
@@ -488,14 +486,14 @@ function RunPage({ id, onDeleted }: { id: string; onDeleted: () => void }) {
         controls={
           <div className="flex flex-wrap items-center gap-3 text-2xs text-ink-2">
             <label className="flex items-center gap-2">
-              {t('Plafond de tours')}
+              Cap of turns
               <input type="number" min="1" step="1" value={maxTurns ?? String(run.maxTurns)} onChange={(e) => setMaxTurns(e.target.value)} className="field w-20 px-2 py-1 text-2xs tabular-nums" />
               <button type="button" disabled={maxTurns === null} onClick={saveCap} className="btn btn-secondary text-2xs">
-                {t('Enregistrer')}
+                Save
               </button>
             </label>
             <label className="flex items-center gap-2">
-              {t('Coût d’un tour (€)')}
+              Cost of a turn (€)
               <input type="number" min="0" step="0.05" value={turnCost} onChange={(e) => setTurnCost(parseCost(Number(e.target.value)))} className="field w-20 px-2 py-1 text-2xs tabular-nums" />
             </label>
           </div>
@@ -513,19 +511,19 @@ function ProposalsBlock({ onOpen }: { onOpen: (proposal: ProposalToOpen) => void
   if (waiting.length === 0) return null;
   const settle = (proposal: LabProposal, status: 'opened' | 'dismissed') => patchJson(`${API.lab}/proposals/${encodeURIComponent(proposal.id)}`, { status }).then(() => reload(), () => undefined);
   return (
-    <Block id="lab-proposals" title={t('Propositions pour le compte démo')} lead={t('Hermes les tire d’une stratégie éprouvée au labo ({count} trades clos au moins, drawdown contenu). Rien ne part sans toi : la proposition s’ouvre dans le ticket, avec tous ses garde-fous.', { count: LAB_DEFAULTS.proposalMinTrades })}>
+    <Block id="lab-proposals" title="Proposals for the paper account" lead={t('Hermes draws them from a strategy proved in the lab ({count} closed trades at least, drawdown contained). Nothing leaves without you: the proposal opens in the ticket, with all its guards.', { count: LAB_DEFAULTS.proposalMinTrades })}>
       <ol className="grid gap-3">
         {waiting.map((proposal) => (
           <li key={proposal.id} className="grid gap-1.5 border-l-2 border-rule-strong pl-4">
             <p className="text-2xs text-muted">
-              {MOMENT.format(proposal.at)} · {t('run « {name} »', { name: proposal.runName })} · {proposal.setup}
+              {MOMENT.format(proposal.at)} · {t('run “{name}”', { name: proposal.runName })} · {proposal.setup}
             </p>
             <p className="text-ink">
-              <span className="font-bold">{proposal.symbol}</span> {SIDE_TAG[proposal.side]} · {t(ORDER_TYPE_COPY[proposal.orderType].word)}
-              {proposal.entry !== null && ` ${formatQuote(proposal.entry)}`} · {t('stop')} {formatQuote(proposal.stop)} · {t('objectif')} {formatQuote(proposal.target)} · {t('risque {pct} %', { pct: proposal.riskPct })}
+              <span className="font-bold">{proposal.symbol}</span> {SIDE_TAG[proposal.side]} · {ORDER_TYPE_COPY[proposal.orderType].word}
+              {proposal.entry !== null && ` ${formatQuote(proposal.entry)}`} · {'stop'} {formatQuote(proposal.stop)} · {'target'} {formatQuote(proposal.target)} · {t('risk {pct}%', { pct: proposal.riskPct })}
             </p>
             <p className="max-w-prose text-2xs text-ink-2">{proposal.thesis}</p>
-            <p className="max-w-prose text-2xs text-muted">{t('Invalidation : {text}', { text: proposal.invalidation })}</p>
+            <p className="max-w-prose text-2xs text-muted">{t('Invalidation: {text}', { text: proposal.invalidation })}</p>
             <div className="flex gap-2">
               <button
                 type="button"
@@ -535,10 +533,10 @@ function ProposalsBlock({ onOpen }: { onOpen: (proposal: ProposalToOpen) => void
                 }}
                 className="btn btn-primary text-2xs"
               >
-                {t('Ouvrir dans le ticket')}
+                Open in the ticket
               </button>
               <button type="button" onClick={() => void settle(proposal, 'dismissed')} className="btn btn-secondary text-2xs">
-                {t('Écarter')}
+                Dismiss
               </button>
             </div>
           </li>
@@ -559,12 +557,12 @@ export function LabView({ onProposal }: { onProposal: (proposal: ProposalToOpen)
     <SimulatedAmounts>
       <div className="relative min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
         <div className="mx-auto max-w-5xl">
-          <ViewHeader title={t('Labo')}>{t('Hermes trade seul sur l’historique réel, dans tes limites, sans jamais toucher ton courtier.')}</ViewHeader>
+          <ViewHeader title="Lab">Hermes trades alone on the real history, within your limits, never at your broker.</ViewHeader>
           <HarvestBlock />
-          <Block id="lab-runs" title={t('Les runs')} lead={t('Chaque run part de son capital, à sa date, sous ses limites ; un tour est un appel à Hermes.')}>
+          <Block id="lab-runs" title="The runs" lead="Each run starts from its capital, at its date, under its limits; a turn is a call to Hermes.">
             {error && <p className="text-2xs text-critical-ink">{error}</p>}
             {runs && runs.length > 0 && (
-              <div role="radiogroup" aria-label={t('Run')} className="flex flex-wrap gap-2">
+              <div role="radiogroup" aria-label="Run" className="flex flex-wrap gap-2">
                 {runs.map((run) => (
                   <button
                     key={run.id}

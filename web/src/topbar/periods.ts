@@ -1,15 +1,15 @@
 import { Period, PERIODS } from '../../../shared/schemas.ts';
 import { byLength, isIntraday, partsOf, type PeriodUnit } from '../../../shared/periods.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type Words = { short: string; one: string; many: string };
 const UNITS: Record<PeriodUnit, Words> = {
-  m: { short: msg('{count}m'), one: msg('1 minute'), many: msg('{count} minutes') },
-  h: { short: msg('{count}h'), one: msg('1 heure'), many: msg('{count} heures') },
-  D: { short: msg('{count}J'), one: msg('1 jour'), many: msg('{count} jours') },
-  W: { short: msg('{count}S'), one: msg('1 semaine'), many: msg('{count} semaines') },
-  M: { short: msg('{count}M'), one: msg('1 mois'), many: msg('{count} mois') },
-  Y: { short: msg('{count}A'), one: msg('1 an'), many: msg('{count} ans') },
+  m: { short: '{count}m', one: '1 minute', many: '{count} minutes' },
+  h: { short: '{count}h', one: '1 hour', many: '{count} hours' },
+  D: { short: '{count}D', one: '1 day', many: '{count} days' },
+  W: { short: '{count}W', one: '1 week', many: '{count} weeks' },
+  M: { short: '{count}M', one: '1 month', many: '{count} months' },
+  Y: { short: '{count}Y', one: '1 year', many: '{count} years' },
 };
 const say = (period: Period, form: (words: Words, count: number) => string) => {
   const { count, unit } = partsOf(period);
@@ -18,11 +18,11 @@ const say = (period: Period, form: (words: Words, count: number) => string) => {
 export const periodShort = (period: Period) => say(period, ({ short }) => short);
 export const periodTitle = (period: Period) => say(period, ({ one, many }, count) => (count === 1 ? one : many));
 
-const FAMILIES: { label: string; holds: (period: Period) => boolean }[] = translated([
-  { label: msg('Minutes'), holds: (period) => partsOf(period).unit === 'm' },
-  { label: msg('Heures'), holds: (period) => partsOf(period).unit === 'h' },
-  { label: msg('Jours et plus'), holds: (period) => !isIntraday(period) },
-]);
+const FAMILIES: { label: string; holds: (period: Period) => boolean }[] = [
+  { label: 'Minutes', holds: (period) => partsOf(period).unit === 'm' },
+  { label: 'Hours', holds: (period) => partsOf(period).unit === 'h' },
+  { label: 'Days and longer', holds: (period) => !isIntraday(period) },
+];
 // The menu's units: the desk's, and the trader's own among them.
 export const periodFamilies = (own: readonly Period[]) => {
   const all = [...new Set([...PERIODS, ...own])].sort(byLength);
@@ -34,7 +34,7 @@ export const periodFamilies = (own: readonly Period[]) => {
 const TYPED = /^(\d{0,4})(m|min|h|d|j|w|s|mo|mois|y|a|an)?$/;
 const LETTERS: Record<string, PeriodUnit> = { m: 'm', min: 'm', h: 'h', d: 'D', j: 'D', w: 'W', s: 'W', mo: 'M', mois: 'M', y: 'Y', a: 'Y', an: 'Y' };
 // The examples the prompt shows.
-export const typedExamples = () => t('5, 45, 240 ou 1h, 6h, J, 3J, S, 1M, 1A');
+export const typedExamples = () => '5, 45, 240 or 1h, 6h, D, 3D, W, 1M, 1Y';
 
 export function parsePeriod(typed: string): Period | null {
   const raw = typed.trim().replace(/\s+/g, '');

@@ -6,7 +6,7 @@ import { POSITIONS_UNKNOWN, priceChangeRefusal } from './order-guard.ts';
 import { OrderRefused } from '../broker/gateway.ts';
 import type { TradingDeps } from './place-order.ts';
 import { messageOf } from '../../../shared/errors.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 export type OrderChangeResult =
   | { kind: 'done'; brokerOrderId?: string }
@@ -21,7 +21,7 @@ type PriceDeps = Deps & Pick<TradingDeps, 'lastPrice'>;
 
 const refused = (reason: string) => ({ kind: 'refused', reason }) as const;
 // A change or a cancel while cut off from IBKR would be dropped unseen: refused up front, as a placement is.
-const OFFLINE = msg("IBKR est déconnecté : la demande n'est pas envoyée.");
+const OFFLINE = 'IBKR is disconnected: the request is not sent.';
 
 // The desk's order of this id, or why there is none to act on.
 function ownOrder({ gateway }: Deps, id: string): { order: WorkingOrder } | { kind: 'unknown_order' | 'not_owned' } {
@@ -50,7 +50,7 @@ async function apply(deps: Deps, order: WorkingOrder, change: Pick<OrderChange, 
 export async function cancelOrder(deps: Deps, id: string): Promise<OrderChangeResult> {
   const found = ownOrder(deps, id);
   if ('kind' in found) return found;
-  if (!deps.gateway.account().connected) return refused(t(OFFLINE));
+  if (!deps.gateway.account().connected) return refused(OFFLINE);
   const { order } = found;
   return apply(deps, order, { change: 'cancel', priceAfter: null }, () => deps.gateway.cancelOrder(id));
 }
@@ -58,7 +58,7 @@ export async function cancelOrder(deps: Deps, id: string): Promise<OrderChangeRe
 export async function changeOrderPrice(deps: PriceDeps, id: string, price: number): Promise<OrderChangeResult> {
   const found = ownOrder(deps, id);
   if ('kind' in found) return found;
-  if (!deps.gateway.account().connected) return refused(t(OFFLINE));
+  if (!deps.gateway.account().connected) return refused(OFFLINE);
   const { order } = found;
   const instrument = deps.gateway.instruments().find((i) => i.symbol === order.symbol);
   const tick = instrument ? tickRule(instrument)(price) : null;
@@ -77,12 +77,12 @@ export async function changeOrderPrice(deps: PriceDeps, id: string, price: numbe
 // The shares of a stock held, for an exit to cover: none listed yet, or none held, is a refusal.
 function heldFor(deps: Deps, symbol: string): number | Extract<OrderChangeResult, { kind: 'refused' }> {
   const account = deps.gateway.account();
-  if (account.positionsKnown === false) return refused(t(POSITIONS_UNKNOWN));
+  if (account.positionsKnown === false) return refused(POSITIONS_UNKNOWN);
   const held = Math.abs(account.positions.find((p) => p.symbol === symbol)?.qty ?? 0);
-  return held === 0 ? refused(t("Aucune position {symbol} : cet ordre n'a rien à couvrir.", { symbol })) : held;
+  return held === 0 ? refused(t('No {symbol} position: this order has nothing to cover.', { symbol })) : held;
 }
 // Past the position, an exit would open one the other way once filled.
-const overHeld = (qty: number, held: number) => refused(t("{qty} actions, plus que les {held} détenues : exécuté, l'ordre ouvrirait une position inverse.", { qty, held }));
+const overHeld = (qty: number, held: number) => refused(t('{qty} shares, more than the {held} held: filled, the order would open a reverse position.', { qty, held }));
 
 // A stop or a target cut to part of the position, or brought back to more of it. Never past the position: filled, it would
 // open one the other way. The trader knows the rest: a target filled in full cancels its stop at IBKR (their OCA reduces
@@ -90,9 +90,9 @@ const overHeld = (qty: number, held: number) => refused(t("{qty} actions, plus q
 export async function changeOrderQty(deps: Deps, id: string, qty: number): Promise<OrderChangeResult> {
   const found = ownOrder(deps, id);
   if ('kind' in found) return found;
-  if (!deps.gateway.account().connected) return refused(t(OFFLINE));
+  if (!deps.gateway.account().connected) return refused(OFFLINE);
   const { order } = found;
-  if (order.role === 'entry') return { kind: 'refused', reason: t("La quantité d'une entrée ne se change pas ici : annule-la et repasse l'ordre.") };
+  if (order.role === 'entry') return { kind: 'refused', reason: 'An entry’s quantity does not change here: cancel it and place the order again.' };
   const held = heldFor(deps, order.symbol);
   if (typeof held !== 'number') return held;
   if (qty > held) return overHeld(qty, held);
@@ -106,7 +106,7 @@ export async function changeOrderQty(deps: Deps, id: string, qty: number): Promi
 // its quantity, at its own price. The cancel first: a second with shares under no stop rather than one with stops for
 // more than the position, which would open one the other way if they went off.
 export async function mergeOrders(deps: Deps, fromId: string, intoId: string): Promise<OrderChangeResult> {
-  if (fromId === intoId) return { kind: 'refused', reason: t('Un ordre ne se fusionne pas avec lui-même.') };
+  if (fromId === intoId) return { kind: 'refused', reason: 'An order cannot be merged with itself.' };
   const fromFound = ownOrder(deps, fromId);
   if ('kind' in fromFound) return fromFound;
   const intoFound = ownOrder(deps, intoId);
@@ -114,7 +114,7 @@ export async function mergeOrders(deps: Deps, fromId: string, intoId: string): P
   const { order: from } = fromFound;
   const { order: into } = intoFound;
   if (from.role === 'entry' || from.role !== into.role || from.symbol !== into.symbol || from.action !== into.action) {
-    return { kind: 'refused', reason: t('Seuls deux stops, ou deux objectifs, sur la même valeur et dans le même sens peuvent être fusionnés.') };
+    return { kind: 'refused', reason: 'Only two stops, or two targets, on the same symbol and side can be merged.' };
   }
   const held = heldFor(deps, into.symbol);
   if (typeof held !== 'number') return held;
@@ -125,7 +125,7 @@ export async function mergeOrders(deps: Deps, fromId: string, intoId: string): P
   const grown = await changeOrderQty(deps, intoId, qty);
   if (grown.kind !== 'done') {
     const why = 'reason' in grown ? grown.reason : grown.kind;
-    return { kind: 'broker_error', reason: t("Ordre de {from} annulé, mais l'autre n'a pas été porté à {qty} actions ({why}) : {from} actions sont sans {what}.", { from: from.qty, qty, why, what: LEVEL_COPY[from.role].object }) };
+    return { kind: 'broker_error', reason: t('Order of {from} cancelled, but the other was not raised to {qty} shares ({why}): {from} shares are without {what}.', { from: from.qty, qty, why, what: LEVEL_COPY[from.role].object }) };
   }
   return { kind: 'done' };
 }
@@ -135,18 +135,18 @@ export async function mergeOrders(deps: Deps, fromId: string, intoId: string): P
 // an entry still filling), or fill at an unknown price (no live price).
 export async function closePosition(deps: Deps & Pick<TradingDeps, 'lastPrice'>, symbol: string): Promise<OrderChangeResult> {
   const account = deps.gateway.account();
-  if (!account.connected) return refused(t("IBKR est déconnecté : la position n'est pas clôturée."));
-  if (account.positionsKnown === false) return refused(t(POSITIONS_UNKNOWN));
-  if (!account.positions.some((p) => p.symbol === symbol && p.qty !== 0)) return refused(t('Aucune position {symbol} ouverte.', { symbol }));
+  if (!account.connected) return refused('IBKR is disconnected: the position is not closed.');
+  if (account.positionsKnown === false) return refused(POSITIONS_UNKNOWN);
+  if (!account.positions.some((p) => p.symbol === symbol && p.qty !== 0)) return refused(t('No open {symbol} position.', { symbol }));
   const orders = account.orders.filter((o) => o.symbol === symbol);
   if (orders.some((o) => !o.ownedByDesk)) {
-    return refused(t("Des ordres de {symbol} ont été passés hors du poste (TWS, mobile) : clôture depuis l'outil qui les a posés, sinon ils survivraient à la position.", { symbol }));
+    return refused(t('Orders on {symbol} were placed outside the desk (TWS, mobile): close from the tool that placed them, or they would outlive the position.', { symbol }));
   }
-  if (orders.some((o) => o.role === 'entry')) return refused(t("Une entrée de {symbol} attend encore : annule-la d'abord, la clôture ne vise que la position tenue.", { symbol }));
+  if (orders.some((o) => o.role === 'entry')) return refused(t('An entry on {symbol} is still waiting: cancel it first, the close only covers the position held.', { symbol }));
   const instrument = deps.gateway.instruments().find((i) => i.symbol === symbol);
   const last = deps.lastPrice?.(symbol) ?? null;
   if (!instrument || last === null || instrument.quotes === 'delayed') {
-    return refused(t('Clôturer au marché demande un cours en temps réel de moins d’une minute, et IBKR n’en donne pas (marché fermé, cotations différées).'));
+    return refused('Closing at market needs a real-time price less than a minute old, and IBKR gives none (market closed, delayed quotes).');
   }
   try {
     const { brokerOrderId } = await deps.gateway.closePosition(symbol);

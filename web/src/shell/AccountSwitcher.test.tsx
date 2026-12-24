@@ -36,29 +36,29 @@ describe('the account menu', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     const { rerender } = render(<AccountSwitcher mode="live" connected />);
     await settle();
-    const lamp = () => screen.getByRole('button', { name: 'Changer de compte' }).textContent;
-    expect(lamp()).toBe('Réel');
+    const lamp = () => screen.getByRole('button', { name: 'Switch account' }).textContent;
+    expect(lamp()).toBe('Live');
     rerender(<AccountSwitcher mode="sim" connected />);
-    expect(lamp()).toBe('Simu');
+    expect(lamp()).toBe('Sim');
   });
 
   it('lists one Simulation, on Alpaca, which opens with its keys', async () => {
     const posts = engine(true);
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
-    expect(entries()).toEqual(['Compte démoargent fictif', 'Compte réelargent réel', 'Simulationactions US, Alpaca, différé 15 min']);
+    expect(entries()).toEqual(['Paper accountsimulated money', 'Live accountreal money', 'SimulationUS stocks, Alpaca, 15 min delayed']);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
     await settle();
     expect(posts).toEqual([{ mode: 'sim', confirmLive: false }]);
   });
 
-  it('without the keys, keeps the Simulation listed, saying it needs them, and leads to Réglages › Données', async () => {
+  it('without the keys, keeps the Simulation listed, saying it needs them, and leads to Settings › Data', async () => {
     const posts = engine(false);
     const opened = vi.fn();
     window.addEventListener(OPEN_SETTINGS, opened);
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
-    expect(entries()).toEqual(['Compte démoargent fictif', 'Compte réelargent réel', 'Simulationclés Alpaca gratuites requises']);
+    expect(entries()).toEqual(['Paper accountsimulated money', 'Live accountreal money', 'Simulationneeds free Alpaca keys']);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
     expect((opened.mock.calls[0]![0] as CustomEvent).detail).toBe('settings-data');
     expect(posts).toEqual([]);
@@ -70,19 +70,19 @@ describe('the account menu', () => {
     const feed = { source: 'alpaca' as const, state: 'live' as const, problem: null, streamed: 3, polled: 0, limit: 30 };
     const { rerender } = render(<AccountSwitcher mode="sim" connected feed={feed} />);
     await settle();
-    const badge = () => screen.getByRole('button', { name: /Changer de compte/ }).textContent;
+    const badge = () => screen.getByRole('button', { name: /Switch account/ }).textContent;
     expect(badge()).toBe('Simulation');
     rerender(<AccountSwitcher mode="sim" connected feed={{ ...feed, state: 'offline' }} />);
-    expect(badge()).toBe('Simulationflux coupé');
+    expect(badge()).toBe('Simulationstream cut');
   });
 
   it('with no account open, says so and offers the three', async () => {
     engine(false);
     render(<AccountSwitcher mode={null} connected={false} />);
     await settle();
-    expect(screen.getByText('Aucun compte')).toBeTruthy();
+    expect(screen.getByText('No account')).toBeTruthy();
     expect(entries()).toHaveLength(3);
     expect(screen.getAllByRole('menuitemradio', { hidden: true }).every((item) => item.getAttribute('aria-checked') === 'false')).toBe(true);
-    expect(screen.queryByRole('menuitem', { name: 'Se déconnecter', hidden: true })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Log out', hidden: true })).toBeNull();
   });
 });

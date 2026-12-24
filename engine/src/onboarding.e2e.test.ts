@@ -65,7 +65,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
         keys,
         remakeNews: news.remake,
         checkAlpaca: async (given) => {
-          if (given.secret !== ALPACA.secret) throw new Error('Alpaca refuse ces clés : vérifie l’identifiant (Key ID) et la clé secrète.');
+          if (given.secret !== ALPACA.secret) throw new Error('Alpaca refuses these keys: check the Key ID and the Secret Key.');
         },
       },
       accountSwitch: {
@@ -92,7 +92,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   const step = (name: string) => page.getByRole('region', { name });
 
   beforeAll(async () => {
-    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
     browser = await chromium.launch();
   });
   afterAll(() => browser?.close());
@@ -106,123 +106,120 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     const url = await serve();
     await open(url);
 
-    // Welcome: the language and the look, before any account; the steps counted on top.
-    const welcome = step('Bienvenue');
+    // Welcome: in English in this French browser, nothing to choose before the account; the steps counted on top.
+    const welcome = step('Welcome');
     await welcome.waitFor();
-    await welcome.getByRole('radio', { name: 'English' }).click();
-    await step('Welcome').getByRole('button', { name: 'Get started' }).waitFor();
-    await step('Welcome').getByRole('radio', { name: 'Français' }).click();
-    await welcome.getByRole('radio', { name: 'Clair' }).click();
-    await welcome.getByRole('radio', { name: 'Sombre' }).click();
-    expect(await page.locator('[aria-current=step]').textContent()).toContain('Bienvenue');
+    expect(await welcome.getByRole('radio').count()).toBe(0);
+    expect(await page.locator('html').getAttribute('data-theme')).not.toBe('light');
+    expect(await page.locator('[aria-current=step]').textContent()).toContain('Welcome');
     await shot('01-welcome');
-    await welcome.getByRole('button', { name: 'Commencer' }).click();
+    await welcome.getByRole('button', { name: 'Get started' }).click();
 
     // The account: refused while the two passwords differ, then created and signed in at once.
-    const account = step('Ton compte');
-    await account.getByLabel('Prénom').fill('Ada');
-    await account.getByLabel(/^Mot de passe/).fill('un mot de passe');
-    await account.getByLabel('Confirme le mot de passe').fill('un autre');
-    await account.getByRole('button', { name: 'Créer mon compte' }).click();
-    await account.getByText('Les deux mots de passe diffèrent.').waitFor();
-    await account.getByLabel('Confirme le mot de passe').fill('un mot de passe');
+    const account = step('Your account');
+    await account.getByLabel('First name').fill('Ada');
+    await account.getByLabel(/^Password/).fill('a password');
+    await account.getByLabel('Confirm the password').fill('another one');
+    await account.getByRole('button', { name: 'Create my account' }).click();
+    await account.getByText('The two passwords differ.').waitFor();
+    await account.getByLabel('Confirm the password').fill('a password');
     await shot('02-account');
-    await account.getByRole('button', { name: 'Créer mon compte' }).click();
+    await account.getByRole('button', { name: 'Create my account' }).click();
 
     // Alpaca's keys, optional: tried before they are kept, a wrong one said as refused, never shown again.
-    const alpaca = step('Clés Alpaca');
-    await alpaca.getByRole('button', { name: 'Plus tard' }).waitFor();
-    const keysForm = alpaca.getByRole('form', { name: 'Alpaca : cours US et news' });
-    await keysForm.getByLabel('Identifiant de clé (Key ID)').fill(ALPACA.key);
-    await keysForm.getByLabel('Clé secrète (Secret Key)').fill('wrongwrongwrong1');
-    await keysForm.getByRole('button', { name: 'Enregistrer' }).click();
-    await keysForm.getByText('Alpaca refuse ces clés').waitFor();
+    const alpaca = step('Alpaca keys');
+    await alpaca.getByRole('button', { name: 'Later' }).waitFor();
+    const keysForm = alpaca.getByRole('form', { name: 'Alpaca: US prices and news' });
+    await keysForm.getByLabel('Key ID').fill(ALPACA.key);
+    await keysForm.getByLabel('Secret Key').fill('wrongwrongwrong1');
+    await keysForm.getByRole('button', { name: 'Save' }).click();
+    await keysForm.getByText('Alpaca refuses these keys').waitFor();
     await shot('03-alpaca');
-    await keysForm.getByLabel('Clé secrète (Secret Key)').fill(ALPACA.secret);
-    await keysForm.getByRole('button', { name: 'Enregistrer' }).click();
-    await keysForm.getByText('Active').waitFor();
+    await keysForm.getByLabel('Secret Key').fill(ALPACA.secret);
+    await keysForm.getByRole('button', { name: 'Save' }).click();
+    await keysForm.getByText('On', { exact: true }).waitFor();
     expect(await page.content()).not.toContain(ALPACA.secret);
     // Given, nothing left to skip.
-    expect(await alpaca.getByRole('button', { name: 'Plus tard' }).count()).toBe(0);
-    await alpaca.getByRole('button', { name: 'Continuer' }).click();
+    expect(await alpaca.getByRole('button', { name: 'Later' }).count()).toBe(0);
+    await alpaca.getByRole('button', { name: 'Continue' }).click();
 
     // The broker: the Simulation picked, open with the keys; the real account left to the account menu.
-    const broker = step('Ton courtier');
+    const broker = step('Your broker');
     await broker.waitFor();
-    await broker.getByRole('radio', { name: /^Compte démo/, checked: true }).waitFor();
-    expect(await broker.getByRole('radio', { name: /^Compte réel/ }).isDisabled()).toBe(true);
+    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
+    expect(await broker.getByRole('radio', { name: /^Live account/ }).isDisabled()).toBe(true);
     await broker.getByRole('radio', { name: /^Simulation/ }).click();
     await broker.getByRole('radio', { name: /^Simulation/, checked: true }).waitFor();
     await shot('04-broker');
-    await broker.getByRole('button', { name: 'Continuer' }).click();
+    await broker.getByRole('button', { name: 'Continue' }).click();
 
-    // The limits: the risk of a trade brought down to 0.5 %, kept with its reason.
-    const limits = step('Tes limites de risque');
-    await limits.getByLabel('Risque de ce trade').fill('0,5');
+    // The limits: the risk of a trade brought down to 0.5%, kept with its reason.
+    const limits = step('Your risk limits');
+    await limits.getByLabel('Risk on this trade').fill('0.5');
     await shot('05-limits');
-    await limits.getByRole('button', { name: 'Continuer' }).click();
-    const data = step('Données et Hermes');
+    await limits.getByRole('button', { name: 'Continue' }).click();
+    const data = step('Data and Hermes');
     await data.waitFor();
     const config = (await (await page.request.get(`${url}${API.limits}`)).json()) as LimitConfig;
     expect(config.limits.TRADE_RISK_PCT).toBe(0.5);
 
     // The sources: Eulerpool's key left for later, Alpaca's given at its own step.
-    await data.getByRole('form', { name: 'Fondamentaux (Eulerpool)' }).waitFor();
-    expect(await data.getByRole('form', { name: 'Alpaca : cours US et news' }).count()).toBe(0);
-    await data.getByText('Pas encore relié').waitFor();
+    await data.getByRole('form', { name: 'Fundamentals (Eulerpool)' }).waitFor();
+    expect(await data.getByRole('form', { name: 'Alpaca: US prices and news' }).count()).toBe(0);
+    await data.getByText('Not connected yet').waitFor();
     await shot('06-data');
-    await data.getByRole('button', { name: 'Continuer' }).click();
+    await data.getByRole('button', { name: 'Continue' }).click();
 
     // The summary, then the desk.
-    const ready = step('C’est prêt, Ada.');
+    const ready = step('All set, Ada.');
     await ready.getByText('Simulation').waitFor();
-    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0,5 %', 'Actives', 'Désactivés', 'Pas encore relié']);
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Simulation', '0.5%', 'On', 'Off', 'Not connected yet']);
     await shot('07-ready');
     const onboarding = (method: string) => page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === method);
     // The summary's own PUT (step ready) may still be on its way under load: the one awaited is the last step's.
     const done = page.waitForResponse((answer) => answer.url().endsWith(`${API.prefs}/onboarding`) && answer.request().method() === 'PUT' && (answer.request().postDataJSON() as { step?: string } | null)?.step === 'done');
-    await ready.getByRole('button', { name: 'Ouvrir le poste' }).click();
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
-    expect(await page.getByRole('dialog', { name: 'Mise en route du poste' }).count()).toBe(0);
+    await ready.getByRole('button', { name: 'Open the desk' }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    expect(await page.getByRole('dialog', { name: 'Desk setup' }).count()).toBe(0);
     expect((await done).request().postDataJSON()).toEqual({ step: 'done' });
 
     // Done for good, kept by the engine: a reload opens the desk.
     const read = onboarding('GET');
     await page.reload();
     await read;
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await shot('08-desk');
-    expect(await page.getByRole('dialog', { name: 'Mise en route du poste' }).count()).toBe(0);
+    expect(await page.getByRole('dialog', { name: 'Desk setup' }).count()).toBe(0);
 
-    // The fundamental analysis without Eulerpool's key: in the menu, saying what it needs, leading to Réglages › Données.
-    await page.getByRole('button', { name: 'Demander à Hermes' }).click();
-    await page.getByRole('button', { name: /Choisir ce que le bouton envoie/ }).click();
-    const fundamental = page.getByRole('menuitemradio', { name: /Analyse fondamentale/ });
-    await fundamental.getByText('Demande la clé gratuite d’Eulerpool : Réglages › Données').waitFor();
+    // The fundamental analysis without Eulerpool's key: in the menu, saying what it needs, leading to Settings › Data.
+    await page.getByRole('button', { name: 'Ask Hermes' }).click();
+    await page.getByRole('button', { name: /Choose what the button sends/ }).click();
+    const fundamental = page.getByRole('menuitemradio', { name: /Fundamental analysis/ });
+    await fundamental.getByText('Needs the free Eulerpool key: Settings › Data').waitFor();
     await shot('09-fundamental-locked');
     await fundamental.click();
-    const settings = page.getByRole('form', { name: 'Fondamentaux (Eulerpool)' });
+    const settings = page.getByRole('form', { name: 'Fundamentals (Eulerpool)' });
     await settings.waitFor();
     await expect.poll(() => settings.evaluate((form) => form.getBoundingClientRect().top < window.innerHeight), { timeout: 3_000 }).toBe(true);
     await shot('10-settings-data');
-    await settings.getByLabel('Clé d’API').fill(EULERPOOL);
-    await settings.getByRole('button', { name: 'Enregistrer' }).click();
-    await settings.getByText('Active').waitFor();
+    await settings.getByLabel('API key').fill(EULERPOOL);
+    await settings.getByRole('button', { name: 'Save' }).click();
+    await settings.getByText('On', { exact: true }).waitFor();
     // Back on the chart, the analysis is there to pick.
-    await page.getByRole('radio', { name: 'Graphique' }).click();
-    const bubble = page.getByRole('button', { name: 'Demander à Hermes' });
+    await page.getByRole('radio', { name: 'Chart' }).click();
+    const bubble = page.getByRole('button', { name: 'Ask Hermes' });
     if ((await bubble.getAttribute('aria-expanded')) !== 'true') await bubble.click();
-    await page.getByRole('button', { name: /Choisir ce que le bouton envoie/ }).click();
-    await page.getByRole('menuitemradio', { name: /Analyse fondamentale/ }).getByText('Valorisation, croissance, marges, risques').waitFor();
-    await page.getByRole('menuitemradio', { name: /Analyse fondamentale/ }).click();
+    await page.getByRole('button', { name: /Choose what the button sends/ }).click();
+    await page.getByRole('menuitemradio', { name: /Fundamental analysis/ }).getByText('Valuation, growth, margins, risks').waitFor();
+    await page.getByRole('menuitemradio', { name: /Fundamental analysis/ }).click();
 
     // Another browser: the account exists, it asks for the password, nothing else.
     const other = await browser.newContext({ viewport: VIEWPORT, ...TRADER_BROWSER });
     const stranger = await other.newPage();
     await stranger.goto(url);
-    await stranger.getByRole('button', { name: 'Ouvrir le poste' }).waitFor();
-    expect(await stranger.getByRole('region', { name: 'Bienvenue' }).count()).toBe(0);
-    expect((await stranger.request.post(`${url}${API.setup}`, { data: { name: 'Eve', password: 'un mot de passe' } })).status()).toBe(409);
+    await stranger.getByRole('button', { name: 'Open the desk' }).waitFor();
+    expect(await stranger.getByRole('region', { name: 'Welcome' }).count()).toBe(0);
+    expect((await stranger.request.post(`${url}${API.setup}`, { data: { name: 'Eve', password: 'a password' } })).status()).toBe(409);
     await other.close();
   });
 });

@@ -12,7 +12,7 @@ import { createBarFeed } from './bar-feed.ts';
 import { registerCustomIndicators } from './custom-indicators.ts';
 import { registerDrawingOverlays } from './drawing-overlays.ts';
 import { registerPositionOverlay } from './position-overlay.ts';
-import { chartOptions, registerFrenchLocale } from './theme.ts';
+import { chartOptions } from './theme.ts';
 import { registerThinRects } from './thin-rects.ts';
 import { registerVolumeBars } from './volume-bars.ts';
 
@@ -61,7 +61,6 @@ export function useKlineChart(
       .catch(() => undefined)
       .then(() => {
         if (disposed) return;
-        registerFrenchLocale();
         registerThinRects();
         registerPositionOverlay();
         registerAccountLineOverlay();

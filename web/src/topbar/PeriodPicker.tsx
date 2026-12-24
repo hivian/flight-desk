@@ -3,7 +3,7 @@ import type { Period } from '../../../shared/schemas.ts';
 import { byLength, isPreset, presetUnder } from '../../../shared/periods.ts';
 import { Cross, Dialog, Menu, StarIcon } from '../ui.tsx';
 import { parsePeriod, periodFamilies, periodShort, periodTitle, typedExamples } from './periods.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const MENU_ID = 'period-menu';
 
@@ -36,7 +36,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
   return (
     <div className={`flex items-center ${fits && !alone ? 'min-w-0 flex-1' : ''}`}>
       {!alone && (
-        <div role="radiogroup" aria-label={t('Unité de temps')} className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
+        <div role="radiogroup" aria-label="Timeframe" className={`flex items-center ${fits ? 'min-w-0 flex-1' : ''}`}>
           {shown.map((p) => {
             const selected = p === period;
             return (
@@ -60,7 +60,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
       )}
       <Menu
         id={MENU_ID}
-        label={alone ? t('Unité de temps : {period}', { period: periodTitle(period) }) : t('Toutes les unités de temps')}
+        label={alone ? t('Timeframe: {period}', { period: periodTitle(period) }) : 'All timeframes'}
         button={
           <>
             {alone && <span className="tabular-nums">{periodShort(period)}</span>}
@@ -78,7 +78,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
             onClick={() => setAsking(true)}
             className="touch border-b border-rule px-2 pt-1 pb-2 text-left text-ink-2 hover:bg-raised hover:text-ink"
           >
-            {t('Autre…')}
+            Custom…
           </button>
           {periodFamilies([...favorites, period]).map((family) => (
             <div key={family.label} role="group" aria-label={family.label}>
@@ -100,8 +100,8 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
                       <button
                         type="button"
                         aria-pressed={favorite}
-                        aria-label={favorite ? t('Retirer {period} de la barre', { period: periodTitle(p) }) : t('Épingler {period} dans la barre', { period: periodTitle(p) })}
-                        title={favorite ? t('Retirer de la barre') : t('Épingler dans la barre')}
+                        aria-label={favorite ? t('Remove {period} from the bar', { period: periodTitle(p) }) : t('Pin {period} to the bar', { period: periodTitle(p) })}
+                        title={favorite ? 'Remove from the bar' : 'Pin to the bar'}
                         onClick={() => toggleFavorite(p)}
                         className={`touch grid place-items-center px-2 py-1.5 ${favorite ? 'text-warning' : 'text-muted hover:text-ink'}`}
                       >
@@ -110,8 +110,8 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
                     ) : (
                       <button
                         type="button"
-                        aria-label={t('Retirer {period} de la liste', { period: periodTitle(p) })}
-                        title={t('Retirer de la liste')}
+                        aria-label={t('Remove {period} from the list', { period: periodTitle(p) })}
+                        title="Remove from the list"
                         onClick={() => remove(p)}
                         className="touch grid place-items-center px-2 py-1.5 text-muted hover:text-ink"
                       >
@@ -123,7 +123,7 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
               })}
             </div>
           ))}
-          <p className="px-2 text-2xs text-muted max-desk:hidden">{t('Astuce : tape 5, 45 ou J sur le graphique.')}</p>
+          <p className="px-2 text-2xs text-muted max-desk:hidden">Tip: type 5, 45 or D on the chart.</p>
         </div>
       </Menu>
       <PeriodPrompt
@@ -138,10 +138,10 @@ export function PeriodPicker({ period, favorites, onChange, onFavorites, fits }:
   );
 }
 
-// Any interval, typed: opened by a digit on the chart or from the menu. Entrée applies it once it names a unit.
+// Any interval, typed: opened by a digit on the chart or from the menu. Enter applies it once it names a unit.
 export function PeriodPrompt({ typed, onChange, onClose }: { typed: string | null; onChange: (period: Period) => void; onClose: () => void }) {
   return (
-    <Dialog open={typed !== null} label={t("Changer d'unité de temps")} onClose={onClose} className="mt-[30vh] w-80">
+    <Dialog open={typed !== null} label="Change timeframe" onClose={onClose} className="mt-[30vh] w-80">
       {typed !== null && <Prompt typed={typed} onChange={onChange} onClose={onClose} />}
     </Dialog>
   );
@@ -162,7 +162,7 @@ function Prompt({ typed, onChange, onClose }: { typed: string; onChange: (period
     >
       <input
         autoFocus
-        aria-label={t('Unité de temps')}
+        aria-label="Timeframe"
         placeholder={typedExamples()}
         value={text}
         onChange={(event) => setText(event.target.value)}
@@ -172,12 +172,12 @@ function Prompt({ typed, onChange, onClose }: { typed: string; onChange: (period
       {period ? (
         <>
           <span className="text-ink-2">{periodTitle(period)}</span>
-          <button type="submit" aria-label={t('Appliquer')} className="touch rounded-control border border-rule px-1.5 text-2xs text-muted hover:bg-raised hover:text-ink">
+          <button type="submit" aria-label="Apply" className="touch rounded-control border border-rule px-1.5 text-2xs text-muted hover:bg-raised hover:text-ink">
             ↵
           </button>
         </>
       ) : (
-        text.trim() !== '' && <span className="text-2xs text-muted">{t('Unité de temps non valable')}</span>
+        text.trim() !== '' && <span className="text-2xs text-muted">Not a valid timeframe</span>
       )}
     </form>
   );

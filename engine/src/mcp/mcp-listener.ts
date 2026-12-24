@@ -11,20 +11,13 @@ import { registerChartTools, type ChartDesk } from './chart-tools.ts';
 import { registerDeskTools, type DeskReader } from './desk-tools.ts';
 import { registerLabTools, type LabDesk } from './lab-tools.ts';
 import { registerVoiceTools, type VoiceDesk } from './voice-tools.ts';
-import { t, language } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const BEARER = /^Bearer (.+)$/;
 const SERVER_INFO = { name: 'flight-desk', version: '1.0.0' };
 const INSTRUCTIONS =
-  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself.";
+  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Write to the trader in English. Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself.";
 const LAB_INSTRUCTIONS = ' The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.';
-
-// The desk's language, for a client that reads a server's instructions. Hermes does not show them to his model: he
-// reads it in the tools' answers (`language` in get_account and get_analysis_request).
-const LANGUAGE_NOTE = {
-  fr: "The desk is in French: write to the trader in French, with tu, a decimal comma and a space before %, € and $.",
-  en: 'The desk is in English: write to the trader in English.',
-} as const;
 
 type ListenerDeps = {
   desk: DeskReader;
@@ -64,7 +57,7 @@ export function createMcpListener({ desk, analysis, lab, chart, voice, onRunEnde
     const path = new URL(req.url ?? '/', 'http://desk').pathname;
     if (path !== MCP_PATH && path !== RUN_ENDED_PATH) return send(res, 404, 'Not found');
     const token = BEARER.exec(req.headers.authorization ?? '')?.[1];
-    if (!token || !tokenMatches(token)) return send(res, 401, t('Jeton MCP refusé.'));
+    if (!token || !tokenMatches(token)) return send(res, 401, 'MCP token refused.');
     status = { ...status, lastCallAt: now() };
     if (path === RUN_ENDED_PATH) {
       const ended = RunEnded.safeParse(await json(req).catch(() => null));
@@ -73,7 +66,7 @@ export function createMcpListener({ desk, analysis, lab, chart, voice, onRunEnde
       res.writeHead(204).end();
       return;
     }
-    const mcp = new McpServer(SERVER_INFO, { instructions: `${INSTRUCTIONS}${lab ? LAB_INSTRUCTIONS : ''} ${LANGUAGE_NOTE[language()]}` });
+    const mcp = new McpServer(SERVER_INFO, { instructions: `${INSTRUCTIONS}${lab ? LAB_INSTRUCTIONS : ''}` });
     registerDeskTools(mcp, desk);
     if (analysis) registerAnalysisTools(mcp, analysis);
     if (lab) registerLabTools(mcp, lab);
@@ -103,17 +96,17 @@ export function createMcpListener({ desk, analysis, lab, chart, voice, onRunEnde
     if (server && enabled && tokenSet() && bound?.host === host && bound.port === port) return status;
     await shut();
     if (!enabled || !tokenSet()) {
-      status = { ...status, state: 'off', error: enabled ? t('Génère un jeton pour ouvrir la connexion.') : null };
+      status = { ...status, state: 'off', error: enabled ? 'Generate a token to open the connection.' : null };
       return status;
     }
     const next = createServer((req, res) => {
       handle(req, res).catch((failure: unknown) => {
         onError(failure);
-        if (!res.headersSent) send(res, 500, t('Erreur interne du serveur MCP.'));
+        if (!res.headersSent) send(res, 500, 'Internal MCP server error.');
       });
     });
     status = await new Promise<McpStatus>((resolve) => {
-      next.once('error', (failure) => resolve({ ...status, state: 'error', error: t('Écoute impossible sur {host}:{port} : {error}', { host, port, error: failure.message }) }));
+      next.once('error', (failure) => resolve({ ...status, state: 'error', error: t('Cannot listen on {host}:{port}: {error}', { host, port, error: failure.message }) }));
       next.listen(port, host, () => resolve({ ...status, state: 'listening', error: null }));
     });
     if (status.state === 'listening') {

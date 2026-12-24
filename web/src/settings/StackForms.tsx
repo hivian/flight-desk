@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
 import { errorText, getJson, putJson } from '../api.ts';
 import { Source } from './DataSourcesForm.tsx';
@@ -36,16 +36,16 @@ export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
   return (
     <Source
-      title={t('Compte démo IBKR (paper trading)')}
-      adds={t('Les identifiants de ton compte démo, jamais ceux du compte réel. IB Gateway s’y connecte seul, en une minute ou deux, puis chaque jour. Au compte réel, tu te connectes toi-même dans la fenêtre d’IB Gateway, depuis le menu du compte.')}
-      free={status.ibkr.login ? t('Identifiant : {login}', { login: status.ibkr.login }) : undefined}
+      title="IBKR paper account"
+      adds="The login of your paper account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day. You log in to the live account yourself, in IB Gateway’s window, from the account menu."
+      free={status.ibkr.login ? t('Username: {login}', { login: status.ibkr.login }) : undefined}
       configured={status.ibkr.configured}
       state={null}
       fields={[
-        { name: 'login', label: t('Identifiant'), shown: true },
-        { name: 'password', label: t('Mot de passe'), asTyped: true },
+        { name: 'login', label: 'Username', shown: true },
+        { name: 'password', label: 'Password', asTyped: true },
       ]}
-      changeLabel={t('Changer')}
+      changeLabel="Change"
       onSave={(values) => send(API.stackIbkr, { login: values.login!, password: values.password! })}
       onFail={ignore}
     />
@@ -57,43 +57,43 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
   const { hermes } = status;
   let state: string | null = null;
-  if (hermes.state === 'applying') state = t('Hermes redémarre, quelques minutes…');
-  else if (hermes.state === 'failed') state = t('Échec');
+  if (hermes.state === 'applying') state = 'Hermes is restarting, a few minutes…';
+  else if (hermes.state === 'failed') state = 'Failed';
   return (
     <div className="grid gap-3">
       <div className="grid gap-4 desk:grid-cols-2">
         <Source
-          title={t('Clé API Claude')}
-          adds={t('Claude fait réfléchir Hermes. L’usage est facturé par Anthropic à ton compte. Hermes redémarre ensuite, en quelques minutes.')}
-          free={hermes.otherModel ? t('Modèle actuel : {model}', { model: hermes.otherModel }) : undefined}
+          title="Claude API key"
+          adds="Claude does Hermes’ thinking. Anthropic bills what he uses to your account. Hermes then restarts, which takes a few minutes."
+          free={hermes.otherModel ? t('Current model: {model}', { model: hermes.otherModel }) : undefined}
           where={ANTHROPIC_KEYS}
           note={
             <>
-              {t('Abonné Claude Max, Ultra ou Team ?')}{' '}
+              On a Claude Max, Ultra or Team plan?{' '}
               <a href={PLAN_CREDITS} target="_blank" rel="noreferrer" className="text-set underline">
-                {t('Active tes crédits API du mois')}
+                Claim your monthly API credits
               </a>
             </>
           }
           configured={hermes.configured}
           state={state}
-          fields={[{ name: 'key', label: t('Clé d’API') }]}
+          fields={[{ name: 'key', label: 'API key' }]}
           onSave={(values) => send(API.stackHermes, { anthropicKey: values.key! })}
           onFail={ignore}
         />
         <Source
-          title={t('Discord (facultatif)')}
-          adds={t('Hermes poste ses analyses et ses propositions dans un salon Discord, et tu peux lui écrire là-bas. Les alertes se règlent dans Notifications.')}
+          title="Discord (optional)"
+          adds="Hermes posts his analyses and proposals in a Discord channel, and you can write to him there. Alerts are set under Notifications."
           where={`${HERMES_GUIDE}#discord`}
-          whereLabel={t('Créer le bot')}
+          whereLabel="Create the bot"
           configured={hermes.discord}
           state={null}
           fields={[
-            { name: 'token', label: t('Jeton du bot') },
-            { name: 'users', label: t('Ton identifiant Discord (plusieurs : séparés par des virgules)'), shown: true },
-            { name: 'channel', label: t('Identifiant du salon'), shown: true },
+            { name: 'token', label: 'Bot token' },
+            { name: 'users', label: 'Your Discord user ID (separate several with commas)', shown: true },
+            { name: 'channel', label: 'Channel ID', shown: true },
           ]}
-          changeLabel={t('Changer')}
+          changeLabel="Change"
           onSave={(values) => send(API.stackHermes, { discord: { token: values.token!, users: values.users!, channel: values.channel! } })}
           onRemove={() => send(API.stackHermes, { discord: null })}
           onFail={ignore}

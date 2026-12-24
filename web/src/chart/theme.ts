@@ -1,12 +1,11 @@
 import {
-  registerLocale,
   utils,
   type Chart,
   type DeepPartial,
   type OverlayFigure,
   type Styles,
 } from 'klinecharts';
-import { BROWSER_TIME_ZONE, dateFormat, formatNumberText, locale, type DateFormat } from '../format.ts';
+import { BROWSER_TIME_ZONE, dateFormat, formatNumberText, LOCALE, type DateFormat } from '../format.ts';
 import { withAlpha, type Tokens } from '../tokens.ts';
 import { DEFAULT_WIDTH, SERIES_COLORS } from './indicator-catalog.ts';
 
@@ -30,32 +29,11 @@ function formatChartDate({ timestamp, template, type }: { timestamp: number; tem
   return (axisFormat ?? (template.includes('HH') ? FULL_DATE_TIME : FULL_DATE)).format(timestamp);
 }
 
-export function registerFrenchLocale(): void {
-  registerLocale('fr-FR', {
-    time: 'Heure ',
-    open: 'O ',
-    high: 'H ',
-    low: 'B ',
-    close: 'C ',
-    volume: 'Vol. ',
-    change: 'Var. ',
-    turnover: 'Montant ',
-    second: 's',
-    minute: 'min',
-    hour: 'h',
-    day: 'j',
-    week: 'sem.',
-    month: 'mois',
-    year: 'an',
-  });
-}
-
 // The washes of the chart: the area under the line, a pane separator grabbed, a drawing's fill.
 const ALPHA = { area: 0.16, separatorActive: 0.15, drawingFill: 0.06 };
 
 export const chartOptions = (tokens: Tokens) => ({
-  // klinecharts has English built in; French is registered above.
-  locale: locale(),
+  locale: LOCALE,
   timezone: BROWSER_TIME_ZONE,
   styles: chartStyles(tokens),
   formatter: { formatDate: formatChartDate },

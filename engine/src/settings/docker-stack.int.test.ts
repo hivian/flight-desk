@@ -105,10 +105,10 @@ describe('the desk run by Docker Compose', () => {
     await checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => new Response('{}')));
     expect(asked[0]![0]).toBe('https://api.anthropic.com/v1/models?limit=1');
     expect(asked[0]![1].headers).toMatchObject({ authorization: 'Bearer sk-ant-api03-abcdefghij' });
-    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => new Response('{}', { status: 401 })))).rejects.toThrow('refuse cette clé');
-    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 })))).rejects.toThrow('529, clé non vérifiée : Overloaded');
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => new Response('{}', { status: 401 })))).rejects.toThrow('Anthropic refuses this key: check that it is copied whole, and neither expired nor deleted.');
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Response.json({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }, { status: 529 })))).rejects.toThrow('529, key not checked: Overloaded');
     const unscoped = { type: 'error', error: { type: 'invalid_request_error', message: 'This API key is not scoped to a workspace, so this request must include the anthropic-workspace-id header.' } };
-    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Response.json(unscoped, { status: 400 })))).rejects.toThrow('toute l’organisation');
+    await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Response.json(unscoped, { status: 400 })))).rejects.toThrow('the whole organization');
     await expect(checkAnthropicKey('sk-ant-api03-abcdefghij', answering(() => Promise.reject(new Error('no network'))))).rejects.toThrow('no network');
   });
 

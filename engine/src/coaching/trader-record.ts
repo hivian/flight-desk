@@ -9,7 +9,7 @@ import type { RulesStore } from './rules-store.ts';
 // The trader's record as Hermes has it in front of him at each exchange, for his objection before a trade to come from
 // the trader's own facts: the rules he adopted, his last reviews, his mistakes, his orders past a limit, his day. Counts,
 // R and percents only, never an amount; written for Hermes alone, in English as his prompts are, the reviews' lines
-// and the trader's names in the desk's language.
+// and the trader's names.
 export type RecordSources = {
   trades: () => TradeSummary[];
   account: () => Account;
@@ -80,13 +80,13 @@ export function traderRecord({ trades, account, limits, ordersSince, coaching, r
     `${tradesToday} of the ${TRADES_PER_DAY} trades a day his limit allows`,
     `${counted(closedToday.length, 'trade')} closed, ${closedToday.filter((trade) => trade.pnl < 0).length} lost`,
     ...(last ? [`the last loss ${ago(at - last.closedAt)} ago, on ${last.symbol}${last.r === null ? '' : `, ${signed(last.r)} R`}`] : []),
-    ...(Number.isFinite(dayPct) ? [`the day at ${signed(dayPct)} % of the account, his limit -${DAY_LOSS_PCT} %`] : []),
+    ...(Number.isFinite(dayPct) ? [`the day at ${signed(dayPct)}% of the account, his limit -${DAY_LOSS_PCT}%`] : []),
   ];
 
   return [
     'His record on this account, kept by the desk:',
     adopted.length > 0
-      ? `Rules he adopted: ${adopted.map((rule) => `« ${hidden(rule.text)} »${rule.judged > 0 ? ` (broken on ${rule.broken} of ${counted(rule.judged, 'trade')} judged)` : ''}`).join(' | ')}`
+      ? `Rules he adopted: ${adopted.map((rule) => `"${hidden(rule.text)}"${rule.judged > 0 ? ` (broken on ${rule.broken} of ${counted(rule.judged, 'trade')} judged)` : ''}`).join(' | ')}`
       : 'He has adopted no rule.',
     ...(weekly.length > 0 ? ['Weekly reviews, the latest first (title / main error / what to work on):', ...weekly.map((note) => `- ${hidden(reviewTold(note))}`)] : ['No weekly review yet.']),
     ...month.map((note) => `Month's review: ${hidden(reviewTold(note))}`),

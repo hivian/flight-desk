@@ -3,9 +3,8 @@ import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
-import { t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
-import { LANGUAGE_STORAGE_KEY } from '../../web/src/language.ts';
 import { mantraRead } from '../../engine/src/browser-fixtures.ts';
 import { fakeSimulation } from '../../engine/src/testing/fake-alpaca.ts';
 import { openDatabase } from '../../engine/src/db/database.ts';
@@ -19,7 +18,7 @@ import { buildServer } from '../../engine/src/server.ts';
 import { createDeskVoice } from '../../engine/src/voice/desk-voice.ts';
 import { FIRST_LIST } from '../../engine/src/watchlist/watchlists-store.ts';
 import { VERSION as CHART_PREFS_VERSION } from '../../web/src/chart/chart-prefs-migrations.ts';
-import { caption, endCard, labelDemoPrices, launch, PROFILE, say, SHOWCASE_LANG, toMp4, VIEWPORT, VOLUME_BARS } from './capture.ts';
+import { caption, endCard, labelDemoPrices, launch, PROFILE, toMp4, VIEWPORT, VOLUME_BARS } from './capture.ts';
 import { SHOWCASE_LIST } from './seed.ts';
 
 // The desk driven by voice, as a silent film and a picture: the bar listens, shows the words heard, Hermes thinks, then
@@ -58,7 +57,7 @@ const pcm16 = (samples: Float32Array) => Buffer.from(Int16Array.from(samples, (s
 // The seconds a sentence takes aloud.
 const aloud = (words: string) => Math.max(3, words.split(/\s+/).length / 2.6);
 // His words as a subtitle, the film being silent.
-const showSaid = (page: Page, words: string, on = true) => (on ? caption(page, say(`Hermes : « ${words} »`, `Hermes: “${words}”`), true) : Promise.resolve());
+const showSaid = (page: Page, words: string, on = true) => (on ? caption(page, `Hermes: “${words}”`, true) : Promise.resolve());
 
 type Bar = { time: number; high: number; low: number; close: number };
 // The analysis Hermes records minutes after he is asked, as the analyst would: the reading in the desk's shape, its
@@ -66,7 +65,7 @@ type Bar = { time: number; high: number; low: number; close: number };
 // fall's highs, its low) and the break he waits for.
 function analysisOf(bars: readonly Bar[], level: number) {
   const cents = (value: number) => Math.round(value * 100) / 100;
-  const shown = (value: number) => (Number.isInteger(value) ? String(value) : say(value.toFixed(2).replace('.', ','), value.toFixed(2)));
+  const shown = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(2));
   const highest = (from: number, to: number) => bars.slice(from, to).reduce((top, bar) => (bar.high > top.high ? bar : top));
   // The fall's last top, then the lower high its bounce stalled at: twice the risk away, the target.
   const top = highest(-66, -46);
@@ -81,26 +80,7 @@ function analysisOf(bars: readonly Bar[], level: number) {
   const named = (price: number, text: string, textPosition = 'above') => ({ tool: 'horizontalStraightLine' as const, points: [at(bars.at(-1)!, price)], style: { text, textAlign: 'left', textPosition } });
   // A zone, from the fall's top on.
   const zone = (high: number, below: number, text: string) => ({ tool: 'rect' as const, points: [at(top, high), at(bars.at(-1)!, below)], style: { extend: 'right', text, textAlign: 'left', textBaseline: 'middle' } });
-  const analysis = say(
-    [
-      `Nvidia baisse encore en 15 minutes : plus hauts plus bas, plus bas plus bas. Pas d’achat pour l’instant : le rebond n’est vrai qu’au-dessus de ${l}.`,
-      '## En bref',
-      `- La baisse depuis ${hi} est intacte : chaque rebond a calé sous les sommets descendants.`,
-      `- Le plus bas à ${lo} est la dernière défense.`,
-      `- Au-dessus de ${l}, la route s’ouvre vers ${tp}.`,
-      '## Niveaux',
-      `- ${tp} — zone des vendeurs, premier objectif`,
-      `- ${l} — cassure : rebond confirmé, entrée`,
-      `- ${lo} — le plus bas, invalidation`,
-      '## Scénarios',
-      `- Haussier : cassure de ${l}, le rebond file vers ${tp}.`,
-      `- Baissier : sous ${lo}, la baisse continue.`,
-      '## À surveiller',
-      `- La cassure elle-même : une mèche au-dessus de ${l} peut retomber aussitôt. Le stop et la taille sont là pour ça.`,
-      '## Détail',
-      `Sommets descendants ${hi} puis ${tp}, plus bas à ${lo}. Entrée ${l}, stop ${shown(stop)}, objectif ${tp}.`,
-    ].join('\n'),
-    [
+  const analysis = [
       `Nvidia is still falling on the 15-minute chart: lower highs, lower lows. No long yet: the bounce is real only above ${l}.`,
       '## In short',
       `- The fall from ${hi} is intact: every bounce has stalled under the falling highs.`,
@@ -117,17 +97,16 @@ function analysisOf(bars: readonly Bar[], level: number) {
       `- The break itself: a wick above ${l} can fall straight back. The stop and the size are there for that.`,
       '## Detail',
       `Falling highs ${hi} then ${tp}, lows down to ${lo}. Entry ${l}, stop ${shown(stop)}, target ${tp}.`,
-    ].join('\n'),
-  );
+    ].join('\n');
   return {
     analysis,
     bias: 'haussier' as const,
-    plan: { entry: level, stop, target, invalidation: say(`Sous ${lo}.`, `Under ${lo}.`) },
+    plan: { entry: level, stop, target, invalidation: `Under ${lo}.` },
     drawings: [
-      { tool: 'segment' as const, points: [at(lower, lower.high), at(bounce, bounce.high)], style: { text: say('Sommets descendants', 'Falling highs'), textAlign: 'center', textPosition: 'above' } },
-      zone(target, cents(target - 1.4), say('Vendeurs', 'Sellers')),
-      zone(cents(low + 0.9), low, say('Dernière défense', 'Last line of defence')),
-      named(level, say('Cassure : rebond confirmé', 'The break: the bounce confirmed')),
+      { tool: 'segment' as const, points: [at(lower, lower.high), at(bounce, bounce.high)], style: { text: 'Falling highs', textAlign: 'center', textPosition: 'above' } },
+      zone(target, cents(target - 1.4), 'Sellers'),
+      zone(cents(low + 0.9), low, 'Last line of defence'),
+      named(level, 'The break: the bounce confirmed'),
     ],
   };
 }
@@ -145,7 +124,7 @@ export async function voiceFilm(
   out: string,
   { takes, level: named, captions = true }: VoiceOptions = {},
 ): Promise<{ file: string; start: number; scene: number; marks: { said: number; answered: number }[]; landed: number }> {
-  if (!existsSync(join(WEB_ROOT, 'index.html'))) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+  if (!existsSync(join(WEB_ROOT, 'index.html'))) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
   mkdirSync(out, { recursive: true });
   // The Simulation the demo engine runs on, on the fake Alpaca's generated prices: its quotes move, the watchlist's with
   // them.
@@ -191,16 +170,13 @@ export async function voiceFilm(
 
   // What the trader says, what the engine heard of it, what Hermes does on the desk and says back. His first answer is
   // to the trader's feeling, not to the chart alone.
-  const firstAnswer = say(
-    `Voilà Nvidia. Ça, c’est la peur de rater le mouvement : il fait encore des plus bas plus bas, rien n’a tourné. Laisse-le te donner raison d’abord, une cassure de ${level}.`,
-    `Here's Nvidia. That's the fear of missing out talking: it's still making lower lows, nothing has turned. Let it prove you right first, a break back above ${level}.`,
-  );
+  const firstAnswer = `Here's Nvidia. That's the fear of missing out talking: it's still making lower lows, nothing has turned. Let it prove you right first, a break back above ${level}.`;
   // An analysis takes the analyst minutes: he says it is launched, and the desk tells the trader when it is in.
-  const secondAnswer = say('C’est lancé : une analyse complète de Nvidia, dans ma fenêtre d’ici quelques minutes.', 'On it: a full analysis of Nvidia, in my window in a few minutes.');
+  const secondAnswer = 'On it: a full analysis of Nvidia, in my window in a few minutes.';
   const turns = [
     {
       speech: 3.4,
-      heard: say('Nvidia avec le RSI. Je sens que ça va rebondir, je veux pas le rater', 'Nvidia with the RSI. I feel it’s about to bounce, I don’t want to miss it'),
+      heard: 'Nvidia with the RSI. I feel it’s about to bounce, I don’t want to miss it',
       answer: aloud(firstAnswer),
       act: async (page: Page) => {
         await tools.call('show_on_desk', { symbol: 'NVDA', period: '15m' });
@@ -210,7 +186,7 @@ export async function voiceFilm(
     },
     {
       speech: 2.6,
-      heard: say('T’as raison. Fais-moi ton analyse complète', 'You’re right. Give me your full analysis'),
+      heard: 'You’re right. Give me your full analysis',
       answer: aloud(secondAnswer),
       act: async (page: Page) => {
         await tools.call('request_analysis', { symbol: 'NVDA', period: '15m', kind: 'standard' });
@@ -225,13 +201,12 @@ export async function voiceFilm(
     // The WebM starts with the page: the turns' marks count from here.
     const born = Date.now();
     const marks: { said: number; answered: number }[] = [];
-    page.on('pageerror', (failure) => console.error('Erreur de la page :', failure.message));
+    page.on('pageerror', (failure) => console.error('Page error:', failure.message));
     await mantraRead(page);
     await labelDemoPrices(page);
     await page.addInitScript(
-      ([themeKey, languageKey, lang, rate]) => {
+      ([themeKey, rate]) => {
         localStorage.setItem(themeKey, 'dark');
-        localStorage.setItem(languageKey, lang);
         // The microphone: a stream the showcase speaks into, when it says so.
         const mic = new AudioContext({ sampleRate: rate });
         const into = mic.createMediaStreamDestination();
@@ -249,9 +224,8 @@ export async function voiceFilm(
             }),
         });
       },
-      [THEME_STORAGE_KEY, LANGUAGE_STORAGE_KEY, SHOWCASE_LANG, MIC_RATE] as const,
+      [THEME_STORAGE_KEY, MIC_RATE] as const,
     );
-    await page.request.put(new URL(`/api/prefs/language`, url).href, { data: JSON.stringify(SHOWCASE_LANG), headers: { 'content-type': 'application/json' } });
     // The demo's volumes are even: its strong and weak bars told apart from half and one and a half times the average.
     const volume = { ...VOLUME_BARS, params: [20, 30, 0, 1.5, 0.55] };
     await page.request.put(new URL('/api/prefs/chart', url).href, { data: JSON.stringify({ version: CHART_PREFS_VERSION, period: '15m', indicators: [PROFILE, volume] }), headers: { 'content-type': 'application/json' } });
@@ -270,19 +244,19 @@ export async function voiceFilm(
     });
     const opened = Date.now();
     await page.goto(url, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: t('Achat'), exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     const start = (Date.now() - opened) / 1000;
     await page.waitForTimeout(SETTLE_MS);
     await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
 
-    await show(page, say('⌘E, et tu parles à ton desk', '⌘E, and talk to your desk'));
+    await show(page, '⌘E, and talk to your desk');
     await page.waitForTimeout(1_500);
     await page.keyboard.press('ControlOrMeta+e');
     const status = page.locator('[role=status][data-session]');
     for (const [i, each] of turns.entries()) {
       // The turn ends on the key (the voice's default): after Hermes answers, the bar waits for it to listen again.
       if (i > 0) await page.keyboard.press('ControlOrMeta+e');
-      await status.getByText(t('Hermes écoute')).waitFor();
+      await status.getByText('Hermes is listening').waitFor();
       await page.waitForTimeout(800);
       const said = takes?.[i]?.said ?? { samples: voiceLike(each.speech, MIC_RATE, 150), rate: MIC_RATE };
       marks.push({ said: (Date.now() - born) / 1000, answered: NaN });
@@ -293,35 +267,35 @@ export async function voiceFilm(
       // The microphone's last block in, then the key sends the sentence.
       await page.waitForTimeout(300);
       await page.keyboard.press('ControlOrMeta+e');
-      await status.getByText(t('Hermes parle')).waitFor({ timeout: 15_000 });
+      await status.getByText('Hermes is speaking').waitFor({ timeout: 15_000 });
       await each.act(page);
-      await status.getByText(t('Hermes attend')).waitFor({ timeout: 15_000 });
+      await status.getByText('Hermes is waiting').waitFor({ timeout: 15_000 });
       await show(page, null);
       voice.end(session);
     }
     // Minutes later, as the analyst answers: his levels land on the chart, the banner tells it, his window opens on it.
-    await show(page, say('Quelques minutes plus tard', 'A few minutes later'));
+    await show(page, 'A few minutes later');
     await page.waitForTimeout(2_000);
     const answer = analysisOf(await broker.bars('NVDA', '15m'), level);
     const recorded = await tools.call('record_chart_analysis', { id: desk.analyses.pending()[0]!.id, ...answer });
-    if ('error' in recorded) throw new Error(`Analyse refusée : ${String(recorded.error)}`);
+    if ('error' in recorded) throw new Error(`Analysis refused: ${String(recorded.error)}`);
     const landed = (Date.now() - born) / 1000;
     await show(page, null);
     await page.waitForTimeout(2_000);
-    await page.getByRole('button', { name: t('Ouvrir l’analyse de {symbol} sur le graphique', { symbol: 'NVDA' }) }).click();
-    await page.getByText(t('Niveaux'), { exact: true }).waitFor();
+    await page.getByRole('button', { name: t('Open the analysis of {symbol} on the chart', { symbol: 'NVDA' }) }).click();
+    await page.getByText('Levels', { exact: true }).waitFor();
     await page.mouse.move(VIEWPORT.width - 10, VIEWPORT.height - 10);
     await page.waitForTimeout(2_500);
     // The README's picture: his levels on the chart, his reading in his window.
     await page.screenshot({ path: join(out, `${STILL}.png`) });
     await page.waitForTimeout(3_000);
-    await show(page, say('Il lit le graphique. Et toi.', 'He reads the chart. And you.'));
+    await show(page, 'He reads the chart. And you.');
     await page.waitForTimeout(2_500);
     await show(page, null);
     const scene = (Date.now() - opened) / 1000;
     await endCard(page, {
       title: 'Flight Desk',
-      tagline: say('Parle à ton desk de trading', 'Talk to your trading desk'),
+      tagline: 'Talk to your trading desk',
       link: 'github.com/hivian/flight-desk',
     });
     await page.waitForTimeout(4_000);
@@ -344,7 +318,7 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
   const browser = await launch();
   try {
     const { file, start } = await voiceFilm(browser, out);
-    console.log(`Prêt dans ${out} : ${toMp4(file, start)} et ${STILL}.png`);
+    console.log(`Ready in ${out}: ${toMp4(file, start)} and ${STILL}.png`);
   } finally {
     await browser.close();
   }

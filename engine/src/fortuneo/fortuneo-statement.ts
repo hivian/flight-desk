@@ -2,7 +2,7 @@ import type { FortuneoFile, FortuneoPosition, FortuneoReport, FortuneoStats, For
 import { formatMoney } from '../../../shared/format.ts';
 import { DAY_MS } from '../../../shared/time.ts';
 import { sum } from '../../../shared/numbers.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // Fortuneo exports a PEA as two CSV files, semicolon-separated, numbers with a comma or a point, dates as dd/MM/yyyy:
 //   the stock operations: libellé;Opération;Place;Date;Qté;Prix d'éxé;Montant brut;Courtage;Montant net;Devise
@@ -454,13 +454,13 @@ export function fortuneoReport(stored: readonly StoredFile[], broker: StatementB
   const cut = broker === 'fortuneo' ? files.filter((f) => (f.kind === 'titres' || f.kind === 'cash') && f.parsed.titres.length + f.parsed.cash.length === EXPORT_CAP) : [];
   const stillCut = cut.filter((f) => !files.some((other) => other !== f && other.kind === f.kind && (lastDay(other) ?? '') > (lastDay(f) ?? '')));
   const warnings = [
-    ...stillCut.map((f) => t("{name} : {cap} lignes exactement, Fortuneo coupe sans doute l'export là. Exporte la suite par périodes plus courtes, elles peuvent se chevaucher.", { name: f.file.name, cap: EXPORT_CAP })),
+    ...stillCut.map((f) => t('{name}: exactly {cap} rows, Fortuneo probably cuts the export there. Export the rest over shorter periods, they may overlap.', { name: f.file.name, cap: EXPORT_CAP })),
     ...(broker === 'fortuneo' && statementBalance !== null && cashNow !== null && Math.abs(statementBalance - cashNow) > CASH_TOLERANCE
-      ? [t('Relevé espèces incomplet : son solde ({balance}) ne correspond pas aux versements et aux opérations sur titres ({expected}). Versements et espèces restent incertains tant qu’il manque des lignes.', { balance: formatMoney(statementBalance, CURRENCY), expected: formatMoney(cashNow, CURRENCY) })]
+      ? [t('Cash statement incomplete: its balance ({balance}) does not match the deposits and securities operations ({expected}). Deposits and cash stay uncertain until the whole statement is imported.', { balance: formatMoney(statementBalance, CURRENCY), expected: formatMoney(cashNow, CURRENCY) })]
       : []),
-    ...(unmatched > 0 ? [t('{count} vente sans achat connu : relevé titres incomplet ?', { count: unmatched })] : []),
-    ...[...ignored].filter(([label]) => !isSecuritiesOperation(label)).map(([label, n]) => t('{n} × « {label} » : opération non comptée.', { n, label })),
-    ...files.filter((f) => f.kind === 'unknown').map((f) => t('{name} : pas un relevé {broker}.', { name: f.file.name, broker: BROKER_NAME[broker] })),
+    ...(unmatched > 0 ? [t('{count} sales without a known purchase: securities statement incomplete?', { count: unmatched })] : []),
+    ...[...ignored].filter(([label]) => !isSecuritiesOperation(label)).map(([label, n]) => t('{n} × “{label}”: operation not counted.', { n, label })),
+    ...files.filter((f) => f.kind === 'unknown').map((f) => t('{name}: not a {broker} statement.', { name: f.file.name, broker: BROKER_NAME[broker] })),
   ];
   const all = [...ops.map((o) => o.date), ...cash.map((c) => c.date)];
   return {

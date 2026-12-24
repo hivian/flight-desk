@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import { language, setLanguage } from '../../../shared/i18n.ts';
 import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
@@ -53,20 +52,5 @@ describe('preferences through the routes', () => {
     expect((await app.inject({ method: 'PUT', url: `${API.prefs}/screens`, payload: [5], headers: { 'if-match': weak } })).statusCode).toBe(204);
     // Without a tag (a first write, an older page): taken as before.
     expect((await app.inject({ method: 'PUT', url: `${API.prefs}/screens`, payload: [4] })).statusCode).toBe(204);
-  });
-
-  it('switches the engine to the language kept as a preference, and refuses an unknown one', async () => {
-    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists: openDatabase(':memory:') });
-    const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
-    closers.push(() => app.close());
-    closers.push(() => setLanguage('fr'));
-
-    expect((await app.inject(`${API.prefs}/chart`)).json()).toEqual({ error: 'Aucune préférence sous ce nom.' });
-    expect((await app.inject({ method: 'PUT', url: `${API.prefs}/language`, headers: { 'content-type': 'application/json' }, payload: '"de"' })).statusCode).toBe(400);
-    expect(language()).toBe('fr');
-    expect((await app.inject({ method: 'PUT', url: `${API.prefs}/language`, headers: { 'content-type': 'application/json' }, payload: '"en"' })).statusCode).toBe(204);
-    expect(language()).toBe('en');
-    expect((await app.inject(`${API.prefs}/chart`)).json()).toEqual({ error: 'No preference under this name.' });
-    expect((await app.inject(`${API.prefs}/language`)).json()).toBe('en');
   });
 });

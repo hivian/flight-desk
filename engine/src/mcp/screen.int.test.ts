@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { setLanguage } from '../../../shared/i18n.ts';
 import type { Bar, ChartSession, ChartView, Drawing, NewsItem, Period } from '../../../shared/schemas.ts';
 import { DAY_MS } from '../../../shared/time.ts';
 import { IbkrDouble } from '../testing/ibkr-double.ts';
@@ -23,7 +22,7 @@ class WatchedGateway extends IbkrDouble {
   override async bars(symbol: string, period: Period, to?: number, session?: ChartSession): Promise<Bar[]> {
     this.sessions.push(session);
     this.symbols.push(symbol);
-    if (this.refuse) throw new Error('IBKR ne répond pas');
+    if (this.refuse) throw new Error('IBKR does not answer');
     return (await super.bars(symbol, period, to, session)).filter((bar) => bar.time >= (this.startsAt.get(symbol) ?? 0));
   }
 }
@@ -56,13 +55,13 @@ describe('the screen Hermes reads', () => {
     // The trader's level, one he hid in the object tree, one from a set; Hermes' levels of two answered analyses.
     desk.drawings.save(drawing('mine', 190, { text: 'Support' }), SIMULATED_NOW);
     desk.drawings.save(drawing('hidden', 170, { hidden: true }), SIMULATED_NOW);
-    const set = desk.drawingSets.save({ id: 'set-1', name: 'Elliott haussier · AAPL', symbol: 'AAPL', lastPrice: null, drawings: [] }, SIMULATED_NOW);
+    const set = desk.drawingSets.save({ id: 'set-1', name: 'Elliott bullish · AAPL', symbol: 'AAPL', lastPrice: null, drawings: [] }, SIMULATED_NOW);
     desk.drawings.save(drawing('from-set', 200, { set: set.id }), SIMULATED_NOW);
-    const asked = { symbol: 'AAPL', period: '1D' as const, kind: 'chat' as const, question: 'Et alors ?', indicators: [], visible: null, session: 'regular' as const };
+    const asked = { symbol: 'AAPL', period: '1D' as const, kind: 'chat' as const, question: 'And then?', indicators: [], visible: null, session: 'regular' as const };
     const older = desk.analyses.create(asked, SIMULATED_NOW - 2 * DAY_MS);
-    desk.analyses.record(older.id, { answer: 'Ancienne.', bias: 'neutre', chosenIndicators: [], drawingIds: ['older-level'], plan: null }, SIMULATED_NOW - 2 * DAY_MS);
+    desk.analyses.record(older.id, { answer: 'Former.', bias: 'neutre', chosenIndicators: [], drawingIds: ['older-level'], plan: null }, SIMULATED_NOW - 2 * DAY_MS);
     const last = desk.analyses.create(asked, SIMULATED_NOW - DAY_MS);
-    desk.analyses.record(last.id, { answer: 'Récente.', bias: 'haussier', chosenIndicators: [], drawingIds: ['last-level'], plan: null }, SIMULATED_NOW - DAY_MS);
+    desk.analyses.record(last.id, { answer: 'Recent.', bias: 'haussier', chosenIndicators: [], drawingIds: ['last-level'], plan: null }, SIMULATED_NOW - DAY_MS);
     desk.drawings.save(drawing('older-level', 180), SIMULATED_NOW);
     desk.drawings.save(drawing('last-level', 185), SIMULATED_NOW);
     // One he drew as he spoke.
@@ -82,7 +81,7 @@ describe('the screen Hermes reads', () => {
     expect(screen.drawings).toMatchObject({ available: true, hidden: 2 });
     if (!screen.drawings.available) return;
     expect(screen.drawings.items.map((d) => [d.id, d.author])).toEqual([['mine', 'trader'], ['from-set', 'trader'], ['last-level', 'hermes'], ['spoken', 'hermes']]);
-    expect(screen.drawings.items[1]).toMatchObject({ set: 'Elliott haussier · AAPL' });
+    expect(screen.drawings.items[1]).toMatchObject({ set: 'Elliott bullish · AAPL' });
     // The analysis picked on the page shows its levels instead.
     const picked = await desk.screen({ ...view, shownAnalysis: older.id });
     expect(picked.drawings.available && picked.drawings.items.map((d) => d.id)).toEqual(['mine', 'from-set', 'older-level', 'spoken']);
@@ -96,12 +95,12 @@ describe('the screen Hermes reads', () => {
     // The voice's context: told from the same screen, short.
     const context = screenContext(screen);
     expect(context).toContain('AAPL on 1D, regular hours, range in view from');
-    expect(context).toContain('answer in spoken French, with tu');
+    expect(context).toContain('Answer in spoken English.');
     expect(context).toMatch(/RSI\(14, 14\): RSI [\d.]+, [\d.]+, [\d.]+/);
     expect(context).toMatch(/MA\(20, 50\): \S+ 20 [\d.]+, [\d.]+, [\d.]+; \S+ 50 /);
-    expect(context).toContain('- horizontalRayLine by the trader « Support »: 190 at');
+    expect(context).toContain('- horizontalRayLine by the trader "Support": 190 at');
     expect(context).toContain('- horizontalRayLine by you: 185 at');
-    expect(context).toContain('(set Elliott haussier · AAPL)');
+    expect(context).toContain('(set Elliott bullish · AAPL)');
     expect(context).toContain('and 2 hidden, which the trader does not see');
     expect(context).toContain('Position on AAPL (paper account): {"symbol":"AAPL"');
     expect(context).toContain('SIM-AAPL-STOP');
@@ -115,41 +114,35 @@ describe('the screen Hermes reads', () => {
     const voiced = await desk.screen({ ...view, shownAnalysis: last.id }, 120);
     expect(voiced.bars.available && voiced.bars.rows).toHaveLength(120);
     expect(screenContext(voiced).split('\n').filter((line) => /^\d{4}-\d{2}-\d{2} /.test(line))).toHaveLength(30);
-    setLanguage('en');
-    try {
-      expect(screenContext(screen)).toContain('answer in spoken English');
-    } finally {
-      setLanguage('fr');
-    }
   });
 
   it('says what it cannot read, part by part: no news key, a stock outside the US, the bars refused', async () => {
     const { desk, gateway, view } = await deskOn();
     const noKey = await desk.screen(view);
-    expect(noKey.news).toMatchObject({ available: false, source: 'Alpaca (Benzinga headlines)', reason: expect.stringContaining('Pas de clé Alpaca') });
-    expect(screenContext(noKey)).toMatch(/News: not available \(Pas de clé Alpaca.*\)\. You do not see them/);
+    expect(noKey.news).toMatchObject({ available: false, source: 'Alpaca (Benzinga headlines)', reason: expect.stringContaining('No Alpaca key') });
+    expect(screenContext(noKey)).toMatch(/News: not available \(No Alpaca key.*\)\. You do not see them/);
 
     // A European stock: refused by its contract's currency before any request (one left behind could fail unheard).
     const stockNews = vi.fn((_symbol: string, from: number) => read([], from));
     const airbus = await deskOn({ stockNews });
     const european = await airbus.desk.screen({ ...airbus.view, symbol: 'AIR' });
-    expect(european.news).toMatchObject({ available: false, reason: expect.stringContaining('actions américaines') });
+    expect(european.news).toMatchObject({ available: false, reason: expect.stringContaining('US stocks') });
     expect(stockNews).not.toHaveBeenCalled();
     // A US stock a scan found and not yet followed is read by its listing's currency; one the desk does not know, not.
     await airbus.desk.scanner.run('MOST_ACTIVE', 'US');
     expect(airbus.gateway.instruments().some((i) => i.symbol === 'TSLA')).toBe(false);
     expect((await airbus.desk.screen({ ...airbus.view, symbol: 'TSLA' })).news).toMatchObject({ available: true });
     expect(stockNews).toHaveBeenCalledWith('TSLA', expect.any(Number), expect.any(Number));
-    expect((await airbus.desk.screen({ ...airbus.view, symbol: 'ZZZZ' })).news).toMatchObject({ available: false, reason: expect.stringContaining('Pas de news pour ZZZZ') });
+    expect((await airbus.desk.screen({ ...airbus.view, symbol: 'ZZZZ' })).news).toMatchObject({ available: false, reason: expect.stringContaining('No news for ZZZZ') });
 
     gateway.refuse = true;
     const refused = await desk.screen(view);
-    expect(refused.bars).toMatchObject({ available: false, source: "the desk's broker, regular hours", reason: 'IBKR ne répond pas' });
-    expect(refused.indicators).toMatchObject({ available: false, reason: 'IBKR ne répond pas' });
+    expect(refused.bars).toMatchObject({ available: false, source: "the desk's broker, regular hours", reason: 'IBKR does not answer' });
+    expect(refused.indicators).toMatchObject({ available: false, reason: 'IBKR does not answer' });
     // The others stand.
     expect(refused.drawings.available && refused.position.available && refused.alerts.available).toBe(true);
     const context = screenContext(refused);
-    expect(context).toContain('Bars: not available (IBKR ne répond pas)');
+    expect(context).toContain('Bars: not available (IBKR does not answer)');
     expect(context).toContain('Indicators: not available');
     expect(context).toContain('Position on AAPL');
   });

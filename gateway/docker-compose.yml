@@ -76,7 +76,7 @@ services:
       TWS_USERID: ""
       TRADING_MODE: live
       # An hour after the paper one: the restart needs an authenticated session, and at 08:30 the gateway was still
-      # reconnecting after IBKR's reset (19 Nov. 2026, stuck on « Restart in progress »).
+      # reconnecting after IBKR's reset (19 Nov. 2026, stuck on "Restart in progress").
       AUTO_RESTART_TIME: ${LIVE_AUTO_RESTART_TIME:-09:00 AM}
       VNC_SERVER_PASSWORD_FILE: /run/secrets/vnc_password
     secrets:

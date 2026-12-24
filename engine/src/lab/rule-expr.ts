@@ -40,7 +40,7 @@ function tokenize(text: string): string[] {
     const match = TOKEN.exec(text);
     if (!match || match[0].trim() === '') {
       if (text.slice(at).trim() === '') break;
-      throw new Error(`Caractère inattendu à la position ${at + 1} : « ${text.slice(at, at + 10).trim()} ».`);
+      throw new Error(`Unexpected character at position ${at + 1}: "${text.slice(at, at + 10).trim()}".`);
     }
     tokens.push(match[1] ?? match[2] ?? match[3]!);
   }
@@ -55,14 +55,14 @@ export function parseExpr(text: string): Expr {
   const lower = () => tokens[i]?.toLowerCase();
   const take = (expected?: string) => {
     const token = tokens[i];
-    if (token === undefined || (expected !== undefined && token !== expected)) throw new Error(`« ${expected ?? 'une valeur'} » attendu${token === undefined ? ' en fin d’expression' : ` au lieu de « ${token} »`}.`);
+    if (token === undefined || (expected !== undefined && token !== expected)) throw new Error(`Expected ${expected ? `"${expected}"` : 'a value'}${token === undefined ? ' at the end of the expression' : ` instead of "${token}"`}.`);
     i++;
     return token;
   };
   const integer = (what: string, max: number) => {
     const token = take();
     const n = Number(token);
-    if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`${what} : un entier de 1 à ${max}, pas « ${token} ».`);
+    if (!Number.isInteger(n) || n < 1 || n > max) throw new Error(`${what}: a whole number from 1 to ${max}, not "${token}".`);
     return n;
   };
 
@@ -117,7 +117,7 @@ export function parseExpr(text: string): Expr {
   }
   function atom(): Expr {
     const token = peek();
-    if (token === undefined) throw new Error('Expression incomplète.');
+    if (token === undefined) throw new Error('Incomplete expression.');
     if (token === '(') {
       i++;
       const inner = or();
@@ -141,30 +141,30 @@ export function parseExpr(text: string): Expr {
     } else if ((FUNCTIONS as readonly string[]).includes(name.toUpperCase())) {
       const fn = name.toUpperCase() as Fn;
       take('(');
-      const period = integer(`La période de ${fn}`, MAX_PERIOD);
+      const period = integer(`The period of ${fn}`, MAX_PERIOD);
       let field = DEFAULT_FIELD[fn];
       if (peek() === ',') {
-        if (!TAKES_FIELD.has(fn)) throw new Error(`${fn} ne prend que sa période.`);
+        if (!TAKES_FIELD.has(fn)) throw new Error(`${fn} takes its period only.`);
         i++;
         const given = take().toLowerCase();
-        if (!(FIELDS as readonly string[]).includes(given)) throw new Error(`Champ inconnu « ${given} » : ${FIELDS.join(', ')}.`);
+        if (!(FIELDS as readonly string[]).includes(given)) throw new Error(`Unknown field "${given}": ${FIELDS.join(', ')}.`);
         field = given as Field;
       }
       take(')');
       series = { bench, fn, field, period, back: 0 };
     } else {
-      throw new Error(`Nom inconnu « ${name} ». Champs : ${FIELDS.join(', ')} ; fonctions : ${FUNCTIONS.join(', ')} ; et, ou, non : and, or, not.`);
+      throw new Error(`Unknown name "${name}". Fields: ${FIELDS.join(', ')}; functions: ${FUNCTIONS.join(', ')}; logic: and, or, not.`);
     }
     if (peek() === '[') {
       i++;
-      series = { ...series, back: integer('Le décalage entre crochets', MAX_BACK) };
+      series = { ...series, back: integer('The offset in brackets', MAX_BACK) };
       take(']');
     }
     return { k: 'series', s: series };
   }
 
   const expr = or();
-  if (i < tokens.length) throw new Error(`Suite inattendue : « ${tokens.slice(i).join(' ')} ».`);
+  if (i < tokens.length) throw new Error(`Unexpected text after the expression: "${tokens.slice(i).join(' ')}".`);
   return expr;
 }
 
@@ -184,7 +184,7 @@ export function kindOf(expr: Expr): 'bool' | 'num' {
 export function checkKinds(expr: Expr): void {
   const need = (e: Expr, kind: 'bool' | 'num') => {
     checkKinds(e);
-    if (kindOf(e) !== kind) throw new Error(kind === 'bool' ? 'and, or et not joignent des conditions, pas des nombres.' : 'Une comparaison ou un calcul porte sur des nombres, pas sur des conditions.');
+    if (kindOf(e) !== kind) throw new Error(kind === 'bool' ? 'and, or and not join conditions, not numbers.' : 'A comparison or a calculation takes numbers, not conditions.');
   };
   switch (expr.k) {
     case 'neg':

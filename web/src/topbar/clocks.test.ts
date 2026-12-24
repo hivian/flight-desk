@@ -19,12 +19,12 @@ describe('market clocks', () => {
   });
 
   it('trades the US night over midnight, from Sunday evening to Friday morning', () => {
-    expect(sessionNow(NEW_YORK, ny(3, 59))?.name).toBe('nuit');
-    expect(sessionNow(NEW_YORK, ny(4))?.name).toBe('pré-marché');
+    expect(sessionNow(NEW_YORK, ny(3, 59))?.name).toBe('overnight');
+    expect(sessionNow(NEW_YORK, ny(4))?.name).toBe('pre-market');
     expect(state(NEW_YORK, ny(20, 59))).toBe('closed');
-    expect(sessionNow(NEW_YORK, ny(21))?.name).toBe('nuit');
+    expect(sessionNow(NEW_YORK, ny(21))?.name).toBe('overnight');
     // Sunday 15 November, 21:00 and 20:59 in New York (02:00 and 01:59 UTC on Monday).
-    expect(sessionNow(NEW_YORK, Date.UTC(2026, 10, 16, 2))?.name).toBe('nuit');
+    expect(sessionNow(NEW_YORK, Date.UTC(2026, 10, 16, 2))?.name).toBe('overnight');
     expect(state(NEW_YORK, Date.UTC(2026, 10, 16, 1, 59))).toBe('closed');
     // Friday 20 November at 21:00, Saturday 21 at 02:00 in New York: the week is over.
     expect(state(NEW_YORK, Date.UTC(2026, 10, 21, 2))).toBe('closed');
@@ -32,9 +32,9 @@ describe('market clocks', () => {
   });
 
   it('closes Hong Kong for its lunch', () => {
-    expect(sessionNow(HONG_KONG, hk(9, 10))?.name).toBe('pré-ouverture');
+    expect(sessionNow(HONG_KONG, hk(9, 10))?.name).toBe('pre-open');
     expect(state(HONG_KONG, hk(11, 59))).toBe('regular');
     expect(state(HONG_KONG, hk(12, 30))).toBe('closed');
-    expect(sessionNow(HONG_KONG, hk(14))?.name).toBe('après-midi');
+    expect(sessionNow(HONG_KONG, hk(14))?.name).toBe('afternoon');
   });
 });

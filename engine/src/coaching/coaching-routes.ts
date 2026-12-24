@@ -4,7 +4,7 @@ import { JournalSeen, RuleDecision, RuleInput } from '../../../shared/schemas.ts
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { Desk } from '../desk.ts';
 import { createPushFeed, parsed, type LiveFeed } from '../http.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const NOTES_SHOWN = 50;
 
@@ -36,8 +36,8 @@ export function registerCoachingRoutes(app: FastifyInstance, { coaching, rules, 
     const body = parsed(RuleDecision, request.body, reply);
     if (!body) return reply;
     const result = rules.decide(request.params.id, body.status, now());
-    if (result.kind === 'missing') return reply.code(404).send({ error: t('Règle introuvable.') });
-    if (result.kind === 'refused') return reply.code(409).send({ error: t('Une règle {status} ne peut plus changer ainsi.', { status: RULE_STATUS_COPY[result.from] }) });
+    if (result.kind === 'missing') return reply.code(404).send({ error: 'Rule not found.' });
+    if (result.kind === 'refused') return reply.code(409).send({ error: t('A {status} rule can no longer change this way.', { status: RULE_STATUS_COPY[result.from] }) });
     return rules.all();
   });
   return readFeed.feed;

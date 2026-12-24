@@ -87,10 +87,10 @@ describe('a microphone the browser does not give', () => {
   };
 
   it('is told plainly: refused, missing, taken by another application, or why else', () => {
-    expect(micFailure(new DOMException('', 'NotAllowedError'))).toBe('Micro refusé : autorise-le pour le poste dans le navigateur.');
-    expect(micFailure(new DOMException('', 'NotFoundError'))).toBe('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
-    expect(micFailure(new DOMException('', 'NotReadableError'))).toBe('Une autre application utilise le micro : ferme-la, puis recommence.');
-    expect(micFailure(new Error('boom'))).toBe('Pas de micro utilisable : boom');
+    expect(micFailure(new DOMException('', 'NotAllowedError'))).toBe('Microphone blocked: allow it for the desk in the browser.');
+    expect(micFailure(new DOMException('', 'NotFoundError'))).toBe('No microphone found: plug one in, or choose it in the browser.');
+    expect(micFailure(new DOMException('', 'NotReadableError'))).toBe('Another application is using the microphone: close it, then try again.');
+    expect(micFailure(new Error('boom'))).toBe('No usable microphone: boom');
   });
 
   it('is never asked for on a page in plain HTTP, which has none, and says so', () => {
@@ -100,7 +100,7 @@ describe('a microphone the browser does not give', () => {
     const { result } = renderHook(() => useVoice(view));
     act(() => result.current.talk());
     expect(result.current.state).toBe('off');
-    expect(result.current.error).toBe('Pas de micro en HTTP : ouvre le poste en HTTPS, ou sur localhost.');
+    expect(result.current.error).toBe('No microphone over HTTP: open the desk over HTTPS, or on localhost.');
     expect(audio).not.toHaveBeenCalled();
   });
 
@@ -111,6 +111,6 @@ describe('a microphone the browser does not give', () => {
     const { result } = renderHook(() => useVoice(view));
     await act(async () => result.current.talk());
     expect(result.current.state).toBe('off');
-    expect(result.current.error).toBe('Micro refusé : autorise-le pour le poste dans le navigateur.');
+    expect(result.current.error).toBe('Microphone blocked: allow it for the desk in the browser.');
   });
 });

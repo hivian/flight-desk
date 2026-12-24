@@ -7,7 +7,7 @@ import { labTradeDetail, type DetailInput, type Planned } from './trade-detail.t
 const day = (d: number) => Date.UTC(2024, 2, d);
 const TICK = 0.01;
 const decision = (extra: Partial<LabDecision> = {}): LabDecision => ({
-  thesis: 'Repli sur la moyenne 20', invalidation: 'Clôture sous 95', setup: 'Pullback', strategyVersion: 2, riskPct: 1,
+  thesis: 'Pullback to the 20-day average', invalidation: 'Close below 95', setup: 'Pullback', strategyVersion: 2, riskPct: 1,
   checks: [{ kind: 'TRADE_RISK_PCT', measured: 0.98, limit: 1, state: 'near' }], ...extra,
 });
 const leg = (bracket: string, role: LabOrder['role'], orderType: LabOrder['orderType'], price: number | null, qty: number, placedAt: number, extra: Partial<LabOrder> = {}): LabOrder => ({
@@ -33,7 +33,7 @@ const detail = (c: Case) => {
     runDone: c.runDone ?? false,
     navAt: (time) => (time === day(1) ? 10_200 : null),
     lastClose: (time) => (time === day(1) ? 99.5 : null),
-    turnAt: (clock) => ({ n: clock === day(7) ? 4 : 0, summary: 'Momentum perdu', notes: ['Je clôture avant le rapport.'] }),
+    turnAt: (clock) => ({ n: clock === day(7) ? 4 : 0, summary: 'Momentum lost', notes: ['I close before the report.'] }),
   };
   return labTradeDetail(input);
 };
@@ -87,7 +87,7 @@ describe('a lab trade in full', () => {
     // At the market, the tick of slippage is always charged; a limit at its price, none.
     expect(result.steps.filter((step) => step.kind === 'fill').map((step) => step.slippage)).toEqual([0, TICK, 0, TICK]);
     expect(result.exit).toBe('closed');
-    expect(result.closeTurn).toEqual({ n: 4, summary: 'Momentum perdu', notes: ['Je clôture avant le rapport.'] });
+    expect(result.closeTurn).toEqual({ n: 4, summary: 'Momentum lost', notes: ['I close before the report.'] });
     expect(result.plan?.reference).toBe(50);
   });
 

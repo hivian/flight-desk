@@ -16,13 +16,13 @@ describe('the price alert window', () => {
     render(<AlertEdit alert={ALERT} tickOf={tickOf} onSave={onSave} onRemove={() => undefined} onClose={() => undefined} />);
     const condition = screen.getByLabelText<HTMLSelectElement>('Condition');
     expect(condition.value).toBe('');
-    expect([...condition.options].map((option) => option.text)).toEqual(['Au franchissement', 'À la clôture 5 min', 'À la clôture 15 min', 'À la clôture 30 min', 'À la clôture 1 h', 'À la clôture 2 h', 'À la clôture 4 h', 'À la clôture 1 jour']);
-    fireEvent.click(screen.getByLabelText('À chaque franchissement'));
-    expect(screen.getByText('Au plus une fois toutes les 15 min.')).toBeTruthy();
+    expect([...condition.options].map((option) => option.text)).toEqual(['On crossing', 'On the 5 min close', 'On the 15 min close', 'On the 30 min close', 'On the 1 h close', 'On the 2 h close', 'On the 4 h close', 'On the 1 day close']);
+    fireEvent.click(screen.getByLabelText('Every crossing'));
+    expect(screen.getByText('At most once every 15 min.')).toBeTruthy();
     // On a close, one crossing a bar at most: no pause to say.
     fireEvent.change(condition, { target: { value: '1h' } });
-    expect(screen.queryByText('Au plus une fois toutes les 15 min.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    expect(screen.queryByText('At most once every 15 min.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave).toHaveBeenCalledWith(155, { note: '', repeat: true, closeUnit: '1h' });
   });
 
@@ -32,7 +32,7 @@ describe('the price alert window', () => {
     const condition = screen.getByLabelText<HTMLSelectElement>('Condition');
     expect(condition.value).toBe('1D');
     fireEvent.change(condition, { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave).toHaveBeenCalledWith(155, { note: '', repeat: false, closeUnit: null });
   });
 });

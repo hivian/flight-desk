@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { type Instrument, type Quote, type SymbolMatch, type WatchlistsState } from '../../../shared/schemas.ts';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import { deleteJson, errorText, getJson, patchJson, postJson, putJson, listen } from '../api.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const listUrl = (id: string) => `${API.watchlists}/${encodeURIComponent(id)}`;
 const itemsUrl = (id: string) => `${listUrl(id)}/items`;
@@ -28,7 +28,7 @@ export function useWatchlists(onInstruments: (instruments: Instrument[]) => void
     );
 
   useEffect(() => {
-    getJson<WatchlistsState>(API.watchlists).then(setState, (failure: unknown) => setError(t('Watchlists non chargées : {error}', { error: errorText(failure) })));
+    getJson<WatchlistsState>(API.watchlists).then(setState, (failure: unknown) => setError(t('Watchlists not loaded: {error}', { error: errorText(failure) })));
   }, []);
 
   return {

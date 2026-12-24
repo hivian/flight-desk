@@ -76,7 +76,7 @@ afterEach(() => {
 describe('the news tab', () => {
   it('lists the headlines with their age, one story told once, and keeps one category or the stocks held', () => {
     render(<Desk held={['NVDA']} mine={['AAPL']} />);
-    expect(screen.getByText('Connexion aux news…')).toBeTruthy();
+    expect(screen.getByText('Connecting to the news…')).toBeTruthy();
     send([
       item(0, 'Nvidia Raises Its Quarterly Dividend Sharply', { symbols: ['NVDA'] }),
       item(5, 'Nvidia Sharply Raises Its Quarterly Dividend', { symbols: ['NVDA'] }),
@@ -84,16 +84,16 @@ describe('the news tab', () => {
       item(3000, 'Oil Falls As Supply Grows', { category: 'macro' }),
     ]);
     expect(headlines()).toEqual(['Nvidia Raises Its Quarterly Dividend Sharply', 'Apple Opens A New Campus In Texas', 'Oil Falls As Supply Grows']);
-    expect(screen.getByTitle('Même news reprise dans la demi-heure').textContent).toBe('+1 similaire');
-    expect(['à l’instant', '2 h', '2 j'].map((age) => screen.getByText(age).textContent)).toEqual(['à l’instant', '2 h', '2 j']);
-    expect(screen.getByTitle('En position').textContent).toBe('NVDA');
-    expect(screen.getByTitle('Dans tes watchlists').textContent).toBe('AAPL');
+    expect(screen.getByTitle('Same news repeated within the half hour').textContent).toBe('+1 similar');
+    expect(['just now', '2 h', '2 d'].map((age) => screen.getByText(age).textContent)).toEqual(['just now', '2 h', '2 d']);
+    expect(screen.getByTitle('In position').textContent).toBe('NVDA');
+    expect(screen.getByTitle('In your watchlists').textContent).toBe('AAPL');
 
     fireEvent.click(screen.getByRole('button', { name: 'Macro' }));
     expect(headlines()).toEqual(['Oil Falls As Supply Grows']);
-    fireEvent.click(screen.getByRole('button', { name: 'Mes positions' }));
-    expect(screen.getByText('Aucune news sur tes positions en cours.')).toBeTruthy();
-    fireEvent.click(screen.getByTitle('Retirer le filtre'));
+    fireEvent.click(screen.getByRole('button', { name: 'My positions' }));
+    expect(screen.getByText('No news on your open positions.')).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Remove the filter'));
     expect(headlines()).toEqual(['Nvidia Raises Its Quarterly Dividend Sharply']);
   });
 
@@ -113,7 +113,7 @@ describe('the news tab', () => {
   it('rings and notifies for a critical headline once turned on, not for the ones already there nor an ordinary one', async () => {
     render(<Desk held={['NVDA']} />);
     send([item(3, 'Fed Leaves Interest Rates Unchanged At 4.25%-4.50%')]);
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Muet' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Muted' })));
     expect(FakeNotification.requestPermission).toHaveBeenCalledTimes(1);
     // The sound tried at once, for the trader to know it.
     expect(tones).toHaveLength(2);
@@ -137,7 +137,7 @@ describe('the news tab', () => {
     expect(open).toHaveBeenCalledWith(next.url, '_blank', 'noopener');
 
     // Turned off: silent, and off at the next visit too.
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Son' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Sound' })));
     act(() => void vi.advanceTimersByTime(61_000));
     send([item(92, 'ECB Cuts Rates By 25 Basis Points'), next, CPI]);
     expect(notified).toHaveLength(2);
@@ -146,13 +146,13 @@ describe('the news tab', () => {
 
   it('says why the stream is cut, and what turns the tab on without keys', () => {
     render(<Desk />);
-    send([], 'offline', 'Alpaca a répondu 403.');
-    expect(screen.getByText('Hors ligne')).toBeTruthy();
-    expect(screen.getByText('Alpaca a répondu 403.')).toBeTruthy();
-    expect(screen.getByText('En attente des premières news.')).toBeTruthy();
+    send([], 'offline', 'Alpaca answered 403.');
+    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(screen.getByText('Alpaca answered 403.')).toBeTruthy();
+    expect(screen.getByText('Waiting for the first news.')).toBeTruthy();
     send([], 'off');
-    expect(screen.getByText(/News coupées/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Ajouter la clé Alpaca/ })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Muet' })).toBeNull();
+    expect(screen.getByText(/News off: they need a free Alpaca key\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add the Alpaca key in Settings › Data/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Muted' })).toBeNull();
   });
 });

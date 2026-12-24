@@ -62,13 +62,13 @@ describe('draw_on_chart', () => {
       symbol: 'AIR',
       drawings: [
         { tool: 'horizontalStraightLine', points: [{ time: '2026-11-02', price: 148 }] },
-        { tool: 'segment', points: [{ time: '2026-10-01', price: 140 }, { time: '2026-11-02 16:00', price: 152 }], text: 'tendance' },
+        { tool: 'segment', points: [{ time: '2026-10-01', price: 140 }, { time: '2026-11-02 16:00', price: 152 }], text: 'trend' },
       ],
     });
     expect(result.drawn).toHaveLength(2);
     expect(drawings.map((drawing) => drawing.tool)).toEqual(['horizontalStraightLine', 'segment']);
     expect(drawings[1]!.points[1]).toEqual({ timestamp: NOW, value: 152 });
-    expect(drawings[1]!.text).toBe('tendance');
+    expect(drawings[1]!.text).toBe('trend');
     expect(onDrawings).toHaveBeenCalledWith('AIR');
   });
 
@@ -81,7 +81,7 @@ describe('draw_on_chart', () => {
         { tool: 'segment', points: [{ time: '2026-10-01', price: 140 }] },
       ],
     });
-    expect(result.error).toContain('Tracé 2');
+    expect(result.error).toContain('Drawing 2');
     expect(drawings).toHaveLength(0);
     expect(onDrawings).not.toHaveBeenCalled();
   });
@@ -124,9 +124,9 @@ describe('erase_drawings', () => {
 describe('set_price_alert', () => {
   it('poses the alert on a followed stock, its side from the last price, with its note, and tells the pages', async () => {
     const { call, alerts, onPriceAlerts } = desk();
-    const result = await call('set_price_alert', { symbol: 'AIR', price: 155, note: 'sommet d’octobre' });
-    expect(result).toMatchObject({ id: ID, symbol: 'AIR', currency: 'EUR', price: 155, direction: 'above', note: 'sommet d’octobre', lastPrice: 150 });
-    expect(alerts[0]!.note).toBe('sommet d’octobre');
+    const result = await call('set_price_alert', { symbol: 'AIR', price: 155, note: 'October top' });
+    expect(result).toMatchObject({ id: ID, symbol: 'AIR', currency: 'EUR', price: 155, direction: 'above', note: 'October top', lastPrice: 150 });
+    expect(alerts[0]!.note).toBe('October top');
     expect(onPriceAlerts).toHaveBeenCalledWith('AIR');
     const below = await call('set_price_alert', { symbol: 'AIR', price: 140 });
     expect(below).toMatchObject({ direction: 'below', note: null, closeUnit: null });
@@ -137,14 +137,14 @@ describe('set_price_alert', () => {
     const { call, alerts } = desk({ told });
     expect(await call('set_price_alert', { symbol: 'AIR', price: 155, closeUnit: '1h' })).toMatchObject({ price: 155, direction: 'above', closeUnit: '1h' });
     expect(alerts[0]!.closeUnit).toBe('1h');
-    expect(told).toHaveBeenCalledWith('Alerte à la clôture 1 h posée sur AIR à 155.');
+    expect(told).toHaveBeenCalledWith('Alert on the 1 h close set on AIR at 155.');
   });
 
   it('refuses a stock the desk does not follow, and one without a known price', async () => {
     const { call, alerts } = desk();
     expect((await call('set_price_alert', { symbol: 'MC', price: 600 })).error).toContain('watchlist');
     const { call: without } = desk({ lastPrice: async () => null });
-    expect((await without('set_price_alert', { symbol: 'AIR', price: 155 })).error).toContain('cours');
+    expect((await without('set_price_alert', { symbol: 'AIR', price: 155 })).error).toContain('No known price');
     expect(alerts).toHaveLength(0);
   });
 
@@ -166,6 +166,6 @@ describe('list_price_alerts and remove_price_alert', () => {
     expect(await call('remove_price_alert', { id: ID })).toEqual({ removed: ID, symbol: 'AIR', price: 155 });
     expect(alerts).toHaveLength(0);
     expect(onPriceAlerts).toHaveBeenCalledWith('AIR');
-    expect((await call('remove_price_alert', { id: OTHER })).error).toContain('introuvable');
+    expect((await call('remove_price_alert', { id: OTHER })).error).toContain('not found');
   });
 });

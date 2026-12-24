@@ -27,7 +27,7 @@ db.execute(
 done = {d for (d,) in db.execute("SELECT DISTINCT day FROM forecast")}
 forecaster = TimestralForecaster.from_pretrained(MODEL)
 origins = [t for t in range(FIRST, len(panel.days), STEP) if panel.days[t] not in done]
-print(f"{len(origins)} origines à prévoir", flush=True)
+print(f"{len(origins)} origins to forecast", flush=True)
 started = time.time()
 for n, t in enumerate(origins, 1):
     # The members that day with a bar that day: a stock outside the index then is not ranked then.

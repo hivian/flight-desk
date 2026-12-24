@@ -13,12 +13,12 @@ import { PeriodPrompt } from './PeriodPicker.tsx';
 import { Logo, Wordmark } from '../shell/Brand.tsx';
 import { GearIcon, MoreViews, type Front } from '../shell/ViewNav.tsx';
 import { setIncognito, useIncognito } from '../incognito.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 import type { View } from '../shell/views.ts';
 import { deskDay } from '../../../shared/time.ts';
 // Short enough for the bar; the full wording sits in the tooltip.
-const QUOTES_TAG = translated({ realtime: null, delayed: msg('Différé 15 min'), alpaca: msg('Différé 15 min'), unavailable: msg('Indisponible') } as const);
+const QUOTES_TAG = { realtime: null, delayed: 'Delayed 15 min', alpaca: 'Delayed 15 min', unavailable: 'Unavailable' } as const;
 
 // The eye beside the settings' cog, on every view and every width: every amount of the desk hidden behind a mask, for
 // a screen shown or shared; the percentages, prices and quantities stay. Lit while it hides, as the cog is while open.
@@ -28,8 +28,8 @@ function IncognitoToggle() {
     <button
       type="button"
       aria-pressed={hidden}
-      aria-label={hidden ? t('Afficher les montants') : t('Masquer les montants')}
-      title={hidden ? t('Montants masqués : clique pour les afficher') : t('Masquer les montants à l’écran')}
+      aria-label={hidden ? 'Show the amounts' : 'Hide the amounts'}
+      title={hidden ? 'Amounts hidden: click to show them' : 'Hide amounts on screen'}
       onClick={() => setIncognito(!hidden)}
       className={`${toolClass} ${hidden ? 'bg-raised text-set hover:text-set' : ''}`}
     >
@@ -46,7 +46,7 @@ type Props = {
   // Shown under the bar, at its middle.
   caution: ReactNode;
   view: View;
-  // On a phone, what stands in the chart's place: the bar without the chart's tools; on « Maintenant », without the
+  // On a phone, what stands in the chart's place: the bar without the chart's tools; on "Now", without the
   // account's figures either, which the screen itself says; with Hermes as over the chart, the stock he is asked about.
   front: Front | null;
   onView: (view: View) => void;
@@ -108,8 +108,8 @@ export function TopBar(props: Props) {
           type="button"
           disabled={locked}
           onClick={() => props.onSearch('')}
-          aria-label={t('Valeur : {symbol}, {name}. Changer de valeur', { symbol: instrument.symbol, name: instrument.name })}
-          title={`${t('Changer de valeur (ou tape son nom sur le graphique)')}${sectorLine ? `\n${sectorLine}` : ''}`}
+          aria-label={t('Symbol: {symbol}, {name}. Change symbol', { symbol: instrument.symbol, name: instrument.name })}
+          title={`Change symbol (or type its name on the chart)${sectorLine ? `\n${sectorLine}` : ''}`}
           // On a phone the frame is not the finger's 44 px: an icon as the bar's others, or a frame around the ticker alone.
           className="touch flex h-8 min-w-0 items-center gap-2.5 rounded-[4px] border border-rule bg-night px-2.5 hover:border-muted min-[1680px]:min-w-24 min-[1680px]:shrink-[50] disabled:opacity-60 max-desk:shrink-0 max-desk:justify-center max-desk:overflow-hidden max-desk:border-0 max-desk:bg-transparent max-desk:px-0 max-desk:text-ink-2"
         >
@@ -132,7 +132,7 @@ export function TopBar(props: Props) {
         {!props.company && !props.unit && props.companyMissing && (
           // Short, or at 1600 px it pushed the clocks over the tools: the title says why.
           <span title={props.companyMissing} className={`mr-2 text-2xs whitespace-nowrap text-muted max-desk:ml-2 max-desk:text-[12px] ${phoneChart ? '' : 'max-desk:hidden'}`}>
-            {t('Résultats : n. d.')}
+            Earnings: n/a
           </span>
         )}
         <div className="desk:contents max-desk:hidden">
@@ -167,9 +167,9 @@ export function TopBar(props: Props) {
         <IncognitoToggle />
         <button
           type="button"
-          aria-label={t('Réglages')}
+          aria-label="Settings"
           aria-pressed={view === 'settings'}
-          title={t('Réglages')}
+          title="Settings"
           // A second click goes back to the chart.
           onClick={() => props.onView(view === 'settings' ? 'chart' : 'settings')}
           className={`flex h-7 w-7 items-center justify-center rounded-control hover:bg-raised max-desk:hidden ${view === 'settings' ? 'bg-raised text-set' : 'text-ink-2 hover:text-ink'}`}

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { LabExitReason, LabLevelSource, LabRun, LabTrade, LabTradeStep } from '../../../shared/lab.ts';
 import { blindSource, realTime } from '../../../shared/lab-universe.ts';
 import { fxRate } from '../../../shared/risk.ts';
@@ -16,37 +16,37 @@ import { DAY } from './LabJournal.tsx';
 import { HELD_HOW, sessionsText, type SessionCounter } from './sessions.ts';
 
 // A blind run's prices are its own, rescaled: said wherever they sit beside a real name.
-export const BLIND_PRICES = msg('Prix du run aveugle, ramenés à 100 au départ : pas les cours réels.');
+export const BLIND_PRICES = 'The blind run’s prices, brought to 100 at the start: not the real quotes.';
 // A blind run's alias with the real stock behind it, for the trader's eyes; Hermes sees the alias only.
 export const shownSymbol = (symbol: string) => {
   const real = blindSource(symbol);
   return real ? `${symbol} (${real})` : symbol;
 };
 
-const REBUILT_HOW: Record<Exclude<LabLevelSource, 'placed'>, string> = translated({
-  risk: msg('Reconstitué : un ordre passé avant le 12 déc. 2026, en temps réel et quelle que soit l’horloge du run, ne gardait pas son stop. Retrouvé du risque que le garde a mesuré à l’ordre, en % de la NAV de cette séance, pour sa taille, depuis son prix d’entrée (la dernière clôture pour un ordre au marché).'),
-  order: msg('Reconstitué : ni ce niveau ni le risque mesuré ne sont gardés avec l’ordre. C’est le dernier prix de l’ordre lui-même : s’il a été déplacé, ce n’est pas celui du départ.'),
-});
-const EXIT_COPY: Record<LabExitReason, { label: string; title: string }> = translated({
-  stop: { label: msg('Stop'), title: msg('Sorti par son ordre stop.') },
-  target: { label: msg('Objectif'), title: msg('Sorti par son ordre objectif, une limite.') },
-  closed: { label: msg('Clôturé'), title: msg('Clôturé par Hermes : un ordre au marché qu’il a envoyé.') },
-  open: { label: msg('Ouvert'), title: msg('Encore ouvert à l’horloge.') },
-  runEnded: { label: msg('Fin du run'), title: msg('Encore ouvert quand le run s’est terminé : le labo ne clôture pas une position à la fin.') },
-});
+const REBUILT_HOW: Record<Exclude<LabLevelSource, 'placed'>, string> = {
+  risk: 'Rebuilt: an order placed before Dec 12, 2026, in real time and whatever the run’s clock, did not keep its stop. Found back from the risk the guard measured at the order, in % of that session’s NAV, for its size, from its entry price (the last close for a market order).',
+  order: 'Rebuilt: neither this level nor the measured risk is kept with the order. It is the order’s own last price: if it was moved, it is not the starting one.',
+};
+const EXIT_COPY: Record<LabExitReason, { label: string; title: string }> = {
+  stop: { label: 'Stop', title: 'Exited by its stop order.' },
+  target: { label: 'Target', title: 'Exited by its target order, a limit.' },
+  closed: { label: 'Closed', title: 'Closed by Hermes: a market order he sent.' },
+  open: { label: 'Opened', title: 'Still open at the clock.' },
+  runEnded: { label: 'Run ended', title: 'Still open when the run ended: the lab does not close a position at the end.' },
+};
 // The plan's colours, as on the ticket and the chart: the stop red, the target green, what is still open cyan.
 const EXIT_CLASS: Record<LabExitReason, string> = { stop: 'border-critical text-critical-ink', target: 'border-good text-good-ink', closed: 'border-rule-strong text-ink-2', open: 'border-set text-set', runEnded: 'border-rule-strong text-muted' };
-const MISSING = translated({
-  stop: msg('Ni le stop de l’ordre, ni le risque mesuré, ni l’ordre stop ne sont gardés pour ce trade.'),
-  risk: msg('Le garde n’a pas laissé de mesure du risque pour cet ordre.'),
-  plan: msg('L’ordre d’entrée de ce trade n’est pas dans le registre : ni plan, ni thèse.'),
-  nav: msg('Aucune valeur du compte relevée à cette séance.'),
-  excursion: msg('Aucune bougie du run entre l’entrée et la sortie, ou une entrée inconnue.'),
-});
+const MISSING = {
+  stop: 'Neither the order’s stop, nor the measured risk, nor the stop order is kept for this trade.',
+  risk: 'The guard left no measure of the risk for this order.',
+  plan: 'This trade’s entry order is not in the ledger: no plan, no thesis.',
+  nav: 'No account value recorded at that session.',
+  excursion: 'No bar of the run between the entry and the exit, or an unknown entry.',
+};
 // Two R for one exit: the plan's from prices alone, the result's net of commissions. Said wherever both are shown.
-const R_BASIS = msg('R du schéma : distance de prix ; résultat : net des commissions.');
-const DATES_HOW = msg('Les dates sont celles des séances : une exécution, la séance où elle a lieu ; un ordre passé, déplacé ou annulé, la séance dont Hermes lisait la clôture : il agit au plus tôt à la suivante.');
-const EXCURSION_HOW = msg('Sur les bougies journalières du run, de celle de l’entrée à celle de la sortie comprises, depuis le prix d’entrée moyen : le plus bas et le plus haut atteints. Une bougie compte entière, avant l’exécution comme après : l’ordre des prix dans la journée n’est pas connu.');
+const R_BASIS = 'R on the plan: price distance; result: net of commissions.';
+const DATES_HOW = 'Dates are sessions: a fill, the session it happens in; an order placed, moved or cancelled, the session whose close Hermes was reading: it acts at the next one at the earliest.';
+const EXCURSION_HOW = 'On the run’s daily bars, from the entry’s to the exit’s inclusive, from the average entry price: the lowest and highest reached. A bar counts whole, before the fill as after: the order of prices within the day is not known.';
 const TABS = ['detail', 'chart'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -60,7 +60,7 @@ export function Rebuilt({ source, before = false }: { source: LabLevelSource | n
   if (source === null || source === 'placed') return null;
   return (
     <abbr title={REBUILT_HOW[source]} className={`${before ? 'mr-1.5' : 'ml-1'} cursor-help rounded-control border border-dashed border-warning px-1 align-baseline text-2xs text-warning no-underline`}>
-      {t('reconstitué')}
+      rebuilt
     </abbr>
   );
 }
@@ -85,39 +85,39 @@ export function TradesBlock({ run, trades, sessions }: { run: LabRun; trades: La
   const [open, setOpen] = useState<{ id: string; tab: Tab } | null>(null);
   const shown = trades?.find((trade) => trade.id === open?.id) ?? null;
   const priceHead = (label: string, blindLabel: string) => (
-    <th className="py-1 pr-3 text-right font-normal" title={run.blind ? t(BLIND_PRICES) : undefined}>
+    <th className="py-1 pr-3 text-right font-normal" title={run.blind ? BLIND_PRICES : undefined}>
       {run.blind ? blindLabel : label}
     </th>
   );
   return (
-    <Block id="lab-trades" title={t('Trades')} lead={t('Chaque trade du registre, avec le plan de son entrée et la raison de sa sortie. Une ligne s’ouvre sur le trade entier : son plan, sa gestion, sa sortie, son graphique.')}>
+    <Block id="lab-trades" title="Trades" lead="Each trade in the ledger, with its entry’s plan and its exit’s reason. A row opens the whole trade: its plan, its management, its exit, its chart.">
       {!trades || trades.length === 0 ? (
-        <p className="text-ink-2">{t('Aucun trade pour l’instant.')}</p>
+        <p className="text-ink-2">No trade yet.</p>
       ) : (
         <div className="relative overflow-x-auto">
           <table className="w-full text-2xs tabular-nums">
             <thead className="text-left text-muted">
               <tr>
-                <th className="py-1 pr-3 font-normal">{t('Ouvert')}</th>
-                <th className="py-1 pr-3 font-normal">{t('Valeur')}</th>
-                <th className="py-1 pr-3 font-normal">{t('Sens')}</th>
-                <th className="py-1 pr-3 text-right font-normal">{t('Qté')}</th>
-                {priceHead(t('Entrée'), t('Entrée (prix du run)'))}
-                {priceHead(t('Stop initial'), t('Stop initial (prix du run)'))}
-                <th className="py-1 pr-3 text-right font-normal" title={t('Le risque au stop prévu, en % de la NAV, tel que le garde du labo l’a mesuré quand l’ordre a été passé.')}>
-                  {t('Risque')}
+                <th className="py-1 pr-3 font-normal">Opened</th>
+                <th className="py-1 pr-3 font-normal">Symbol</th>
+                <th className="py-1 pr-3 font-normal">Side</th>
+                <th className="py-1 pr-3 text-right font-normal">Qty</th>
+                {priceHead('Entry', 'Entry (run price)')}
+                {priceHead('Initial stop', 'Initial stop (run price)')}
+                <th className="py-1 pr-3 text-right font-normal" title="The risk to the planned stop, in % of the NAV, as the lab’s guard measured it when the order was placed.">
+                  Risk
                 </th>
-                {priceHead(t('Sortie'), t('Sortie (prix du run)'))}
-                <th className="py-1 pr-3 font-normal">{t('Raison')}</th>
-                <th className="py-1 pr-3 text-right font-normal" title={t(HELD_HOW)}>
-                  {t('Durée')}
+                {priceHead('Exit', 'Exit (run price)')}
+                <th className="py-1 pr-3 font-normal">Reason</th>
+                <th className="py-1 pr-3 text-right font-normal" title={HELD_HOW}>
+                  Duration
                 </th>
-                <th className="py-1 pr-3 text-right font-normal">{t('P&L')}</th>
-                <th className="py-1 pr-3 text-right font-normal" title={t(R_BASIS)}>
+                <th className="py-1 pr-3 text-right font-normal">{'P&L'}</th>
+                <th className="py-1 pr-3 text-right font-normal" title={R_BASIS}>
                   R
                 </th>
                 <th className="py-1 font-normal">
-                  <span className="sr-only">{t('Graphique')}</span>
+                  <span className="sr-only">Chart</span>
                 </th>
               </tr>
             </thead>
@@ -148,7 +148,7 @@ export function TradesBlock({ run, trades, sessions }: { run: LabRun; trades: La
                     <td className={`py-1.5 pr-3 text-right whitespace-nowrap ${signClass(trade.pnl)}`}>{trade.pnl === null ? dash : <Money value={trade.pnl} currency={run.baseCurrency} signed />}</td>
                     <td className={`py-1.5 pr-3 text-right whitespace-nowrap ${signClass(trade.r)}`}>{trade.r === null ? dash : formatR(trade.r, true)}</td>
                     <td className="py-1.5 text-right">
-                      <button type="button" aria-label={t('Graphique du trade {symbol}', { symbol: shownSymbol(trade.symbol) })} title={t('Le trade sur son graphique')} onClick={(event) => (event.stopPropagation(), setOpen({ id: trade.id, tab: 'chart' }))} className="btn btn-ghost btn-sm px-1.5">
+                      <button type="button" aria-label={t('Chart of the {symbol} trade', { symbol: shownSymbol(trade.symbol) })} title="The trade on its chart" onClick={(event) => (event.stopPropagation(), setOpen({ id: trade.id, tab: 'chart' }))} className="btn btn-ghost btn-sm px-1.5">
                         <ChartIcon />
                       </button>
                     </td>
@@ -172,7 +172,7 @@ const ChartIcon = () => (
 // A trade in full: its plan, its management, its exit and its result, then the trade on its chart.
 function TradeDialog({ run, trade, tab, onTab, onClose, sessions }: { run: LabRun; trade: LabTrade | null; tab: Tab; onTab: (tab: Tab) => void; onClose: () => void; sessions: SessionCounter }) {
   return (
-    <Dialog open={trade !== null} label={trade ? t('Trade {symbol}', { symbol: shownSymbol(trade.symbol) }) : t('Trade')} onClose={onClose} className="mt-[4vh] max-h-[92vh] w-[min(1100px,calc(100vw-16px))] overflow-y-auto">
+    <Dialog open={trade !== null} label={trade ? t('Trade {symbol}', { symbol: shownSymbol(trade.symbol) }) : 'Trade'} onClose={onClose} className="mt-[4vh] max-h-[92vh] w-[min(1100px,calc(100vw-16px))] overflow-y-auto">
       {trade && (
         <div className="grid gap-5 p-4 sm:p-6">
           <header className="grid gap-3">
@@ -186,16 +186,16 @@ function TradeDialog({ run, trade, tab, onTab, onClose, sessions }: { run: LabRu
                 </span>
               )}
               {trade.r !== null && <span className={`text-figure tabular-nums ${signClass(trade.r)}`}>{formatR(trade.r, true)}</span>}
-              <button type="button" onClick={onClose} aria-label={t('Fermer')} className="btn btn-ghost ml-auto px-2">
+              <button type="button" onClick={onClose} aria-label="Close" className="btn btn-ghost ml-auto px-2">
                 <Cross />
               </button>
             </div>
             <p className="text-2xs text-ink-2 tabular-nums">
-              {trade.plan && `${trade.plan.setup} · ${t('stratégie v{version}', { version: trade.plan.strategyVersion })} · `}
-              {day(run, trade.openedAt)} → {trade.closedAt === null ? t('ouvert') : day(run, trade.closedAt)} · {sessionsText(sessions(trade.openedAt, trade.closedAt ?? run.clock))}
+              {trade.plan && `${trade.plan.setup} · ${t('strategy v{version}', { version: trade.plan.strategyVersion })} · `}
+              {day(run, trade.openedAt)} → {trade.closedAt === null ? 'open' : day(run, trade.closedAt)} · {sessionsText(sessions(trade.openedAt, trade.closedAt ?? run.clock))}
             </p>
-            {run.blind && <p className="text-2xs text-muted">{t(BLIND_PRICES)}</p>}
-            <Segmented label={t('Vue du trade')} options={[{ value: 'detail', label: t('Le trade en entier') }, { value: 'chart', label: t('Sur son graphique') }]} value={tab} onChange={onTab} size="sm" className="w-fit" />
+            {run.blind && <p className="text-2xs text-muted">{BLIND_PRICES}</p>}
+            <Segmented label="Trade view" options={[{ value: 'detail', label: 'The whole trade' }, { value: 'chart', label: 'On its chart' }]} value={tab} onChange={onTab} size="sm" className="w-fit" />
           </header>
           {tab === 'detail' ? <TradeDetail run={run} trade={trade} /> : <TradeChart run={run} trade={trade} />}
         </div>
@@ -226,11 +226,11 @@ export function TradeDetail({ run, trade }: { run: LabRun; trade: LabTrade }) {
   const { plan } = trade;
   return (
     <div className="grid gap-x-8 gap-y-7 lg:grid-cols-2">
-      <Section title={t('Plan à l’entrée')}>{plan ? <PlanPart run={run} trade={trade} plan={plan} /> : <Missing reason={MISSING.plan} said />}</Section>
-      <Section title={t('Gestion')}>
+      <Section title="Plan at entry">{plan ? <PlanPart run={run} trade={trade} plan={plan} /> : <Missing reason={MISSING.plan} said />}</Section>
+      <Section title="Management">
         <Timeline run={run} trade={trade} />
       </Section>
-      <Section title={t('Sortie et résultat')} className="lg:col-span-2">
+      <Section title="Exit and result" className="lg:col-span-2">
         <ResultPart run={run} trade={trade} />
       </Section>
     </div>
@@ -250,12 +250,12 @@ function PlanPart({ run, trade, plan }: { run: LabRun; trade: LabTrade; plan: No
       <Ladder trade={trade} />
       <div>
         <Row
-          label={t('Ordre d’entrée')}
-          value={plan.entry === null ? t('{type}, à l’ouverture suivante', { type: ORDER_TYPE_COPY[plan.orderType].label }) : `${ORDER_TYPE_COPY[plan.orderType].label} ${formatQuote(plan.entry)}`}
-          how={`${day(run, plan.placedAt)}${plan.entry === null && plan.reference !== null ? ` · ${t('risque mesuré depuis la dernière clôture, {price}', { price: formatQuote(plan.reference) })}` : ''}`}
+          label="Entry order"
+          value={plan.entry === null ? t('{type}, at the next open', { type: ORDER_TYPE_COPY[plan.orderType].label }) : `${ORDER_TYPE_COPY[plan.orderType].label} ${formatQuote(plan.entry)}`}
+          how={`${day(run, plan.placedAt)}${plan.entry === null && plan.reference !== null ? ` · ${t('risk measured from the last close, {price}', { price: formatQuote(plan.reference) })}` : ''}`}
         />
         <Row
-          label={t('Stop initial')}
+          label="Initial stop"
           value={
             plan.stop === null ? (
               <Missing reason={MISSING.stop} said />
@@ -266,13 +266,13 @@ function PlanPart({ run, trade, plan }: { run: LabRun; trade: LabTrade; plan: No
               </>
             )
           }
-          how={perShare !== null && plan.reference !== null ? t('{distance} de l’entrée, {pct}', { distance: formatQuote(perShare), pct: formatPct((perShare / plan.reference) * 100, 2) }) : undefined}
+          how={perShare !== null && plan.reference !== null ? t('{distance} from the entry, {pct}', { distance: formatQuote(perShare), pct: formatPct((perShare / plan.reference) * 100, 2) }) : undefined}
         />
         <Row
-          label={t('Objectif initial')}
+          label="Initial target"
           value={
             plan.target === null ? (
-              <Missing reason={t('Aucun objectif gardé pour cet ordre.')} said />
+              <Missing reason="No target kept for this order." said />
             ) : (
               <>
                 <span className="text-good-ink">{formatQuote(plan.target)}</span>
@@ -280,28 +280,28 @@ function PlanPart({ run, trade, plan }: { run: LabRun; trade: LabTrade; plan: No
               </>
             )
           }
-          how={ratio !== null ? t('à {r} du risque', { r: formatR(ratio) }) : undefined}
+          how={ratio !== null ? t('{r} from the entry', { r: formatR(ratio) }) : undefined}
         />
         <Row
-          label={t('Risque prévu')}
-          value={plan.riskPct === null ? <Missing reason={MISSING.risk} said /> : plan.nav === null ? t('{pct} de la NAV', { pct: formatPct(plan.riskPct, 2) }) : t('{pct} de la NAV, soit {amount}', { pct: formatPct(plan.riskPct, 2), amount: formatMoney((plan.riskPct * plan.nav) / 100, currency) })}
+          label="Planned risk"
+          value={plan.riskPct === null ? <Missing reason={MISSING.risk} said /> : plan.nav === null ? t('{pct} of the NAV', { pct: formatPct(plan.riskPct, 2) }) : t('{pct} of the NAV, that is {amount}', { pct: formatPct(plan.riskPct, 2), amount: formatMoney((plan.riskPct * plan.nav) / 100, currency) })}
           how={
             <>
-              {plan.nav === null ? <Missing reason={MISSING.nav} said /> : t('NAV à l’ordre : {nav}', { nav: formatMoney(plan.nav, currency) })}
-              {plan.riskLimit !== null && ` · ${t('limite {pct}', { pct: formatPct(plan.riskLimit, 2) })}`}
-              {` · ${t('mesuré par le garde du labo quand l’ordre a été passé')}`}
+              {plan.nav === null ? <Missing reason={MISSING.nav} said /> : t('NAV at the order: {nav}', { nav: formatMoney(plan.nav, currency) })}
+              {plan.riskLimit !== null && ` · ${t('limit {pct}', { pct: formatPct(plan.riskLimit, 2) })}`}
+              {` · measured by the lab’s guard when the order was placed`}
             </>
           }
         />
         <Row
-          label={t('Taille')}
-          value={t('{count} action', { count: plan.qty })}
+          label="Size"
+          value={t('{count} shares', { count: plan.qty })}
           how={
             plan.riskAsked === null
-              ? t('Donnée en actions par Hermes : le risque en découle.')
+              ? 'Given in shares by Hermes: the risk follows from it.'
               : sized === plan.qty
-                ? t('⌊ {risk} × {nav} ÷ {perShare} ⌋ = {qty} : le risque demandé, sur la NAV, divisé par le risque d’une action, arrondi en dessous.', { risk: formatPct(plan.riskAsked, 2), nav: formatMoney(plan.nav!, currency), perShare: fx === 1 ? formatQuote(perShare!) : `(${formatQuote(perShare!)} × ${formatFixed(fx, 4)})`, qty: plan.qty })
-                : t('Risque demandé : {risk} de la NAV ; la taille est celle que l’ordre a gardée.', { risk: formatPct(plan.riskAsked, 2) })
+                ? t('⌊ {risk} × {nav} ÷ {perShare} ⌋ = {qty}: the risk asked, on the NAV, divided by one share’s risk, rounded down.', { risk: formatPct(plan.riskAsked, 2), nav: formatMoney(plan.nav!, currency), perShare: fx === 1 ? formatQuote(perShare!) : `(${formatQuote(perShare!)} × ${formatFixed(fx, 4)})`, qty: plan.qty })
+                : t('Risk asked: {risk} of the NAV; the size is the one the order kept.', { risk: formatPct(plan.riskAsked, 2) })
           }
         />
       </div>
@@ -316,11 +316,11 @@ function PlanPart({ run, trade, plan }: { run: LabRun; trade: LabTrade; plan: No
       )}
       <div className="grid gap-2 text-2xs">
         <p className="max-w-prose text-ink">
-          <span className="text-muted">{t('Thèse')} · </span>
+          <span className="text-muted">{'Thesis'} · </span>
           {plan.thesis}
         </p>
         <p className="max-w-prose text-ink-2">
-          <span className="text-muted">{t('Invalidation')} · </span>
+          <span className="text-muted">{'Invalidation'} · </span>
           {plan.invalidation}
         </p>
       </div>
@@ -339,11 +339,11 @@ function Ladder({ trade }: { trade: LabTrade }) {
   const range = trade.excursion && (trade.side === 'LONG' ? { low: entry - trade.excursion.adverse, high: entry + trade.excursion.favourable } : { low: entry - trade.excursion.favourable, high: entry + trade.excursion.adverse });
   type Mark = { key: string; price: number; label: string; className: string; line: string };
   const marks: Mark[] = [
-    ...(plan.target !== null ? [{ key: 'target', price: plan.target, label: t('Objectif'), className: 'text-good-ink', line: 'border-good' }] : []),
-    { key: 'entry', price: entry, label: t('Entrée'), className: 'text-set', line: 'border-set' },
-    ...(plan.stop !== null ? [{ key: 'stop', price: plan.stop, label: t('Stop initial'), className: 'text-critical-ink', line: 'border-critical' }] : []),
-    ...(finalStop !== null && finalStop !== plan.stop ? [{ key: 'stop-final', price: finalStop, label: t('Dernier stop'), className: 'text-critical-ink', line: 'border-critical border-dashed' }] : []),
-    ...(trade.exitPrice !== null ? [{ key: 'exit', price: trade.exitPrice, label: trade.steps.filter((step) => step.kind === 'fill' && step.role !== 'entry').length > 1 ? t('Sortie moyenne') : t('Sortie'), className: signClass(trade.pnl), line: trade.pnl !== null && trade.pnl < 0 ? 'border-critical-ink' : 'border-good-ink' }] : []),
+    ...(plan.target !== null ? [{ key: 'target', price: plan.target, label: 'Target', className: 'text-good-ink', line: 'border-good' }] : []),
+    { key: 'entry', price: entry, label: 'Entry', className: 'text-set', line: 'border-set' },
+    ...(plan.stop !== null ? [{ key: 'stop', price: plan.stop, label: 'Initial stop', className: 'text-critical-ink', line: 'border-critical' }] : []),
+    ...(finalStop !== null && finalStop !== plan.stop ? [{ key: 'stop-final', price: finalStop, label: 'Last stop', className: 'text-critical-ink', line: 'border-critical border-dashed' }] : []),
+    ...(trade.exitPrice !== null ? [{ key: 'exit', price: trade.exitPrice, label: trade.steps.filter((step) => step.kind === 'fill' && step.role !== 'entry').length > 1 ? 'Average exit' : 'Exit', className: signClass(trade.pnl), line: trade.pnl !== null && trade.pnl < 0 ? 'border-critical-ink' : 'border-good-ink' }] : []),
   ];
   const prices = [...marks.map((mark) => mark.price), ...(range ? [range.low, range.high] : [])];
   const top = Math.max(...prices);
@@ -361,12 +361,12 @@ function Ladder({ trade }: { trade: LabTrade }) {
     return `${formatPct(pct, 1, true)}${unit ? ` · ${formatR(((price - entry) / unit) * (trade.side === 'LONG' ? 1 : -1), true)}` : ''}`;
   };
   return (
-    <figure className="grid gap-1.5" aria-label={t('Le plan et le chemin du prix sur une même échelle')}>
+    <figure className="grid gap-1.5" aria-label="The plan and the price’s path on one scale">
       <div className="relative grid grid-cols-[3.5rem_1fr] rounded-control border border-rule bg-night/40" style={{ height: HEIGHT }}>
         <div className="relative">
           {range && (
             <div
-              title={t('Du plus bas au plus haut des bougies tenues')}
+              title="From the lowest to the highest of the bars held"
               className="absolute left-1/2 w-2.5 -translate-x-1/2 rounded-full bg-rule-strong/70"
               style={{ top: `${at(range.high)}%`, height: `${Math.max(1, at(range.low) - at(range.high))}%` }}
             />
@@ -388,8 +388,8 @@ function Ladder({ trade }: { trade: LabTrade }) {
         </div>
       </div>
       <figcaption className="text-2xs text-muted">
-        {range && `${t('La barre grise : du plus bas au plus haut des bougies tenues ({bars}).', { bars: t('{count} bougie', { count: trade.excursion!.bars }) })} `}
-        {t(R_BASIS)}
+        {range && `${t('The grey bar: from the lowest to the highest of the bars held ({bars}).', { bars: t('{count} bars', { count: trade.excursion!.bars }) })} `}
+        {R_BASIS}
       </figcaption>
     </figure>
   );
@@ -400,8 +400,8 @@ const DOT: Record<string, string> = { set: 'bg-set border-set', critical: 'bg-cr
 // What happened to the trade, step by step, from its orders, their fills and Hermes' changes.
 function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
   const long = trade.side === 'LONG';
-  const action = (role: 'entry' | 'exit') => (role === 'entry' ? (long ? t('achat') : t('vente à découvert')) : long ? t('vente') : t('rachat'));
-  const levelName = (role: string) => (role === 'stop' ? t('Stop') : role === 'target' ? t('Objectif') : t('Entrée'));
+  const action = (role: 'entry' | 'exit') => (role === 'entry' ? (long ? 'buy' : 'sell short') : long ? 'sell' : 'buy back');
+  const levelName = (role: string) => (role === 'stop' ? 'Stop' : role === 'target' ? 'Target' : 'Entry');
   const line = (step: LabTradeStep): { tone: keyof typeof DOT; text: ReactNode } => {
     switch (step.kind) {
       case 'placed':
@@ -409,18 +409,18 @@ function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
           tone: 'set',
           text: (
             <>
-              {step === trade.steps.find((each) => each.kind === 'placed') ? t('Ordre d’entrée') : t('Ajout : ordre d’entrée')} {step.price === null ? ORDER_TYPE_COPY[step.orderType].word : `${ORDER_TYPE_COPY[step.orderType].word} ${formatQuote(step.price)}`}, {t('{count} action', { count: step.qty })}
+              {step === trade.steps.find((each) => each.kind === 'placed') ? 'Entry order' : 'Add: entry order'} {step.price === null ? ORDER_TYPE_COPY[step.orderType].word : `${ORDER_TYPE_COPY[step.orderType].word} ${formatQuote(step.price)}`}, {t('{count} shares', { count: step.qty })}
               {step.stop !== null && (
                 <>
                   {' · '}
-                  {t('stop')} <span className="text-critical-ink">{formatQuote(step.stop)}</span>
+                  stop <span className="text-critical-ink">{formatQuote(step.stop)}</span>
                   <Rebuilt source={step.stopSource} />
                 </>
               )}
               {step.target !== null && (
                 <>
                   {' · '}
-                  {t('objectif')} <span className="text-good-ink">{formatQuote(step.target)}</span>
+                  target <span className="text-good-ink">{formatQuote(step.target)}</span>
                   <Rebuilt source={step.targetSource} />
                 </>
               )}
@@ -429,17 +429,17 @@ function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
         };
       case 'fill': {
         const exit = step.role !== 'entry';
-        const what = !exit ? (step.add ? t('Ajout exécuté') : t('Entrée exécutée')) : step.close ? t('Clôture exécutée à l’ouverture') : step.role === 'stop' ? (step.partial ? t('Stop touché, sortie partielle') : t('Stop touché')) : step.partial ? t('Objectif atteint, sortie partielle') : t('Objectif atteint');
+        const what = !exit ? (step.add ? 'Add filled' : 'Entry filled') : step.close ? 'Close filled at the open' : step.role === 'stop' ? (step.partial ? 'Stop hit, partial exit' : 'Stopped out') : step.partial ? 'Target reached, partial exit' : 'Target reached';
         const extra = [
-          step.gap ? (step.orderType === 'STP' ? t('ouverture au-delà du stop {price} : exécuté à l’ouverture', { price: formatQuote(step.orderPrice!) }) : t('ouverture au-delà de la limite {price} : exécuté à l’ouverture, mieux', { price: formatQuote(step.orderPrice!) })) : null,
-          step.slippage > 0 ? t('glissement {amount} par action', { amount: formatQuote(step.slippage) }) : null,
+          step.gap ? (step.orderType === 'STP' ? t('opened past the stop {price}: filled at the open', { price: formatQuote(step.orderPrice!) }) : t('opened past the limit {price}: filled at the open, better', { price: formatQuote(step.orderPrice!) })) : null,
+          step.slippage > 0 ? t('slippage {amount} per share', { amount: formatQuote(step.slippage) }) : null,
           step.commission > 0 ? t('commission {amount}', { amount: formatMoney(step.commission, run.baseCurrency) }) : null,
         ].filter(Boolean);
         return {
           tone: !exit ? 'set' : step.role === 'stop' ? 'critical' : step.close ? 'ink' : 'good',
           text: (
             <>
-              <span className="font-bold">{what}</span> : {action(exit ? 'exit' : 'entry')} {formatQty(step.qty)} {t('à')} {formatQuote(step.price)}
+              <span className="font-bold">{what}</span>: {action(exit ? 'exit' : 'entry')} {formatQty(step.qty)} at {formatQuote(step.price)}
               {extra.length > 0 && <span className="block text-ink-2">{extra.join(' · ')}</span>}
             </>
           ),
@@ -450,18 +450,18 @@ function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
           tone: step.at === null ? 'muted' : step.role === 'stop' ? 'critical' : step.role === 'target' ? 'good' : 'set',
           text:
             step.change === 'cancel' ? (
-              t('{level} annulé par Hermes', { level: levelName(step.role) })
+              t('{level} cancelled by Hermes', { level: levelName(step.role) })
             ) : (
               <>
-                {step.change === 'price' ? t('{level} déplacé', { level: levelName(step.role) }) : t('{level} : taille changée', { level: levelName(step.role) })} :{' '}
+                {step.change === 'price' ? t('{level} moved', { level: levelName(step.role) }) : t('{level}: size changed', { level: levelName(step.role) })}:{' '}
                 {step.before === null ? dash : step.change === 'qty' ? formatQty(step.before) : formatQuote(step.before)}
                 {step.rebuilt && <Rebuilt source="risk" />} → <span className="font-bold">{step.after === null ? dash : step.change === 'qty' ? formatQty(step.after) : formatQuote(step.after)}</span>
-                {step.at === null && <span className="block text-muted">{t('Date non enregistrée : le registre ne garde que le prix d’arrivée.')}</span>}
+                {step.at === null && <span className="block text-muted">Date not recorded: the ledger keeps only the price it ended at.</span>}
               </>
             ),
         };
       case 'close':
-        return { tone: 'ink', text: t('Hermes demande la clôture au marché, à l’ouverture suivante') };
+        return { tone: 'ink', text: 'Hermes asks for a market close, at the next open' };
     }
   };
   return (
@@ -472,7 +472,7 @@ function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
           return (
             <li key={i} className="relative grid grid-cols-[6.5rem_1fr] gap-x-3 py-1.5 pl-4 text-2xs">
               <span aria-hidden="true" className={`absolute top-2.5 -left-[5px] size-[9px] rounded-full border ${DOT[tone]} ${step.kind === 'change' && step.at === null ? 'border-dashed' : ''}`} />
-              <span className="text-muted tabular-nums">{step.at === null ? t('date inconnue') : day(run, step.at)}</span>
+              <span className="text-muted tabular-nums">{step.at === null ? 'date unknown' : day(run, step.at)}</span>
               <span className="text-ink">{text}</span>
             </li>
           );
@@ -481,15 +481,15 @@ function Timeline({ run, trade }: { run: LabRun; trade: LabTrade }) {
           <li className="relative grid grid-cols-[6.5rem_1fr] gap-x-3 py-1.5 pl-4 text-2xs">
             <span aria-hidden="true" className="absolute top-2.5 -left-[5px] size-[9px] rounded-full border border-set bg-panel" />
             <span className="text-muted tabular-nums">{day(run, run.clock)}</span>
-            <span className="text-ink-2">{trade.exit === 'runEnded' ? t('Fin du run, position encore ouverte.') : t('Horloge du run : position encore ouverte.')}</span>
+            <span className="text-ink-2">{trade.exit === 'runEnded' ? 'Run ended, position still open.' : 'Run clock: position still open.'}</span>
           </li>
         )}
       </ol>
       <p className="text-2xs text-muted">
         {trade.changesFrom === null
-          ? t('Chaque déplacement et chaque annulation de Hermes est gardé avec sa séance.')
-          : t('Les changements d’ordres de ce trade ne sont gardés que depuis le {day} à l’horloge du run, quand leur journal a commencé : un déplacement d’avant n’a laissé que le dernier prix de l’ordre. Quand il diffère du plan, il figure sans date ; un ordre déplacé puis revenu à son prix ne se voit pas.', { day: day(run, trade.changesFrom) })}{' '}
-        {t(DATES_HOW)}
+          ? 'Each move and each cancel by Hermes is kept with its session.'
+          : t('This trade’s order changes are kept only since {day} on the run’s clock, when their log began: a move before then left only the order’s last price. When it differs from the plan, it shows without a date; an order moved and then put back at its price does not show.', { day: day(run, trade.changesFrom) })}{' '}
+        {DATES_HOW}
       </p>
     </div>
   );
@@ -506,42 +506,42 @@ function ResultPart({ run, trade }: { run: LabRun; trade: LabTrade }) {
   return (
     <div className="grid gap-4">
       <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile label={t('Sortie')} value={trade.exitPrice === null ? dash : formatQuote(trade.exitPrice)}>
+        <Tile label="Exit" value={trade.exitPrice === null ? dash : formatQuote(trade.exitPrice)}>
           <ExitTag reason={trade.exit} /> {trade.closedAt !== null ? day(run, trade.closedAt) : EXIT_COPY[trade.exit].title}
         </Tile>
-        <Tile label={t('Résultat net')} value={trade.pnl === null ? dash : <Money value={trade.pnl} currency={currency} signed />} tone={signClass(trade.pnl)}>
+        <Tile label="Net result" value={trade.pnl === null ? dash : <Money value={trade.pnl} currency={currency} signed />} tone={signClass(trade.pnl)}>
           {trade.pnl === null
-            ? t('Réalisé à la clôture du trade seulement.')
-            : t('{commissions} de commissions déduites ; {slippage} de glissement, déjà dans les prix d’exécution.', { commissions: formatMoney(trade.commissions, currency), slippage: formatMoney(trade.slippage, currency) })}
+            ? 'Realised at the trade’s close only.'
+            : t('{commissions} of commissions deducted; {slippage} of slippage, already in the fill prices.', { commissions: formatMoney(trade.commissions, currency), slippage: formatMoney(trade.slippage, currency) })}
         </Tile>
         <Tile label="R" value={trade.r === null ? dash : formatR(trade.r, true)} tone={signClass(trade.r)}>
-          {trade.risk === null ? t('Sans stop prévu connu, pas de R.') : `${t('1 R = {amount} : de l’entrée moyenne au stop prévu, pour {shares}', { amount: formatMoney(trade.risk, currency), shares: t('{count} action', { count: trade.qty }) })}. ${t(R_BASIS)}`}
+          {trade.risk === null ? 'No known planned stop, no R.' : `${t('1 R = {amount}: from the average entry to the planned stop, for {shares}', { amount: formatMoney(trade.risk, currency), shares: t('{count} shares', { count: trade.qty }) })}. ${R_BASIS}`}
         </Tile>
-        <Tile label={t('Pire et meilleur écart')} value={excursion ? <span className="text-figure">{unit ? `${formatR(-excursion.adverse / unit)} / ${formatR(excursion.favourable / unit, true)}` : `${formatQuote(-excursion.adverse)} / ${formatQuote(excursion.favourable)}`}</span> : dash}>
+        <Tile label="Worst and best excursion" value={excursion ? <span className="text-figure">{unit ? `${formatR(-excursion.adverse / unit)} / ${formatR(excursion.favourable / unit, true)}` : `${formatQuote(-excursion.adverse)} / ${formatQuote(excursion.favourable)}`}</span> : dash}>
           {excursion ? (
             <>
-              <span className="block text-critical-ink">{t('Pire : {away}', { away: away(excursion.adverse, -1) })}</span>
-              <span className="block text-good-ink">{t('Meilleur : {away}', { away: away(excursion.favourable, 1) })}</span>
+              <span className="block text-critical-ink">{t('Worst: {away}', { away: away(excursion.adverse, -1) })}</span>
+              <span className="block text-good-ink">{t('Best: {away}', { away: away(excursion.favourable, 1) })}</span>
             </>
           ) : (
             MISSING.excursion
           )}
         </Tile>
       </div>
-      <p className="text-2xs text-muted">{t(EXCURSION_HOW)}</p>
+      <p className="text-2xs text-muted">{EXCURSION_HOW}</p>
       {trade.closeTurn && (
         <div className="grid gap-1.5 border-l-2 border-rule-strong pl-4">
-          <p className="text-2xs text-muted">{t('Écrit par Hermes au tour {n}, celui où il a envoyé la clôture :', { n: trade.closeTurn.n })}</p>
+          <p className="text-2xs text-muted">{t('Written by Hermes at turn {n}, the one where he sent the close:', { n: trade.closeTurn.n })}</p>
           {trade.closeTurn.summary && <p className="max-w-prose text-ink">{trade.closeTurn.summary}</p>}
           {trade.closeTurn.notes.map((note, i) => (
             <div key={i} className="max-w-prose">
               <Markdown text={note} />
             </div>
           ))}
-          {!trade.closeTurn.summary && trade.closeTurn.notes.length === 0 && <p className="text-2xs text-ink-2">{t('Ni résumé ni note à ce tour.')}</p>}
+          {!trade.closeTurn.summary && trade.closeTurn.notes.length === 0 && <p className="text-2xs text-ink-2">No summary and no note at that turn.</p>}
         </div>
       )}
-      {trade.exit === 'closed' && !trade.closeTurn && <p className="text-2xs text-ink-2">{t('Le tour où Hermes a envoyé la clôture n’est pas dans le registre : pas de note à montrer.')}</p>}
+      {trade.exit === 'closed' && !trade.closeTurn && <p className="text-2xs text-ink-2">The turn where Hermes sent the close is not in the ledger: no note to show.</p>}
     </div>
   );
 }
@@ -562,25 +562,25 @@ function TradeChart({ run, trade }: { run: LabRun; trade: LabTrade }) {
       <ul className="flex flex-wrap gap-x-5 gap-y-1 text-2xs text-ink-2">
         <li>
           <span aria-hidden="true" className="mr-1.5 inline-block w-5 border-t-2 border-set align-middle" />
-          {t('entrée, au prix moyen exécuté')}
+          entry, at the average fill price
         </li>
         <li>
           <span aria-hidden="true" className="mr-1.5 inline-block w-5 border-t-2 border-critical align-middle" />
-          {moved ? t('stop, ses déplacements en marches') : t('stop')}
+          {moved ? 'stop, its moves as steps' : 'stop'}
         </li>
         <li>
           <span aria-hidden="true" className="mr-1.5 inline-block w-5 border-t-2 border-good align-middle" />
-          {t('objectif')}
+          target
         </li>
         <li>
           <span aria-hidden="true" className="mr-1.5 inline-block w-5 border-t-2 border-dashed border-muted align-middle" />
-          {t('pointillé : un niveau déplacé à une date que le registre ne garde pas')}
+          dotted: a level moved on a date the ledger does not keep
         </li>
-        <li>{t('flèches : chaque exécution, au prix, achat à gauche, vente à droite')}</li>
+        <li>arrows: each fill, at its price, a buy on the left, a sale on the right</li>
       </ul>
       <p className="text-2xs text-muted">
-        {t('Les bougies du labo autour du trade, jusqu’à l’horloge au plus. Le plan vient des ordres : un niveau s’y trace dès la séance où l’ordre a été passé, un déplacement à la séance qui suit celle où Hermes l’a décidé.')}{' '}
-        {trade.closedAt === null ? t('Ses tracés de Hermes liés au trade sont montrés tant qu’il est ouvert.') : t('Les tracés de Hermes liés à ce trade ont été effacés à sa clôture, comme le labo le fait : seul le plan tiré des ordres reste.')}
+        The lab’s bars around the trade, up to the clock at most. The plan comes from the orders: a level is drawn from the session the order was placed, a move from the session after the one Hermes decided it.{' '}
+        {trade.closedAt === null ? 'Hermes’ drawings tied to the trade show while it is open.' : 'Hermes’ drawings tied to this trade were erased at its close, as the lab does: only the plan drawn from the orders remains.'}
       </p>
     </div>
   );

@@ -67,10 +67,10 @@ function parseRules(input: BacktestInput): Rules | string {
     try {
       const expr = parseExpr(text);
       checkKinds(expr);
-      if (kindOf(expr) !== kind) return `${name} : ${kind === 'bool' ? 'une condition est attendue (une comparaison).' : 'un nombre est attendu, pas une condition.'}`;
+      if (kindOf(expr) !== kind) return `${name}: ${kind === 'bool' ? 'a condition is expected (a comparison).' : 'a number is expected, not a condition.'}`;
       parsed[name] = expr;
     } catch (failure) {
-      return `${name} : ${failure instanceof Error ? failure.message : String(failure)}`;
+      return `${name}: ${failure instanceof Error ? failure.message : String(failure)}`;
     }
   }
   return { entry: parsed.entry!, stop: parsed.stop!, exit: parsed.exit ?? null, trail: parsed.trail ?? null, rank: parsed.rank ?? null };
@@ -86,9 +86,9 @@ export function runBacktest(input: BacktestInput, data: BacktestData): BacktestO
   const rules = parseRules(input);
   if (typeof rules === 'string') return refused(rules);
   const riskLimit = data.limits.limits.TRADE_RISK_PCT;
-  if (input.risk_pct > riskLimit) return refused(`risk_pct ${input.risk_pct} au-delà de la limite du run (${riskLimit} %).`);
+  if (input.risk_pct > riskLimit) return refused(`risk_pct ${input.risk_pct} is over the run’s limit (${riskLimit}%).`);
   const sessions = data.benchmark.filter((bar) => bar.time >= data.from && bar.time <= data.to);
-  if (sessions.length < 2) return refused('Pas assez de séances entre le premier jour et l’horloge.');
+  if (sessions.length < 2) return refused('Not enough sessions between the first day and the clock.');
   const long = input.side === 'LONG';
   const stocks = data.stocks.filter((stock) => stock.bars.length > 0);
   const books = new Map(

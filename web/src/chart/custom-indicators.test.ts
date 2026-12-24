@@ -161,7 +161,7 @@ describe('custom indicators', () => {
     expect(named('fill').length).toBeGreaterThanOrEqual(2);
     expect(named('arc')).toHaveLength(1);
     // The second quarter's first day (close 111): 480 on 11 100, against 200 on 10 100 the quarter before, a move in points.
-    expect(named('fillText').map((c) => c[1])).toEqual(['4,32 (+2,3 pt)', expect.stringMatching(/juil\. 25/)]);
+    expect(named('fillText').map((c) => c[1])).toEqual(['4.32 (+2.3 pt)', expect.stringMatching(/Jul 25/)]);
     expect(draw('FCFY', { ...fcf, extendData: extend({ hidden: '0' }) }, data).calls).toEqual([]);
   });
 
@@ -394,7 +394,7 @@ describe('the fundamentals at each bar', () => {
     expect(pe.result[10]).toEqual({ v: 111 / 5, q: '2025-07-10' });
   });
 
-  it('prices the FCF yield, the P/S and the VE/EBITDA by the day, or takes the quarter’s own without shares, debt or the denominator', async () => {
+  it('prices the FCF yield, the P/S and the EV/EBITDA by the day, or takes the quarter’s own without shares, debt or the denominator', async () => {
     byStock.FB3 = {
       currency: 'EUR', chartPriced: true, closes: [],
       quarters: [
@@ -479,8 +479,8 @@ describe('a fundamental drawn', () => {
     expect(named('arc')).toHaveLength(6);
     const labels = named('fillText').map((c) => c[1]);
     expect(labels).toHaveLength(8);
-    expect(labels[0]).toBe('13,0 (+1 pt)');
-    expect(labels[1]).toMatch(/juil\. 25$/);
+    expect(labels[0]).toBe('13.0 (+1 pt)');
+    expect(labels[1]).toMatch(/Jul 25$/);
   });
 
   it('says the move in percent for a plain figure, nothing on the first quarter or after a quarter at zero', () => {
@@ -490,12 +490,12 @@ describe('a fundamental drawn', () => {
     const wide = bars(50);
     const { named } = drawWith('PS', fundamental('PS', stepped(values, quarters)), wide, (v) => 400 - v);
     const labels = named('fillText').map((c) => String(c[1])).filter((_, i) => i % 2 === 0);
-    expect(labels).toEqual(['4,0', '5,0 (+25 %)', '0,0 (-100 %)', '3,0']);
+    expect(labels).toEqual(['4.0', '5.0 (+25%)', '0.0 (-100%)', '3.0']);
   });
 
   it('finds the quarter before across a gap in the figures', () => {
     const { named } = draw('GM', fundamental('GM', stepped([50, null, null, 55], ['a', 'x', 'x', 'b'])), data);
-    expect(named('fillText').map((c) => c[1])[0]).toBe('55,0 (+5 pt)');
+    expect(named('fillText').map((c) => c[1])[0]).toBe('55.0 (+5 pt)');
   });
 
   it('writes a label above its dot in the lower half of the pane and below it in the upper half', () => {
@@ -516,7 +516,7 @@ describe('a fundamental drawn', () => {
 
   it('dates the label by the bar, or by the epoch when the result outruns the bars', () => {
     const { named } = draw('GM', fundamental('GM', stepped([10, 20], ['a', 'b'])), [data[0]!]);
-    expect(named('fillText').map((c) => c[1])[1]).toBe('janv. 70');
+    expect(named('fillText').map((c) => c[1])[1]).toBe('Jan 70');
   });
 
   it('draws only the bars on screen, one each side for the line’s ends', () => {

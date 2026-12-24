@@ -3,7 +3,7 @@ import { fxRate } from '../../../shared/risk.ts';
 import type { Account, ObservationReport, TradeSummary } from '../../../shared/schemas.ts';
 import type { JournalPosition } from '../trades/journal-reader.ts';
 
-// The account as Hermes reads it in discreet mode, by the trader's choice (Réglages): proportions of the account,
+// The account as Hermes reads it in discreet mode, by the trader's choice (Settings): proportions of the account,
 // never an amount nor a quantity. A position is its weight and its result in percent, a trade its result in percent of
 // its entry and in R, the account's figures percents of its value. The prices stay: they are the market's. What the
 // model receives follows, so that no figure of the account leaves the desk.
@@ -15,16 +15,16 @@ const round = (value: number) => Math.round(value * 100) / 100;
 const pct = (value: number | null | undefined, of: number): number | null =>
   value !== null && value !== undefined && Number.isFinite(value) && Number.isFinite(of) && of !== 0 ? round((value / of) * 100) : null;
 
-// An amount in a message, in the desk's formats (« 1 234 € », « -5 700 $US », « $1,234 », « 12 HK$ », « £1,234 »,
-// « CHF 1,234 », « 1 234 SEK »), and a count of shares: taken out of what Hermes reads.
+// An amount in a message, as the desk writes them ($1,234, HK$12, £1,234, CHF 1,234) or as its older French
+// records do (1 234 €, -5 700 $US, 1 234 SEK), and a count of shares: taken out of what Hermes reads.
 // A number with its thousands' spaces: a space or a separator counts only when a digit follows it.
 const NUMBER = '\\d(?:\\d|[.,\\s\\u00a0\\u202f](?=\\d))*';
-// A currency's symbol as Intl writes it in either language ($, HK$, US$, CA$, A$, $US, $CA, £, £GB, €, ¥); a code
+// A currency's symbol as Intl writes it ($, HK$, US$, CA$, A$, $US, $CA, £, £GB, €, ¥); a code
 // otherwise (CHF, SEK, JPY, any base IBKR keeps an account in).
 const SYMBOL = '(?:[A-Z]{1,2}\\$|\\$(?:[A-Z]{2})?|£(?:GB)?|€|¥)';
 const AMOUNT = new RegExp(`[-+−]?(?:${SYMBOL}\\s?|\\b[A-Z]{3}\\s)${NUMBER}|[-+−]?${NUMBER}\\s?(?:${SYMBOL}|[A-Z]{3})(?![A-Za-z])`, 'g');
 const SHARES = new RegExp(`${NUMBER}\\s?(actions?|titres?|shares?|parts?)\\b`, 'gi');
-export const maskAmounts = (text: string) => text.replace(AMOUNT, '[montant]').replace(SHARES, '[quantité] $1');
+export const maskAmounts = (text: string) => text.replace(AMOUNT, '[amount]').replace(SHARES, '[quantity] $1');
 
 export function discreetAccount(account: Account) {
   const { nav, grossPositionValue, dayPnl, dayRealized, balances, cashByCurrency, positions, orders, notices, ...rest } = account;

@@ -7,7 +7,7 @@ import { recordOf } from '../../../shared/analysis-record.ts';
 const DAY = 86_400_000;
 const T0 = Date.UTC(2026, 0, 5);
 const bars = (count: number, start = 100) => Array.from({ length: count }, (_, i) => ({ time: T0 + i * DAY, open: 100, high: start + i, low: start + i, close: start + i, volume: 1 }));
-const answered = { answer: 'Haussier.', chosenIndicators: [], drawingIds: [], plan: null };
+const answered = { answer: 'Bullish.', chosenIndicators: [], drawingIds: [], plan: null };
 const request = (symbol: string, period: '1D' | '15m' = '1D') => ({ symbol, period, kind: 'standard' as const, question: '', indicators: [], visible: null, session: 'regular' as const });
 
 describe('scoring the analyses', () => {

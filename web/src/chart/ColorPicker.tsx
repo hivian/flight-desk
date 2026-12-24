@@ -1,4 +1,4 @@
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { useId, useRef, type ToggleEvent } from 'react';
 import { cssVar } from '../tokens.ts';
 import { usePhone } from '../shell/use-phone.ts';
@@ -7,22 +7,22 @@ import { SERIES_COLORS, type ColorChoice, type ThemedColor } from './indicator-c
 
 const PALETTE_WIDTH = 196;
 const PALETTE_GAP = 4;
-const COLOR_NAMES = translated<Record<ThemedColor, string>>({
-  'series-1': msg('cuivre'),
-  'series-2': msg('jaune'),
-  'series-3': msg('bleu ciel'),
-  'series-4': msg('vert d’eau'),
-  'series-5': msg('blanc'),
-  'series-6': msg('rouge'),
-  'ink-2': msg('gris'),
-  'volume-up': msg('gris de hausse'),
-  'volume-down': msg('gris de baisse'),
-  level: msg('gris des niveaux'),
-  profile: msg('bleu du profil'),
-  'profile-poc': msg('or du POC'),
-  'open-week': msg('bleu de la semaine'),
-  'open-month': msg('violet du mois'),
-});
+const COLOR_NAMES: Record<ThemedColor, string> = {
+  'series-1': 'copper',
+  'series-2': 'yellow',
+  'series-3': 'sky blue',
+  'series-4': 'aqua green',
+  'series-5': 'white',
+  'series-6': 'red',
+  'ink-2': 'grey',
+  'volume-up': 'up grey',
+  'volume-down': 'down grey',
+  level: 'level grey',
+  profile: 'profile blue',
+  'profile-poc': 'POC gold',
+  'open-week': 'week blue',
+  'open-month': 'month violet',
+};
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const swatchStyle = (color: ColorChoice | undefined) => ({ background: color === undefined ? 'transparent' : HEX.test(color) ? color : cssVar(color as ThemedColor) });
@@ -48,7 +48,7 @@ export function ColorPicker({ label, value, onChange }: { label: string; value: 
         ref={trigger}
         type="button"
         popoverTarget={menu}
-        aria-label={t('{label} : {color}', { label, color: value && !custom ? COLOR_NAMES[value as ThemedColor] : (custom ?? t('aucune')) })}
+        aria-label={t('{label}: {color}', { label, color: value && !custom ? COLOR_NAMES[value as ThemedColor] : (custom ?? 'none') })}
         title={label}
         className="touch flex h-6 w-10 items-center justify-center rounded-control border border-rule bg-raised hover:border-ink-2"
       >
@@ -80,13 +80,13 @@ export function ColorPicker({ label, value, onChange }: { label: string; value: 
           >
             <input
               type="color"
-              aria-label={t('{label} : {color}', { label, color: t('autre couleur') })}
+              aria-label={t('{label}: {color}', { label, color: 'other colour' })}
               value={custom ?? '#b4b8bc'}
               onChange={(event) => onChange(event.target.value as `#${string}`)}
               className="absolute inset-0 cursor-pointer opacity-0"
             />
           </span>
-          {custom ? t('Couleur choisie {color}', { color: custom }) : t('Autre couleur…')}
+          {custom ? t('Chosen colour {color}', { color: custom }) : 'Other colour…'}
         </label>
       </div>
     </>

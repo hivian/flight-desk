@@ -1,5 +1,5 @@
 import { LIMIT_COPY, marketRefusalMessage, planIssueMessage } from '../../../shared/copy.ts';
-import { t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { LAB_DEFAULTS, type LabOrder, type LabPosition } from '../../../shared/lab.ts';
 import { breachedKinds, evaluateOrder, fxRate, marketRefusal, planIssue, quantityFor, type Plan } from '../../../shared/risk.ts';
 import type { Account, Check, Currency, FxRates, LimitConfig, OrderType, Side } from '../../../shared/schemas.ts';
@@ -40,8 +40,8 @@ export type GuardContext = {
 
 type GuardResult = { kind: 'refused'; reason: string } | { kind: 'ok'; plan: Plan; qty: number; checks: Check[] };
 
-const LIMIT_UNITS = translated<Record<string, string>>({ TRADES_PER_DAY: '', MARGIN_CUSHION_PCT: ' %' });
-const unit = (kind: string) => LIMIT_UNITS[kind] ?? ' %';
+const LIMIT_UNITS: Record<string, string> = { TRADES_PER_DAY: '', MARGIN_CUSHION_PCT: '%' };
+const unit = (kind: string) => LIMIT_UNITS[kind] ?? '%';
 
 const workingOrders = (orders: readonly LabOrder[]): Account['orders'] =>
   orders.map((o) => ({
@@ -113,13 +113,13 @@ export function guardOrder(input: GuardInput, ctx: GuardContext): GuardResult {
   const market = marketRefusal({ ...plan, orderType: input.orderType }, ctx.last);
   if (market) return refused(marketRefusalMessage(market));
   const fx = fxRate(ctx.fxToBase, input.currency);
-  if (!(fx > 0)) return refused(t('Devise inconnue.'));
-  if (input.qty === undefined && input.riskPct === undefined) return refused(t('Donne le risque en % de la NAV (risk_pct) ou la quantité (qty).'));
-  if (input.riskPct !== undefined && !(input.riskPct > 0)) return refused(t('Le risque doit être positif.'));
+  if (!(fx > 0)) return refused('Unknown currency.');
+  if (input.qty === undefined && input.riskPct === undefined) return refused('Give the risk in % of the NAV (risk_pct) or the quantity (qty).');
+  if (input.riskPct !== undefined && !(input.riskPct > 0)) return refused('The risk must be positive.');
   const qty = input.qty ?? quantityFor(plan, { riskPct: input.riskPct!, nav: ctx.nav, fxToBase: fx });
-  if (!Number.isInteger(qty) || qty < 1) return refused(t('Il faut au moins une action.'));
+  if (!Number.isInteger(qty) || qty < 1) return refused('At least one share is needed.');
   const held = ctx.positions.find((p) => p.symbol === input.symbol)?.qty ?? 0;
-  if (held !== 0 && (held > 0) !== (input.side === 'LONG')) return refused(t('Une position {symbol} est ouverte dans l’autre sens : clôture-la d’abord.', { symbol: input.symbol }));
+  if (held !== 0 && (held > 0) !== (input.side === 'LONG')) return refused(t('A {symbol} position is open the other way: close it first.', { symbol: input.symbol }));
   const { checks } = evaluateOrder(plan, qty, labAccount(ctx), fx, ctx.limits, input.symbol);
   const breached = breachedKinds(checks);
   if (breached.length > 0) {
@@ -127,19 +127,19 @@ export function guardOrder(input: GuardInput, ctx: GuardContext): GuardResult {
       const check = checks.find((c) => c.kind === kind)!;
       return `${LIMIT_COPY[kind]} ${check.measured.toFixed(2)}${unit(kind)} > ${check.limit}${unit(kind)}`;
     });
-    return refused(t('Limite dépassée : {limits}. La taille ou le stop doivent changer ; les limites, non.', { limits: named.join(' ; ') }));
+    return refused(t('Limit breached: {limits}. The size or the stop must change; the limits do not.', { limits: named.join('; ') }));
   }
   const reserved = ctx.orders.filter((o) => o.role === 'entry').reduce((sum, o) => sum + o.qty * (o.price ?? ctx.last) * fxRate(ctx.fxToBase, o.currency), 0);
   const notional = qty * entry * fx;
   if (notional > ctx.cash - reserved) {
-    return refused(t('Liquidités insuffisantes : {needed} demandés, {available} disponibles (compte sans marge).', { needed: Math.round(notional), available: Math.round(ctx.cash - reserved) }));
+    return refused(t('Not enough cash: {needed} asked, {available} available (no margin account).', { needed: Math.round(notional), available: Math.round(ctx.cash - reserved) }));
   }
   const sector = ctx.sectorOf(input.symbol);
   if (sector !== null) {
     const taken = new Set([...ctx.positions.map((p) => p.symbol), ...ctx.orders.filter((o) => o.role === 'entry').map((o) => o.symbol)].filter((s) => s !== input.symbol && ctx.sectorOf(s) === sector));
-    if (taken.size >= LAB_DEFAULTS.maxPerSector) return refused(t('Secteur {sector} déjà pris par {symbols} : {max} valeurs d’un même secteur au plus.', { sector, symbols: [...taken].join(', '), max: LAB_DEFAULTS.maxPerSector }));
+    if (taken.size >= LAB_DEFAULTS.maxPerSector) return refused(t('Sector {sector} already taken by {symbols}: {max} stocks of one sector at most.', { sector, symbols: [...taken].join(', '), max: LAB_DEFAULTS.maxPerSector }));
   }
   const heat = ((openRisk(ctx) + qty * Math.abs(entry - input.stop) * fx) / ctx.nav) * 100;
-  if (heat > LAB_DEFAULTS.maxOpenRiskPct) return refused(t('Risque ouvert total {pct} % de la NAV avec cet ordre, au-delà de {max} % : réduis la taille, ou attends qu’un stop remonte ou qu’une position se ferme.', { pct: heat.toFixed(2), max: LAB_DEFAULTS.maxOpenRiskPct }));
+  if (heat > LAB_DEFAULTS.maxOpenRiskPct) return refused(t('Total open risk {pct}% of the NAV with this order, past {max}%: cut the size, or wait for a stop to move up or a position to close.', { pct: heat.toFixed(2), max: LAB_DEFAULTS.maxOpenRiskPct }));
   return { kind: 'ok', plan, qty, checks };
 }

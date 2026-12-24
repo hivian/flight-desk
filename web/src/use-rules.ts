@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { API } from '../../shared/api.ts';
 import { type RuleDecision, type TradingRule } from '../../shared/schemas.ts';
 import { errorText, getJson, patchJson, postJson } from './api.ts';
-import { t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 
 // The rules of process, from the engine, held once for the whole page: a rule adopted in Analyse shows at once in the
 // ticket's reminder and in the Trades view. Every change answers with the whole list.
@@ -25,7 +25,7 @@ function load() {
   getJson<TradingRule[]>(API.rules)
     .then(
       (rules) => set({ rules, error: null }),
-      (failure: unknown) => set({ ...state, error: t('Règles non chargées : {error}', { error: errorText(failure) }) }),
+      (failure: unknown) => set({ ...state, error: t('Rules not loaded: {error}', { error: errorText(failure) }) }),
     )
     .finally(() => {
       loading = false;

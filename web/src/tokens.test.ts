@@ -21,9 +21,9 @@ describe('tokens', () => {
 
   it('refuses a missing variable and a colour in another format', () => {
     stubCss({ '--font-figure': 'B612', '--text-2xs': '11px', '--color-good': 'rgb(0, 128, 0)' });
-    expect(() => readTokens()).toThrow('Token --color-good attendu au format #rrggbb, reçu rgb(0, 128, 0)');
+    expect(() => readTokens()).toThrow('Token --color-good must be written #rrggbb, got rgb(0, 128, 0)');
     stubCss({ '--text-2xs': '11px' });
-    expect(() => readTokens()).toThrow('Token CSS manquant : --font-figure');
+    expect(() => readTokens()).toThrow('Missing CSS token: --font-figure');
   });
 
   it('writes a colour with its transparency, and a token as its CSS variable', () => {

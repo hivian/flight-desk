@@ -47,12 +47,12 @@ export function readTokens(): Tokens {
   const css = getComputedStyle(document.documentElement);
   const read = (name: string) => {
     const value = css.getPropertyValue(name).trim();
-    if (!value) throw new Error(`Token CSS manquant : ${name}`);
+    if (!value) throw new Error(`Missing CSS token: ${name}`);
     return value;
   };
   const color = (name: ColorToken) => {
     const value = longHex(read(`--color-${name}`));
-    if (!HEX_COLOR.test(value)) throw new Error(`Token --color-${name} attendu au format #rrggbb, reçu ${value}`);
+    if (!HEX_COLOR.test(value)) throw new Error(`Token --color-${name} must be written #rrggbb, got ${value}`);
     return value;
   };
   const colors = Object.fromEntries(COLOR_TOKENS.map((name) => [name, color(name)])) as Record<ColorToken, string>;

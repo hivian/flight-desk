@@ -15,9 +15,9 @@ import { SlideToSend } from './SlideToSend.tsx';
 import type { Readiness } from './readiness.ts';
 import type { OrderSubmission } from './use-order-submission.ts';
 import { useReadThrough } from './use-read-through.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
-// Read when the ticket draws, in the desk's language.
+// Read when the ticket draws.
 export const sideOptions = () => Side.options.map((side) => ({ value: side, label: SIDE_COPY[side].label }));
 // Market first, as in the order alone: one order of the types whatever the mode.
 const orderTypeOptions = () => (['MKT', 'STP', 'LMT'] as const satisfies readonly OrderType[]).map((type) => ({ value: type, label: ORDER_TYPE_COPY[type].label, title: ORDER_TYPE_COPY[type].title }));
@@ -25,7 +25,7 @@ const primaryButton = 'btn btn-primary w-full py-3';
 // The ticket's foot, the send button on it: over a phone's home indicator.
 export const SEND_FOOT = 'sticky [@media(max-height:520px)]:static bottom-0 mt-auto border-t border-rule bg-panel px-4 pt-3 pb-[max(16px,env(safe-area-inset-bottom,0px))]';
 
-// The order in a few words, on the send button and atop its summary: « Acheter 40 AIR », « Acheter AIR » not sized yet.
+// The order in a few words, on the send button and atop its summary: "Buy 40 AIR", "Buy AIR" not sized yet.
 export const orderHeadline = (side: Side, qty: number | null, symbol: string) => `${SIDE_COPY[side].verb} ${qty === null ? '' : `${formatCount(qty)} `}${symbol}`;
 
 export function PlanSection(props: {
@@ -56,16 +56,16 @@ export function PlanSection(props: {
     </>
   );
   // What the folded options hold, said without opening them.
-  const chosen = [orderType !== 'MKT' && TIF_COPY[props.tif].label, props.outsideRth && orderType === 'LMT' && t('Hors séance'), props.trailUnit && t(TRAILING_STOP)].filter(Boolean).join(' · ');
+  const chosen = [orderType !== 'MKT' && TIF_COPY[props.tif].label, props.outsideRth && orderType === 'LMT' && 'Outside regular hours', props.trailUnit && TRAILING_STOP].filter(Boolean).join(' · ');
   const choices = (
     <div className="grid gap-2">
-      <Segmented label={t('Sens')} options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
-      <Segmented label={t("Type d'ordre")} options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
+      <Segmented label="Side" options={sideOptions()} value={plan.side} onChange={props.onSideChange} />
+      <Segmented label="Order type" options={orderTypeOptions()} value={orderType} onChange={props.onOrderTypeChange} size="sm" />
       {!phone && options}
     </div>
   );
   return (
-    <Section title={phone ? null : t('Plan')}>
+    <Section title={phone ? null : 'Plan'}>
       {/* On a phone the prices come first, under the chart they are read on: the side was picked by its button. */}
       {!phone && choices}
       <div className="grid gap-1.5 not-first:mt-3 max-desk:mb-3">
@@ -75,7 +75,7 @@ export function PlanSection(props: {
             level={level}
             value={plan[level]}
             tickOf={tickOf}
-            hint={level !== 'entry' ? formatPct(distancePct(plan, level), 1, true) : orderType === 'MKT' ? t('estimée') : ''}
+            hint={level !== 'entry' ? formatPct(distancePct(plan, level), 1, true) : orderType === 'MKT' ? 'estimated' : ''}
             onCommit={(value) => props.onPlanChange({ ...plan, [level]: value })}
           />
         ))}
@@ -86,7 +86,7 @@ export function PlanSection(props: {
         <details className="mt-2">
           <summary className="touch flex cursor-pointer items-center gap-2 text-ink-2 [&::-webkit-details-marker]:hidden">
             <span aria-hidden="true" className="inline-block [[open]>summary>&]:rotate-90">›</span>
-            {t('Options')}
+            Options
             <span className="ml-auto text-2xs text-muted">{chosen}</span>
           </summary>
           <div className="grid gap-2 pb-1">{options}</div>
@@ -98,7 +98,7 @@ export function PlanSection(props: {
 
 // How long an entry works: for the day, or until it fills or is cancelled.
 export function TifChoice({ value, onChange }: { value: Tif; onChange: (tif: Tif) => void }) {
-  return <Segmented label={t('Validité')} options={Tif.options.map((tif) => ({ value: tif, label: TIF_COPY[tif].label, title: TIF_COPY[tif].title }))} value={value} onChange={onChange} size="sm" />;
+  return <Segmented label="Time in force" options={Tif.options.map((tif) => ({ value: tif, label: TIF_COPY[tif].label, title: TIF_COPY[tif].title }))} value={value} onChange={onChange} size="sm" />;
 }
 
 // A stop's distance from the price it starts from, as it will trail: in price on the tick, or in % to the hundredth.
@@ -108,8 +108,8 @@ export function trailFrom(price: number, stop: number, unit: TrailUnit, tickOf: 
 }
 
 const trailUnitOptions = () => [
-  { value: TrailUnit.enum.amount, label: t('Écart en prix') },
-  { value: TrailUnit.enum.percent, label: t('Écart en %') },
+  { value: TrailUnit.enum.amount, label: 'Distance in price' },
+  { value: TrailUnit.enum.percent, label: 'Distance in %' },
 ];
 
 // The stop as a trailing stop: from its price, it follows the market at its distance now, by an amount or a percent,
@@ -117,12 +117,12 @@ const trailUnitOptions = () => [
 export function TrailBox({ unit, trail, tickOf, onChange }: { unit: TrailUnit | null; trail: Trail | null; tickOf: TickRule; onChange: (unit: TrailUnit | null) => void }) {
   return (
     <div className="grid gap-1.5">
-      <label className="flex items-center gap-2 text-2xs text-ink-2" title={t('Le stop part de son prix, puis suit le cours à cette distance tant qu’il va dans ton sens. Il ne recule jamais.')}>
+      <label className="flex items-center gap-2 text-2xs text-ink-2" title="The stop starts at its price, then follows the market at this distance as long as it goes your way. It never moves back.">
         <input type="checkbox" checked={unit !== null} onChange={(event) => onChange(event.target.checked ? 'amount' : null)} className="accent-[var(--color-set)]" />
-        {t(TRAILING_STOP)}
-        {trail && <span className="tabular-nums text-muted">{t('à {distance} du cours', { distance: trailText(trail, tickOf) })}</span>}
+        {TRAILING_STOP}
+        {trail && <span className="tabular-nums text-muted">{t('{distance} from the price', { distance: trailText(trail, tickOf) })}</span>}
       </label>
-      {unit !== null && <Segmented label={t('Distance du stop suiveur')} options={trailUnitOptions()} value={unit} onChange={onChange} size="sm" />}
+      {unit !== null && <Segmented label="Trailing stop distance" options={trailUnitOptions()} value={unit} onChange={onChange} size="sm" />}
     </div>
   );
 }
@@ -137,13 +137,13 @@ type SizeProps = {
 };
 
 // Sized by a risk preset, or by the number of shares typed over the one it gives; a preset sizes by the risk again.
-// « Hors séance » : the order eligible in the pre-market and after the close at IBKR. A market order never is: the
+// "Outside hours" : the order eligible in the pre-market and after the close at IBKR. A market order never is: the
 // box is disabled with it, and says why.
 export function OutsideRthBox({ checked, market, onChange }: { checked: boolean; market: boolean; onChange: (checked: boolean) => void }) {
   return (
-    <label className="flex items-center gap-2 text-2xs text-ink-2" title={market ? t('Seuls un ordre limite et un stop limite s’exécutent hors séance.') : t('L’ordre limite et l’objectif peuvent aussi s’exécuter la nuit, avant l’ouverture et après la clôture (21 h à 20 h, New York). Un stop simple ne joue qu’en séance.')}>
+    <label className="flex items-center gap-2 text-2xs text-ink-2" title={market ? 'Only limit and stop limit orders fill outside regular hours.' : 'Limit orders and targets may also fill overnight, before the open and after the close (9 p.m. to 8 p.m. New York). A plain stop only works in regular hours.'}>
       <input type="checkbox" checked={checked && !market} disabled={market} onChange={(event) => onChange(event.target.checked)} className="accent-[var(--color-set)]" />
-      {t('Hors séance')}
+      Outside regular hours
     </label>
   );
 }
@@ -176,9 +176,9 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
   const [held, setHeld] = useState<number | null>(null);
   const place = held ?? placeOf(risk);
   return (
-    <Section title={t('Taille')} aside={<span className="text-2xs text-muted">{t('risque en % du capital')}</span>}>
+    <Section title="Size" aside={<span className="text-2xs text-muted">risk as % of equity</span>}>
       <Segmented
-        label={t('Risque')}
+        label="Risk"
         options={RISK_PRESETS.map((value) => ({ value, label: formatPct(value, 2) }))}
         value={byShares ? null : sizing.riskPct}
         onChange={onRiskPctChange}
@@ -187,7 +187,7 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
       <div className="mt-2 grid grid-cols-[1fr_6ch] items-center gap-x-2.5">
         <input
           type="range"
-          aria-label={t('Risque')}
+          aria-label="Risk"
           aria-valuetext={formatPct(risk, 2)}
           min={0}
           max={100}
@@ -222,14 +222,14 @@ export function SizeSection({ sizing, exposure, currency, local, onRiskPctChange
       </div>
       {risk > WARNED_RISK && (
         <p className="mt-2 flex items-center gap-1.5 text-2xs text-warning">
-          <WarningIcon /> {t('Plus de {pct} du capital risqué sur un seul trade.', { pct: formatPct(WARNED_RISK, 0) })}
+          <WarningIcon /> {t('More than {pct} of your equity at risk on a single trade.', { pct: formatPct(WARNED_RISK, 0) })}
         </p>
       )}
       {exposure && (
         <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-          <dt className="sr-only">{t('Quantité')}</dt>
+          <dt className="sr-only">Quantity</dt>
           <dd className="col-span-2 flex items-baseline gap-2 text-figure font-bold">
-            <SharesField shares={unsized(sizing) ? null : exposure.qty} onType={onSharesChange} /> {t('actions')}
+            <SharesField shares={unsized(sizing) ? null : exposure.qty} onType={onSharesChange} /> shares
           </dd>
           {!unsized(sizing) && <ExposureLines exposure={exposure} currency={currency} local={local} />}
         </dl>
@@ -244,7 +244,7 @@ function SharesField({ shares, onType }: { shares: number | null; onType: (share
   const [draft, setDraft] = useState<{ text: string; shares: number | null } | null>(null);
   return (
     <input
-      aria-label={t('Quantité')}
+      aria-label="Quantity"
       inputMode="numeric"
       value={draft && draft.shares === shares ? draft.text : shares === null ? '' : formatCount(shares)}
       onChange={(event) => {
@@ -265,7 +265,7 @@ function SharesField({ shares, onType }: { shares: number | null; onType: (share
 }
 
 // The adopted rules, under the trade they bear on: what the trader promised to keep.
-// The trade's setup, from the trader's list (Rules): one tap, a second one takes it back, never asked for. « + » names a new
+// The trade's setup, from the trader's list (Rules): one tap, a second one takes it back, never asked for. "+" names a new
 // one, kept in that list and picked at once; a name the list holds already picks that one, taken back if it was retired.
 export function SetupChoice({ value, onChange }: { value: string | null; onChange: (setup: string | null) => void }) {
   const [{ setups }, setTags] = useJournalTags();
@@ -281,8 +281,8 @@ export function SetupChoice({ value, onChange }: { value: string | null; onChang
     onChange(id);
   };
   return (
-    <div role="group" aria-label={t('Setup')} className="flex flex-wrap items-center gap-1.5 border-b border-rule px-4 py-2.5 text-2xs">
-      <span className="mr-1 text-muted">{t('Setup')}</span>
+    <div role="group" aria-label="Setup" className="flex flex-wrap items-center gap-1.5 border-b border-rule px-4 py-2.5 text-2xs">
+      <span className="mr-1 text-muted">Setup</span>
       {offered.map((setup) => (
         <button
           key={setup.id}
@@ -297,11 +297,11 @@ export function SetupChoice({ value, onChange }: { value: string | null; onChang
       {name !== null ? (
         <>
           <input
-            aria-label={t('Nouveau setup')}
+            aria-label="New setup"
             autoFocus
             value={name}
             maxLength={TAG_NAME_MAX}
-            placeholder={t('Gap d’ouverture')}
+            placeholder="Opening gap"
             onChange={(event) => setName(event.target.value)}
             onBlur={() => !name.trim() && setName(null)}
             onKeyDown={(event) => {
@@ -313,12 +313,12 @@ export function SetupChoice({ value, onChange }: { value: string | null; onChang
             className="field w-36 px-2 py-0.5 text-2xs"
           />
           <button type="button" disabled={!name.trim()} onClick={add} className="btn btn-primary btn-sm">
-            {t('Ajouter')}
+            Add
           </button>
         </>
       ) : (
         setups.length < MAX_TAGS && (
-          <button type="button" aria-label={t('Nouveau setup')} title={t('Nouveau setup')} onClick={() => setName('')} className="touch rounded-control border border-dashed border-edge px-2 py-0.5 text-ink-2 hover:text-ink">
+          <button type="button" aria-label="New setup" title="New setup" onClick={() => setName('')} className="touch rounded-control border border-dashed border-edge px-2 py-0.5 text-ink-2 hover:text-ink">
             +
           </button>
         )
@@ -333,7 +333,7 @@ export function RulesReminder() {
   if (adopted.length === 0) return null;
   return (
     <div className="mx-4 my-3 grid gap-1 border-l-2 border-set pl-3">
-      <span className="text-2xs text-muted">{t('Tes règles')}</span>
+      <span className="text-2xs text-muted">Your rules</span>
       <ul className="grid gap-0.5 text-2xs text-ink-2">
         {adopted.map((rule) => (
           <li key={rule.id}>{rule.text}</li>
@@ -344,9 +344,9 @@ export function RulesReminder() {
 }
 
 const STATE_LOOK: Record<CheckState, { word: string; className: string; path: string }> = {
-  ok: { word: msg('respectée'), className: 'text-good-ink', path: 'M3 8.5l3 3 7-7' },
-  near: { word: msg('proche'), className: 'text-warning', path: 'M8 3v6M8 12.5v.5' },
-  breached: { word: msg('enfreinte'), className: 'text-critical-ink', path: 'M4 4l8 8M12 4l-8 8' },
+  ok: { word: 'respected', className: 'text-good-ink', path: 'M3 8.5l3 3 7-7' },
+  near: { word: 'close', className: 'text-warning', path: 'M8 3v6M8 12.5v.5' },
+  breached: { word: 'breached', className: 'text-critical-ink', path: 'M4 4l8 8M12 4l-8 8' },
 };
 
 function StateMark({ state }: { state: CheckState }) {
@@ -356,7 +356,7 @@ function StateMark({ state }: { state: CheckState }) {
       <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
         <path d={look.path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
-      {t(look.word)}
+      {look.word}
     </span>
   );
 }
@@ -367,7 +367,7 @@ export function LimitsSection({ readiness, cautions = [] }: { readiness: Readine
   const { checks, breached } = readiness;
   if (checks.length === 0 && cautions.length === 0) return null;
   return (
-    <Section title={t('Limites')} aside={<span className="text-2xs text-muted">{t('après cet ordre')}</span>}>
+    <Section title="Limits" aside={<span className="text-2xs text-muted">after this order</span>}>
       {cautions.map((caution) => (
         <p key={caution} className="mb-2 text-2xs text-warning">
           {caution}
@@ -393,8 +393,8 @@ export function LimitsSection({ readiness, cautions = [] }: { readiness: Readine
       {breached.length > 0 && readiness.blocker === null && (
         <p className="mt-3 text-2xs text-warning">
           {breached.length > 1
-            ? t("Avertissement : ces dépassements seront notés avec l'ordre, rien ne bloque l'envoi.")
-            : t("Avertissement : ce dépassement sera noté avec l'ordre, rien ne bloque l'envoi.")}
+            ? 'Warning: these breaches will be recorded with the order; nothing blocks sending.'
+            : 'Warning: this breach will be recorded with the order; nothing blocks sending.'}
         </p>
       )}
     </Section>
@@ -420,14 +420,14 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
   // On a phone the button stays under the thumb while the rest of the order is below: nothing leaves before it was seen.
   const line = useRef<HTMLParagraphElement>(null);
   const read = useReadThrough(line, usePhone());
-  const waiting = read ? null : t('Fais défiler jusqu’en bas');
+  const waiting = read ? null : 'Scroll to the end';
   const disabled = blocker !== null || submission.busy || !read;
   // An order of unknown fate prepared on the other account: the engine would refuse it here.
-  const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? (status.request.mode === 'live' ? t('réel') : t('démo')) : null;
+  const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? (status.request.mode === 'live' ? 'live' : 'paper') : null;
   const statusLine = (() => {
     switch (status.kind) {
       case 'sending':
-        return <span className="text-ink-2">{t('Envoi en cours…')}</span>;
+        return <span className="text-ink-2">Sending…</span>;
       case 'sent':
         return (
           <>
@@ -441,11 +441,11 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
         return otherAccount ? (
           <span className="text-warning">
             {status.message}{' '}
-            {t('Cet ordre a été préparé sur le compte {account} : il ne partira pas de celui-ci. Repasse sur le compte {account} pour le renvoyer, ou abandonne-le si tu as vérifié chez le courtier qu’il n’est pas parti.', { account: otherAccount })}
+            {t('This order was prepared on the {account} account and will not be sent from this one. Switch back to the {account} account to resend it, or abandon it once you have checked with the broker that it was not sent.', { account: otherAccount })}
           </span>
         ) : (
           <span className="text-warning">
-            {status.message} {t("Renvoyer le même ordre ne créera pas de doublon. Si tu as vérifié chez le courtier qu'il n'est pas parti, tu peux abandonner cet envoi.")}
+            {status.message} Resending the same order will not create a duplicate. If you have checked with the broker that it was not sent, you can abandon it.
           </span>
         );
       default:
@@ -470,10 +470,10 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
       {status.kind === 'unknown' ? (
         <div className="grid gap-2">
           <button type="button" disabled={otherAccount !== null} onClick={submission.resend} className={primaryButton}>
-            {t('Renvoyer le même ordre')}
+            Resend the same order
           </button>
           <button type="button" onClick={submission.abandon} className="btn btn-secondary w-full py-2">
-            {t('Abandonner cet envoi')}
+            Abandon this order
           </button>
         </div>
       ) : slide ? (

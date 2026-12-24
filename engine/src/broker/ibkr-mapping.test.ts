@@ -263,13 +263,13 @@ describe('IBKR data errors', () => {
   });
 
   it('says the login is in use elsewhere only when IBKR says so, and passes other errors on in its words', () => {
-    expect(describeIbkrFailure(failure(162, 'Historical Market Data Service error message:Trading TWS session is connected from a different IP address')).message).toMatch(/déjà connecté ailleurs/);
-    expect(describeIbkrFailure(failure(10197, 'No market data during competing live session')).message).toMatch(/autre session/);
+    expect(describeIbkrFailure(failure(162, 'Historical Market Data Service error message:Trading TWS session is connected from a different IP address')).message).toMatch(/IBKR refuses the data: your login is already connected elsewhere\./);
+    expect(describeIbkrFailure(failure(10197, 'No market data during competing live session')).message).toMatch(/IBKR refuses the data: another session uses the same market data\./);
     expect(describeIbkrFailure(failure(162, 'Historical Market Data Service error message:API historical data query cancelled: 4')).message).toBe(
-      'IBKR : API historical data query cancelled: 4',
+      'IBKR: API historical data query cancelled: 4',
     );
-    expect(describeIbkrFailure(new Error('IBKR ne répond pas : la passerelle a perdu sa connexion aux serveurs.')).message).toBe(
-      'IBKR ne répond pas : la passerelle a perdu sa connexion aux serveurs.',
+    expect(describeIbkrFailure(new Error('IBKR does not answer: the gateway lost its connection to the servers.')).message).toBe(
+      'IBKR does not answer: the gateway lost its connection to the servers.',
     );
   });
 });
@@ -350,10 +350,10 @@ describe('rawOrdersOf, at its edges', () => {
 
 describe('IBKR data errors, at their edges', () => {
   it('names a missing subscription, reads a bare failure as text, and keeps the desk’s own words', () => {
-    expect(describeIbkrFailure({ code: 354, error: new Error('Requested market data is not subscribed') }).message).toMatch(/pas d'abonnement/);
-    expect(describeIbkrFailure({ code: '354', message: 'odd' }).message).toBe('IBKR : odd');
-    expect(describeIbkrFailure('plain text').message).toBe('IBKR : plain text');
-    expect(describeIbkrFailure(null).message).toBe('IBKR : null');
+    expect(describeIbkrFailure({ code: 354, error: new Error('Requested market data is not subscribed') }).message).toMatch(/IBKR refuses the data: no market data subscription for this stock\./);
+    expect(describeIbkrFailure({ code: '354', message: 'odd' }).message).toBe('IBKR: odd');
+    expect(describeIbkrFailure('plain text').message).toBe('IBKR: plain text');
+    expect(describeIbkrFailure(null).message).toBe('IBKR: null');
     expect(isEndOfHistory(undefined)).toBe(false);
   });
 });

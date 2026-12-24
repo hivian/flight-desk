@@ -4,7 +4,7 @@ import { closesPosition } from '../../../shared/orders.ts';
 import { accountChoice, type Account, type WorkingOrder } from '../../../shared/schemas.ts';
 import { formatCount, formatPrice } from '../format.ts';
 import { Dialog } from '../ui.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type Props = {
   order: WorkingOrder | null;
@@ -18,7 +18,7 @@ type Props = {
 // account, and the shares a stop gone leaves without one. The desk refuses no cancel; it asks once.
 export function CancelOrderDialog({ order, account, tickOf, onConfirm, onClose }: Props) {
   return (
-    <Dialog open={order !== null} label={t("Supprimer l'ordre")} onClose={onClose} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
+    <Dialog open={order !== null} label="Cancel order" onClose={onClose} className="mt-[20vh] w-[min(420px,calc(100vw-32px))]">
       {order && <Ask order={order} account={account} tickOf={tickOf} onConfirm={onConfirm} onClose={onClose} />}
     </Dialog>
   );
@@ -39,28 +39,28 @@ function Ask({ order, account, tickOf, onConfirm, onClose }: Omit<Props, 'order'
   return (
     <div className="grid gap-4 p-4">
       <h2 className="font-bold">
-        {t('Supprimer {level} {symbol} ?', { level: LEVEL_COPY[order.role].object, symbol: order.symbol })}
+        {t('Cancel {level} on {symbol}?', { level: LEVEL_COPY[order.role].object, symbol: order.symbol })}
       </h2>
       <p className="text-ink-2">
         {order.price === null
-          ? t('{level} de {qty} actions au marché.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty) })
-          : t('{level} de {qty} actions à {price}.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty), price: formatPrice(order.price, tickOf) })}
-        {where} {t('L’annulation {where} est définitive.', { where: atBroker(account?.simulated) })}
+          ? t('{level} of {qty} shares at market.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty) })
+          : t('{level} of {qty} shares at {price}.', { level: LEVEL_COPY[order.role].label, qty: formatCount(order.qty), price: formatPrice(order.price, tickOf) })}
+        {where} {t('Cancelling {where} is final.', { where: atBroker(account?.simulated) })}
       </p>
-      {order.role === 'entry' && order.bracket !== null && <p className="text-2xs text-ink-2">{t('Son stop et son objectif sont annulés aussi.')}</p>}
+      {order.role === 'entry' && order.bracket !== null && <p className="text-2xs text-ink-2">Its stop and target are cancelled too.</p>}
       {alongside.map((o) => (
         <p key={o.id} className="text-2xs text-warning">
-          {t('{level} lié de {qty} est annulé aussi : {broker} annule les deux ensemble.', { level: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), broker: account?.simulated ? t('la Simulation') : 'IBKR' })}
+          {t('{level} of {qty} linked to it is cancelled too: {broker} cancels both together.', { level: LEVEL_COPY[o.role].subject, qty: formatCount(o.qty), broker: account?.simulated ? 'the Simulation' : 'IBKR' })}
         </p>
       ))}
       {exposed > 0 && (
         <p role="alert" className="text-2xs text-warning">
-          {t('{count} action {symbol} restera sans stop.', { count: exposed, symbol: order.symbol })}
+          {t('{count} {symbol} shares will be left without a stop.', { count: exposed, symbol: order.symbol })}
         </p>
       )}
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onClose} className="btn btn-secondary">
-          {t('Garder')}
+          Keep
         </button>
         <button
           type="button"
@@ -70,7 +70,7 @@ function Ask({ order, account, tickOf, onConfirm, onClose }: Omit<Props, 'order'
           }}
           className="btn btn-danger"
         >
-          {t("Supprimer l'ordre")}
+          Cancel order
         </button>
       </div>
     </div>

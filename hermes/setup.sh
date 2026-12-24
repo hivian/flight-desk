@@ -116,7 +116,7 @@ known = PROVIDER_REGISTRY.get(sys.argv[1])
 sys.exit(1) if known is None else print(*known.api_key_env_vars[:1])" "$1"' sh "$provider" ;;
   esac
 }
-key_var=$(provider_key_var) || { echo "Hermes knows no provider « $provider » (HERMES_PROVIDER): hermes model lists them." >&2; exit 1; }
+key_var=$(provider_key_var) || { echo "Hermes knows no provider '$provider' (HERMES_PROVIDER): hermes model lists them." >&2; exit 1; }
 default_model=$(sed -n 's/^  default: "\(.*\)"$/\1/p' config.yaml)
 helper_model=$(sed -n 's/^    model: //p' config.yaml | head -1)
 restart=false
@@ -165,8 +165,8 @@ target() { [ "$1" = discord ] && { $discord && echo "discord:${DISCORD_HOME_CHAN
 # and the desk's MCP variables the main one reads from the container's environment, set on that model. Created once;
 # the model is set again at each run, so a change in the route file lands.
 # The OpenAI-format API of every profile (/p/<profile>/v1/...) rides the default profile's api_server listener: bound
-# to the container's interfaces, so the Home Assistant container reaches it over the flight-desk network, and the engine
-# on the host's loopback (127.0.0.1:8642, published there alone; a profile's key is required).
+# to the container's interfaces, so that Docker can publish it for the engine, on the host's loopback alone
+# (127.0.0.1:8642; a profile's key is required).
 hermes config set platforms.api_server.extra.host 0.0.0.0 >/dev/null
 use_provider ""
 # The main profile's model (scheduled jobs, coaching, the lab), config.yaml's Opus unless HERMES_MODEL says otherwise.
@@ -187,7 +187,7 @@ fi
 profiles=$(hermes profile list 2>/dev/null || true)
 
 ensure_profile() {
-  local name="$1" model="$2" reasoning="$3" api_key_env="$4" homeassistant="$5"
+  local name="$1" model="$2" reasoning="$3" api_key_env="$4"
   # Your own model or effort for a profile, the route file untouched: HERMES_MODEL_<PROFILE> and
   # HERMES_REASONING_<PROFILE> in .env (HERMES_MODEL_ANALYST=claude-sonnet-5-5 makes the analyses cheaper). The route
   # files name Claude models: on another provider, HERMES_MODEL stands for them.
@@ -223,7 +223,7 @@ ensure_profile() {
   [ -n "$reasoning" ] && hermes -p "$name" config set agent.reasoning_effort "$reasoning" --force >/dev/null
   # The profile's own voice: prompts/profiles/<name>.md as its SOUL.md, the identity Hermes puts first in its system prompt
   # (there is no config key for it: `agent.system_prompt` is saved and never read, 6 Dec. 2026). Written again at each run.
-  # Your own version of it, <name>.local.md (never committed: your house, your wording), wins over the project's.
+  # Your own version of it, <name>.local.md (never committed), wins over the project's.
   soul="prompts/profiles/$name.md"
   [ -f "prompts/profiles/$name.local.md" ] && soul="prompts/profiles/$name.local.md"
   if [ -f "$soul" ]; then
@@ -247,19 +247,6 @@ ensure_profile() {
     hermes -p "$name" config set platforms.api_server.extra.model_name "flight-desk-$name" >/dev/null
     hermes -p "$name" config unset platforms.api_server.extra.port >/dev/null 2>&1 || true
     echo "  profile $name: OpenAI-format API at /p/$name/v1 on the default listener (key: $api_key_env of .env)."
-  fi
-  # The route file's `homeassistant: yes`: the house through Home Assistant's MCP server (its Assist API: the entities
-  # exposed to Assist, the lights first), with the token of a plain Home Assistant user, HOMEASSISTANT_TOKEN of .env.
-  # Home Assistant is on this compose's flight-desk network, by its container name.
-  if [ "$homeassistant" = yes ]; then
-    if [ -n "${HOMEASSISTANT_TOKEN:-}" ]; then
-      profile_env "$name" HOMEASSISTANT_TOKEN "$HOMEASSISTANT_TOKEN"
-      hermes -p "$name" config set mcp_servers.homeassistant.url http://homeassistant:8123/api/mcp >/dev/null
-      hermes -p "$name" config set mcp_servers.homeassistant.headers.Authorization 'Bearer ${HOMEASSISTANT_TOKEN}' >/dev/null
-      echo "  profile $name: Home Assistant's MCP server (the house)."
-    else
-      echo "  profile $name: no HOMEASSISTANT_TOKEN in .env, the house left out."
-    fi
   fi
   # The profile's webhook platform, on the one multiplexed port: its routes answer under /p/<name>/.
   hermes -p "$name" config set platforms.webhook.enabled true >/dev/null
@@ -301,7 +288,7 @@ for file in prompts/routes/*.md; do
   # set to /p/<profile>/… with npm run set-hermes.
   profile=$(header "$file" profile)
   if [ -n "$profile" ]; then
-    ensure_profile "$profile" "$(header "$file" model)" "$(header "$file" reasoning)" "$(header "$file" api_key_env)" "$(header "$file" homeassistant)"
+    ensure_profile "$profile" "$(header "$file" model)" "$(header "$file" reasoning)" "$(header "$file" api_key_env)"
     args+=(--route-profile "$profile")
   fi
   if grep -q "◆ $name\$" <<<"$routes"; then
@@ -332,11 +319,17 @@ to_scripts() { in_hermes -c 'd=/opt/data/scripts; mkdir -p "$d" && cat >"$d/$1" 
 # differs from the last run's (Hermes' monitor mode); an empty `monitor` takes it off.
 for file in prompts/jobs/*.md; do
   name=$(header "$file" name)
+  id=$(job_id "$name")
+  # A job that had another name (`was:`): renamed in Hermes, so that it is not created twice.
+  was=$(header "$file" was)
+  if [ -z "$id" ] && [ -n "$was" ]; then
+    id=$(job_id "$was")
+    [ -n "$id" ] && hermes cron edit "$id" --name "$name" >/dev/null
+  fi
   # A job turned off, by its file (`off: yes`: a feature the desk does not offer now) or in .env (HERMES_JOBS_OFF: its
   # file's name without .md, the jobs separated by spaces; the job names have spaces of their own): paused if Hermes has
   # it, never created.
   if [[ " ${HERMES_JOBS_OFF:-} " == *" $(basename "$file" .md | sed 's/\.local$//') "* || "$(header "$file" off)" = yes ]]; then
-    id=$(job_id "$name")
     [ -n "$id" ] && hermes cron pause "$id" >/dev/null 2>&1
     echo "  $name: off."
     continue
@@ -347,7 +340,6 @@ for file in prompts/jobs/*.md; do
   prompt=$(body "$file")
   monitor=$(header "$file" monitor)
   [ -n "$monitor" ] && to_scripts "$monitor" <"prompts/scripts/$monitor"
-  id=$(job_id "$name")
   if [ "$(header "$file" direct)" = yes ]; then
     script="$(basename "$file" .md | sed 's/\.local$//').sh"
     printf '#!/bin/bash\n# Written by setup.sh from %s: the text delivered as it is.\ncat <<'"'"'TEXT'"'"'\n%s\nTEXT\n' "$file" "$prompt" | to_scripts "$script"

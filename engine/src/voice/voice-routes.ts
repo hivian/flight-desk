@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { API } from '../../../shared/api.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { ChartView, PageId } from '../../../shared/schemas.ts';
 import { BEHIND_FAILED, parsed } from '../http.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
@@ -30,9 +30,9 @@ const TurnQuery = z.object({
 });
 // A minute of speech at 16 kHz, 16 bits: a turn the trader ends by the key may hold his pauses to think.
 export const MAX_SPEECH_BYTES = 60 * 16_000 * 2;
-const VOICE_OFF = msg('La voix est coupée : HERMES_API_KEY manque dans le .env du poste.');
-const EARS_DOWN = msg('La reconnaissance vocale ne répond pas : {error}');
-const HERMES_SILENT = msg('Hermes ne répond pas de vive voix : {error}');
+const VOICE_OFF = "The voice is off: HERMES_API_KEY is missing from the desk's .env.";
+const EARS_DOWN = 'Speech recognition does not answer: {error}';
+const HERMES_SILENT = 'Hermes does not answer aloud: {error}';
 
 // One turn of the conversation: the trader's words (PCM, 16 bits mono at 16 kHz) in, Hermes' voice out as it is made
 // (PCM, 16 bits mono, at the rate of the `x-audio-rate` header). Nothing heard, or nothing answered: 204.
@@ -43,7 +43,7 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, recor
   app.post(API.voiceTurn, async (request, reply) => {
     const query = parsed(TurnQuery, request.query, reply);
     if (!query) return reply;
-    if (!voice?.hermes) return reply.code(503).send({ error: t(VOICE_OFF) });
+    if (!voice?.hermes) return reply.code(503).send({ error: VOICE_OFF });
     const hermes = voice.hermes;
     if (!Buffer.isBuffer(request.body) || request.body.length === 0) return reply.code(204).send();
     // The page closing the bar, or the trader talking again, cuts the turn wherever it is.
@@ -51,13 +51,13 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, recor
     reply.raw.on('close', () => !reply.raw.writableFinished && cut.abort());
 
     const failed = (what: string, failure: unknown) => {
-      request.log.warn({ err: failure }, `voix : ${what}`);
-      return cut.signal.aborted ? reply : reply.code(BEHIND_FAILED).send({ error: t(what === 'oreille' ? EARS_DOWN : HERMES_SILENT, { error: failure instanceof Error ? failure.message : String(failure) }) });
+      request.log.warn({ err: failure }, `voice: ${what}`);
+      return cut.signal.aborted ? reply : reply.code(BEHIND_FAILED).send({ error: t(what === 'ears' ? EARS_DOWN : HERMES_SILENT, { error: failure instanceof Error ? failure.message : String(failure) }) });
     };
     // The screen is read while the words are transcribed: the turn waits only for the slower of the two.
     const asked = performance.now();
     const shown = screen(query.view, VIEW_BARS).then((read) => {
-      request.log.info({ screenMs: Math.round(performance.now() - asked) }, 'voix : écran lu');
+      request.log.info({ screenMs: Math.round(performance.now() - asked) }, 'voice: screen read');
       return read;
     });
     // Left unawaited when nothing is heard.
@@ -66,7 +66,7 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, recor
     try {
       said = await transcribe(voice.stt, request.body, cut.signal);
     } catch (failure) {
-      return failed('oreille', failure);
+      return failed('ears', failure);
     }
     if (!said) return reply.code(204).send();
     // The words shown on the page as heard; what Hermes does on the desk until he has answered reaches that page.
@@ -88,8 +88,8 @@ export function registerVoiceRoutes(app: FastifyInstance, { voice, screen, recor
     try {
       answer = await speak(voice.tts, voice.voice, ask(hermes, messages, cut.signal), onAudio, cut.signal);
     } catch (failure) {
-      if (!started) return failed('réponse', failure);
-      request.log.warn({ err: failure }, 'voix : réponse coupée');
+      if (!started) return failed('answer', failure);
+      request.log.warn({ err: failure }, 'voice: answer cut off');
     } finally {
       // Cut off midway, the answer stays as far as it went, for the trader's next words to follow on from it.
       conversations.answered(query.session, cut.signal.aborted && answer ? `${answer} […]` : answer);

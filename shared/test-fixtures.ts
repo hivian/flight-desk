@@ -18,6 +18,6 @@ export const airbusOrder = (overrides: Partial<OrderRequest> = {}): OrderRequest
   stop: 149,
   target: 160,
   qty: 40,
-  decision: { thesis: 'Cassure du range hebdo', invalidation: 'Retour sous 149' },
+  decision: { thesis: 'Weekly range breakout', invalidation: 'Back under 149' },
   ...overrides,
 });

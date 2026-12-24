@@ -70,9 +70,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   // The chart settings a page opens with, written once: a reload keeps what the page changed since.
   // The chart's buy or sell button, then the trade with its tool: the plan on the chart, sized, decided.
-  async function trade(side: 'Achat' | 'Vente' = 'Achat') {
+  async function trade(side: 'Buy' | 'Sell' = 'Buy') {
     await page.getByRole('button', { name: side, exact: true }).click();
-    await page.getByLabel("Ordre avec stop et objectif").check();
+    await page.getByLabel("Order with stop and target").check();
   }
 
   async function open(indicators: Setting[] = [], extra: Record<string, unknown> = {}) {
@@ -85,7 +85,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       [CHART_PREFS, { version: CHART_PREFS_VERSION, period: '15m', indicators, ...extra }] as const,
     );
     await page.goto(url);
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await page.waitForTimeout(SETTLE_MS);
     await page.mouse.move(5, 5);
   }
@@ -219,7 +219,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   };
 
   beforeAll(async () => {
-    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
     browser = await chromium.launch();
   });
   afterAll(() => browser?.close());
@@ -248,16 +248,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('leaves the chart empty when the broker gives no bars, and says it loads while retrying', async () => {
     let refused = true;
     await page.route(/\/api\/bars\?/, async (route) => {
-      if (refused) return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"IBKR refuse les bougies."}' });
+      if (refused) return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"IBKR refuses the bars."}' });
       await new Promise((resolve) => setTimeout(resolve, 600));
       return route.continue();
     });
     await open();
-    const failed = page.getByRole('alert').filter({ hasText: 'IBKR refuse les bougies.' });
+    const failed = page.getByRole('alert').filter({ hasText: 'IBKR refuses the bars.' });
     await failed.waitFor();
     refused = false;
-    await failed.getByRole('button', { name: 'Réessayer' }).click();
-    await failed.getByRole('button', { name: 'Chargement…' }).waitFor();
+    await failed.getByRole('button', { name: 'Retry' }).click();
+    await failed.getByRole('button', { name: 'Loading…' }).waitFor();
     await failed.waitFor({ state: 'detached' });
   });
 
@@ -269,12 +269,12 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const candlesLeft = { x: prices!.left, y: prices!.top, width: prices!.width / 2, height: prices!.height };
     const before = await page.screenshot({ clip: candlesLeft });
 
-    await page.getByRole('button', { name: 'Plan de trade : tous les outils' }).click();
-    await page.getByRole('menuitemradio', { name: 'Position courte' }).click();
+    await page.getByRole('button', { name: 'Trade plan: all tools' }).click();
+    await page.getByRole('menuitemradio', { name: 'Short position' }).click();
     await page.mouse.move(5, 5);
     await page.waitForTimeout(SETTLE_MS);
     // Posed from the bar, the tool leaves the order's window closed: the bar's button says which side is on.
-    await page.getByRole('button', { name: 'Retirer la position courte' }).waitFor();
+    await page.getByRole('button', { name: 'Remove the short position' }).waitFor();
     const after = await page.screenshot({ clip: candlesLeft });
     // A rescale moves most of the candles; klinecharts' own settling may still shift the edge ones by a pixel.
     expect(await changedShare(before, after)).toBeLessThan(STILL_SHARE);
@@ -282,25 +282,25 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const entry = await rowOf(prices!, 'set', prices!.left + prices!.width - 40);
     expect(entry).not.toBeNull();
     await page.mouse.click(prices!.left + prices!.width - 40, entry! + 1);
-    await page.getByText('Plan sélectionné : Retour arrière pour le retirer').waitFor();
+    await page.getByText('Plan selected: Backspace removes it').waitFor();
     await page.keyboard.press('Backspace');
-    await page.getByRole('button', { name: 'Poser une position courte', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Place a short position', exact: true }).waitFor();
   });
 
   it("keeps the end of Hermes' answer in view with the plan it offers, and takes that plan off with a ticket closed unsent", async () => {
     const analyses = createAnalysisStore(db);
     const asked = analyses.create({ symbol: 'AAPL', period: '1D', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, Date.now());
-    const answer = Array.from({ length: 60 }, (_, i) => `Paragraphe ${i + 1} de la lecture du graphique.`).join('\n\n');
-    analyses.record(asked.id, { answer, bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: { entry: 230, stop: 220, target: 250, invalidation: 'Clôture sous 220.' } }, Date.now());
+    const answer = Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1} of the chart reading.`).join('\n\n');
+    analyses.record(asked.id, { answer, bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: { entry: 230, stop: 220, target: 250, invalidation: 'Close below 220.' } }, Date.now());
     try {
       await open();
-      await page.getByTitle(/^Demander à Hermes|Hermes a répondu/).first().click();
-      const plan = page.getByRole('button', { name: 'Faire un plan' });
+      await page.getByTitle(/^Ask Hermes|Hermes answered/).first().click();
+      const plan = page.getByRole('button', { name: 'Make a plan' });
       await plan.waitFor();
       await page.waitForTimeout(SETTLE_MS);
       // The conversation's room shrinks once it is at its end, as when his notes on the stock load above it: here by the
       // question's field, made taller.
-      await page.getByLabel('Question à Hermes').evaluate((field) => (field.style.height = '200px'));
+      await page.getByLabel('Question to Hermes').evaluate((field) => (field.style.height = '200px'));
       await page.waitForTimeout(SETTLE_MS);
       const seen = await plan.evaluate((button) => {
         const { x, y, width, height } = button.getBoundingClientRect();
@@ -308,9 +308,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       });
       expect(seen).toBe(true);
       await plan.click();
-      await page.getByRole('button', { name: 'Retirer la position longue' }).waitFor();
-      await page.getByRole('button', { name: "Fermer l'ordre" }).click();
-      await page.getByRole('button', { name: 'Poser une position longue', exact: true }).waitFor();
+      await page.getByRole('button', { name: 'Remove the long position' }).waitFor();
+      await page.getByRole('button', { name: "Close the order" }).click();
+      await page.getByRole('button', { name: 'Place a long position', exact: true }).waitFor();
     } finally {
       analyses.remove(asked.id);
     }
@@ -318,10 +318,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it("takes the trade tool its box drew off the chart once the ticket closes unsent; keeps one posed first, and a sent order's lines", async () => {
     await open();
-    const posed = page.getByRole('button', { name: 'Retirer la position longue' });
-    const free = page.getByRole('button', { name: 'Poser une position longue', exact: true });
-    const box = page.getByLabel('Ordre avec stop et objectif');
-    const closeTicket = () => page.getByRole('button', { name: "Fermer l'ordre" }).click();
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    const free = page.getByRole('button', { name: 'Place a long position', exact: true });
+    const box = page.getByLabel('Order with stop and target');
+    const closeTicket = () => page.getByRole('button', { name: "Close the order" }).click();
     // Ticked in the ticket, then the ticket closed without sending: the plan its box drew goes with it.
     await trade();
     await posed.waitFor();
@@ -329,10 +329,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await free.waitFor();
 
     // Posed from the chart first, the ticket opened ticked and closed: the trader's plan stays.
-    await page.getByRole('button', { name: 'Plan de trade : tous les outils' }).click();
-    await page.getByRole('menuitemradio', { name: 'Position longue' }).click();
+    await page.getByRole('button', { name: 'Trade plan: all tools' }).click();
+    await page.getByRole('menuitemradio', { name: 'Long position' }).click();
     await posed.waitFor();
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
     expect(await box.isChecked()).toBe(true);
     await closeTicket();
     await page.waitForTimeout(SETTLE_MS);
@@ -352,18 +352,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       return row !== null && row >= stopRow! - 4;
     };
     expect(await lineAtStop()).toBe(false);
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
     // A new order: at the market, sized by half a percent of the capital.
-    const send = page.getByRole('button', { name: /^Acheter / });
-    expect(await send.textContent()).toMatch(/^Acheter \d+ [A-Z]+ au marché$/);
-    expect(await page.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).isChecked()).toBe(true);
+    const send = page.getByRole('button', { name: /^Buy / });
+    expect(await send.textContent()).toMatch(/^Buy \d+ [A-Z]+ at market$/);
+    expect(await page.getByRole('radiogroup', { name: 'Risk' }).getByRole('radio').nth(1).isChecked()).toBe(true);
     await send.click();
-    const confirm = page.getByRole('button', { name: "Confirmer l'envoi" });
+    const confirm = page.getByRole('button', { name: "Confirm and send" });
     await confirm.waitFor();
     // The ticket ignores a confirmation this soon after opening its summary (Ticket.tsx).
     await page.waitForTimeout(700);
     await confirm.click();
-    await page.getByRole('status').filter({ hasText: /^Achat envoyé/ }).first().waitFor();
+    await page.getByRole('status').filter({ hasText: /^Buy order sent/ }).first().waitFor();
     await page.mouse.move(5, 5);
     await expect.poll(lineAtStop).toBe(true);
   });
@@ -375,9 +375,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.waitForTimeout(SETTLE_MS);
     const [pane] = await panes();
     const x = pane!.left + pane!.width - 40;
-    const order = page.getByRole('dialog', { name: 'Ordre' });
-    const value = async (name: RegExp) => Number((await order.getByRole('textbox', { name }).inputValue()).replace(/\s/g, '').replace(',', '.'));
-    const before = { entry: await value(/^Entrée/), stop: await value(/^Stop/), target: await value(/^Objectif/) };
+    const order = page.getByRole('dialog', { name: 'Order' });
+    const value = async (name: RegExp) => Number((await order.getByRole('textbox', { name }).inputValue()).replaceAll(',', ''));
+    const before = { entry: await value(/^Entry/), stop: await value(/^Stop/), target: await value(/^Target/) };
     const drag = async (row: number, by: number) => {
       await page.mouse.move(x, row);
       await page.mouse.down();
@@ -389,19 +389,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(stopRow).not.toBeNull();
     await drag(stopRow!, 30);
     await expect.poll(() => value(/^Stop/)).toBeLessThan(before.stop);
-    expect(await value(/^Entrée/)).toBe(before.entry);
-    expect(await value(/^Objectif/)).toBe(before.target);
+    expect(await value(/^Entry/)).toBe(before.entry);
+    expect(await value(/^Target/)).toBe(before.target);
     // The entry pulled up: the whole plan goes with it.
     const entryRow = await rowOf(pane!, 'set', x);
     expect(entryRow).not.toBeNull();
     await drag(entryRow!, -30);
-    await expect.poll(() => value(/^Entrée/)).toBeGreaterThan(before.entry);
-    expect(await value(/^Objectif/)).toBeGreaterThan(before.target);
+    await expect.poll(() => value(/^Entry/)).toBeGreaterThan(before.entry);
+    expect(await value(/^Target/)).toBeGreaterThan(before.target);
   });
 
   it('keeps the drawings and the plan on the chart through a change of theme', async () => {
     await open();
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const bars = (await (await fetch(`${url}/api/bars?symbol=${symbol}&period=15m`)).json()) as { time: number; close: number; low: number }[];
     const last = bars.at(-1)!;
     // A horizontal line just under the last candles, left of where the plan's box will sit.
@@ -425,9 +425,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(before.line).not.toBeNull();
     expect(before.plan).not.toBeNull();
 
-    await page.getByRole('button', { name: 'Réglages' }).click();
-    await page.getByRole('radiogroup', { name: 'Thème' }).getByRole('radio', { name: 'Clair' }).click();
-    await page.getByRole('radio', { name: 'Graphique' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Light' }).click();
+    await page.getByRole('radio', { name: 'Chart' }).click();
     await page.mouse.move(5, 5);
     await page.waitForTimeout(SETTLE_MS);
     const after = await onChart();
@@ -554,7 +554,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it('gives the chart the whole screen without its indicators, and brings them back with what was drawn on them', async () => {
     await open([RSI]);
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const line = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 60 }], text: null, pane: 'pane_rsi' };
     await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
     await page.reload();
@@ -563,7 +563,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const drawn = () => rowOf(rsi!, 'series-4', rsi!.left + 60);
     expect(await drawn()).not.toBeNull();
 
-    await page.getByRole('button', { name: 'Plein écran' }).click();
+    await page.getByRole('button', { name: 'Full screen' }).click();
     await page.waitForTimeout(SETTLE_MS);
     expect(await page.locator('main').boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
     expect(await panes()).toHaveLength(1);
@@ -580,7 +580,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const [prices, rsi] = await panes();
     await page.mouse.dblclick(rsi!.left + 200, rsi!.top + rsi!.height / 2);
     expect(await dialogTitle()).toContain('RSI');
-    const average = page.getByRole('checkbox', { name: 'Moyenne' });
+    const average = page.getByRole('checkbox', { name: 'Average' });
     const orange = () => pixels(rsi!, 'series-1');
     expect(await orange()).toBeGreaterThan(0);
     await average.uncheck();
@@ -589,11 +589,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await average.check();
     await page.waitForTimeout(300);
     expect(await orange()).toBeGreaterThan(0);
-    await page.getByRole('button', { name: 'Valider' }).click();
+    await page.getByRole('button', { name: 'OK' }).click();
 
     // On the price pane, the double click has to land on a line.
     await dblclickLine(prices!, 'series-1', prices!.left + 400);
-    expect(await dialogTitle()).toContain('Moyennes mobiles');
+    expect(await dialogTitle()).toContain('Moving averages');
     await page.keyboard.press('Escape');
     await page.mouse.dblclick(prices!.left + 400, prices!.top + 20);
     expect(await dialogTitle()).toBeNull();
@@ -605,13 +605,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await dblclickLine(prices!, 'series-1', prices!.left + 400);
     const orange = () => pixels(prices!, 'series-1');
     expect(await orange()).toBeGreaterThan(0);
-    await page.getByRole('checkbox', { name: 'Afficher la période 1' }).uncheck();
+    await page.getByRole('checkbox', { name: 'Show period 1' }).uncheck();
     await page.waitForTimeout(300);
     expect(await orange()).toBe(0);
 
-    await page.getByRole('button', { name: 'Retirer la période 2' }).click();
-    await page.getByRole('button', { name: /Ajouter une moyenne \(50\)/ }).click();
-    await page.getByRole('button', { name: 'Valider' }).click();
+    await page.getByRole('button', { name: 'Remove period 2' }).click();
+    await page.getByRole('button', { name: /Add an average \(50\)/ }).click();
+    await page.getByRole('button', { name: 'OK' }).click();
     const [setting] = await stored<{ params: number[]; hiddenLines?: number[] }[]>('indicators');
     expect(setting).toMatchObject({ params: [20, 50], hiddenLines: [0] });
   });
@@ -620,11 +620,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await open();
     const [prices] = await panes();
     const pick = async (label: string) => {
-      await page.getByRole('button', { name: 'Canaux et Fibonacci : tous les outils' }).click();
+      await page.getByRole('button', { name: 'Channels and Fibonacci: all tools' }).click();
       await page.getByRole('menuitem', { name: label }).or(page.getByRole('menuitemradio', { name: label })).first().click();
     };
     const at = (x: number, y: number) => ({ x: prices!.left + prices!.width * x, y: prices!.top + prices!.height * y });
-    await pick('Retracement de Fibonacci');
+    await pick('Fib retracement');
     const a = at(0.2, 0.8);
     const b = at(0.45, 0.25);
     await page.mouse.click(a.x, a.y);
@@ -632,19 +632,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.waitForTimeout(400);
 
     await page.mouse.dblclick(a.x + 20, Math.round(a.y) + 0.5);
-    expect(await dialogTitle()).toBe('Retracement de Fibonacci');
-    await page.getByRole('radiogroup', { name: 'Prolonger les lignes' }).getByRole('radio', { name: 'À droite' }).click();
-    await page.getByRole('button', { name: 'Valider' }).click();
+    expect(await dialogTitle()).toBe('Fib retracement');
+    await page.getByRole('radiogroup', { name: 'Extend the lines' }).getByRole('radio', { name: 'Right' }).click();
+    await page.getByRole('button', { name: 'OK' }).click();
     expect(await stored<{ fib: { retracement: { extend: string } } }>('drawing')).toMatchObject({ fib: { retracement: { extend: 'right' } } });
 
-    await pick('Extension de Fibonacci basée sur la tendance');
+    await pick('Trend-based Fib extension');
     for (const [x, y] of [[0.5, 0.7], [0.65, 0.3], [0.75, 0.5]] as const) await page.mouse.click(at(x, y).x, at(x, y).y);
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const saved = async () => ((await (await fetch(`${url}/api/drawings?symbol=${symbol}`)).json()) as { tool: string }[]).map((d) => d.tool).sort();
     await expect.poll(saved).toEqual(['fibExtension', 'fibRetracement']);
 
     // Armed, a first point placed, Escape: the tool lets go, the clicks after draw nothing.
-    await pick('Retracement de Fibonacci');
+    await pick('Fib retracement');
     await page.mouse.click(at(0.3, 0.6).x, at(0.3, 0.6).y);
     await page.keyboard.press('Escape');
     for (const [x, y] of [[0.35, 0.4], [0.4, 0.5]] as const) await page.mouse.click(at(x, y).x, at(x, y).y);
@@ -655,7 +655,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   type Drawn = { id: string; tool: string; text: string | null; name?: string; hidden?: boolean; locked?: boolean; dash?: string; points: { value: number }[] };
   const drawnOn = async (symbol: string) => (await (await fetch(`${url}${API.drawings}?symbol=${symbol}`)).json()) as Drawn[];
   const armTool = async (group: string, label: string) => {
-    await page.getByRole('button', { name: `${group} : tous les outils` }).click();
+    await page.getByRole('button', { name: `${group}: all tools` }).click();
     await page.getByRole('menuitemradio', { name: label, exact: true }).click();
   };
 
@@ -663,40 +663,40 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await open();
     const symbol = await shownSymbol();
     const [prices] = await panes();
-    await armTool('Lignes', 'Ligne horizontale');
+    await armTool('Lines', 'Horizontal line');
     await page.mouse.click(prices!.left + prices!.width / 2, prices!.top + prices!.height * 0.4);
     await expect.poll(async () => (await drawnOn(symbol)).length).toBe(1);
-    await page.getByRole('radio', { name: 'Objets' }).click();
-    const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /^Trait :/ }) });
+    await page.getByRole('radio', { name: 'Objects' }).click();
+    const row = page.getByRole('listitem').filter({ has: page.getByRole('button', { name: /Line: .*, click for .*/ }) });
     const only = async () => (await drawnOn(symbol))[0];
 
-    await row.getByRole('button', { name: 'Masquer' }).click();
+    await row.getByRole('button', { name: 'Hide' }).click();
     await expect.poll(async () => (await only())?.hidden).toBe(true);
-    await row.getByRole('button', { name: 'Afficher' }).click();
-    await row.getByRole('button', { name: 'Verrouiller' }).click();
-    await row.getByRole('button', { name: /^Trait : / }).click();
-    await row.getByRole('button', { name: 'Renommer' }).click();
-    const naming = page.getByRole('dialog', { name: 'Renommer le tracé' });
-    await naming.getByRole('textbox').fill('Support du mois');
-    await naming.getByRole('button', { name: 'Renommer' }).click();
-    await row.getByText('Support du mois').waitFor();
-    await expect.poll(async () => { const { hidden, locked, dash, name } = (await only())!; return { hidden: hidden ?? false, locked, dash, name }; }).toEqual({ hidden: false, locked: true, dash: 'dashed', name: 'Support du mois' });
+    await row.getByRole('button', { name: 'Show' }).click();
+    await row.getByRole('button', { name: 'Lock' }).click();
+    await row.getByRole('button', { name: /Line: .*, click for .*/ }).click();
+    await row.getByRole('button', { name: 'Rename' }).click();
+    const naming = page.getByRole('dialog', { name: 'Rename the drawing' });
+    await naming.getByRole('textbox').fill('Support of the month');
+    await naming.getByRole('button', { name: 'Rename' }).click();
+    await row.getByText('Support of the month').waitFor();
+    await expect.poll(async () => { const { hidden, locked, dash, name } = (await only())!; return { hidden: hidden ?? false, locked, dash, name }; }).toEqual({ hidden: false, locked: true, dash: 'dashed', name: 'Support of the month' });
 
     // Saved as a set, taken off, applied again: the same line at the same price.
     const price = (await only())!.points[0]!.value;
-    await page.getByRole('button', { name: `Enregistrer ceux de ${symbol}…` }).click();
-    const saving = page.getByRole('dialog', { name: `Enregistrer les tracés de ${symbol}` });
-    await saving.getByRole('textbox').fill('Semaine');
-    await saving.getByRole('button', { name: 'Enregistrer' }).click();
-    const set = page.getByRole('listitem').filter({ hasText: 'Semaine' });
+    await page.getByRole('button', { name: `Save those on ${symbol}…` }).click();
+    const saving = page.getByRole('dialog', { name: `Save the drawings on ${symbol}` });
+    await saving.getByRole('textbox').fill('Week');
+    await saving.getByRole('button', { name: 'Save' }).click();
+    const set = page.getByRole('listitem').filter({ hasText: 'Week' });
     await set.waitFor();
-    await row.getByRole('button', { name: 'Supprimer' }).click();
-    await page.getByText('Aucun tracé sur ce graphique.').waitFor();
+    await row.getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('No drawing on this chart.').waitFor();
     await expect.poll(async () => (await drawnOn(symbol)).length).toBe(0);
-    await set.getByRole('button', { name: 'Appliquer' }).click();
+    await set.getByRole('button', { name: 'Apply' }).click();
     await expect.poll(async () => (await drawnOn(symbol)).map((d) => [d.tool, d.points[0]!.value])).toEqual([['horizontalStraightLine', price]]);
-    await set.getByRole('button', { name: 'Supprimer' }).click();
-    await page.getByText('Aucun jeu enregistré.').waitFor();
+    await set.getByRole('button', { name: 'Delete' }).click();
+    await page.getByText('No set saved.').waitFor();
   });
 
   it('copies a drawing beside itself with Cmd+C and Cmd+V, and writes a note on the chart', async () => {
@@ -704,7 +704,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const symbol = await shownSymbol();
     const [prices] = await panes();
     const at = (x: number, y: number) => [prices!.left + prices!.width * x, Math.round(prices!.top + prices!.height * y)] as const;
-    await armTool('Lignes', 'Ligne horizontale');
+    await armTool('Lines', 'Horizontal line');
     await page.mouse.click(...at(0.5, 0.4));
     await expect.poll(async () => (await drawnOn(symbol)).length).toBe(1);
     await page.waitForTimeout(300);
@@ -718,29 +718,29 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await armTool('Annotations', 'Annotation');
     await page.mouse.click(...at(0.6, 0.6));
     const writing = page.getByRole('dialog').filter({ has: page.getByRole('textbox') });
-    await writing.getByRole('textbox').fill('Gap à combler');
+    await writing.getByRole('textbox').fill('Gap to fill');
     await page.keyboard.press('Enter');
-    await expect.poll(async () => (await drawnOn(symbol)).find((d) => d.tool === 'simpleAnnotation')?.text).toBe('Gap à combler');
+    await expect.poll(async () => (await drawnOn(symbol)).find((d) => d.tool === 'simpleAnnotation')?.text).toBe('Gap to fill');
   });
 
   it('saves the screen as a layout and brings it back whole: the stock, the unit and the indicators', async () => {
     await open([RSI]);
     const symbol = await shownSymbol();
-    const layouts = page.getByRole('button', { name: 'Mises en page', exact: true });
+    const layouts = page.getByRole('button', { name: 'Layouts', exact: true });
     await layouts.click();
-    await page.getByRole('button', { name: 'Enregistrer la mise en page…' }).click();
-    const naming = page.getByRole('dialog', { name: 'Nouvelle mise en page' });
+    await page.getByRole('button', { name: 'Save layout…' }).click();
+    const naming = page.getByRole('dialog', { name: 'New layout' });
     await naming.getByRole('textbox').fill('Swing');
-    await naming.getByRole('button', { name: 'Enregistrer' }).click();
+    await naming.getByRole('button', { name: 'Save' }).click();
 
     // Another stock, another unit, no indicator.
     const other = ['MSFT', 'NVDA'].find((s) => s !== symbol)!;
     await pickStock(other);
     await expect.poll(shownSymbol).toBe(other);
-    await page.getByRole('radio', { name: '1 heure', exact: true }).click();
+    await page.getByRole('radio', { name: '1 hour', exact: true }).click();
     const [prices] = await panes();
     await page.mouse.click(prices!.left + prices!.width / 2, prices!.top + prices!.height / 2, { button: 'right' });
-    await page.getByRole('menuitem', { name: /^Retirer tous les indicateurs/ }).click();
+    await page.getByRole('menuitem', { name: /^Remove all indicators/ }).click();
     await expect.poll(() => stored<unknown[]>('indicators')).toEqual([]);
 
     await layouts.click();
@@ -749,8 +749,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(async () => [await stored<string>('period'), (await stored<{ name: string }[]>('indicators')).map((i) => i.name)]).toEqual(['15m', ['RSI']]);
     // Taken off the list, the screen as it is.
     await layouts.click();
-    await page.getByRole('button', { name: 'Supprimer la mise en page Swing' }).click();
-    await page.getByText(/^Aucune pour l’instant\. Une mise en page garde/).waitFor();
+    await page.getByRole('button', { name: 'Delete layout Swing' }).click();
+    await page.getByText(/None yet\. A layout keeps the symbol, timeframe, indicators and right column\./).waitFor();
     expect(await shownSymbol()).toBe(symbol);
   });
 
@@ -759,13 +759,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const blurred = () => page.evaluate(() => [...document.querySelectorAll('.money')].filter((each) => each.checkVisibility()).map((each) => getComputedStyle(each).filter));
     expect((await blurred()).length).toBeGreaterThan(0);
     expect((await blurred()).every((filter) => filter === 'none')).toBe(true);
-    await page.getByRole('button', { name: 'Masquer les montants' }).click();
+    await page.getByRole('button', { name: 'Hide the amounts' }).click();
     await expect.poll(async () => (await blurred()).every((filter) => filter.startsWith('blur('))).toBe(true);
     await page.reload();
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await expect.poll(async () => { const all = await blurred(); return all.length > 0 && all.every((filter) => filter.startsWith('blur(')); }).toBe(true);
-    expect(await page.getByRole('button', { name: /^Valeur :/ }).evaluate((node) => getComputedStyle(node).filter)).toBe('none');
-    await page.getByRole('button', { name: 'Afficher les montants' }).click();
+    expect(await page.getByRole('button', { name: /Symbol: .*, .*\./ }).evaluate((node) => getComputedStyle(node).filter)).toBe('none');
+    await page.getByRole('button', { name: 'Show the amounts' }).click();
     await expect.poll(async () => (await blurred()).every((filter) => filter === 'none')).toBe(true);
   });
 
@@ -793,32 +793,32 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // The clocks show from 1600 px: below, the account has the top bar.
     await page.setViewportSize(WIDE_VIEWPORT);
     await open();
-    const card = page.getByRole('tooltip').filter({ hasText: 'Bourse de Hong Kong' });
+    const card = page.getByRole('tooltip').filter({ hasText: 'Hong Kong Stock Exchange' });
     expect(await card.isVisible()).toBe(false);
-    await page.getByRole('timer', { name: 'Heure Hong Kong' }).hover();
+    await page.getByRole('timer', { name: 'Hong Kong time' }).hover();
     await card.waitFor({ state: 'visible' });
-    expect(await card.textContent()).toMatch(/matin.*après-midi/);
+    expect(await card.textContent()).toMatch(/morning.*afternoon/);
     if (process.env.E2E_SHOT) await page.screenshot({ path: process.env.E2E_SHOT, clip: { x: 0, y: 0, width: 1400, height: 260 } });
   });
 
   it('switches to the logarithmic scale from the bar and keeps it', async () => {
     await open();
-    const log = page.getByRole('button', { name: 'Échelle logarithmique', exact: true });
+    const log = page.getByRole('button', { name: 'Logarithmic scale', exact: true });
     // The engine's copy wins on reload: the change is sent to it a moment after the click, so the reload waits for it.
     const sent = page.waitForResponse((r) => r.url().endsWith(`${API.prefs}/chart`) && r.request().method() === 'PUT');
     await log.click();
     await expect.poll(() => stored<string>('priceScale')).toBe('logarithm');
     await sent;
     await page.reload();
-    await expect.poll(() => page.getByRole('button', { name: 'Échelle logarithmique', exact: true }).getAttribute('aria-pressed')).toBe('true');
+    await expect.poll(() => page.getByRole('button', { name: 'Logarithmic scale', exact: true }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('switches to the light theme from the settings, repaints the chart and keeps the theme', async () => {
     await open();
-    await page.getByRole('button', { name: 'Réglages' }).click();
-    await page.getByRole('radiogroup', { name: 'Thème' }).getByRole('radio', { name: 'Clair' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('radiogroup', { name: 'Theme' }).getByRole('radio', { name: 'Light' }).click();
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
-    await page.getByRole('radio', { name: 'Graphique' }).click();
+    await page.getByRole('radio', { name: 'Chart' }).click();
     await page.waitForTimeout(SETTLE_MS);
     const [prices] = await panes();
     // The light theme's white up candles, on a chart made again with its colours.
@@ -829,19 +829,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it('saves, favours and applies an indicator template', async () => {
     await open([MA, RSI]);
-    const menu = () => page.getByRole('button', { name: "Modèles d'indicateurs" }).click();
+    const menu = () => page.getByRole('button', { name: "Indicator templates" }).click();
     await menu();
-    await page.getByRole('button', { name: 'Enregistrer les indicateurs actuels…' }).click();
+    await page.getByRole('button', { name: 'Save the current indicators…' }).click();
     await page.getByRole('dialog').getByRole('textbox').fill('Swing');
-    await page.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await menu();
-    await page.getByText('MM, RSI').waitFor();
-    await page.getByRole('button', { name: 'Mettre en favori : Swing' }).click();
+    await page.getByText('MA, RSI').waitFor();
+    await page.getByRole('button', { name: 'Make a favourite: Swing' }).click();
     expect(await stored<{ name: string; favorite: boolean }[]>('templates')).toMatchObject([{ name: 'Swing', favorite: true }]);
 
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: /^Indicateurs/ }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Retirer' }).first().click();
+    await page.getByRole('button', { name: /^Indicators/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).first().click();
     await page.keyboard.press('Escape');
     expect(await stored<Setting[]>('indicators')).toHaveLength(1);
     await menu();
@@ -855,65 +855,65 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       (await fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<{
         watchlists: { id: string }[];
       }>;
-    const list = (await api('/api/watchlists', { name: 'Liste principale' })).watchlists[0]!.id;
+    const list = (await api('/api/watchlists', { name: 'Main list' })).watchlists[0]!.id;
     await api(`/api/watchlists/${list}/items`, { symbol: 'NVDA', currency: 'USD', exchange: 'NASDAQ' });
     await api(`/api/watchlists/${list}/items`, { symbol: 'AAPL', currency: 'USD', exchange: 'NASDAQ' });
     await open();
     await page.getByRole('radio', { name: 'Watchlists' }).click();
     // The main list opens on the open positions, which only their close takes away.
-    const positions = page.getByRole('list', { name: 'Positions en cours' });
+    const positions = page.getByRole('list', { name: 'Open positions' });
     await positions.waitFor();
-    expect(await positions.getByRole('button', { name: /^Retirer/ }).count()).toBe(0);
-    const rows = page.locator('ul[aria-label^="Valeurs de"] > li');
+    expect(await positions.getByRole('button', { name: /^Remove/ }).count()).toBe(0);
+    const rows = page.locator('ul[aria-label^="Symbols of"] > li');
     const titles = async () => (await rows.allInnerTexts()).map((text) => text.split('\n')[0]);
     const symbols = await titles();
-    await page.getByRole('button', { name: 'Changer de watchlist' }).click();
-    await page.getByRole('menuitem', { name: 'Ajouter une section' }).click();
+    await page.getByRole('button', { name: 'Switch watchlist' }).click();
+    await page.getByRole('menuitem', { name: 'Add a section' }).click();
     await page.getByRole('dialog').getByRole('textbox').fill('Europe');
-    await page.getByRole('dialog').getByRole('button', { name: 'Ajouter' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
     await expect.poll(titles).toEqual([...symbols, 'Europe']);
 
     await rows.last().dragTo(rows.first());
     await expect.poll(titles).toEqual(['Europe', ...symbols]);
-    const section = page.locator('ul[aria-label^="Valeurs de"]').getByRole('button', { name: 'Europe', exact: true });
+    const section = page.locator('ul[aria-label^="Symbols of"]').getByRole('button', { name: 'Europe', exact: true });
     await section.dblclick();
     await page.getByRole('dialog').getByRole('textbox').fill('Zone euro');
-    await page.getByRole('dialog').getByRole('button', { name: 'Renommer' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
     await expect.poll(titles).toEqual(['Zone euro', ...symbols]);
     await rows.first().hover();
-    await page.getByRole('button', { name: 'Retirer la section Zone euro' }).click();
+    await page.getByRole('button', { name: 'Remove section Zone euro' }).click();
     await expect.poll(titles).toEqual(symbols);
   });
 
   it('runs a scan from the watchlist menu, opens a stock it found on the chart and adds it to the list in one click', async () => {
-    const created = await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+    const created = await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Main list' }) });
     expect(created.status).toBe(201);
     await open();
     await page.getByRole('radio', { name: 'Watchlists' }).click();
-    await page.getByRole('button', { name: 'Changer de watchlist' }).click();
+    await page.getByRole('button', { name: 'Switch watchlist' }).click();
     await page.getByRole('menuitemradio', { name: /^Scanner/ }).click();
     // The day's largest rises in the US by default: Alpaca's movers, TSLA up 5 % among them.
-    const results = page.getByRole('list', { name: 'Résultats du scan' });
-    await results.getByTitle('Ouvrir le graphique de TSLA').waitFor();
-    await page.getByRole('combobox', { name: 'Marché' }).selectOption({ label: 'Xetra' });
-    await page.getByText('Aucune valeur pour ce scan.').waitFor();
-    await page.getByRole('combobox', { name: 'Marché' }).selectOption({ label: 'États-Unis' });
+    const results = page.getByRole('list', { name: 'Scan results' });
+    await results.getByTitle('Open the chart of TSLA').waitFor();
+    await page.getByRole('combobox', { name: 'Market' }).selectOption({ label: 'Xetra' });
+    await page.getByText('No symbol matches this scan.').waitFor();
+    await page.getByRole('combobox', { name: 'Market' }).selectOption({ label: 'United States' });
     // Followed without joining the list, for its chart.
-    await page.getByTitle('Ouvrir le graphique de TSLA').click();
-    await page.getByRole('button', { name: /^Valeur : TSLA/ }).waitFor();
-    await page.getByRole('button', { name: 'Ajouter TSLA à Liste principale' }).click();
-    await page.getByTitle('Dans Liste principale').waitFor();
-    await page.getByRole('button', { name: 'Changer de watchlist' }).click();
-    await page.getByRole('menuitemradio', { name: /^Liste principale/ }).click();
-    await page.getByRole('list', { name: 'Valeurs de Liste principale' }).getByText('TSLA', { exact: true }).waitFor();
+    await page.getByTitle('Open the chart of TSLA').click();
+    await page.getByRole('button', { name: /^Symbol: TSLA/ }).waitFor();
+    await page.getByRole('button', { name: 'Add TSLA to Main list' }).click();
+    await page.getByTitle('In Main list').waitFor();
+    await page.getByRole('button', { name: 'Switch watchlist' }).click();
+    await page.getByRole('menuitemradio', { name: /^Main list/ }).click();
+    await page.getByRole('list', { name: 'Symbols of Main list' }).getByText('TSLA', { exact: true }).waitFor();
   });
 
   it('resizes the right column by its edge, keeps the width and brings it back with a double click', async () => {
     await open();
-    const aside = page.getByRole('complementary', { name: 'Colonne de droite' });
+    const aside = page.getByRole('complementary', { name: 'Right column' });
     const width = async () => Math.round((await aside.boundingBox())!.width);
     expect(await width()).toBe(360);
-    const edge = (await page.getByRole('separator', { name: 'Largeur de la colonne de droite' }).boundingBox())!;
+    const edge = (await page.getByRole('separator', { name: 'Right column width' }).boundingBox())!;
     await page.mouse.move(edge.x + 4, edge.y + 300);
     await page.mouse.down();
     await page.mouse.move(edge.x - 140, edge.y + 300, { steps: 8 });
@@ -921,7 +921,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await width()).toBeGreaterThan(480);
     await page.reload();
     expect(await width()).toBeGreaterThan(480);
-    await page.getByRole('separator', { name: 'Largeur de la colonne de droite' }).dblclick();
+    await page.getByRole('separator', { name: 'Right column width' }).dblclick();
     expect(await width()).toBe(360);
   });
 
@@ -936,35 +936,35 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('heading', { name: 'Performance' }).waitFor();
     // The account as the broker counts it now, above the period's figures: the Simulation's cash, and as much before
     // liquidation, a cash account having no margin.
-    const now = page.getByRole('region', { name: /^Ton compte aujourd/ });
-    await now.getByText('50 000 $US').first().waitFor();
-    expect(await now.getByText('50 000 $US').count()).toBeGreaterThanOrEqual(2);
-    await page.getByRole('combobox', { name: 'Valeur' }).selectOption('META');
-    // 700 to 720 on 2 shares, less 2 $ of commissions.
-    await page.getByText('+38 $US', { exact: true }).first().waitFor();
-    await page.getByText('1 gagnant, 0 perdant').waitFor();
-    expect(await page.getByRole('img', { name: /^Résultat cumulé : \+38 \$US après 1 trade$/ }).count()).toBe(1);
+    const now = page.getByRole('region', { name: /Your account today/ });
+    await now.getByText('$50,000').first().waitFor();
+    expect(await now.getByText('$50,000').count()).toBeGreaterThanOrEqual(2);
+    await page.getByRole('combobox', { name: 'Symbol' }).selectOption('META');
+    // 700 to 720 on 2 shares, less $2 of commissions.
+    await page.getByText('+$38', { exact: true }).first().waitFor();
+    await page.getByText('1 winner, 0 losers').waitFor();
+    expect(await page.getByRole('img', { name: /^Cumulative result: \+\$38 after 1 trade$/ }).count()).toBe(1);
   });
 
   it("keeps Hermes' notes in the journal, the unread ones counted on its button and marked, a note on a stock opening its chart", async () => {
-    db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('conversation', 'META, 1D : on attend la clôture au-dessus de 720.', Date.now(), 'META');
+    db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('conversation', 'META, 1D: waiting for the close above 720.', Date.now(), 'META');
     await open();
-    await page.getByRole('radio', { name: 'Journal, 1 note non lue' }).click();
-    await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
-    await page.getByRole('listitem').filter({ hasText: 'META, 1D : on attend la clôture au-dessus de 720.' }).getByText('Nouveau').waitFor();
+    await page.getByRole('radio', { name: 'Journal, 1 unread note' }).click();
+    await page.getByRole('heading', { name: 'Hermes’ journal' }).waitFor();
+    await page.getByRole('listitem').filter({ hasText: 'META, 1D: waiting for the close above 720.' }).getByText('New').waitFor();
     // Read as the journal opens: the count leaves the button.
     await page.getByRole('radio', { name: 'Journal', exact: true }).waitFor();
     await page.getByRole('button', { name: 'META', exact: true }).click();
-    expect(await page.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('true');
+    expect(await page.getByRole('radio', { name: 'Chart' }).getAttribute('aria-checked')).toBe('true');
   });
 
   it('starts the month of observation from the limits, then stops it', async () => {
     await open();
-    await page.getByRole('radio', { name: 'Règles' }).click();
-    await page.getByRole('button', { name: 'Démarrer' }).click();
-    await page.getByRole('heading', { name: /^Mois d'observation, jour 1 sur 30$/ }).waitFor();
-    await page.getByRole('button', { name: "Arrêter l'observation" }).click();
-    await page.getByRole('heading', { name: "Mois d'observation", exact: true }).waitFor();
+    await page.getByRole('radio', { name: 'Rules' }).click();
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('heading', { name: /^Observation month, day 1 of 30$/ }).waitFor();
+    await page.getByRole('button', { name: "Stop the observation" }).click();
+    await page.getByRole('heading', { name: "Observation month", exact: true }).waitFor();
     db.prepare("DELETE FROM desk_setting WHERE key = 'observation'").run();
   });
 
@@ -977,18 +977,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     insert.run(day(1), 11_000, 500);
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
-    const account = page.getByRole('region', { name: 'Compte', exact: true });
-    await account.getByText('Rendement réel').waitFor();
-    expect(await account.getByText(/^\+5 %$/).count()).toBe(1);
-    expect(await account.getByText(/^[-−]4,55 %$/).count()).toBe(1);
+    const account = page.getByRole('region', { name: 'Account', exact: true });
+    await account.getByText('Real return').waitFor();
+    expect(await account.getByText(/^\+5%$/).count()).toBe(1);
+    expect(await account.getByText(/^[-−]4\.55%$/).count()).toBe(1);
     // The year in the fiscal table: 500 made on 10 500 put in; 5 % for the TWR and the IRR, the deposit on the last day.
-    const years = page.getByRole('region', { name: 'Année par année' });
-    await years.getByText('+4,76 %').waitFor();
-    expect(await years.getByText(/^\+5 %$/).count()).toBe(2);
+    const years = page.getByRole('region', { name: 'Year by year' });
+    await years.getByText('+4.76%').waitFor();
+    expect(await years.getByText(/^\+5%$/).count()).toBe(2);
     // With trades in the window the account's curve is one choice of the selector; without, it stands alone.
-    const curves = page.getByRole('radiogroup', { name: 'Courbe' });
-    if (await curves.count()) await curves.getByRole('radio', { name: 'Compte' }).click();
-    expect(await page.getByRole('img', { name: /^Valeur du compte : de 10/ }).count()).toBe(1);
+    const curves = page.getByRole('radiogroup', { name: 'Curve' });
+    if (await curves.count()) await curves.getByRole('radio', { name: 'Account' }).click();
+    expect(await page.getByRole('img', { name: /^Account value: from .*10/ }).count()).toBe(1);
     db.prepare('DELETE FROM account_day').run();
   });
 
@@ -1001,45 +1001,45 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     ]);
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
-    await page.getByRole('heading', { name: 'Calendrier' }).scrollIntoViewIfNeeded();
+    await page.getByRole('heading', { name: 'Calendar' }).scrollIntoViewIfNeeded();
     const now = new Date();
     for (let months = (now.getFullYear() - 2026) * 12 + now.getMonth() - 10; months > 0; months--) {
-      await page.getByRole('button', { name: 'Mois précédent' }).click();
+      await page.getByRole('button', { name: 'Previous month' }).click();
     }
-    await page.getByRole('heading', { name: 'novembre 2026' }).waitFor();
-    // 60 to 64 on 5 shares, less 2 $ of commissions. Within the calendar's block: the period's list names MSFT too.
-    const calendar = page.getByRole('region', { name: 'Calendrier' });
-    const day = calendar.getByLabel('Calendrier du mois').getByRole('button', { name: /^4 \+18 \$US/ });
+    await page.getByRole('heading', { name: 'November 2026' }).waitFor();
+    // 60 to 64 on 5 shares, less $2 of commissions. Within the calendar's block: the period's list names MSFT too.
+    const calendar = page.getByRole('region', { name: 'Calendar' });
+    const day = calendar.getByLabel('Month calendar').getByRole('button', { name: /^4 \+\$18/ });
     await day.click();
-    await calendar.getByRole('heading', { name: 'mercredi 4 novembre' }).waitFor();
-    expect(await calendar.getByRole('listitem').filter({ hasText: 'MSFT' }).filter({ hasText: '+18 $US' }).count()).toBe(1);
+    await calendar.getByRole('heading', { name: 'Wednesday, November 4' }).waitFor();
+    expect(await calendar.getByRole('listitem').filter({ hasText: 'MSFT' }).filter({ hasText: '+$18' }).count()).toBe(1);
   });
 
   it('adopts a rule Hermes proposed, recalls it in the ticket, and retires it', async () => {
-    createRulesStore(db).propose('Pas de nouvelle entrée après deux pertes dans la journée', 'MSFT et NVDA, perdus le même jour.', Date.now());
+    createRulesStore(db).propose('No new entry after two losses in the day', 'MSFT and NVDA, lost the same day.', Date.now());
     await open();
-    await page.getByRole('radio', { name: 'Règles' }).click();
-    await page.getByText('MSFT et NVDA, perdus le même jour.').waitFor();
-    await page.getByRole('button', { name: 'Adopter' }).click();
-    await page.getByText('Proposée par Hermes. Aucun trade jugé').waitFor();
+    await page.getByRole('radio', { name: 'Rules' }).click();
+    await page.getByText('MSFT and NVDA, lost the same day.').waitFor();
+    await page.getByRole('button', { name: 'Adopt' }).click();
+    await page.getByText('Proposed by Hermes. No trade judged').waitFor();
 
-    await page.getByRole('radio', { name: 'Graphique' }).click();
+    await page.getByRole('radio', { name: 'Chart' }).click();
     await trade();
-    await page.getByText('Tes règles').waitFor();
-    await page.getByText('Pas de nouvelle entrée après deux pertes dans la journée').waitFor();
+    await page.getByText('Your rules').waitFor();
+    await page.getByText('No new entry after two losses in the day').waitFor();
 
-    await page.getByRole('radio', { name: 'Règles' }).click();
+    await page.getByRole('radio', { name: 'Rules' }).click();
     // The rule's own button: each setup and mistake below has one named after it.
-    await page.getByRole('button', { name: 'Retirer', exact: true }).click();
-    await page.getByText('Aucune pour l’instant.', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByText('None yet.', { exact: true }).waitFor();
   });
 
   it('shows the selected option of a selector on a page as well as on a panel', async () => {
     await open();
-    await page.getByRole('button', { name: 'Réglages' }).click();
-    const themes = page.getByRole('radiogroup', { name: 'Thème' });
+    await page.getByRole('button', { name: 'Settings' }).click();
+    const themes = page.getByRole('radiogroup', { name: 'Theme' });
     const ground = (name: string) => themes.getByRole('radio', { name }).evaluate((button) => getComputedStyle(button).backgroundColor);
-    expect(await ground('Sombre')).not.toBe(await ground('Clair'));
+    expect(await ground('Dark')).not.toBe(await ground('Light'));
   });
 
   it('opens the desk in three tabs of one browser: each holds one live connection, none waits for one', async () => {
@@ -1049,23 +1049,23 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const tabs = [await context.newPage(), await context.newPage(), await context.newPage()];
     for (const tab of tabs) {
       await tab.goto(url);
-      await tab.getByRole('button', { name: 'Achat', exact: true }).waitFor({ timeout: 10_000 });
+      await tab.getByRole('button', { name: 'Buy', exact: true }).waitFor({ timeout: 10_000 });
     }
     // Each tab still live: the account comes on every one.
-    for (const tab of tabs) await tab.getByText('Capital').first().waitFor();
+    for (const tab of tabs) await tab.getByText('Equity').first().waitFor();
     await context.close();
   });
 
   it('stands whole on a phone: views under the thumb, nothing past the screen, every control wide enough for a finger', async () => {
     const post = (path: string, body: unknown) => fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    const { watchlists } = (await (await post('/api/watchlists', { name: 'Liste principale' })).json()) as { watchlists: { id: string }[] };
+    const { watchlists } = (await (await post('/api/watchlists', { name: 'Main list' })).json()) as { watchlists: { id: string }[] };
     await post(`/api/watchlists/${watchlists[0]!.id}/items`, { symbol: 'MSFT', currency: 'USD', exchange: 'NASDAQ' });
     const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
     await mantraRead(context);
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     await phone.goto(url);
-    const tab = (name: string | RegExp) => phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name });
+    const tab = (name: string | RegExp) => phone.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name });
     // The controls on screen lower than a fingertip, and the fields whose text iOS would zoom into; a box in a label is
     // as tall as its label.
     const tooSmall = () =>
@@ -1095,25 +1095,25 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       });
 
     // « Maintenant » first, its figures the account's; the chart one tab away.
-    const now = phone.getByRole('region', { name: 'Maintenant' });
-    await now.getByText(/^Encore .* avant ta limite de perte du jour/).waitFor();
-    expect(await tab('Maintenant').getAttribute('aria-checked')).toBe('true');
+    const now = phone.getByRole('region', { name: 'Now' });
+    await now.getByText(/left before your daily loss limit/).waitFor();
+    expect(await tab('Now').getAttribute('aria-checked')).toBe('true');
     expect(await past()).toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
-    await tab('Graphique').tap();
+    await tab('Chart').tap();
     await now.waitFor({ state: 'hidden' });
-    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await phone.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     expect(await past()).toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
     // The units keep the row under the chart, the one on screen among them; the other tools are named in full in a menu:
     // nothing to slide for.
-    const units = phone.getByRole('radiogroup', { name: 'Unité de temps' });
+    const units = phone.getByRole('radiogroup', { name: 'Timeframe' });
     expect(await units.getByRole('radio').count()).toBe(5);
     const pinned = (await units.getByRole('radio').last().boundingBox())!;
-    expect(pinned.x + pinned.width).toBeLessThanOrEqual((await phone.getByRole('button', { name: 'Toutes les unités de temps' }).boundingBox())!.x + 0.5);
-    await phone.getByRole('button', { name: 'Outils du graphique' }).tap();
-    for (const name of [/^Indicateurs/, "Modèles d'indicateurs", 'Mises en page', 'Capture du graphique', 'Réinitialiser la vue']) await phone.getByRole('button', { name, exact: true }).waitFor();
-    await phone.getByRole('radiogroup', { name: 'Séance' }).waitFor();
+    expect(pinned.x + pinned.width).toBeLessThanOrEqual((await phone.getByRole('button', { name: 'All timeframes' }).boundingBox())!.x + 0.5);
+    await phone.getByRole('button', { name: 'Chart tools' }).tap();
+    for (const name of [/^Indicators/, "Indicator templates", 'Layouts', 'Chart snapshot', 'Reset view']) await phone.getByRole('button', { name, exact: true }).waitFor();
+    await phone.getByRole('radiogroup', { name: 'Regular session' }).waitFor();
     expect(await tooSmall()).toEqual([]);
     // Menus and windows are sheets at the foot of the screen, the width of it; one pulled down by its grip closes.
     const screen = devices['iPhone 14'].viewport;
@@ -1136,36 +1136,36 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await atFoot(tools)).toEqual({ x: 0, width: screen.width, foot: screen.height });
     await pull(tools, 160);
     await tools.waitFor({ state: 'hidden' });
-    await phone.getByRole('button', { name: 'Outils du graphique' }).tap();
+    await phone.getByRole('button', { name: 'Chart tools' }).tap();
     // One picked closes the menu; the catalogue holds in the screen.
-    await phone.getByRole('button', { name: /^Indicateurs/ }).tap();
-    const catalogue = phone.getByRole('dialog', { name: 'Indicateurs' });
+    await phone.getByRole('button', { name: /^Indicators/ }).tap();
+    const catalogue = phone.getByRole('dialog', { name: 'Indicators' });
     expect(await atFoot(catalogue)).toEqual({ x: 0, width: screen.width, foot: screen.height });
     expect(await catalogue.getByRole('searchbox').evaluate((field) => field === document.activeElement)).toBe(false);
-    await catalogue.getByRole('combobox', { name: "Familles d'indicateurs" }).selectOption('Momentum');
-    await catalogue.getByRole('button', { name: 'Ajouter' }).first().waitFor();
-    expect(await phone.getByRole('button', { name: 'Capture du graphique' }).count()).toBe(0);
+    await catalogue.getByRole('combobox', { name: "Indicator families" }).selectOption('Momentum');
+    await catalogue.getByRole('button', { name: 'Add' }).first().waitFor();
+    expect(await phone.getByRole('button', { name: 'Chart snapshot' }).count()).toBe(0);
     expect(await catalogue.getByRole('list').evaluate((list) => list.scrollWidth - list.clientWidth)).toBe(0);
     expect(await tooSmall()).toEqual([]);
-    await catalogue.getByRole('button', { name: 'Fermer' }).tap();
-    const foot = await phone.getByRole('navigation', { name: 'Vues' }).boundingBox();
+    await catalogue.getByRole('button', { name: 'Close' }).tap();
+    const foot = await phone.getByRole('navigation', { name: 'Views' }).boundingBox();
     expect(foot!.y + foot!.height).toBe(devices['iPhone 14'].viewport.height);
-    await phone.getByRole('button', { name: 'Achat', exact: true }).tap();
-    await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor();
+    await phone.getByRole('button', { name: 'Buy', exact: true }).tap();
+    await phone.getByRole('dialog', { name: /^Order/ }).waitFor();
     // Its title gives the last price: pulled open, the window covers the chart's axis.
-    await phone.getByRole('dialog', { name: /^Ordre/ }).getByLabel('Dernier prix').first().waitFor();
+    await phone.getByRole('dialog', { name: /^Order/ }).getByLabel('Last price').first().waitFor();
     expect(await tooSmall()).toEqual([]);
     expect(await tooFine()).toEqual([]);
 
-    await phone.getByRole('button', { name: "Fermer l'ordre" }).tap();
-    await phone.getByRole('dialog', { name: /^Ordre/ }).waitFor({ state: 'hidden' });
+    await phone.getByRole('button', { name: "Close the order" }).tap();
+    await phone.getByRole('dialog', { name: /^Order/ }).waitFor({ state: 'hidden' });
 
     // The lists take the chart's place; a stock picked brings its chart back.
-    await tab('Valeurs').tap();
+    await tab('Symbols').tap();
     expect(await tooSmall()).toEqual([]);
     expect(await tooFine()).toEqual([]);
     // The positions scroll with the list under them, which they would push off a short screen.
-    const positions = phone.getByRole('list', { name: 'Positions en cours' });
+    const positions = phone.getByRole('list', { name: 'Open positions' });
     const top = async () => (await positions.boundingBox())!.y;
     await phone.setViewportSize({ width: 390, height: 450 });
     const before = await top();
@@ -1174,43 +1174,43 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(top).toBeLessThan(before);
     await phone.setViewportSize(devices['iPhone 14'].viewport);
     await phone.getByRole('complementary').getByRole('button', { name: /MSFT/ }).first().tap();
-    await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
-    expect(await tab('Graphique').getAttribute('aria-checked')).toBe('true');
+    await phone.getByRole('button', { name: /^Symbol: MSFT/ }).waitFor();
+    expect(await tab('Chart').getAttribute('aria-checked')).toBe('true');
 
     // Hermes on a page of his own, about the stock on screen, his keyboard left down; another tab brings the chart back.
     await tab('Hermes').tap();
     const hermes = phone.getByRole('region', { name: 'Hermes' });
-    await hermes.getByText('Pas encore d’analyse de MSFT.', { exact: false }).waitFor();
-    await hermes.getByRole('button', { name: 'Parler à Hermes' }).waitFor();
-    expect(await hermes.getByLabel('Question à Hermes').evaluate((field) => field === document.activeElement)).toBe(false);
+    await hermes.getByText('No analysis of MSFT yet.', { exact: false }).waitFor();
+    await hermes.getByRole('button', { name: 'Talk to Hermes' }).waitFor();
+    expect(await hermes.getByLabel('Question to Hermes').evaluate((field) => field === document.activeElement)).toBe(false);
     expect(await tab('Hermes').getAttribute('aria-checked')).toBe('true');
     // The top bar stays over his screen, without the chart's stock.
-    await phone.getByRole('button', { name: 'Règles et réglages' }).waitFor();
-    await phone.getByRole('button', { name: 'Changer de compte' }).waitFor();
+    await phone.getByRole('button', { name: 'Rules and settings' }).waitFor();
+    await phone.getByRole('button', { name: 'Switch account' }).waitFor();
     expect(await past(), 'Hermes').toEqual({ down: 0, sideways: 0 });
     expect(await tooSmall()).toEqual([]);
-    await hermes.getByLabel('Question à Hermes').fill('Et ce stop ?');
-    await tab('Graphique').tap();
+    await hermes.getByLabel('Question to Hermes').fill('And this stop?');
+    await tab('Chart').tap();
     await hermes.waitFor({ state: 'hidden' });
-    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await phone.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await tab('Hermes').tap();
-    expect(await hermes.getByLabel('Question à Hermes').inputValue()).toBe('Et ce stop ?');
+    expect(await hermes.getByLabel('Question to Hermes').inputValue()).toBe('And this stop?');
 
     // The « Carnet »: the trades, the performance and the notes under one tab, every section of them in sight.
-    await tab(/^Carnet/).tap();
-    const book = phone.getByRole('radiogroup', { name: 'Carnet' });
+    await tab(/^Logbook/).tap();
+    const book = phone.getByRole('radiogroup', { name: 'Logbook' });
     const slides = () => phone.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role=radiogroup]')].filter((each) => each.checkVisibility() && each.scrollWidth > each.clientWidth + 1).map((each) => each.getAttribute('aria-label')));
     for (const [name, view] of [['Trades', 'Trades'], ['Performance', 'Performance'], [/^Notes/, 'Journal']] as const) {
       await book.getByRole('radio', { name }).tap();
       await phone.getByRole('region', { name: view, exact: true }).waitFor();
       await phone.waitForTimeout(SETTLE_MS);
-      expect(await tab(/^Carnet/).getAttribute('aria-checked')).toBe('true');
+      expect(await tab(/^Logbook/).getAttribute('aria-checked')).toBe('true');
       expect(await past(), view).toEqual({ down: 0, sideways: 0 });
       expect(await slides(), view).toEqual([]);
       expect(await tooSmall(), view).toEqual([]);
     }
-    for (const name of ['Règles', 'Réglages']) {
-      await phone.getByRole('button', { name: 'Règles et réglages' }).tap();
+    for (const name of ['Rules', 'Settings']) {
+      await phone.getByRole('button', { name: 'Rules and settings' }).tap();
       await phone.getByRole('button', { name, exact: true }).tap();
       await phone.getByRole('heading', { name, level: 1 }).waitFor();
       expect(await past(), name).toEqual({ down: 0, sideways: 0 });
@@ -1235,11 +1235,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     await phone.goto(url);
-    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
-    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await phone.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Chart' }).tap();
+    await phone.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await phone.waitForTimeout(SETTLE_MS);
     const kept = () => phone.evaluate((key) => (JSON.parse(localStorage.getItem(key)!).indicators as Setting[]).map(({ name, visible, collapsed }) => `${name}${visible ? '' : ' hidden'}${collapsed ? ' folded' : ''}`), CHART_PREFS);
-    const panel = phone.getByRole('dialog', { name: "Réglages de l'indicateur" });
+    const panel = phone.getByRole('dialog', { name: "Indicator settings" });
     // The panes' tops, from the prices down: a canvas to each, over the chart's width.
     const tops = () => phone.evaluate(() => [...new Set([...document.querySelectorAll('main canvas')].map((each) => each.getBoundingClientRect()).filter((box) => box.left === 0 && box.height > 30).map((box) => box.top))].toSorted((a, b) => a - b));
     const [prices, first] = await tops();
@@ -1255,25 +1255,25 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     };
     // The whole height of a finger answers, not the glyph alone.
     const x = await openAt(first! + 18);
-    await panel.getByRole('heading', { name: 'RSI, indice de force relative' }).waitFor();
-    await panel.getByRole('button', { name: 'Annuler' }).tap();
+    await panel.getByRole('heading', { name: 'RSI, relative strength index' }).waitFor();
+    await panel.getByRole('button', { name: 'Cancel' }).tap();
     await phone.touchscreen.tap(x, first! + 36);
-    await panel.getByRole('heading', { name: 'RSI, indice de force relative' }).waitFor();
-    const actions = panel.getByRole('group', { name: 'Sur le graphique' });
+    await panel.getByRole('heading', { name: 'RSI, relative strength index' }).waitFor();
+    const actions = panel.getByRole('group', { name: 'On the chart' });
     const boxes = await actions.getByRole('button').evaluateAll((all) => all.map((each) => { const { left, right, height } = each.getBoundingClientRect(); return { left, right, height, cut: each.scrollWidth > each.clientWidth }; }));
     expect(boxes).toHaveLength(5);
     for (const box of boxes) expect(box.left >= 0 && box.right <= 360 && box.height >= FINGER_PX && !box.cut, JSON.stringify(box)).toBe(true);
-    await actions.getByRole('button', { name: 'Descendre' }).tap();
+    await actions.getByRole('button', { name: 'Move down' }).tap();
     await expect.poll(kept).toEqual(['VRVP', 'MACD', 'RSI']);
-    await actions.getByRole('button', { name: 'Masquer' }).tap();
-    await actions.getByRole('button', { name: 'Afficher' }).waitFor();
+    await actions.getByRole('button', { name: 'Hide' }).tap();
+    await actions.getByRole('button', { name: 'Show' }).waitFor();
     await expect.poll(kept).toEqual(['VRVP', 'MACD', 'RSI hidden']);
-    await actions.getByRole('button', { name: 'Retirer' }).tap();
+    await actions.getByRole('button', { name: 'Remove' }).tap();
     await panel.waitFor({ state: 'hidden' });
     await expect.poll(kept).toEqual(['VRVP', 'MACD']);
     // One drawn on the prices has no pane to fold or move.
     await openAt(prices! + 18);
-    expect(await actions.getByRole('button').allInnerTexts()).toEqual(['Masquer', 'Retirer']);
+    expect(await actions.getByRole('button').allInnerTexts()).toEqual(['Hide', 'Remove']);
     await context.close();
   });
 
@@ -1287,8 +1287,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     await phone.goto(url);
-    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
-    await phone.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await phone.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Chart' }).tap();
+    await phone.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await phone.waitForTimeout(SETTLE_MS);
     // The panes shown, from the top, the time axis last.
     const shown = () =>
@@ -1300,7 +1300,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await phone.touchscreen.tap(x, y);
       await phone.touchscreen.tap(x, y);
     };
-    const fullScreen = (pressed: boolean) => phone.getByRole('button', { name: 'Plein écran', pressed }).waitFor();
+    const fullScreen = (pressed: boolean) => phone.getByRole('button', { name: 'Full screen', pressed }).waitFor();
     const atRest = await shown();
     expect(atRest).toHaveLength(5);
     expect(atRest[0]!.height).toBeGreaterThanOrEqual(797 / 2);
@@ -1317,7 +1317,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await twice(300, atRest[0]!.top + 22);
     await fullScreen(true);
     await expect.poll(async () => (await shown()).length).toBe(2);
-    expect(await phone.getByRole('status', { name: 'Bougie choisie' }).count()).toBe(0);
+    expect(await phone.getByRole('status', { name: 'Selected candle' }).count()).toBe(0);
     await twice(200, 300);
     await fullScreen(false);
     await expect.poll(shown).toEqual(atRest);
@@ -1333,14 +1333,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await phone.touchscreen.tap(200, 200);
     await phone.waitForTimeout(600);
     await phone.touchscreen.tap(200, 200);
-    const read = await phone.getByRole('button', { name: /^Alerte à/ }).innerText();
-    const line = { id: crypto.randomUUID(), symbol: 'AAPL', tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: Number(read.replace(/[^\d,]/g, '').replace(',', '.')) }], text: null };
+    const read = await phone.getByRole('button', { name: /^Alert at/ }).innerText();
+    const line = { id: crypto.randomUUID(), symbol: 'AAPL', tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: Number(read.replace(/[^\d.]/g, '')) }], text: null };
     await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
     await phone.reload();
-    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
+    await phone.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Chart' }).tap();
     await phone.waitForTimeout(SETTLE_MS);
     await twice(200, 200);
-    await phone.getByRole('dialog', { name: 'Ligne', exact: true }).waitFor();
+    await phone.getByRole('dialog', { name: 'Line', exact: true }).waitFor();
     await fullScreen(false);
     await fetch(`${url}/api/drawings/${line.id}`, { method: 'DELETE' });
     await context.close();
@@ -1359,8 +1359,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await touch('touchEnd');
     };
     await phone.goto(url);
-    await phone.getByRole('radiogroup', { name: 'Vue', exact: true }).getByRole('radio', { name: 'Graphique' }).tap();
-    const buy = phone.getByRole('button', { name: 'Achat', exact: true });
+    await phone.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: 'Chart' }).tap();
+    const buy = phone.getByRole('button', { name: 'Buy', exact: true });
     await buy.waitFor();
     await phone.waitForTimeout(SETTLE_MS);
     // iOS 26 blurs the top of an installed page unless what it finds there, 4 px down at the middle, is held in place, as
@@ -1377,37 +1377,37 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await held()).toEqual({ tag: 'HEADER', wide: true, tall: true, solid: true, glass: false });
     // Nothing floats over the candles: the buttons stand under the canvas.
     const chart = (await phone.locator('main canvas').first().boundingBox())!;
-    for (const name of ['Achat', 'Vente', 'Parler à Hermes', 'Plein écran']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
+    for (const name of ['Buy', 'Sell', 'Talk to Hermes', 'Full screen']) expect((await phone.getByRole('button', { name, exact: true }).boundingBox())!.y, String(name)).toBeGreaterThan(chart.y + chart.height);
 
     // The whole screen for the candles: the desk and the indicators out of the way, the units kept, and all of it back.
-    const full = phone.getByRole('button', { name: 'Plein écran' });
-    const tabs = phone.getByRole('radiogroup', { name: 'Vue', exact: true });
+    const full = phone.getByRole('button', { name: 'Full screen' });
+    const tabs = phone.getByRole('radiogroup', { name: 'View', exact: true });
     const covered = (locator: Locator) => locator.evaluate((each) => { const box = each.getBoundingClientRect(); return !each.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)); });
     await full.tap();
     await expect.poll(() => covered(phone.getByRole('banner'))).toBe(true);
     expect((await phone.locator('main').boundingBox())!).toEqual({ x: 0, y: 0, ...devices['iPhone 14'].viewport });
     expect((await phone.locator('main canvas').first().boundingBox())!.height).toBeGreaterThan(chart.height + 150);
-    expect(await phone.getByRole('radiogroup', { name: 'Unité de temps' }).getByRole('radio').count()).toBe(5);
+    expect(await phone.getByRole('radiogroup', { name: 'Timeframe' }).getByRole('radio').count()).toBe(5);
     await full.tap();
     await tabs.waitFor();
     await phone.waitForTimeout(SETTLE_MS);
     expect((await phone.locator('main canvas').first().boundingBox())!).toEqual(chart);
 
     // A finger laid on the chart reads the candle under it; another touch lets it go.
-    const reading = phone.getByRole('status', { name: 'Bougie choisie' });
+    const reading = phone.getByRole('status', { name: 'Selected candle' });
     await touch('touchStart', chart.x + 120, chart.y + 180);
     await reading.waitFor();
     await touch('touchEnd');
-    expect(await reading.innerText()).toMatch(/Ouv\.\s+[\d ,]+\s+Haut\s+[\d ,]+\s+Clôt\.\s+[\d ,]+\s+Bas\s+[\d ,]+/);
-    const alert = phone.getByRole('button', { name: /^Alerte à / });
-    const price = Number((await alert.innerText()).replace(/[^\d,]/g, '').replace(',', '.'));
+    expect(await reading.innerText()).toMatch(/Open\s+[\d,.]+\s+High\s+[\d,.]+\s+Close\s+[\d,.]+\s+Low\s+[\d,.]+/);
+    const alert = phone.getByRole('button', { name: /^Alert at / });
+    const price = Number((await alert.innerText()).replace(/[^\d.]/g, ''));
     await alert.tap();
     await reading.waitFor({ state: 'hidden' });
     await expect.poll(async () => ((await (await fetch(`${url}/api/price-alerts`)).json()) as { price: number }[]).map((each) => each.price)).toEqual([price]);
 
     // Bought: the ticket takes the foot of the screen, the chart above it, its stop and its target posed from the last price.
     await buy.tap();
-    const ticket = phone.getByRole('dialog', { name: 'Ordre', exact: true });
+    const ticket = phone.getByRole('dialog', { name: 'Order', exact: true });
     await ticket.waitFor();
     await phone.waitForTimeout(SETTLE_MS);
     const [window, candles] = [(await ticket.boundingBox())!, (await phone.locator('main canvas').first().boundingBox())!];
@@ -1416,16 +1416,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(candles.y + candles.height).toBeLessThanOrEqual(window.y);
     expect(await tabs.isVisible()).toBe(false);
     expect(await phone.getByRole('banner').first().evaluate((each) => each.checkVisibility({ visibilityProperty: true }))).toBe(true);
-    expect(await ticket.getByLabel('Ordre avec stop et objectif').isChecked()).toBe(true);
-    expect(await ticket.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).isChecked()).toBe(true);
+    expect(await ticket.getByLabel('Order with stop and target').isChecked()).toBe(true);
+    expect(await ticket.getByRole('radiogroup', { name: 'Risk' }).getByRole('radio').nth(1).isChecked()).toBe(true);
     const stop = ticket.getByRole('textbox', { name: 'Stop', exact: true });
     const posed = await stop.inputValue();
     // Its three levels in reach without a scroll, and the stop's line on the chart going down with its price.
-    for (const level of ['Entrée', 'Stop', 'Objectif']) expect(await covered(ticket.getByRole('textbox', { name: level, exact: true })), level).toBe(false);
+    for (const level of ['Entry', 'Stop', 'Target']) expect(await covered(ticket.getByRole('textbox', { name: level, exact: true })), level).toBe(false);
     const drawn = await phone.locator('main').screenshot();
-    await ticket.getByRole('button', { name: 'Stop : plus bas' }).tap();
+    await ticket.getByRole('button', { name: 'Stop: lower' }).tap();
     const lowered = await stop.inputValue();
-    expect(Number(lowered.replace(',', '.'))).toBeLessThan(Number(posed.replace(',', '.')));
+    expect(Number(lowered)).toBeLessThan(Number(posed));
     await phone.waitForTimeout(SETTLE_MS);
     expect(drawn.equals(await phone.locator('main').screenshot())).toBe(false);
 
@@ -1438,7 +1438,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
     // Sized by the half percent from the start, and nothing sent before the whole order was seen. A finger up on the window makes it taller, over the chart
     // up to the bar at the top; what is left scrolls; a finger down gives the chart back.
-    const send = ticket.getByRole('button', { name: /^Acheter / });
+    const send = ticket.getByRole('button', { name: /^Buy / });
     const order = ticket.locator('[data-read-through]');
     const tall = async () => (await ticket.boundingBox())!.height;
     const pull = async (down: number) => {
@@ -1449,7 +1449,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await touch('touchEnd');
     };
     await expect.poll(tall).toBe(window.height);
-    await expect.poll(() => send.innerText()).toMatch(/Fais défiler jusqu’en bas/);
+    await expect.poll(() => send.innerText()).toMatch(/Scroll to the end/);
     // The order scrolls in its window, never the desk behind it.
     expect(await phone.evaluate(() => document.scrollingElement!.scrollHeight - innerHeight)).toBe(0);
     expect(await send.isDisabled()).toBe(true);
@@ -1459,7 +1459,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const [bar, opened] = [(await phone.getByRole('banner').first().boundingBox())!, (await ticket.boundingBox())!];
     expect(opened.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1);
     expect(opened.y + opened.height).toBe(window.y + window.height);
-    expect(Number(await ticket.getByRole('textbox', { name: 'Quantité' }).inputValue())).toBeGreaterThan(0);
+    expect(Number(await ticket.getByRole('textbox', { name: 'Quantity' }).inputValue())).toBeGreaterThan(0);
     await order.evaluate((each) => each.scrollTo(0, each.scrollHeight));
     await expect.poll(() => send.isEnabled()).toBe(true);
     await order.evaluate((each) => each.scrollTo(0, 0));
@@ -1470,7 +1470,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // The summary, then the slide: cut short, nothing leaves.
     await phone.waitForTimeout(SETTLE_MS);
     await send.tap();
-    const thumb = phone.getByRole('slider', { name: /^Glisse pour envoyer/ });
+    const thumb = phone.getByRole('slider', { name: /^Slide to send/ });
     await expect.poll(() => thumb.getAttribute('aria-disabled')).toBe('false');
     await phone.waitForTimeout(SETTLE_MS);
     const at = (await thumb.boundingBox())!;
@@ -1485,9 +1485,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await thumb.isVisible()).toBe(true);
     await drag(from, room);
     await ticket.waitFor({ state: 'hidden' });
-    await phone.getByRole('status').filter({ hasText: /^Achat envoyé/ }).waitFor();
+    await phone.getByRole('status').filter({ hasText: /^Buy order sent/ }).waitFor();
     expect(sent).toHaveLength(1);
-    expect(JSON.parse(sent[0]!)).toMatchObject({ side: 'LONG', stop: Number(lowered.replace(',', '.')) });
+    expect(JSON.parse(sent[0]!)).toMatchObject({ side: 'LONG', stop: Number(lowered) });
     await context.close();
   });
 
@@ -1512,27 +1512,27 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     await phone.goto(desk.url);
-    await phone.getByRole('button', { name: 'Préparer un stop' }).tap();
-    const ticket = phone.getByRole('dialog', { name: 'Ordre', exact: true });
-    await ticket.getByRole('heading', { name: 'Préparer un stop' }).waitFor();
+    await phone.getByRole('button', { name: 'Prepare a stop' }).tap();
+    const ticket = phone.getByRole('dialog', { name: 'Order', exact: true });
+    await ticket.getByRole('heading', { name: 'Prepare a stop' }).waitFor();
     await phone.waitForTimeout(SETTLE_MS);
-    const price = ticket.getByRole('textbox', { name: 'Prix', exact: true });
-    const shares = ticket.getByRole('textbox', { name: 'Actions' });
-    const kind = ticket.getByRole('radiogroup', { name: "Type d'ordre" });
+    const price = ticket.getByRole('textbox', { name: 'Price', exact: true });
+    const shares = ticket.getByRole('textbox', { name: 'Shares' });
+    const kind = ticket.getByRole('radiogroup', { name: "Order type" });
     const heights = await Promise.all([price, kind, shares].map(async (each) => (await each.boundingBox())!.y));
     expect(heights).toEqual([...heights].sort((a, b) => a - b));
-    expect(await ticket.getByRole('radio').allTextContents()).toEqual(['Stop', 'Stop limite']);
+    expect(await ticket.getByRole('radio').allTextContents()).toEqual(['Stop', 'Stop limit']);
     expect(await ticket.getByRole('radio', { name: 'Stop', exact: true }).isChecked()).toBe(true);
     expect(await ticket.getByRole('checkbox').count()).toBe(0);
     expect(await shares.inputValue()).toBe(String(held.qty));
     // Its price is the trader's to give: at the last one it would go off at once. The limit of a stop limit comes in view too.
     await price.fill(String(Math.round(held.marketPrice * 0.9)));
-    await ticket.getByRole('radio', { name: 'Stop limite' }).tap();
-    await ticket.getByRole('textbox', { name: 'Limite' }).waitFor();
+    await ticket.getByRole('radio', { name: 'Stop limit' }).tap();
+    await ticket.getByRole('textbox', { name: 'Limit' }).waitFor();
     expect(await ticket.locator('[data-read-through]').evaluate((each) => each.scrollHeight - each.clientHeight)).toBe(0);
     expect(await ticket.getByRole('slider').getAttribute('aria-disabled')).toBe('false');
     // The longest name an order takes: its two lines whole over the hint, a cut one reads 140.30 for 140,30.
-    const name = ticket.getByText(/^Vendre .* stop limite à /);
+    const name = ticket.getByText(/^Sell .* stop limit at /);
     expect(await name.evaluate((each) => each.scrollHeight - each.clientHeight)).toBe(0);
 
     // The thumb focused after a field typed in, as an iPhone does under a finger: no ring; Tab, there is a keyboard, brings it.
@@ -1546,17 +1546,17 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await ring('Tab')).toBe('solid');
 
     // Apple under 195, then Airbus under 155: the axis never spread around the one with the candles of the other.
-    const axis = await phone.evaluate(() => (window as unknown as { written: string[] }).written.filter((text) => /^\d+,\d\d$/.test(text)).map((text) => Number(text.replace(',', '.'))));
+    const axis = await phone.evaluate(() => (window as unknown as { written: string[] }).written.filter((text) => /^\d+\.\d\d$/.test(text)).map(Number));
     expect(axis).toContain(held.avgCost);
     expect(Math.max(...axis)).toBeLessThan(200);
 
     // The chart's tools are under the window: its unit of time is in the bar at the top, whole, the stop typed still on the axis.
-    const unit = phone.getByRole('banner').getByRole('button', { name: /^Unité de temps : / });
+    const unit = phone.getByRole('banner').getByRole('button', { name: /^Timeframe: / });
     expect((await unit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await unit.tap();
     await phone.evaluate(() => ((window as unknown as { written: string[] }).written.length = 0));
-    await phone.getByRole('banner').getByRole('button', { name: '1 jour', exact: true }).tap();
-    await phone.getByRole('banner').getByRole('button', { name: 'Unité de temps : 1 jour' }).waitFor();
+    await phone.getByRole('banner').getByRole('button', { name: '1 day', exact: true }).tap();
+    await phone.getByRole('banner').getByRole('button', { name: 'Timeframe: 1 day' }).waitFor();
     await expect.poll(() => phone.evaluate(() => (window as unknown as { written: string[] }).written)).toContain(await price.inputValue());
     await context.close();
     await desk.app.close();
@@ -1573,7 +1573,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     // The desk closed: the notification's address opens it there, and leaves nothing in the bar.
     await phone.goto(`${url}/?open=${encodeURIComponent(JSON.stringify({ page: 'chart', symbol: 'MSFT' }))}`);
-    await phone.getByRole('button', { name: /^Valeur : MSFT/ }).waitFor();
+    await phone.getByRole('button', { name: /^Symbol: MSFT/ }).waitFor();
     expect(new URL(phone.url()).search).toBe('');
 
     // The desk open: the service worker shows what the engine sent, then tells the page.
@@ -1607,30 +1607,30 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const fill = noticeOf(STREAM_EVENT.fill, { at: 1, symbol: 'MSFT', currency: 'USD', action: 'SELL', qty: 40, price: 412.5, role: 'stop' })!;
     await touch(fill);
     await phone.getByRole('region', { name: 'Trades', exact: true }).waitFor();
-    await touch(noticeOf(STREAM_EVENT.note, { id: 1, kind: 'signal', body: 'MSFT au-dessus de 410.', writtenAt: 1, symbol: 'MSFT' })!);
+    await touch(noticeOf(STREAM_EVENT.note, { id: 1, kind: 'signal', body: 'MSFT above 410.', writtenAt: 1, symbol: 'MSFT' })!);
     await phone.getByRole('region', { name: 'Journal', exact: true }).waitFor();
-    expect(await phone.getByRole('radio', { name: /^Signaux/ }).getAttribute('aria-checked')).toBe('true');
-    await touch(noticeOf(STREAM_EVENT.analysis, { id: 'gone', symbol: 'MSFT', period: '1D', status: 'done', answer: 'Haussier.' })!);
-    await phone.getByRole('region', { name: 'Hermes' }).getByLabel('Question à Hermes').waitFor();
-    await touch(noticeOf(STREAM_EVENT.alert, { key: 'margin-low', message: '**Réserve de marge basse**\n12 %.', at: 1 })!);
-    await phone.getByRole('region', { name: 'Maintenant' }).waitFor();
+    expect(await phone.getByRole('radio', { name: /^Signals/ }).getAttribute('aria-checked')).toBe('true');
+    await touch(noticeOf(STREAM_EVENT.analysis, { id: 'gone', symbol: 'MSFT', period: '1D', status: 'done', answer: 'Bullish.' })!);
+    await phone.getByRole('region', { name: 'Hermes' }).getByLabel('Question to Hermes').waitFor();
+    await touch(noticeOf(STREAM_EVENT.alert, { key: 'margin-low', message: '**Low margin cushion**\n12%.', at: 1 })!);
+    await phone.getByRole('region', { name: 'Now' }).waitFor();
     await whole.close();
   });
 
   it('clears every indicator and every drawing from the chart’s context menu', async () => {
     await open([MA, RSI]);
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const saved = async () => (await (await fetch(`${url}/api/drawings?symbol=${symbol}`)).json()).length as number;
     const line = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 100 }], text: null };
     await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
     const [pane] = await panes();
     await page.mouse.click(pane!.left + pane!.width / 2, pane!.top + pane!.height / 2, { button: 'right' });
-    const menu = page.getByRole('menu', { name: 'Menu du graphique' });
-    await menu.getByRole('menuitem', { name: /^Retirer tous les indicateurs/ }).click();
+    const menu = page.getByRole('menu', { name: 'Chart menu' });
+    await menu.getByRole('menuitem', { name: /^Remove all indicators/ }).click();
     await expect.poll(() => stored<unknown[]>('indicators')).toEqual([]);
-    await page.getByRole('button', { name: 'Indicateurs', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Indicators', exact: true }).waitFor();
     await page.mouse.click(pane!.left + pane!.width / 2, pane!.top + pane!.height / 2, { button: 'right' });
-    await menu.getByRole('menuitem', { name: 'Effacer tous les tracés', exact: true }).click();
+    await menu.getByRole('menuitem', { name: 'Clear all drawings', exact: true }).click();
     await expect.poll(saved).toBe(0);
     // Escape closes it without doing anything.
     await page.mouse.click(pane!.left + pane!.width / 2, pane!.top + pane!.height / 2, { button: 'right' });
@@ -1640,42 +1640,42 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it('undoes the last action on the chart with Cmd+Z: drawings cleared come back, a plan posed goes', async () => {
     await open();
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const saved = async () => (await (await fetch(`${url}/api/drawings?symbol=${symbol}`)).json()).length as number;
     const line = { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 100 }], text: null };
     await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
     await page.reload();
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Effacer les tracés de cette valeur' }).click();
-    await page.getByRole('button', { name: 'Effacer', exact: true }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Clear this symbol’s drawings' }).click();
+    await page.getByRole('button', { name: 'Clear', exact: true }).click();
     await expect.poll(saved).toBe(0);
     await page.mouse.move(5, 5);
     await page.keyboard.press('ControlOrMeta+z');
     await expect.poll(saved).toBe(1);
 
-    await page.getByRole('button', { name: 'Plan de trade : tous les outils' }).click();
-    await page.getByRole('menuitemradio', { name: 'Position longue' }).click();
-    await page.getByRole('button', { name: 'Retirer la position longue' }).waitFor();
+    await page.getByRole('button', { name: 'Trade plan: all tools' }).click();
+    await page.getByRole('menuitemradio', { name: 'Long position' }).click();
+    await page.getByRole('button', { name: 'Remove the long position' }).waitFor();
     await page.mouse.move(5, 5);
     await page.keyboard.press('ControlOrMeta+z');
-    await page.getByRole('button', { name: 'Poser une position longue', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Place a long position', exact: true }).waitFor();
   });
 
   it('opens an order alone from the chart, its price dragged on its line; at the market without one; ticked, a trade sized by shares, an order alone again once its tool is taken off', async () => {
     await open();
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    const order = page.getByRole('dialog', { name: 'Ordre' });
-    await order.getByText('Ordre simple').waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    const order = page.getByRole('dialog', { name: 'Order' });
+    await order.getByText('Single order').waitFor();
     if (process.env.SHOT) {
       await page.waitForTimeout(400);
       await page.screenshot({ path: process.env.SHOT });
     }
     // At the market at first; a stop has a price.
-    expect(await order.getByRole('radio', { name: 'Marché' }).isChecked()).toBe(true);
+    expect(await order.getByRole('radio', { name: 'Market' }).isChecked()).toBe(true);
     await order.getByRole('radio', { name: 'Stop', exact: true }).click();
     // Its price, the last one at first, follows its dashed line dragged on the chart, grabbed by its tag on the right.
-    const prix = order.getByRole('textbox', { name: 'Prix' });
-    const typed = async () => Number((await prix.inputValue()).replace(/\s/g, '').replace(',', '.'));
+    const prix = order.getByRole('textbox', { name: 'Price' });
+    const typed = async () => Number((await prix.inputValue()).replaceAll(',', ''));
     const atFirst = await typed();
     await page.mouse.move(5, 5);
     await page.waitForTimeout(SETTLE_MS);
@@ -1690,23 +1690,23 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-drag.png') });
     await expect.poll(typed).toBeGreaterThan(atFirst);
     // At the market: no price to type, nor a line to drag.
-    await order.getByRole('radio', { name: 'Marché' }).click();
-    await order.getByRole('button', { name: /^Acheter AAPL au marché$/ }).waitFor();
+    await order.getByRole('radio', { name: 'Market' }).click();
+    await order.getByRole('button', { name: /^Buy AAPL at market$/ }).waitFor();
     expect(await prix.count()).toBe(0);
     // Its stop ticked: a price to set, from 2 % under the last one, and the order says it leaves with it.
     await order.getByLabel('Stop', { exact: true }).check();
-    await order.getByRole('textbox', { name: 'Prix stop' }).waitFor();
-    await order.getByText(/^Ouvre une position, stop à /).waitFor();
+    await order.getByRole('textbox', { name: 'Stop price' }).waitFor();
+    await order.getByText(/^Opens a position, stop at /).waitFor();
     await order.getByLabel('Stop', { exact: true }).uncheck();
-    expect(await order.getByRole('textbox', { name: 'Prix stop' }).count()).toBe(0);
+    expect(await order.getByRole('textbox', { name: 'Stop price' }).count()).toBe(0);
     // The shares typed, the send button takes a first click straight from the field.
-    await order.getByRole('textbox', { name: 'Actions' }).fill('5');
-    await order.getByRole('button', { name: /^Acheter 5 AAPL au marché$/ }).click();
-    await page.getByRole('button', { name: 'Revenir au ticket' }).click();
+    await order.getByRole('textbox', { name: 'Shares' }).fill('5');
+    await order.getByRole('button', { name: /^Buy 5 AAPL at market$/ }).click();
+    await page.getByRole('button', { name: 'Back to the ticket' }).click();
     // « Stop » alone: « Stop limite » is a radio of its own.
     await order.getByRole('radio', { name: 'Stop', exact: true }).click();
 
-    const tool = order.getByLabel("Ordre avec stop et objectif");
+    const tool = order.getByLabel("Order with stop and target");
     await tool.check();
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-trade.png') });
     // The tool on the chart is selected by a click anywhere in its box, its figures included; a click beside lets it go.
@@ -1716,44 +1716,44 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(entryRow).not.toBeNull();
     await page.mouse.click(tagX - 10, entryRow! + 12);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-select.png') });
-    await page.getByText('Plan sélectionné : Retour arrière pour le retirer').waitFor();
+    await page.getByText('Plan selected: Backspace removes it').waitFor();
     await page.mouse.click(pane!.left + pane!.width * 0.6, pane!.top + 10);
-    await expect.poll(() => page.getByText('Plan sélectionné', { exact: false }).count()).toBe(0);
+    await expect.poll(() => page.getByText('Plan selected', { exact: false }).count()).toBe(0);
     // The stop moved keeps the position's size: the risk it makes changes, not the number of shares.
-    const sendLabel = async () => (await page.getByRole('button', { name: /^Acheter / }).textContent()) ?? '';
-    expect(await order.getByRole('radiogroup', { name: 'Risque' }).getByRole('radio').nth(1).isChecked()).toBe(true);
-    await expect.poll(sendLabel).toMatch(/^Acheter \d/);
+    const sendLabel = async () => (await page.getByRole('button', { name: /^Buy / }).textContent()) ?? '';
+    expect(await order.getByRole('radiogroup', { name: 'Risk' }).getByRole('radio').nth(1).isChecked()).toBe(true);
+    await expect.poll(sendLabel).toMatch(/^Buy \d/);
     const sizedFirst = await sendLabel();
     const stopField = order.getByRole('textbox', { name: /^Stop/ });
-    const stopBefore = Number((await stopField.inputValue()).replace(/\s/g, '').replace(',', '.'));
-    await stopField.fill((stopBefore - 1).toFixed(2).replace('.', ','));
+    const stopBefore = Number((await stopField.inputValue()).replaceAll(',', ''));
+    await stopField.fill((stopBefore - 1).toFixed(2).replace('.', ',')); // As a French keypad types it.
     await stopField.press('Enter');
-    await expect.poll(() => stopField.inputValue()).toBe((stopBefore - 1).toFixed(2).replace('.', ','));
+    await expect.poll(() => stopField.inputValue()).toBe((stopBefore - 1).toFixed(2));
     expect(await sendLabel()).toBe(sizedFirst);
-    const shares = order.getByRole('textbox', { name: 'Quantité' });
-    const bar = order.getByRole('slider', { name: 'Risque' });
+    const shares = order.getByRole('textbox', { name: 'Quantity' });
+    const bar = order.getByRole('slider', { name: 'Risk' });
     const barSays = () => bar.getAttribute('aria-valuetext').then((text) => text?.replace(/\s/g, ' '));
     // The same shares with the stop further: more than the half percent they were sized by.
-    expect(await barSays()).toMatch(/^(0,[5-9]\d?|[1-9]\d*(,\d+)?) %$/);
-    expect(await barSays()).not.toBe('0,5 %');
+    expect(await barSays()).toMatch(/^(0\.[5-9]\d?|[1-9]\d*(\.\d+)?)%$/);
+    expect(await barSays()).not.toBe('0.5%');
     // Seven shares: the size and the bar follow as they are typed.
     await shares.fill('7');
-    await page.getByRole('button', { name: /^Acheter 7 / }).waitFor();
-    expect(await barSays()).toMatch(/^0,0\d %$/);
+    await page.getByRole('button', { name: /^Buy 7 / }).waitFor();
+    expect(await barSays()).toMatch(/^0\.0\d%$/);
     await shares.press('Enter');
-    const risk = order.getByRole('radiogroup', { name: 'Risque' });
+    const risk = order.getByRole('radiogroup', { name: 'Risk' });
     expect(await risk.getByRole('radio', { checked: true }).count()).toBe(0);
     // A preset sizes by the risk again.
     await risk.getByRole('radio').first().click();
-    await expect.poll(() => page.getByRole('button', { name: /^Acheter 7 / }).count()).toBe(0);
-    expect(await barSays()).toBe('0,25 %');
+    await expect.poll(() => page.getByRole('button', { name: /^Buy 7 / }).count()).toBe(0);
+    expect(await barSays()).toBe('0.25%');
     // The bar held from its start, nothing sized yet, and drawn in one go past the middle and back, let go out of it.
     const track = (await bar.boundingBox())!;
     const [at, row] = [(share: number) => track.x + 8 + (track.width - 16) * share, track.y + track.height / 2];
     await page.mouse.click(at(0), row);
-    await expect.poll(barSays).toBe('0 %');
+    await expect.poll(barSays).toBe('0%');
     await page.mouse.down();
-    for (const [share, risk] of [[0.125, '0,5 %'], [0.3125, '1,25 %'], [0.5, '2 %'], [0.75, '7,5 %'], [0.25, '1 %']] as const) {
+    for (const [share, risk] of [[0.125, '0.5%'], [0.3125, '1.25%'], [0.5, '2%'], [0.75, '7.5%'], [0.25, '1%']] as const) {
       await page.mouse.move(at(share), row, { steps: 8 });
       await expect.poll(barSays).toBe(risk);
     }
@@ -1761,14 +1761,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.mouse.up();
     // The bar pressed at its middle, 2 %, then moved from the keyboard, a notch at a time.
     await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
-    await expect.poll(barSays).toBe('2 %');
-    const tooMuch = order.getByText(/du capital risqué sur un seul trade/);
+    await expect.poll(barSays).toBe('2%');
+    const tooMuch = order.getByText(/of your equity at risk on a single trade/);
     expect(await tooMuch.count()).toBe(0);
     await bar.press('ArrowRight');
     await tooMuch.waitFor();
-    expect(await barSays()).toBe('2,5 %');
+    expect(await barSays()).toBe('2.5%');
     await bar.press('ArrowLeft');
-    await expect.poll(barSays).toBe('2 %');
+    await expect.poll(barSays).toBe('2%');
 
     await page.mouse.move(5, 5);
     await page.waitForTimeout(SETTLE_MS);
@@ -1779,18 +1779,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.mouse.click(x, entry! + 1);
     await page.keyboard.press('Backspace');
     // The tool off the chart, the order goes alone.
-    await order.getByText('Ordre simple').waitFor();
+    await order.getByText('Single order').waitFor();
     expect(await tool.isChecked()).toBe(false);
   });
 
   it('adds an interval of the trader’s own from the menu: on the chart at once, pinned in the bar after a reload too, and removed from the list', async () => {
     await open();
-    const intervals = page.getByRole('radiogroup', { name: 'Unité de temps' });
+    const intervals = page.getByRole('radiogroup', { name: 'Timeframe' });
     const add = async (count: string) => {
-      await page.getByRole('button', { name: 'Toutes les unités de temps' }).click();
-      await page.getByRole('button', { name: 'Autre…' }).click();
-      await page.getByRole('textbox', { name: 'Unité de temps' }).fill(count);
-      await page.getByRole('button', { name: 'Appliquer', exact: true }).click();
+      await page.getByRole('button', { name: 'All timeframes' }).click();
+      await page.getByRole('button', { name: 'Custom…' }).click();
+      await page.getByRole('textbox', { name: 'Timeframe' }).fill(count);
+      await page.getByRole('button', { name: 'Apply', exact: true }).click();
     };
     await add('45');
     await intervals.getByRole('radio', { name: '45 minutes', checked: true }).waitFor();
@@ -1799,13 +1799,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await intervals.getByRole('radio', { name: '30 minutes', checked: true }).waitFor();
     // Each change goes to the engine a moment later: the last one kept, before the page is read again.
     const kept = page.waitForResponse((response) => response.request().method() === 'PUT' && response.url().endsWith(`${API.prefs}/chart`) && (response.request().postData() ?? '').includes('"period":"1h"'));
-    await intervals.getByRole('radio', { name: '1 heure' }).click();
+    await intervals.getByRole('radio', { name: '1 hour' }).click();
     await kept;
     await page.reload();
-    await intervals.getByRole('radio', { name: '1 heure', checked: true }).waitFor();
+    await intervals.getByRole('radio', { name: '1 hour', checked: true }).waitFor();
     expect(await intervals.getByRole('radio', { name: /^(30|45) minutes$/ }).count()).toBe(2);
-    await page.getByRole('button', { name: 'Toutes les unités de temps' }).click();
-    await page.getByRole('button', { name: 'Retirer 45 minutes de la liste' }).click();
+    await page.getByRole('button', { name: 'All timeframes' }).click();
+    await page.getByRole('button', { name: 'Remove 45 minutes from the list' }).click();
     await intervals.getByRole('radio', { name: '45 minutes' }).waitFor({ state: 'detached' });
     expect(await page.getByRole('button', { name: '45 minutes', exact: true }).count()).toBe(0);
   });
@@ -1814,13 +1814,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await open();
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     const extended = page.waitForRequest((request) => request.url().includes('/api/bars?') && request.url().includes('session=extended'));
-    const sessions = page.getByRole('radiogroup', { name: 'Séance' });
+    const sessions = page.getByRole('radiogroup', { name: 'Regular session' });
     expect(await sessions.getByRole('radio', { name: 'RTH' }).getAttribute('aria-checked')).toBe('true');
     await sessions.getByRole('radio', { name: 'ETH' }).click();
     await extended;
     expect(await sessions.getByRole('radio', { name: 'ETH' }).getAttribute('aria-checked')).toBe('true');
-    await page.getByRole('navigation', { name: 'Vues' }).getByRole('radio', { name: 'Trades' }).click();
-    await page.getByRole('navigation', { name: 'Vues' }).getByRole('radio', { name: 'Graphique' }).click();
+    await page.getByRole('navigation', { name: 'Views' }).getByRole('radio', { name: 'Trades' }).click();
+    await page.getByRole('navigation', { name: 'Views' }).getByRole('radio', { name: 'Chart' }).click();
   });
 
   it('says it loads the trades in the middle of their view', async () => {
@@ -1829,8 +1829,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await new Promise((resolve) => setTimeout(resolve, 1500));
       await route.continue();
     });
-    await page.getByRole('navigation', { name: 'Vues' }).getByRole('radio', { name: 'Trades' }).click();
-    const loading = page.getByRole('status').filter({ hasText: 'Chargement des trades…' });
+    await page.getByRole('navigation', { name: 'Views' }).getByRole('radio', { name: 'Trades' }).click();
+    const loading = page.getByRole('status').filter({ hasText: 'Loading the trades…' });
     await loading.waitFor();
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     const [box, view] = [await loading.boundingBox(), await page.getByRole('region', { name: 'Trades' }).boundingBox()];
@@ -1841,7 +1841,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it("shows Wall Street's time and the browser's own in the top bar", async () => {
     await page.setViewportSize(WIDE_VIEWPORT);
     await open();
-    const time = (label: string) => page.getByRole('timer', { name: `Heure ${label}` }).locator('span').last().textContent();
+    const time = (label: string) => page.getByRole('timer', { name: `${label} time` }).locator('span').last().textContent();
     const [newYork, paris] = [await time('New York'), await time('Paris')];
     // Opened as a browser in Paris: five or six hours ahead of New York, whatever the day.
     const hours = (text: string | null) => Number(text!.slice(0, 2));
@@ -1857,13 +1857,13 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const x = prices!.left + prices!.width - 40;
     const entry = await rowOf(prices!, 'set', x);
     expect(entry).not.toBeNull();
-    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
-    const settings = page.getByRole('dialog', { name: 'Plan de trade' });
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Trade plan' });
+    const settings = page.getByRole('dialog', { name: 'Trade plan' });
     await settings.waitFor();
     // Caught by its title and moved off the chart, it stays open; pushed past the window, some of it stays on screen.
     // Measured once its opening slide is over.
     await page.waitForTimeout(DIALOG_OPENING_MS);
-    const title = settings.getByRole('heading', { name: 'Plan de trade' });
+    const title = settings.getByRole('heading', { name: 'Trade plan' });
     const box = (await settings.boundingBox())!;
     const grip = (await title.boundingBox())!;
     await page.mouse.move(grip.x + 5, grip.y + 5);
@@ -1894,62 +1894,62 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(Math.abs(back.x - box.x) + Math.abs(back.y - box.y)).toBeLessThan(2);
     const stopField = settings.getByRole('textbox', { name: /^Stop/ });
     // The rest of the page is inert while the dialog is open: the ticket is read once it is closed.
-    const ticketStop = page.getByRole('dialog', { name: 'Ordre' }).getByRole('textbox', { name: /^Stop/ });
+    const ticketStop = page.getByRole('dialog', { name: 'Order' }).getByRole('textbox', { name: /^Stop/ });
     const before = await stopField.inputValue();
     // Lower by a couple of euros, typed as the trader would.
-    const lower = String(Number(before.replace(/\s/g, '').replace(',', '.')) - 2).replace('.', ',');
+    const lower = String(Number(before.replaceAll(',', '')) - 2);
     await stopField.fill(lower);
     await stopField.press('Enter');
-    await settings.getByRole('button', { name: 'Annuler' }).click();
+    await settings.getByRole('button', { name: 'Cancel' }).click();
     await expect.poll(() => ticketStop.inputValue()).toBe(before);
 
-    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Trade plan' });
     await settings.getByLabel('Stop').fill(lower);
     await settings.getByLabel('Stop').press('Enter');
-    await settings.getByRole('button', { name: 'Valider' }).click();
+    await settings.getByRole('button', { name: 'OK' }).click();
     await expect.poll(() => ticketStop.inputValue()).toBe(lower);
 
     // Every figure hidden, the box keeps its zones and lines: the stop's chip goes, its red with it but the line's.
     await page.mouse.move(5, 5);
     const shown = await pixels(prices!, 'critical');
-    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
-    for (const figure of ['Prix', 'Gain et perte prévus', 'R', '% depuis l’entrée', 'Écart en ATR', 'Écart en ADR', 'Nombre d’actions']) await settings.getByLabel(figure, { exact: true }).uncheck();
-    await settings.getByRole('button', { name: 'Valider' }).click();
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Trade plan' });
+    for (const figure of ['Price', 'Planned gain and loss', 'R', '% from entry', 'Distance in ATR', 'Distance in ADR', 'Number of shares']) await settings.getByLabel(figure, { exact: true }).uncheck();
+    await settings.getByRole('button', { name: 'OK' }).click();
     await page.mouse.move(5, 5);
     await expect.poll(() => pixels(prices!, 'critical')).toBeLessThan(shown / 2);
     const bare = await pixels(prices!, 'critical');
     // The line, though: thin, it may fall between two rows of pixels and be blended in both, which rowOf still reads.
     await expect.poll(() => rowOf(prices!, 'critical', x, true)).not.toBeNull();
     // One figure back, its price: the stop's chip with it (a stop shows no R, always one).
-    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
-    await settings.getByLabel('Prix', { exact: true }).check();
-    await settings.getByRole('button', { name: 'Valider' }).click();
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Trade plan' });
+    await settings.getByLabel('Price', { exact: true }).check();
+    await settings.getByRole('button', { name: 'OK' }).click();
     await page.mouse.move(5, 5);
     await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(bare + 100);
   });
 
   it('keeps the plan posed on each stock: another chart and back, then a reload, find it again', async () => {
     await open();
-    const shown = async () => (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const shown = async () => (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const pick = async (query: string, symbol: string) => {
-      await page.getByRole('button', { name: /Changer de valeur/ }).click();
-      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill(query);
+      await page.getByRole('button', { name: /Change symbol/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill(query);
       await page.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
-      await page.getByRole('button', { name: new RegExp(`^Valeur : ${symbol}`) }).waitFor();
+      await page.getByRole('button', { name: new RegExp(`^Symbol: ${symbol}`) }).waitFor();
     };
     const first = await shown();
     const other = first === 'NVDA' ? 'MSFT' : 'NVDA';
     await trade();
-    const planned = page.getByRole('button', { name: new RegExp(`^Acheter .*${first}`) });
+    const planned = page.getByRole('button', { name: new RegExp(`^Buy .*${first}`) });
     await planned.waitFor();
 
     await pick(other, other);
-    await expect.poll(() => page.getByRole('button', { name: /^Acheter / }).count()).toBe(0);
+    await expect.poll(() => page.getByRole('button', { name: /^Buy / }).count()).toBe(0);
     await pick(first, first);
     await planned.waitFor();
     // The window closed by the reload, the plan waits in it.
     await page.reload();
-    await page.getByRole('button', { name: 'Achat', exact: true }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await planned.waitFor();
   });
 
@@ -1972,11 +1972,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     createExecutionStore(db).record([{ execId: 'aapl', permId: 1, orderRef: null, symbol: 'AAPL', currency: 'USD', side: 'BUY', qty: 20, price: 180, executedAt: Date.now() - 3_600_000, fxToBase: 1, commission: 1 }]);
     ({ app, url } = await serveSimulation(db, WEB_ROOT, { news: feed }));
     await open();
-    const tabs = page.getByRole('radiogroup', { name: 'Colonne de droite' });
+    const tabs = page.getByRole('radiogroup', { name: 'Right column' });
     // Never opened in this browser: the headline already there is unread.
-    await tabs.getByRole('radio', { name: 'News 1 non lue' }).click();
-    const panel = page.getByRole('complementary', { name: 'Colonne de droite' });
-    await panel.getByText('En direct').waitFor();
+    await tabs.getByRole('radio', { name: 'News 1 unread' }).click();
+    const panel = page.getByRole('complementary', { name: 'Right column' });
+    await panel.getByText('Live').waitFor();
     await panel.getByText('Nasdaq closes at a record high').waitFor();
     hear([headline(2, 'economics/macro-economic-events', 'CPI rises 0.3% in October', ['NVDA'])]);
     await panel.getByText('CPI rises 0.3% in October').waitFor({ timeout: PUSH_DELAY_MS + 2_000 });
@@ -1988,8 +1988,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Arrived while the lists are on screen: counted on the tab until the news are open again.
     await tabs.getByRole('radio', { name: 'Watchlists' }).click();
     hear([headline(3, 'crypto/cryptocurrency', 'Bitcoin slides after CPI', ['BTCUSD'])]);
-    await tabs.getByRole('radio', { name: 'News 1 non lue' }).waitFor({ timeout: PUSH_DELAY_MS + 2_000 });
-    await tabs.getByRole('radio', { name: 'News 1 non lue' }).click();
+    await tabs.getByRole('radio', { name: 'News 1 unread' }).waitFor({ timeout: PUSH_DELAY_MS + 2_000 });
+    await tabs.getByRole('radio', { name: 'News 1 unread' }).click();
     await panel.getByText('Bitcoin slides after CPI').waitFor();
     await tabs.getByRole('radio', { name: 'News', exact: true }).waitFor();
     // Lit once as it is read, not again each time the tab comes back.
@@ -1998,11 +1998,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await tabs.getByRole('radio', { name: 'News', exact: true }).click();
     expect(await panel.locator('.news-fresh').count()).toBe(0);
     // Mes valeurs: AAPL is held; NVDA is in the lists only, BTCUSD in none.
-    await panel.getByRole('button', { name: 'Mes positions' }).click();
+    await panel.getByRole('button', { name: 'My positions' }).click();
     await expect.poll(() => panel.getByText('Bitcoin slides after CPI').count()).toBe(0);
     expect(await panel.getByText('CPI rises 0.3% in October').count()).toBe(0);
     await panel.getByText('Nasdaq closes at a record high').waitFor();
-    await panel.getByRole('button', { name: 'Mes positions' }).click();
+    await panel.getByRole('button', { name: 'My positions' }).click();
     await panel.getByText('Bitcoin slides after CPI').waitFor();
     feed.close();
     rmSync(dir, { recursive: true, force: true });
@@ -2011,34 +2011,34 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('opens on the desk password and closes its session from the settings', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'desk-auth-'));
     const authPath = join(dir, 'desk-auth.json');
-    setDeskPassword(authPath, 'mot de passe du poste');
+    setDeskPassword(authPath, 'the desk’s password');
     await app.close();
     ({ app, url } = await serveSimulation(db, WEB_ROOT, { auth: createDeskAuth(authPath, Date.now) }));
     await page.goto(url);
-    const password = page.getByLabel('Mot de passe');
+    const password = page.getByLabel('Password');
     await password.fill('faux');
-    await page.getByRole('button', { name: 'Ouvrir le poste' }).click();
-    await page.getByText('Mot de passe incorrect.').waitFor();
+    await page.getByRole('button', { name: 'Open the desk' }).click();
+    await page.getByText('Wrong password.').waitFor();
     // The wrong one is selected again: typing replaces it.
-    await page.keyboard.type('mot de passe du poste');
+    await page.keyboard.type('the desk’s password');
     await page.keyboard.press('Enter');
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
-    await page.getByRole('button', { name: 'Réglages' }).click();
-    await page.getByRole('button', { name: 'Se déconnecter' }).click();
-    await page.getByRole('button', { name: 'Ouvrir le poste' }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Settings' }).click();
+    await page.getByRole('button', { name: 'Log out' }).click();
+    await page.getByRole('button', { name: 'Open the desk' }).waitFor();
     // Closed at the engine too: a reload asks again.
     await page.reload();
-    await page.getByRole('button', { name: 'Ouvrir le poste' }).waitFor();
+    await page.getByRole('button', { name: 'Open the desk' }).waitFor();
     rmSync(dir, { recursive: true, force: true });
   });
   // The stock on screen: its ticker as the top bar's button reads it.
-  const shownSymbol = async () => (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+  const shownSymbol = async () => (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
   const pickStock = async (symbol: string) => {
     if ((await shownSymbol()) === symbol) return;
-    await page.getByRole('button', { name: /Changer de valeur/ }).click();
-    await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill(symbol);
+    await page.getByRole('button', { name: /Change symbol/ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill(symbol);
     await page.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
-    await page.getByRole('button', { name: new RegExp(`^Valeur : ${symbol}`) }).waitFor();
+    await page.getByRole('button', { name: new RegExp(`^Symbol: ${symbol}`) }).waitFor();
   };
   // The engine again, on the account the test runs on, with other options.
   const restart = async (options: Parameters<typeof serveSimulation>[2]) => {
@@ -2054,7 +2054,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const other = (await shownSymbol()) === 'NVDA' ? 'MSFT' : 'NVDA';
     await pickStock(other);
     await page.reload();
-    await page.getByRole('button', { name: new RegExp(`^Valeur : ${other}`) }).waitFor();
+    await page.getByRole('button', { name: new RegExp(`^Symbol: ${other}`) }).waitFor();
   });
 
   it('makes a picture of a closed trade, its amount left out until it is ticked, and saves it', async () => {
@@ -2064,18 +2064,18 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     createExecutionStore(db).record([fill('t1', 'BUY', 410, 120), fill('t2', 'SELL', 414, 60)]);
     await open();
     await page.getByRole('radio', { name: 'Trades' }).click();
-    await page.getByRole('button', { name: 'Image du trade MSFT' }).click();
-    const card = page.getByRole('dialog', { name: 'Image du trade' });
-    const picture = card.getByRole('img', { name: 'Aperçu de l’image du trade MSFT' });
+    await page.getByRole('button', { name: 'Picture of the MSFT trade' }).click();
+    const card = page.getByRole('dialog', { name: 'Trade picture' });
+    const picture = card.getByRole('img', { name: 'Preview of the MSFT trade picture' });
     await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-    const amount = card.getByRole('checkbox', { name: /^Montrer le résultat en/ });
+    const amount = card.getByRole('checkbox', { name: /Show the result in .*/ });
     expect(await amount.isChecked()).toBe(false);
     const without = await picture.getAttribute('src');
     await amount.check();
     // Drawn again with it: another image.
     await expect.poll(() => picture.getAttribute('src')).not.toBe(without);
     const saved = page.waitForEvent('download');
-    await card.getByRole('button', { name: 'Enregistrer' }).click();
+    await card.getByRole('button', { name: 'Save' }).click();
     const download = await saved;
     expect(download.suggestedFilename()).toMatch(/MSFT.*\.png$/);
     expect(readFileSync(await download.path()).subarray(1, 4).toString()).toBe('PNG');
@@ -2090,11 +2090,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await restart({});
     await open();
     await page.getByRole('radio', { name: 'Trades' }).click();
-    const open_ = page.getByRole('row').filter({ hasText: 'en cours' });
+    const open_ = page.getByRole('row').filter({ hasText: 'open' });
     await open_.first().waitFor();
     expect(await open_.filter({ hasText: 'AAPL' }).count()).toBe(1);
-    expect(await page.getByRole('row').filter({ hasText: 'MSFT' }).filter({ hasText: 'en cours' }).count()).toBe(0);
-    expect(await page.getByRole('button', { name: /Ouvrir la thèse/ }).count()).toBe(0);
+    expect(await page.getByRole('row').filter({ hasText: 'MSFT' }).filter({ hasText: 'open' }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: /Open the thesis/ }).count()).toBe(0);
   });
 
   it('imports the two Fortuneo statements in the Analyse view, reads the PEA apart from the account, and takes them out', async () => {
@@ -2104,53 +2104,53 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('radio', { name: 'Performance' }).click();
     await page.getByRole('heading', { name: 'Performance' }).first().waitFor();
     // Named nowhere on a desk that holds no statement.
-    expect(await page.getByRole('radio', { name: 'Relevés importés' }).count()).toBe(0);
+    expect(await page.getByRole('radio', { name: 'Imported statements' }).count()).toBe(0);
     const held = await fetch(`${url}/api/statements/fortuneo/files`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'HistoriqueOperationsBourse.csv', content: cash }) });
     expect(held.ok).toBe(true);
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
-    await page.getByRole('radio', { name: 'Relevés importés' }).click();
+    await page.getByRole('radio', { name: 'Imported statements' }).click();
     await page.getByRole('radio', { name: 'DeGiro' }).click();
-    await page.getByText(/Aucun relevé\./).waitFor();
+    await page.getByText(/No statement yet\./).waitFor();
     await page.getByRole('radio', { name: 'Fortuneo' }).click();
     // As Fortuneo writes them: Windows-1252.
     await page.locator('input[type=file]').setInputFiles([
       { name: 'HistoriqueOperationsPEATitres.csv', mimeType: 'text/csv', buffer: Buffer.from(titres, 'latin1') },
     ]);
-    await page.getByText('1 relevé importé.').waitFor();
-    await page.getByRole('cell', { name: 'Opérations sur titres' }).waitFor();
-    await page.getByRole('cell', { name: 'Espèces' }).waitFor();
+    await page.getByText('1 statement imported.').waitFor();
+    await page.getByRole('cell', { name: 'Securities operations' }).waitFor();
+    await page.getByRole('cell', { name: 'Cash' }).waitFor();
     const tile = (label: string) => page.getByText(label, { exact: true }).locator('xpath=following-sibling::span[1]');
-    expect((await tile('Résultat net').innerText()).replace(/\s/g, ' ')).toBe('+196 €');
-    expect((await tile('Résultat des ventes').innerText()).replace(/\s/g, ' ')).toBe('+196 €');
+    expect((await tile('Net result').innerText()).replace(/\s/g, ' ')).toBe('+€196');
+    expect((await tile('Sales result').innerText()).replace(/\s/g, ' ')).toBe('+€196');
     // The deposit, less the purchase and its tax, plus the sale.
-    expect((await tile('Espèces').innerText()).replace(/\s/g, ' ')).toBe('4 593 €');
-    await page.getByRole('row').filter({ hasText: '2026' }).filter({ hasText: '+5 000 €' }).waitFor();
+    expect((await tile('Cash').innerText()).replace(/\s/g, ' ')).toBe('€4,593');
+    await page.getByRole('row').filter({ hasText: '2026' }).filter({ hasText: '+€5,000' }).waitFor();
     // Every operation in one CSV, the link the page offers.
-    expect(await page.getByRole('link', { name: 'Exporter en un CSV' }).getAttribute('href')).toBe('/api/statements/fortuneo/operations.csv');
+    expect(await page.getByRole('link', { name: 'Export as one CSV' }).getAttribute('href')).toBe('/api/statements/fortuneo/operations.csv');
     const csv = await (await fetch(`${url}/api/statements/fortuneo/operations.csv`)).text();
     expect(csv.split('\r\n')).toHaveLength(1 + 4 + 1);
     expect(csv).toContain('01/09/2026;;Titres;Vente comptant;TESTCO;PAR;4;150;600;-2;598;EUR');
     // Imported again: kept once.
     await page.locator('input[type=file]').setInputFiles([{ name: 'again.csv', mimeType: 'text/csv', buffer: Buffer.from(cash, 'latin1') }]);
-    await page.getByText('Déjà importé : again.csv.').waitFor();
-    expect(await page.getByRole('button', { name: 'Retirer' }).count()).toBe(2);
+    await page.getByText('Already imported: again.csv.').waitFor();
+    expect(await page.getByRole('button', { name: 'Remove' }).count()).toBe(2);
     for (let left = 2; left > 0; left--) {
-      await page.getByRole('button', { name: 'Retirer' }).first().click();
-      await expect.poll(() => page.getByRole('button', { name: 'Retirer' }).count()).toBe(left - 1);
+      await page.getByRole('button', { name: 'Remove' }).first().click();
+      await expect.poll(() => page.getByRole('button', { name: 'Remove' }).count()).toBe(left - 1);
     }
-    await page.getByText(/Aucun relevé\./).waitFor();
+    await page.getByText(/No statement yet\./).waitFor();
   });
 
   it('says each fill at the foot of the screen as the engine reads it, a stop hit in red', async () => {
     const pushes = createPushFeed();
     await restart({ pushes: pushes.feed });
     await open();
-    const notice = page.getByRole('status').filter({ hasText: 'stop exécuté' });
+    const notice = page.getByRole('status').filter({ hasText: 'stop filled' });
     const hit = { execId: 'x', permId: 1, orderRef: null, symbol: 'AAPL', currency: 'USD', side: 'SELL', qty: 30, price: 178.6, executedAt: Date.now(), fxToBase: 1, commission: 1 } satisfies BrokerExecution;
     // Pushed until the page's stream has it: the stream opens with the page.
     await expect.poll(async () => (pushes.push(STREAM_EVENT.fill, fillEvent(hit, 'stop')), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
-    expect((await notice.innerText()).replace(/\s/g, ' ')).toBe('AAPL : stop exécuté, 30 actions à 178,60 $US.');
+    expect((await notice.innerText()).replace(/\s/g, ' ')).toBe('AAPL: stop filled, 30 shares at $178.60.');
     expect(await notice.getAttribute('class')).toContain('border-critical');
   });
 
@@ -2158,16 +2158,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const pushes = createPushFeed();
     await restart({ pushes: pushes.feed });
     await open();
-    const body = 'Signal du jour : META, un rapport battu.';
+    const body = 'Daily signal: META, an earnings beat.';
     const writtenAt = Date.now();
     const id = Number(db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)').run('signal', body, writtenAt, 'META').lastInsertRowid);
-    const notice = page.getByRole('status').filter({ hasText: 'Hermes : Signal du jour sur META' });
+    const notice = page.getByRole('status').filter({ hasText: 'Hermes: Daily signal on META' });
     await expect.poll(async () => (pushes.push(STREAM_EVENT.note, { id, kind: 'signal', body, writtenAt, symbol: 'META' }), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
-    await page.getByRole('radio', { name: 'Journal, 1 note non lue' }).waitFor();
-    await notice.getByRole('button', { name: /^Hermes : Signal du jour sur META/ }).click();
-    await page.getByRole('heading', { name: 'Journal de Hermes' }).waitFor();
-    expect(await page.getByRole('radiogroup', { name: 'Notes montrées' }).getByRole('radio', { checked: true }).innerText()).toMatch(/^Signaux/);
-    await page.getByRole('listitem').filter({ hasText: body }).getByText('Nouveau').waitFor();
+    await page.getByRole('radio', { name: 'Journal, 1 unread note' }).waitFor();
+    await notice.getByRole('button', { name: /^Hermes: Daily signal on META/ }).click();
+    await page.getByRole('heading', { name: 'Hermes’ journal' }).waitFor();
+    expect(await page.getByRole('radiogroup', { name: 'Notes shown' }).getByRole('radio', { checked: true }).innerText()).toMatch(/^Signals/);
+    await page.getByRole('listitem').filter({ hasText: body }).getByText('New').waitFor();
     await page.getByRole('radio', { name: 'Journal', exact: true }).waitFor();
   });
 
@@ -2181,7 +2181,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       request.on('end', () => {
         asked.push(body);
         deskVoice.command({ kind: 'show', period: '1h' }, '1h');
-        response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Te voilà en une heure.' } }] })}\n\n`);
+        response.end(`data: ${JSON.stringify({ choices: [{ delta: { content: 'Here you are on one hour.' } }] })}\n\n`);
       });
     });
     await new Promise<void>((resolve) => hermes.listen(0, '127.0.0.1', resolve));
@@ -2192,10 +2192,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       const desk = createDesk(db, broker, Date.now, { voice: deskVoice, hermesDesk: { url: `http://127.0.0.1:${port}`, key: 'k' }, onAnalysis: (analysis) => pushes.push(STREAM_EVENT.analysis, analysis) });
       ({ app, url } = await serveDesk(db, broker, WEB_ROOT, { ...desk, pushes: pushes.feed }));
       await open();
-      await page.getByTitle(/^Demander à Hermes/).first().click();
-      await page.getByLabel('Question à Hermes').fill('Passe en une heure');
-      await page.getByRole('button', { name: 'Envoyer', exact: true }).click();
-      await page.getByText('Te voilà en une heure.').first().waitFor();
+      await page.getByTitle(/^Ask Hermes/).first().click();
+      await page.getByLabel('Question to Hermes').fill('Switch to one hour');
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await page.getByText('Here you are on one hour.').first().waitFor();
       await expect.poll(async () => JSON.parse((await page.evaluate((key) => localStorage.getItem(key), CHART_PREFS)) ?? '{}').period).toBe('1h');
       expect(asked).toHaveLength(1);
       expect(asked[0]).toContain('His record on this account');
@@ -2209,14 +2209,14 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const pushes = createPushFeed();
     await restart({ pushes: pushes.feed });
     await open();
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
     const alerts = async () => (await (await fetch(`${url}/api/price-alerts`)).json()) as PriceAlert[];
     const [pane] = await panes();
     const amber = await pixels(pane!, 'warning');
     const x = pane!.left + pane!.width / 3;
     const y = Math.round(pane!.top + pane!.height * 0.4);
     await page.mouse.click(x, y, { button: 'right' });
-    await page.getByRole('menu', { name: 'Menu du graphique' }).getByRole('menuitem', { name: /^Créer une alerte à \d/ }).click();
+    await page.getByRole('menu', { name: 'Chart menu' }).getByRole('menuitem', { name: /^Create an alert at \d/ }).click();
     await expect.poll(async () => (await alerts()).length).toBe(1);
     const [posed] = await alerts();
     expect(posed!.symbol).toBe(symbol);
@@ -2229,19 +2229,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(async () => (await alerts())[0]?.price ?? 0).toBeGreaterThan(posed!.price);
     // Double-clicked, its window: its price as it is, a note to send with it.
     await page.mouse.dblclick(x, y - 40);
-    const settings = page.getByRole('dialog', { name: 'Alerte de prix' });
-    await settings.getByLabel('Message').fill('Cassure du range');
-    await settings.getByLabel('À chaque franchissement').check();
+    const settings = page.getByRole('dialog', { name: 'Price alert' });
+    await settings.getByLabel('Message').fill('Range breakout');
+    await settings.getByLabel('Every crossing').check();
     // Reached by a bar's close, not a touch.
-    await settings.getByLabel('Condition').selectOption({ label: 'À la clôture 1 h' });
-    await settings.getByRole('button', { name: 'Enregistrer' }).click();
-    await expect.poll(async () => (await alerts())[0]).toMatchObject({ note: 'Cassure du range', repeat: true, closeUnit: '1h' });
+    await settings.getByLabel('Condition').selectOption({ label: 'On the 1 h close' });
+    await settings.getByRole('button', { name: 'Save' }).click();
+    await expect.poll(async () => (await alerts())[0]).toMatchObject({ note: 'Range breakout', repeat: true, closeUnit: '1h' });
     // Reached: a card at the top right, in amber, until closed.
-    const notice = page.getByRole('alert').filter({ hasText: `${symbol} : alerte` });
+    const notice = page.getByRole('alert').filter({ hasText: `${symbol}: alert` });
     const reached = { ...posed!, triggeredAt: Date.now(), triggeredPrice: posed!.price };
     await expect.poll(async () => (pushes.push(STREAM_EVENT.priceAlert, reached), notice.count()), { timeout: 10_000 }).toBeGreaterThan(0);
     expect(await notice.getAttribute('class')).toContain('border-warning');
-    await notice.getByRole('button', { name: 'Fermer l’alerte' }).click();
+    await notice.getByRole('button', { name: 'Close the alert' }).click();
     await expect.poll(() => notice.count()).toBe(0);
     // Its button, at the line's right end, removes it.
     const LABEL_INSET = 8;
@@ -2251,45 +2251,45 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it('keeps the Hermes alert route from the settings, and asks for the Flex token the first time', async () => {
     await open();
-    await page.getByRole('button', { name: 'Réglages' }).click();
+    await page.getByRole('button', { name: 'Settings' }).click();
     // In Notifications, its own form: the other routes stay folded in Hermes.
-    const discord = page.getByRole('form', { name: 'Alertes sur Discord' });
-    await discord.getByLabel('Envoyer les alertes').check();
-    await discord.getByLabel('Adresse du webhook').fill('http://127.0.0.1:8644/webhooks/flight-desk');
-    await discord.getByLabel('Secret du webhook').fill('un-secret-de-route-16');
-    await discord.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-    await discord.getByText('Enregistré.', { exact: true }).waitFor();
+    const discord = page.getByRole('form', { name: 'Alerts on Discord' });
+    await discord.getByLabel('Send the alerts').check();
+    await discord.getByLabel('Webhook address').fill('http://127.0.0.1:8644/webhooks/flight-desk');
+    await discord.getByLabel('Webhook secret').fill('a-route-secret-16');
+    await discord.getByRole('button', { name: 'Save', exact: true }).click();
+    await discord.getByText('Saved.', { exact: true }).waitFor();
     const saved = JSON.parse((db.prepare("SELECT value_json AS v FROM desk_setting WHERE key = 'hermes'").get() as { v: string }).v);
     expect(saved.alerts).toMatchObject({ enabled: true, url: 'http://127.0.0.1:8644/webhooks/flight-desk' });
 
-    await page.getByLabel('Identifiant de la requête').fill('123456');
-    await page.getByRole('button', { name: 'Enregistrer et relever' }).click();
-    await page.getByText('Donne le jeton du Flex Web Service.').waitFor();
+    await page.getByLabel('Query ID').fill('123456');
+    await page.getByRole('button', { name: 'Save and fetch' }).click();
+    await page.getByText('Give the Flex Web Service token.').waitFor();
   });
 
   it('counts in the month of observation the limits changed during it, with their reasons', async () => {
     await open();
-    await page.getByRole('radio', { name: 'Règles' }).click();
-    await page.getByRole('button', { name: 'Démarrer' }).click();
-    await page.getByRole('heading', { name: /^Mois d'observation, jour 1 sur 30$/ }).waitFor();
+    await page.getByRole('radio', { name: 'Rules' }).click();
+    await page.getByRole('button', { name: 'Start' }).click();
+    await page.getByRole('heading', { name: /^Observation month, day 1 of 30$/ }).waitFor();
     // The limit's own row, not the observation's line about it once changed.
-    const limits = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Limites de risque' }) });
-    const dayLoss = limits.getByRole('listitem').filter({ hasText: 'Perte du jour' });
-    await dayLoss.getByRole('button', { name: 'Modifier' }).click();
-    await dayLoss.getByLabel('Nouvelle valeur').fill('2,5');
-    await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
-    await dayLoss.getByLabel('Pourquoi tu la changes').fill('Plus de marge après deux pertes');
-    await dayLoss.getByRole('button', { name: 'Enregistrer' }).click();
-    await dayLoss.getByText(/^2,5\s%$/).waitFor();
+    const limits = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Risk limits' }) });
+    const dayLoss = limits.getByRole('listitem').filter({ hasText: 'Day loss' });
+    await dayLoss.getByRole('button', { name: 'Change' }).click();
+    await dayLoss.getByLabel('New value').fill('2.5');
+    await dayLoss.getByRole('button', { name: 'Save' }).click();
+    await dayLoss.getByLabel('Why are you changing it?').fill('More room after two losses');
+    await dayLoss.getByRole('button', { name: 'Save' }).click();
+    await dayLoss.getByText(/^2\.5%$/).waitFor();
     // Counted at once, without a reload.
-    await page.getByText('Limites modifiées').waitFor();
-    await page.getByText('Plus de marge après deux pertes').first().waitFor();
+    await page.getByText('Limits changed').waitFor();
+    await page.getByText('More room after two losses').first().waitFor();
     db.prepare("DELETE FROM desk_setting WHERE key = 'observation'").run();
   });
 
   it('switches the logarithmic scale from the bar and with Alt+L', async () => {
     await open();
-    const log = page.getByRole('button', { name: 'Échelle logarithmique', exact: true });
+    const log = page.getByRole('button', { name: 'Logarithmic scale', exact: true });
     expect(await log.getAttribute('aria-pressed')).toBe('false');
     await log.click();
     await expect.poll(() => log.getAttribute('aria-pressed')).toBe('true');
@@ -2301,16 +2301,16 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
 
   it('takes the chart as an image from the camera or Alt+S, shows it, then downloads it under its name or copies it', async () => {
     await open([RSI]);
-    const symbol = (await page.getByRole('button', { name: /^Valeur :/ }).getAttribute('aria-label'))!.match(/^Valeur : ([^,]+),/)![1]!;
-    const preview = page.getByRole('dialog', { name: 'Capture du graphique' });
-    await page.getByRole('button', { name: 'Capture du graphique' }).click();
+    const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
+    const preview = page.getByRole('dialog', { name: 'Chart snapshot' });
+    await page.getByRole('button', { name: 'Chart snapshot' }).click();
     // Seen first: the image itself, under its name.
     const image = preview.getByRole('img');
     await image.waitFor();
     await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-preview.png') });
     const saved = page.waitForEvent('download');
-    await preview.getByRole('button', { name: 'Télécharger' }).click();
+    await preview.getByRole('button', { name: 'Download' }).click();
     const download = await saved;
     expect(download.suggestedFilename()).toMatch(new RegExp(`^${symbol.replace('.', '\\.')}_15m_\\d{4}-\\d{2}-\\d{2}_\\d{2}-\\d{2}\\.png$`));
     const file = await download.path();
@@ -2325,28 +2325,28 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.mouse.move(5, 5);
     await page.keyboard.press('Alt+KeyS');
     await preview.getByRole('img').waitFor();
-    await preview.getByRole('button', { name: 'Fermer' }).click();
+    await preview.getByRole('button', { name: 'Close' }).click();
     await expect.poll(() => preview.isVisible()).toBe(false);
     // Copied, for pasting elsewhere.
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.keyboard.press('Alt+KeyS');
-    await preview.getByRole('button', { name: 'Copier' }).click();
-    await page.getByRole('status').filter({ hasText: 'Image du graphique copiée.' }).waitFor();
+    await preview.getByRole('button', { name: 'Copy' }).click();
+    await page.getByRole('status').filter({ hasText: 'Chart image copied.' }).waitFor();
     expect(await page.evaluate(async () => (await navigator.clipboard.read())[0]!.types)).toContain('image/png');
   });
 
   it('arms the ruler from the left bar, and the indicators window lists no tool', async () => {
     await open();
-    await page.getByRole('button', { name: /^Indicateurs/ }).click();
-    const catalog = page.getByRole('dialog', { name: 'Indicateurs' });
-    await catalog.getByRole('button', { name: 'Sur le graphique' }).waitFor();
-    expect(await catalog.getByRole('button', { name: 'Outils' }).count()).toBe(0);
+    await page.getByRole('button', { name: /^Indicators/ }).click();
+    const catalog = page.getByRole('dialog', { name: 'Indicators' });
+    await catalog.getByRole('button', { name: 'On the chart' }).waitFor();
+    expect(await catalog.getByRole('button', { name: 'Tools' }).count()).toBe(0);
     await page.keyboard.press('Escape');
     await expect.poll(() => catalog.isVisible()).toBe(false);
     // In its family's menu, the zones' and measures'; picked, it takes the family's button, armed.
-    await page.getByRole('button', { name: 'Zones et mesure : tous les outils' }).click();
-    await page.getByRole('menuitem', { name: 'Mesure : prix, %, bougies et durée' }).or(page.getByRole('menuitemradio', { name: 'Mesure : prix, %, bougies et durée' })).first().click();
-    const ruler = page.getByRole('button', { name: 'Mesure : prix, %, bougies et durée' });
+    await page.getByRole('button', { name: 'Zones and measure: all tools' }).click();
+    await page.getByRole('menuitem', { name: 'Measure: price, %, bars and time' }).or(page.getByRole('menuitemradio', { name: 'Measure: price, %, bars and time' })).first().click();
+    const ruler = page.getByRole('button', { name: 'Measure: price, %, bars and time' });
     await expect.poll(() => ruler.getAttribute('aria-pressed')).toBe('true');
   });
 
@@ -2356,8 +2356,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.setViewportSize({ ...VIEWPORT, height });
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
-    await page.getByRole('navigation', { name: 'Parties de la page' }).getByRole('link', { name: 'Calendrier' }).click();
-    const heading = page.getByRole('heading', { name: 'Calendrier', exact: true });
+    await page.getByRole('navigation', { name: 'Parts of the page' }).getByRole('link', { name: 'Calendar' }).click();
+    const heading = page.getByRole('heading', { name: 'Calendar', exact: true });
     await heading.waitFor();
     await expect.poll(async () => (await heading.boundingBox())?.y ?? 9999).toBeLessThan(height / 2);
   });
@@ -2378,19 +2378,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
       const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
       const [entry, stop] = [floor + 0.6, floor + 0.3].map((price) => Number(price.toFixed(2))) as [number, number];
-      const order = { clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] };
+      const order = { clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Support bounce' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] };
       const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
       expect(placed.status, await placed.text()).toBe(200);
-      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Main list' }) });
       await open();
-      await page.getByRole('button', { name: /Changer de valeur/ }).click();
-      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
+      await page.getByRole('button', { name: /Change symbol/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill('AIR');
       await page.getByRole('option', { name: /^AIR\b/ }).click();
-      await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
+      await page.getByRole('button', { name: /^Symbol: AIR/ }).waitFor();
       // Moved, not sent: typed in the ticket without applying it, as a drag on the line would leave it.
-      await page.getByRole('button', { name: 'Achat', exact: true }).click();
-      const stopField = page.getByLabel('Prix stop');
-      const moved = (stop + 0.1).toFixed(2).replace('.', ',');
+      await page.getByRole('button', { name: 'Buy', exact: true }).click();
+      const stopField = page.getByLabel('Stop price');
+      const moved = (stop + 0.1).toFixed(2);
       await stopField.fill(moved);
       await page.mouse.move(5, 5);
       await page.waitForTimeout(SETTLE_MS);
@@ -2401,28 +2401,28 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       const confirm = await columnOf(prices!, 'good', stopRow!);
       expect(confirm).not.toBeNull();
       await page.mouse.click(confirm! - 3, stopRow!);
-      await page.getByText('Ordre déplacé chez IBKR.').waitFor();
+      await page.getByText('Order moved at IBKR.').waitFor();
       await expect.poll(() => stopField.inputValue()).toBe(moved);
 
       // A double click on the desk's stop opens its price and quantity; a part of the position says what it leaves.
       await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
-      const edit = page.getByRole('dialog', { name: "Modifier l'ordre" });
-      await edit.getByLabel('Actions').fill('3');
-      await edit.getByText('Ce stop ne protégera que 3 des 30 actions.').waitFor();
-      await edit.getByRole('button', { name: 'Appliquer chez IBKR' }).click();
-      await page.getByText('Stop de AIR modifié chez IBKR.').waitFor();
+      const edit = page.getByRole('dialog', { name: "Edit the order" });
+      await edit.getByLabel('Shares').fill('3');
+      await edit.getByText('This stop will protect only 3 of the 30 shares.').waitFor();
+      await edit.getByRole('button', { name: 'Apply at IBKR' }).click();
+      await page.getByText('Stop of AIR changed at IBKR.').waitFor();
       // Cancelled from the same window, whatever it leaves: the desk refuses no cancel.
       await dblclickLine(prices!, 'critical', prices!.left + prices!.width / 2, { fromBottom: true });
-      await edit.getByRole('button', { name: "Supprimer l'ordre" }).click();
-      const cancelAsked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
-      await cancelAsked.getByText('Supprimer le stop AIR ?').waitFor();
-      await cancelAsked.getByRole('button', { name: "Supprimer l'ordre" }).click();
-      await page.getByText('Ordre supprimé chez IBKR.').waitFor();
+      await edit.getByRole('button', { name: "Cancel order" }).click();
+      const cancelAsked = page.getByRole('dialog', { name: "Cancel order" });
+      await cancelAsked.getByText('Cancel the stop on AIR?').waitFor();
+      await cancelAsked.getByRole('button', { name: "Cancel order" }).click();
+      await page.getByText('Order cancelled at IBKR.').waitFor();
 
       // The short of 30 AIR held, its cross at the end of its line, past its loss: asked, then refused, its stop having
       // been placed outside the desk.
       // Its cost, 149,80, lies under the quarter-hours' candles, which the price axis fits: the hours' take it in.
-      await page.getByRole('radiogroup', { name: 'Unité de temps' }).getByRole('radio', { name: '1 heure' }).click();
+      await page.getByRole('radiogroup', { name: 'Timeframe' }).getByRole('radio', { name: '1 hour' }).click();
       await page.mouse.move(5, 5);
       await page.waitForTimeout(SETTLE_MS);
       const positionRow = await rowOf(prices!, 'ink-2', prices!.left + 4);
@@ -2430,27 +2430,27 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       const cross = await columnOf(prices!, 'critical', positionRow!);
       expect(cross).not.toBeNull();
       await page.mouse.click(cross! - 3, positionRow!);
-      const asked = page.getByRole('dialog', { name: 'Clôturer la position' });
-      await asked.getByText('Vendre 30 actions au marché, sur le compte démo', { exact: false }).waitFor();
-      await asked.getByRole('button', { name: 'Clôturer au marché' }).click();
-      await page.getByText('passés hors du poste', { exact: false }).waitFor();
+      const asked = page.getByRole('dialog', { name: 'Close position' });
+      await asked.getByText('Sell 30 shares at market, on the paper account', { exact: false }).waitFor();
+      await asked.getByRole('button', { name: 'Close at market' }).click();
+      await page.getByText('were placed outside the desk').waitFor();
     });
 
     it('merges two desk stops of a stock, one dropped on the other, into one after asking', async () => {
       const bars = (await (await fetch(`${url}/api/bars?symbol=AIR&period=15m`)).json()) as { low: number }[];
       const floor = Math.min(...bars.slice(-40).map((bar) => bar.low));
       const at = (offset: number) => Number((floor + offset).toFixed(2));
-      const bracket = (entry: number, stop: number) => ({ clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Rebond sur support' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] });
+      const bracket = (entry: number, stop: number) => ({ clientOrderId: crypto.randomUUID(), mode: 'paper', symbol: 'AIR', side: 'LONG', orderType: 'LMT', entry, stop, target: entry + 5, qty: 5, decision: { thesis: 'Support bounce' }, acknowledgedBreaches: ['POSITION_PCT', 'TRADE_RISK_PCT', 'DAY_LOSS_PCT', 'TRADES_PER_DAY', 'MARGIN_CUSHION_PCT'] });
       for (const order of [bracket(at(1), at(0.2)), bracket(at(1.2), at(0.7))]) {
         const placed = await fetch(`${url}/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
         expect(placed.status, await placed.text()).toBe(200);
       }
-      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Main list' }) });
       await open();
-      await page.getByRole('button', { name: /Changer de valeur/ }).click();
-      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('AIR');
+      await page.getByRole('button', { name: /Change symbol/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill('AIR');
       await page.getByRole('option', { name: /^AIR\b/ }).click();
-      await page.getByRole('button', { name: /^Valeur : AIR/ }).waitFor();
+      await page.getByRole('button', { name: /^Symbol: AIR/ }).waitFor();
       await page.mouse.move(5, 5);
       await page.waitForTimeout(SETTLE_MS);
       const [prices] = await panes();
@@ -2463,46 +2463,46 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await page.mouse.down();
       await page.mouse.move(x, high!, { steps: 10 });
       await page.mouse.up();
-      const asked = page.getByRole('dialog', { name: 'Fusionner les ordres' });
-      await asked.getByText('Fusionner en un stop de 10 ?').waitFor();
-      await asked.getByRole('button', { name: 'Fusionner' }).click();
-      await page.getByText('Ordres fusionnés : 10 actions.').waitFor();
+      const asked = page.getByRole('dialog', { name: 'Merge the orders' });
+      await asked.getByText('Merge into one stop of 10?').waitFor();
+      await asked.getByRole('button', { name: 'Merge' }).click();
+      await page.getByText('Orders merged: 10 shares.').waitFor();
     });
 
     it('finds a followed stock by its ISIN', async () => {
       await open();
-      await page.getByRole('button', { name: /Changer de valeur/ }).click();
-      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NL0000235190');
+      await page.getByRole('button', { name: /Change symbol/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill('NL0000235190');
       await page.getByRole('option', { name: /^AIR\b/ }).waitFor();
       expect(await page.getByRole('option').count()).toBe(1);
     });
 
     it('finds a cash index by its ticker, charts it and keeps its ticket closed to orders', async () => {
-      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Main list' }) });
       await open();
-      await page.getByRole('button', { name: /Changer de valeur/ }).click();
-      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('spx');
+      await page.getByRole('button', { name: /Change symbol/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill('spx');
       await page.getByRole('option', { name: /SPX\.IND/ }).click();
-      await page.getByRole('button', { name: /^Valeur : SPX\.IND/ }).waitFor();
-      await page.getByRole('button', { name: 'Achat', exact: true }).click();
-      await page.getByText('SPX.IND est un indice', { exact: false }).waitFor();
-      expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
+      await page.getByRole('button', { name: /^Symbol: SPX\.IND/ }).waitFor();
+      await page.getByRole('button', { name: 'Buy', exact: true }).click();
+      await page.getByText('SPX.IND is an index', { exact: false }).waitFor();
+      expect(await page.getByRole('button', { name: /^Buy / }).isDisabled()).toBe(true);
       const [prices] = await panes();
       expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
     });
 
     it('finds an index by its name, charts its continuous future and keeps its ticket closed to orders', async () => {
       // A stock found by the search joins the list on screen: the engine under test starts without one.
-      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Liste principale' }) });
+      await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Main list' }) });
       await open();
-      await page.getByRole('button', { name: /Changer de valeur/ }).click();
-      await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('nasdaq');
+      await page.getByRole('button', { name: /Change symbol/ }).click();
+      await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill('nasdaq');
       await page.getByRole('option', { name: /NQ1!/ }).click();
-      await page.getByRole('button', { name: /^Valeur : NQ1!/ }).waitFor();
+      await page.getByRole('button', { name: /^Symbol: NQ1!/ }).waitFor();
       // Its order's window says so, its send button stays shut.
-      await page.getByRole('button', { name: 'Achat', exact: true }).click();
-      await page.getByText('NQ1! est un future continu', { exact: false }).waitFor();
-      expect(await page.getByRole('button', { name: /^Acheter / }).isDisabled()).toBe(true);
+      await page.getByRole('button', { name: 'Buy', exact: true }).click();
+      await page.getByText('NQ1! is a continuous future', { exact: false }).waitFor();
+      expect(await page.getByRole('button', { name: /^Buy / }).isDisabled()).toBe(true);
       const [prices] = await panes();
       expect(await pixels(prices!, 'candle-up')).toBeGreaterThan(0);
     });
@@ -2517,10 +2517,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await restart({ company: createCompanyStore(dir, 'k', { fetch: async () => company }) });
       await open();
       await pickStock('AIR');
-      await page.getByRole('button', { name: /^Résultats dans 5 jours/ }).click();
-      await page.getByText('BPA attendu 3,01').waitFor();
+      await page.getByRole('button', { name: /^Earnings in 5 days/ }).click();
+      await page.getByText('EPS expected 3.01').waitFor();
       await page.getByText('Industrials · Aerospace & Defense · NL').waitFor();
-      await page.getByText('attendu 1,20').waitFor();
+      await page.getByText('expected 1.20').waitFor();
       rmSync(dir, { recursive: true, force: true });
     });
     it("asks the engine for a stock's fundamentals once the FCF yield is on its chart", async () => {

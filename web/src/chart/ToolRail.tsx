@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode, type ToggleEvent } from 'react';
 import type { DrawingTool, Side } from '../../../shared/schemas.ts';
 import { CANDLE_STYLES, type CandleStyle, type DrawingPrefs, type MagnetMode, type PriceScale } from './chart-prefs.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 type Tool = { name: DrawingTool; label: string; icon: ReactNode };
 type Group = { id: string; label: string; tools: Tool[] };
@@ -9,75 +9,75 @@ type Group = { id: string; label: string; tools: Tool[] };
 const dot = (x: number, y: number) => <circle cx={x} cy={y} r="1.6" fill="currentColor" stroke="none" />;
 
 // TradingView's left bar: one button per family, showing the tool used last; the arrow beside it lists the others.
-const TOOL_GROUPS: Group[] = translated([
+const TOOL_GROUPS: Group[] = [
   {
     id: 'lines',
-    label: msg('Lignes'),
+    label: 'Lines',
     tools: [
-      { name: 'segment', label: msg('Ligne de tendance'), icon: <><path d="M4 14L14 4" />{dot(4, 14)}{dot(14, 4)}</> },
-      { name: 'rayLine', label: msg('Demi-droite'), icon: <><path d="M4 14L17 1" />{dot(4, 14)}{dot(11, 7)}</> },
-      { name: 'straightLine', label: msg('Droite étendue'), icon: <><path d="M1 17L17 1" />{dot(6, 12)}{dot(12, 6)}</> },
-      { name: 'arrow', label: msg('Flèche'), icon: <path d="M3 15L14 4M14 4H8.5M14 4v5.5" /> },
-      { name: 'horizontalStraightLine', label: msg('Ligne horizontale'), icon: <><path d="M1 9h16" />{dot(9, 9)}</> },
-      { name: 'horizontalRayLine', label: msg('Demi-droite horizontale'), icon: <><path d="M4 9h13" />{dot(4, 9)}</> },
-      { name: 'horizontalSegment', label: msg('Segment horizontal'), icon: <><path d="M3 9h12" />{dot(3, 9)}{dot(15, 9)}</> },
-      { name: 'verticalStraightLine', label: msg('Ligne verticale'), icon: <><path d="M9 1v16" />{dot(9, 9)}</> },
-      { name: 'priceLine', label: msg('Ligne de prix'), icon: <><path d="M4 12h13M4 6.5h7" />{dot(4, 12)}</> },
-      { name: 'anchoredVwap', label: msg('VWAP ancré'), icon: <><path d="M3 14c2.5-1 3.5-6 6.5-6S13 11 16 9" />{dot(3, 14)}</> },
+      { name: 'segment', label: 'Trend line', icon: <><path d="M4 14L14 4" />{dot(4, 14)}{dot(14, 4)}</> },
+      { name: 'rayLine', label: 'Ray', icon: <><path d="M4 14L17 1" />{dot(4, 14)}{dot(11, 7)}</> },
+      { name: 'straightLine', label: 'Extended line', icon: <><path d="M1 17L17 1" />{dot(6, 12)}{dot(12, 6)}</> },
+      { name: 'arrow', label: 'Arrow', icon: <path d="M3 15L14 4M14 4H8.5M14 4v5.5" /> },
+      { name: 'horizontalStraightLine', label: 'Horizontal line', icon: <><path d="M1 9h16" />{dot(9, 9)}</> },
+      { name: 'horizontalRayLine', label: 'Horizontal ray', icon: <><path d="M4 9h13" />{dot(4, 9)}</> },
+      { name: 'horizontalSegment', label: 'Horizontal segment', icon: <><path d="M3 9h12" />{dot(3, 9)}{dot(15, 9)}</> },
+      { name: 'verticalStraightLine', label: 'Vertical line', icon: <><path d="M9 1v16" />{dot(9, 9)}</> },
+      { name: 'priceLine', label: 'Price line', icon: <><path d="M4 12h13M4 6.5h7" />{dot(4, 12)}</> },
+      { name: 'anchoredVwap', label: 'Anchored VWAP', icon: <><path d="M3 14c2.5-1 3.5-6 6.5-6S13 11 16 9" />{dot(3, 14)}</> },
     ],
   },
   {
     id: 'channels',
-    label: msg('Canaux et Fibonacci'),
+    label: 'Channels and Fibonacci',
     tools: [
-      { name: 'parallelStraightLine', label: msg('Canal parallèle'), icon: <path d="M2 11L14 3M4 15L16 7" /> },
-      { name: 'priceChannelLine', label: msg('Canal de prix'), icon: <path d="M2 12L15 5M2 15L15 8M2 9L15 2" /> },
-      { name: 'pitchfork', label: msg('Fourche d’Andrews'), icon: <><path d="M2 9h14M7 3h9M7 15h9M7 3v12" />{dot(2, 9)}</> },
-      { name: 'schiffPitchfork', label: msg('Fourche de Schiff'), icon: <><path d="M4.5 9H16M7 3h9M7 15h9M7 3v12M2 14l2.5-5" />{dot(2, 14)}</> },
-      { name: 'modifiedSchiffPitchfork', label: msg('Fourche de Schiff modifiée'), icon: <><path d="M2 9h14M7 3h9M7 15h9M7 3v12M2 15V3" />{dot(2, 15)}</> },
-      { name: 'regressionChannel', label: msg('Canal de régression'), icon: <><path d="M2 13L16 5M2 9L16 1M2 17L16 9" />{dot(5, 12)}{dot(9, 8)}{dot(13, 8)}</> },
-      { name: 'fibRetracement', label: msg('Retracement de Fibonacci'), icon: <path d="M2 3h14M2 7h14M2 11h14M2 15h14" /> },
+      { name: 'parallelStraightLine', label: 'Parallel channel', icon: <path d="M2 11L14 3M4 15L16 7" /> },
+      { name: 'priceChannelLine', label: 'Price channel', icon: <path d="M2 12L15 5M2 15L15 8M2 9L15 2" /> },
+      { name: 'pitchfork', label: 'Andrews’ pitchfork', icon: <><path d="M2 9h14M7 3h9M7 15h9M7 3v12" />{dot(2, 9)}</> },
+      { name: 'schiffPitchfork', label: 'Schiff pitchfork', icon: <><path d="M4.5 9H16M7 3h9M7 15h9M7 3v12M2 14l2.5-5" />{dot(2, 14)}</> },
+      { name: 'modifiedSchiffPitchfork', label: 'Modified Schiff pitchfork', icon: <><path d="M2 9h14M7 3h9M7 15h9M7 3v12M2 15V3" />{dot(2, 15)}</> },
+      { name: 'regressionChannel', label: 'Regression channel', icon: <><path d="M2 13L16 5M2 9L16 1M2 17L16 9" />{dot(5, 12)}{dot(9, 8)}{dot(13, 8)}</> },
+      { name: 'fibRetracement', label: 'Fib retracement', icon: <path d="M2 3h14M2 7h14M2 11h14M2 15h14" /> },
       {
         name: 'fibExtension',
-        label: msg('Extension de Fibonacci basée sur la tendance'),
+        label: 'Trend-based Fib extension',
         icon: <path d="M2 15l4-9 3 5M9 3h7M9 7h7M9 11h7M9 15h7" />,
       },
     ],
   },
   {
     id: 'shapes',
-    label: msg('Zones et mesure'),
+    label: 'Zones and measure',
     tools: [
-      { name: 'rect', label: msg('Rectangle'), icon: <rect x="3" y="5" width="12" height="8" rx="0.5" /> },
-      { name: 'priceRange', label: msg('Mesure : prix, %, bougies et durée'), icon: <path d="M9 2v14M6 5l3-3 3 3M6 13l3 3 3-3M3 2h12M3 16h12" /> },
+      { name: 'rect', label: 'Rectangle', icon: <rect x="3" y="5" width="12" height="8" rx="0.5" /> },
+      { name: 'priceRange', label: 'Measure: price, %, bars and time', icon: <path d="M9 2v14M6 5l3-3 3 3M6 13l3 3 3-3M3 2h12M3 16h12" /> },
     ],
   },
   {
     id: 'elliott',
-    label: msg('Vagues d’Elliott'),
+    label: 'Elliott waves',
     tools: [
-      { name: 'elliottImpulse', label: msg('Vague d’impulsion (1-2-3-4-5)'), icon: <path d="M1 15l3-6 2 3 5-9 2 4 4-5" /> },
-      { name: 'elliottCorrection', label: msg('Vague de correction (A-B-C)'), icon: <path d="M2 3l5 9 3-4 6 8" /> },
-      { name: 'elliottTriangle', label: msg('Triangle (A-B-C-D-E)'), icon: <path d="M1 3l3 11 3-8 3 6 3-4 4 2" /> },
-      { name: 'elliottCombo', label: msg('Double combinaison (W-X-Y)'), icon: <path d="M2 3l4 8 3-4 7 9" /> },
-      { name: 'elliottTripleCombo', label: msg('Triple combinaison (W-X-Y-X-Z)'), icon: <path d="M1 2l3 7 2-3 4 7 2-3 5 6" /> },
+      { name: 'elliottImpulse', label: 'Impulse wave (1-2-3-4-5)', icon: <path d="M1 15l3-6 2 3 5-9 2 4 4-5" /> },
+      { name: 'elliottCorrection', label: 'Corrective wave (A-B-C)', icon: <path d="M2 3l5 9 3-4 6 8" /> },
+      { name: 'elliottTriangle', label: 'Triangle (A-B-C-D-E)', icon: <path d="M1 3l3 11 3-8 3 6 3-4 4 2" /> },
+      { name: 'elliottCombo', label: 'Double combo (W-X-Y)', icon: <path d="M2 3l4 8 3-4 7 9" /> },
+      { name: 'elliottTripleCombo', label: 'Triple combo (W-X-Y-X-Z)', icon: <path d="M1 2l3 7 2-3 4 7 2-3 5 6" /> },
     ],
   },
   {
     id: 'notes',
-    label: msg('Annotations'),
+    label: 'Annotations',
     tools: [
-      { name: 'simpleAnnotation', label: msg('Annotation'), icon: <path d="M4 3h10v8H9l-3 3v-3H4z" /> },
-      { name: 'simpleTag', label: msg('Étiquette de prix'), icon: <path d="M2 9l4-4h10v8H6z" /> },
+      { name: 'simpleAnnotation', label: 'Annotation', icon: <path d="M4 3h10v8H9l-3 3v-3H4z" /> },
+      { name: 'simpleTag', label: 'Price tag', icon: <path d="M2 9l4-4h10v8H6z" /> },
     ],
   },
-]);
+];
 
-const MAGNETS: { mode: MagnetMode; label: string }[] = translated([
-  { mode: 'normal', label: msg('Aimant coupé') },
-  { mode: 'weak_magnet', label: msg('Aimant faible : accroche les prix proches de la bougie') },
-  { mode: 'strong_magnet', label: msg("Aimant fort : accroche toujours l'ouverture, le plus haut, le plus bas ou la clôture") },
-]);
+const MAGNETS: { mode: MagnetMode; label: string }[] = [
+  { mode: 'normal', label: 'Magnet off' },
+  { mode: 'weak_magnet', label: 'Weak magnet: snaps to the nearby candle prices' },
+  { mode: 'strong_magnet', label: 'Strong magnet: always snaps to the open, high, low or close' },
+];
 // The rail's popovers sit to the right of their button.
 const POPOVER_GAP = 6;
 const MAGNET_ICON = <path d="M5 3v6a4 4 0 0 0 8 0V3M5 3h3v4H5M10 3h3v4h-3" />;
@@ -107,10 +107,10 @@ const STYLE_ICONS: Record<CandleStyle, ReactNode> = {
   ),
 };
 // TradingView's long and short position tools: the target's zone above the entry for a long, below for a short.
-const PLAN_TOOLS: Record<Side, { label: string; icon: ReactNode }> = translated({
-  LONG: { label: msg('Position longue'), icon: planIcon('var(--color-good)', 'var(--color-critical)') },
-  SHORT: { label: msg('Position courte'), icon: planIcon('var(--color-critical)', 'var(--color-good)') },
-});
+const PLAN_TOOLS: Record<Side, { label: string; icon: ReactNode }> = {
+  LONG: { label: 'Long position', icon: planIcon('var(--color-good)', 'var(--color-critical)') },
+  SHORT: { label: 'Short position', icon: planIcon('var(--color-critical)', 'var(--color-good)') },
+};
 const SIDES = Object.keys(PLAN_TOOLS) as Side[];
 
 function planIcon(top: string, bottom: string) {
@@ -143,7 +143,7 @@ export const RESET_ICON = (
 // The chart alone on the whole screen, its indicators off, and back: at the foot of the rail, or of a phone's chart.
 export function FullScreenButton({ full, onFull, className }: { full: boolean; onFull: (full: boolean) => void; className: string }) {
   return (
-    <button type="button" aria-pressed={full} onClick={() => onFull(!full)} aria-label={t('Plein écran')} title={full ? t('Quitter le plein écran (Échap)') : t('Plein écran, sans les indicateurs')} className={className}>
+    <button type="button" aria-pressed={full} onClick={() => onFull(!full)} aria-label="Full screen" title={full ? 'Leave full screen (Esc)' : 'Full screen, without the indicators'} className={className}>
       <Icon>
         <path d={full ? 'M7 2.5V7H2.5M11 2.5V7h4.5M7 15.5V11H2.5M11 15.5V11h4.5' : 'M2.5 7V2.5H7M11 2.5h4.5V7M2.5 11v4.5H7M15.5 11v4.5H11'} />
       </Icon>
@@ -170,7 +170,7 @@ function Flyout({ id, label, children }: { id: string; label: string; children: 
         ref={arrow}
         type="button"
         popoverTarget={id}
-        aria-label={t('{label} : tous les outils', { label })}
+        aria-label={t('{label}: all tools', { label })}
         title={label}
         className="absolute inset-y-0 -right-3 grid w-4 place-items-center rounded-[2px] text-muted hover:bg-raised hover:text-ink"
       >
@@ -249,16 +249,16 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
   const MAGNET_MENU = `${ids}-magnet`;
   const CLEAR_MENU = `${ids}-clear`;
   const STYLE_MENU = `${ids}-style`;
-  const styleTitle = t('Style du graphique : {style}', { style: CANDLE_STYLES[style.candleStyle] });
+  const styleTitle = t('Chart style: {style}', { style: CANDLE_STYLES[style.candleStyle] });
   const logarithmic = style.priceScale === 'logarithm';
   const clearButton = useRef<HTMLButtonElement>(null);
   const [lastSide, setLastSide] = useState<Side>('LONG');
   const shownSide = planSide ?? lastSide;
   const planTitle = planSide
-    ? t('Retirer la {plan}', { plan: PLAN_TOOLS[planSide].label.toLowerCase() })
+    ? t('Remove the {plan}', { plan: PLAN_TOOLS[planSide].label.toLowerCase() })
     : canPlan
-      ? t('Poser une {plan}', { plan: PLAN_TOOLS[shownSide].label.toLowerCase() })
-      : t("{plan} : pas de dernier prix pour placer l'entrée", { plan: PLAN_TOOLS[shownSide].label });
+      ? t('Place a {plan}', { plan: PLAN_TOOLS[shownSide].label.toLowerCase() })
+      : t('{plan}: no last price to place the entry', { plan: PLAN_TOOLS[shownSide].label });
   const pickSide = (side: Side) => {
     setLastSide(side);
     onPlan(side);
@@ -269,7 +269,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
   };
   const magnetOn = prefs.magnet !== 'normal';
   return (
-    <nav aria-label={t('Outils du graphique')} className="flex h-full flex-col items-center gap-1 px-2 py-2">
+    <nav aria-label="Chart tools" className="flex h-full flex-col items-center gap-1 px-2 py-2">
       <div className="relative">
         <button
           type="button"
@@ -282,7 +282,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         >
           <Icon>{PLAN_TOOLS[shownSide].icon}</Icon>
         </button>
-        <Flyout id={PLAN_MENU} label={t('Plan de trade')}>
+        <Flyout id={PLAN_MENU} label="Trade plan">
           {SIDES.map((side) => (
             <FlyoutItem
               key={side}
@@ -330,14 +330,14 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
       <span className="my-1 h-px w-6 bg-rule" aria-hidden="true" />
       <div className="relative">
         <Toggle
-          label={t('Aimant')}
+          label="Magnet"
           title={MAGNETS.find((m) => m.mode === prefs.magnet)?.label ?? ''}
           on={magnetOn}
           onClick={() => onPrefs({ ...prefs, magnet: magnetOn ? 'normal' : prefs.lastMagnet })}
         >
           {MAGNET_ICON}
         </Toggle>
-        <Flyout id={MAGNET_MENU} label={t('Aimant')}>
+        <Flyout id={MAGNET_MENU} label="Magnet">
           {MAGNETS.map((m) => (
             <FlyoutItem
               key={m.mode}
@@ -351,8 +351,8 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         </Flyout>
       </div>
       <Toggle
-        label={t('Verrouiller les tracés')}
-        title={prefs.locked ? t('Déverrouiller les tracés') : t('Verrouiller les tracés : plus de déplacement par erreur')}
+        label="Lock drawings"
+        title={prefs.locked ? 'Unlock drawings' : 'Lock drawings, so none moves by mistake'}
         on={prefs.locked}
         onClick={() => onPrefs({ ...prefs, locked: !prefs.locked })}
       >
@@ -360,8 +360,8 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         <path d={prefs.locked ? 'M6 8V5.5a3 3 0 0 1 6 0V8' : 'M6 8V5.5a3 3 0 0 1 5.8-1'} />
       </Toggle>
       <Toggle
-        label={t('Masquer les tracés')}
-        title={prefs.hidden ? t('Afficher les tracés') : t('Masquer les tracés')}
+        label="Hide drawings"
+        title={prefs.hidden ? 'Show drawings' : 'Hide drawings'}
         on={prefs.hidden}
         onClick={() => onPrefs({ ...prefs, hidden: !prefs.hidden })}
       >
@@ -373,8 +373,8 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         ref={clearButton}
         type="button"
         popoverTarget={CLEAR_MENU}
-        title={t('Effacer les tracés de cette valeur')}
-        aria-label={t('Effacer les tracés de cette valeur')}
+        title="Clear this symbol’s drawings"
+        aria-label="Clear this symbol’s drawings"
         className={`${buttonClass} ${idleClass}`}
       >
         <Icon>
@@ -382,10 +382,10 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         </Icon>
       </button>
       <div id={CLEAR_MENU} popover="auto" onBeforeToggle={(event) => placeBeside(clearButton.current, event)} className={`${popoverClass} w-64 p-3`}>
-        <p className="text-ink-2">{t('Effacer tous les tracés de {symbol} ? Ils disparaissent aussi des autres appareils.', { symbol })}</p>
+        <p className="text-ink-2">{t('Clear every drawing on {symbol}? They will disappear from your other devices too.', { symbol })}</p>
         <div className="mt-2.5 flex justify-end gap-2">
           <button type="button" popoverTarget={CLEAR_MENU} popoverTargetAction="hide" className="btn btn-secondary btn-sm">
-            {t('Garder')}
+            Keep
           </button>
           <button
             type="button"
@@ -394,7 +394,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
             onClick={onClear}
             className="rounded-control bg-critical px-2.5 py-1 font-bold text-on-critical"
           >
-            {t('Effacer')}
+            Clear
           </button>
         </div>
       </div>
@@ -406,7 +406,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
         <button type="button" popoverTarget={STYLE_MENU} title={styleTitle} aria-label={styleTitle} className={`${buttonClass} ${idleClass}`}>
           <Icon>{STYLE_ICONS[style.candleStyle]}</Icon>
         </button>
-        <Flyout id={STYLE_MENU} label={t('Style du graphique')}>
+        <Flyout id={STYLE_MENU} label="Chart style">
           {(Object.keys(CANDLE_STYLES) as CandleStyle[]).map((candleStyle) => (
             <FlyoutItem key={candleStyle} menu={STYLE_MENU} selected={candleStyle === style.candleStyle} icon={STYLE_ICONS[candleStyle]} label={CANDLE_STYLES[candleStyle]} onClick={() => style.onCandleStyle(candleStyle)} />
           ))}
@@ -415,23 +415,23 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
       <button
         type="button"
         aria-pressed={logarithmic}
-        aria-label={t('Échelle logarithmique')}
-        title={t('Échelle logarithmique (Alt+L)')}
+        aria-label="Logarithmic scale"
+        title="Logarithmic scale (Alt+L)"
         onClick={() => style.onPriceScale(logarithmic ? 'normal' : 'logarithm')}
         className={`${buttonClass} text-2xs ${logarithmic ? `${activeClass} font-bold` : idleClass}`}
       >
         log
       </button>
       <Toggle
-        label={t('Ordres sur le graphique')}
-        title={prefs.fillsShown ? t('Masquer les ordres') : t('Afficher les ordres')}
+        label="Orders on the chart"
+        title={prefs.fillsShown ? 'Hide orders' : 'Show orders'}
         on={prefs.fillsShown}
         onClick={() => onPrefs({ ...prefs, fillsShown: !prefs.fillsShown })}
       >
         <path d="M9 3v12M7 6h4v6H7Z" />
         <path d="M1.5 7l3 2-3 2Z M16.5 7l-3 2 3 2Z" />
       </Toggle>
-      <button type="button" onClick={onReset} aria-label={t('Réinitialiser la vue')} title={t('Réinitialiser la vue (Alt+R)')} className={`${buttonClass} ${idleClass}`}>
+      <button type="button" onClick={onReset} aria-label="Reset view" title="Reset view (Alt+R)" className={`${buttonClass} ${idleClass}`}>
         {RESET_ICON}
       </button>
       <FullScreenButton full={full} onFull={onFull} className={`${buttonClass} ${full ? activeClass : idleClass}`} />

@@ -73,7 +73,7 @@ describe('monitor', () => {
         {
           prefix: CHANNEL_PREFIX.hermes,
           notify: async () => {
-            if (hermesDown) throw new Error('Hermes a répondu 502');
+            if (hermesDown) throw new Error('Hermes answered 502');
           },
         },
         { prefix: CHANNEL_PREFIX.mail, notify: async () => undefined },
@@ -121,16 +121,16 @@ describe('hermesNotifier', () => {
     const { port } = server.address() as { port: number };
     const notify = hermesNotifier({ url: `http://127.0.0.1:${port}/webhooks/flight-desk`, secret: 'route-secret' }, () => 1_793_700_000_000);
 
-    await notify({ key: 'no-stop:DE:long', message: 'DE : 31 actions achetées sans stop.' });
+    await notify({ key: 'no-stop:DE:long', message: 'DE: 31 shares bought without a stop.' });
     const [{ headers, body }] = received as [(typeof received)[number]];
-    expect(JSON.parse(body)).toEqual({ message: 'DE : 31 actions achetées sans stop.' });
+    expect(JSON.parse(body)).toEqual({ message: 'DE: 31 shares bought without a stop.' });
     expect(headers['x-webhook-timestamp']).toBe('1793700000');
     expect(headers['x-webhook-signature-v2']).toBe(createHmac('sha256', 'route-secret').update(`1793700000.${body}`).digest('hex'));
     // A reminder a day later carries another key, so Hermes does not drop it as a duplicate.
     expect(headers['x-request-id']).toBe('no-stop:DE:long:1793700000');
 
     status = 502;
-    await expect(notify({ key: 'k', message: 'm' })).rejects.toThrow('Hermes a répondu 502');
+    await expect(notify({ key: 'k', message: 'm' })).rejects.toThrow('Hermes answered 502');
     server.close();
   });
 });
@@ -138,12 +138,12 @@ describe('hermesNotifier', () => {
 describe('deliver', () => {
   it('waits a few minutes after a failed send instead of trying at every pass', async () => {
     const log = createAlertLog(openDatabase(':memory:'));
-    const alert: Alert = { key: 'review:t-1', message: 'Trade clôturé à classer : t-1.' };
+    const alert: Alert = { key: 'review:t-1', message: 'Closed trade to sort: t-1.' };
     let fail = true;
     const tries: number[] = [];
     const notify = async () => {
       tries.push(tries.length);
-      if (fail) throw new Error('Hermes a répondu 502');
+      if (fail) throw new Error('Hermes answered 502');
     };
     await deliver([alert], notify, log, TUESDAY, HOUR_MS);
     await deliver([alert], notify, log, TUESDAY + 60_000, HOUR_MS);

@@ -6,7 +6,7 @@ import { errorText, getJson } from '../api.ts';
 import { positionPnlLabel } from '../chart/account-lines.ts';
 import { formatQty } from '../format.ts';
 import { Dialog, SearchIcon } from '../ui.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const SEARCH_DELAY_MS = 300;
 const LIST_ID = 'symbol-search-list';
@@ -33,13 +33,13 @@ type Props = {
 
 export function SymbolSearch(props: Props) {
   return (
-    <Dialog open={props.open} label={props.mode === 'add' ? t('Ajouter à {list}', { list: props.listName }) : t('Rechercher une valeur')} onClose={props.onClose} className="mt-[9vh] w-[min(680px,calc(100vw-32px))]">
+    <Dialog open={props.open} label={props.mode === 'add' ? t('Add to {list}', { list: props.listName }) : 'Search for a symbol'} onClose={props.onClose} className="mt-[9vh] w-[min(680px,calc(100vw-32px))]">
       <SearchPanel {...props} />
     </Dialog>
   );
 }
 
-// Exact ticker first (a cash index by its ticker counts as one: SPX.IND for « spx »), then tickers that start with
+// Exact ticker first (a cash index by its ticker counts as one: SPX.IND for "spx"), then tickers that start with
 // what was typed, then names that contain it.
 export const rank = (query: string, symbol: string) => (symbol === query || indexTicker(symbol) === query || cryptoTicker(symbol) === query ? 0 : symbol.startsWith(query) ? 1 : 2);
 
@@ -163,8 +163,8 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
           aria-expanded="true"
           aria-controls={LIST_ID}
           aria-activedescendant={rows.length > 0 ? optionId(activeIndex) : undefined}
-          aria-label={t('Ticker, nom ou ISIN de la valeur')}
-          placeholder={t('Ticker, nom ou ISIN : AIR, LVMH, Apple, DAX, DK0062498333…')}
+          aria-label="Ticker, name or ISIN of the symbol"
+          placeholder="Ticker, name or ISIN: AIR, LVMH, Apple, DAX, DK0062498333…"
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
@@ -174,12 +174,12 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
           spellCheck={false}
           className="min-w-0 flex-1 bg-transparent text-[22px] leading-8 font-bold tracking-wide text-ink uppercase placeholder:text-base placeholder:font-normal placeholder:tracking-normal placeholder:text-muted placeholder:normal-case focus:outline-none"
         />
-        <kbd className="pointer-coarse:hidden rounded-control border border-rule px-1.5 text-2xs text-muted">{t('Échap')}</kbd>
+        <kbd className="pointer-coarse:hidden rounded-control border border-rule px-1.5 text-2xs text-muted">Esc</kbd>
       </div>
-      <ul id={LIST_ID} role="listbox" aria-label={t('Valeurs')} className="min-h-0 flex-1 overflow-y-auto pb-2">
-        {section(t('Mes positions'), held)}
-        {section(t('Suivies'), watched)}
-        {section(t('Autres valeurs'), others)}
+      <ul id={LIST_ID} role="listbox" aria-label="Symbols" className="min-h-0 flex-1 overflow-y-auto pb-2">
+        {section('My positions', held)}
+        {section('Followed', watched)}
+        {section('Other symbols', others)}
       </ul>
       {/* The keys to choose with say nothing to a finger. */}
       <div className="border-t border-rule px-4 py-2 text-2xs text-muted pointer-coarse:has-[[data-keys]]:hidden">
@@ -188,16 +188,16 @@ function SearchPanel({ initialQuery, mode, listName, current, instruments, accou
             {error}
           </p>
         ) : searching ? (
-          <p>{t('Recherche chez le courtier…')}</p>
+          <p>Searching at the broker…</p>
         ) : answer && 'error' in answer ? (
           <p className="text-warning">{answer.error}</p>
         ) : rows.length === 0 ? (
-          <p>{t('Aucune valeur pour « {query} ». Essaie le ticker exact, ou le nom de la société.', { query: query.trim() })}</p>
+          <p>{t('No symbol for “{query}”. Try the exact ticker, or the company name.', { query: query.trim() })}</p>
         ) : (
           <p data-keys>
             {mode === 'add'
-              ? t("↑ ↓ pour choisir, Entrée pour l'ajouter à « {list} ».", { list: listName })
-              : t('↑ ↓ pour choisir, Entrée pour ouvrir. Une valeur trouvée chez le courtier rejoint « {list} ».', { list: listName })}
+              ? t('↑ ↓ to pick, Enter to add it to “{list}”.', { list: listName })
+              : t('↑ ↓ to pick, Enter to open. A symbol found at the broker is added to “{list}”.', { list: listName })}
           </p>
         )}
       </div>
@@ -240,8 +240,8 @@ function ResultRow({ id, row, active, current, account, busy, adding, onHover, o
         {item.exchange} {item.currency}
       </span>
       <span className="flex min-w-20 max-desk:min-w-0 items-baseline justify-end gap-2 text-2xs whitespace-nowrap tabular-nums">
-        {busy && <span className="text-ink-2">{t('Ajout…')}</span>}
-        {adding && !busy && <span className="text-set opacity-0 group-aria-selected:opacity-100 pointer-coarse:hidden">{t('Ajouter')}</span>}
+        {busy && <span className="text-ink-2">Adding…</span>}
+        {adding && !busy && <span className="text-set opacity-0 group-aria-selected:opacity-100 pointer-coarse:hidden">Add</span>}
         {position && (
           <>
             <span className="text-ink-2">{formatQty(position.qty, true)}</span>

@@ -36,7 +36,7 @@ import {
   type PeriodOpens,
 } from '../../../shared/indicator-math.ts';
 // `t` holds the theme's tokens here: the desk's text function under another name.
-import { locale, t as i18n } from '../../../shared/i18n.ts';
+import { LOCALE } from '../../../shared/text.ts';
 
 type Level = { value: number; color: string; visible: boolean };
 // The design system's fill for a zone, an oscillator's band between its levels as the Bollinger channel: faint enough
@@ -173,13 +173,13 @@ function registerFundamental(
   look: FundamentalLook,
   value: (quarter: FundamentalQuarter, bar: KLineData, all: Fundamentals) => number | null,
 ): void {
-  const figure = new Intl.NumberFormat(locale(), { maximumFractionDigits: precision, minimumFractionDigits: precision });
-  const change = new Intl.NumberFormat(locale(), { maximumFractionDigits: 1, signDisplay: 'always' });
+  const figure = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: precision, minimumFractionDigits: precision });
+  const change = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1, signDisplay: 'always' });
   registerIndicator<FundamentalPoint>({
     name,
     shortName: title,
     precision,
-    figures: [{ key: 'v', title: `${title} : `, type: 'line' }],
+    figures: [{ key: 'v', title: `${title}: `, type: 'line' }],
     calc: async (dataList, indicator) => {
       const all = await fundamentalsOf(readExtend(indicator).symbol);
       if (!all) return dataList.map(() => ({}));
@@ -272,7 +272,7 @@ function registerFundamental(
         // into the one before.
         const previous = previousQuarterValue(result, i);
         const moved =
-          previous === null ? '' : look.change === 'pts' ? ` (${change.format(point.v! - previous)} pt)` : previous !== 0 ? ` (${change.format((point.v! / previous - 1) * 100)} %)` : '';
+          previous === null ? '' : look.change === 'pts' ? ` (${change.format(point.v! - previous)} pt)` : previous !== 0 ? ` (${change.format((point.v! / previous - 1) * 100)}%)` : '';
         const lines = [`${figure.format(point.v!)}${moved}`, MONTH_YEAR.format(bars[i]?.timestamp ?? 0)];
         const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
         if (x - width / 2 < labelledUpTo + LABEL_MIN_SPACE) continue;
@@ -355,21 +355,21 @@ export function registerCustomIndicators(t: Tokens): void {
     return cap === null ? quarter.fcfYieldPct : quarter.fcfTtm !== null && cap > 0 ? (quarter.fcfTtm / cap) * 100 : null;
   });
   // The business itself, not its price: the quarter's figure, held until the next report.
-  registerFundamental(t, 'REVG', i18n('CA %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.revenueGrowthPct);
-  registerFundamental(t, 'REVQ', i18n('CA trim. %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.quarterGrowthPct);
-  registerFundamental(t, 'REVQQ', i18n('CA trim./trim. %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.sequentialGrowthPct);
+  registerFundamental(t, 'REVG', 'Revenue %', 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.revenueGrowthPct);
+  registerFundamental(t, 'REVQ', 'Qtr revenue %', 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.quarterGrowthPct);
+  registerFundamental(t, 'REVQQ', 'QoQ revenue %', 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.sequentialGrowthPct);
   registerFundamental(t, 'PS', 'P/S', 1, { points: true }, (quarter, bar, all) => {
     const price = priceAt(all, bar);
     const cap = price !== null && quarter.shares ? price * quarter.shares : null;
     return cap === null ? quarter.ps : quarter.revenueTtm !== null && quarter.revenueTtm > 0 ? cap / quarter.revenueTtm : null;
   });
-  registerFundamental(t, 'GM', i18n('Marge brute %'), 1, { points: true, change: 'pts' }, (quarter) => quarter.grossMarginPct);
-  registerFundamental(t, 'FCFM', i18n('Marge FCF %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.fcfMarginPct);
-  registerFundamental(t, 'R40', i18n('Règle de 40'), 0, { points: true, change: 'pts', guide: 40 }, (quarter) => quarter.ruleOf40);
-  registerFundamental(t, 'OPM', i18n('Marge op. %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.operatingMarginPct);
+  registerFundamental(t, 'GM', 'Gross margin %', 1, { points: true, change: 'pts' }, (quarter) => quarter.grossMarginPct);
+  registerFundamental(t, 'FCFM', 'FCF margin %', 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.fcfMarginPct);
+  registerFundamental(t, 'R40', 'Rule of 40', 0, { points: true, change: 'pts', guide: 40 }, (quarter) => quarter.ruleOf40);
+  registerFundamental(t, 'OPM', 'Op. margin %', 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.operatingMarginPct);
   // In millions: buybacks bring it down, shares given or issued push it up.
-  registerFundamental(t, 'SHARES', i18n('Actions (M)'), 1, { area: true, points: true }, (quarter) => quarter.shares);
-  registerFundamental(t, 'EVEBITDA', i18n('VE/EBITDA'), 1, { points: true }, (quarter, bar, all) => {
+  registerFundamental(t, 'SHARES', 'Shares (M)', 1, { area: true, points: true }, (quarter) => quarter.shares);
+  registerFundamental(t, 'EVEBITDA', 'EV/EBITDA', 1, { points: true }, (quarter, bar, all) => {
     const price = priceAt(all, bar);
     const cap = price !== null && quarter.shares ? price * quarter.shares : null;
     if (cap === null || quarter.netDebt === null) return quarter.evEbitda;
@@ -381,7 +381,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'VWAP',
     series: 'price',
     precision: 2,
-    figures: [{ key: 'vwap', title: 'VWAP : ', type: 'line' }],
+    figures: [{ key: 'vwap', title: 'VWAP: ', type: 'line' }],
     calc: (dataList) => sessionVwap(dataList),
   });
 
@@ -390,7 +390,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'RVOL',
     calcParams: [...CATALOG.RVOL.defaults],
     precision: 2,
-    figures: [{ key: 'rvol', title: 'RVOL : ', type: 'bar', baseValue: 0 }],
+    figures: [{ key: 'rvol', title: 'RVOL: ', type: 'bar', baseValue: 0 }],
     calc: (dataList, indicator) => relativeVolume(dataList, indicator.calcParams[0]!, isIntraday(readExtend(indicator).period)),
   });
 
@@ -400,8 +400,8 @@ export function registerCustomIndicators(t: Tokens): void {
     calcParams: [...CATALOG.RS.defaults],
     precision: 4,
     figures: [
-      { key: 'rs', title: 'RS : ', type: 'line' },
-      { key: 'rsMa', title: `${i18n('Moyenne')} : `, type: 'line' },
+      { key: 'rs', title: 'RS: ', type: 'line' },
+      { key: 'rsMa', title: `Average: `, type: 'line' },
     ],
     calc: async (dataList, indicator) => {
       const { benchmark, period } = readExtend(indicator);
@@ -417,7 +417,7 @@ export function registerCustomIndicators(t: Tokens): void {
     precision: 0,
     minValue: 0,
     maxValue: 100,
-    figures: [{ key: 'fng', title: 'F&G : ', type: 'line' }],
+    figures: [{ key: 'fng', title: 'F&G: ', type: 'line' }],
     calc: async (dataList) => {
       const points = await fearGreedPoints();
       return points ? fearGreedAt(points, dataList).map((fng) => (fng === null ? {} : { fng })) : dataList.map(() => ({}));
@@ -429,7 +429,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'ATR',
     calcParams: [...CATALOG.ATR.defaults],
     precision: 2,
-    figures: [{ key: 'atr', title: 'ATR : ', type: 'line' }],
+    figures: [{ key: 'atr', title: 'ATR: ', type: 'line' }],
     calc: (dataList, indicator) => averageTrueRange(dataList, indicator.calcParams[0]!),
   });
 
@@ -438,7 +438,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'ADR %',
     calcParams: [...CATALOG.ADR.defaults],
     precision: 2,
-    figures: [{ key: 'adr', title: 'ADR % : ', type: 'line' }],
+    figures: [{ key: 'adr', title: 'ADR %: ', type: 'line' }],
     calc: async (dataList, indicator) => {
       const length = indicator.calcParams[0]!;
       const { symbol, period } = readExtend(indicator);
@@ -452,13 +452,13 @@ export function registerCustomIndicators(t: Tokens): void {
   // bars on an intraday chart as the ADR itself.
   registerIndicator<{ long?: number; short?: number }, number>({
     name: 'VOLSTOP',
-    shortName: i18n('Stop'),
+    shortName: 'Stop',
     series: 'price',
     calcParams: [...CATALOG.VOLSTOP.defaults],
     precision: 2,
     figures: [
-      { key: 'long', title: `${i18n('Stop long')} : `, type: 'line' },
-      { key: 'short', title: `${i18n('Stop court')} : `, type: 'line' },
+      { key: 'long', title: `Long stop: `, type: 'line' },
+      { key: 'short', title: `Short stop: `, type: 'line' },
     ],
     calc: async (dataList, indicator) => {
       const [measure, length, multiple] = indicator.calcParams as [number, number, number];
@@ -480,8 +480,8 @@ export function registerCustomIndicators(t: Tokens): void {
     minValue: 0,
     maxValue: 100,
     figures: [
-      { key: 'rsi', title: 'RSI : ', type: 'line' },
-      { key: 'rsiMa', title: `${i18n('Moyenne')} : `, type: 'line' },
+      { key: 'rsi', title: 'RSI: ', type: 'line' },
+      { key: 'rsiMa', title: `Average: `, type: 'line' },
     ],
     calc: (dataList, indicator) => {
       const [length, smoothing] = indicator.calcParams as [number, number];
@@ -498,7 +498,7 @@ export function registerCustomIndicators(t: Tokens): void {
     precision: 2,
     minValue: 0,
     maxValue: 100,
-    figures: [{ key: 'mfi', title: 'MFI : ', type: 'line' }],
+    figures: [{ key: 'mfi', title: 'MFI: ', type: 'line' }],
     calc: (dataList, indicator) => moneyFlowIndex(dataList, indicator.calcParams[0]!),
     draw: (params) => drawLevels(params, { levels: [], color: t['ink-2'] }),
   });
@@ -510,11 +510,11 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'MACD',
     calcParams: [...CATALOG.MACD.defaults],
     figures: [
-      { key: 'dif', title: 'MACD : ', type: 'line' },
-      { key: 'dea', title: `${i18n('Signal')} : `, type: 'line' },
+      { key: 'dif', title: 'MACD: ', type: 'line' },
+      { key: 'dea', title: `Signal: `, type: 'line' },
       {
         key: 'macd',
-        title: `${i18n('Histogramme')} : `,
+        title: `Histogram: `,
         type: 'bar',
         baseValue: 0,
         styles: signBar('macd'),
@@ -532,7 +532,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'AO',
     calcParams: [...CATALOG.AO.defaults],
     precision: 2,
-    figures: [{ key: 'ao', title: 'AO : ', type: 'bar', baseValue: 0, styles: signBar('ao') }],
+    figures: [{ key: 'ao', title: 'AO: ', type: 'bar', baseValue: 0, styles: signBar('ao') }],
     calc: (dataList, indicator) => {
       const [fast, slow] = indicator.calcParams as [number, number];
       return elliottWaveOscillator(dataList.map((bar) => ({ ...bar, close: (bar.high + bar.low) / 2 })), fast, slow).map(({ ewo }) => (ewo === undefined ? {} : { ao: ewo }));
@@ -549,20 +549,20 @@ export function registerCustomIndicators(t: Tokens): void {
     figures: [
       {
         key: 'ewo',
-        title: 'EWO : ',
+        title: 'EWO: ',
         type: 'bar',
         baseValue: 0,
         styles: signBar('ewo'),
       },
       {
         key: 'upper',
-        title: `${i18n('Bande haute')} : `,
+        title: `Upper band: `,
         type: 'line',
         styles: ({ indicator, defaultStyles }) => ({ ...defaultStyles!.lines[0]!, ...indicator.styles?.lines?.[0], style: 'dashed', dashedValue: [4, 4] }),
       },
       {
         key: 'lower',
-        title: `${i18n('Bande basse')} : `,
+        title: `Lower band: `,
         type: 'line',
         styles: ({ indicator, defaultStyles }) => ({ ...defaultStyles!.lines[1]!, ...indicator.styles?.lines?.[1], style: 'dashed', dashedValue: [4, 4] }),
       },
@@ -581,9 +581,9 @@ export function registerCustomIndicators(t: Tokens): void {
     calcParams: [...CATALOG.DONCH.defaults],
     precision: 2,
     figures: [
-      { key: 'upper', title: `${i18n('Haute')} : `, type: 'line' },
-      { key: 'middle', title: `${i18n('Médiane')} : `, type: 'line' },
-      { key: 'lower', title: `${i18n('Basse')} : `, type: 'line' },
+      { key: 'upper', title: `Upper: `, type: 'line' },
+      { key: 'middle', title: `Middle: `, type: 'line' },
+      { key: 'lower', title: `Lower: `, type: 'line' },
     ],
     calc: (dataList, indicator) => donchianChannel(dataList, indicator.calcParams[0]!),
   });
@@ -594,7 +594,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'D·PH',
     calcParams: [...CATALOG.DISTHIGH.defaults],
     precision: 1,
-    figures: [{ key: 'dist', title: '% : ', type: 'line' }],
+    figures: [{ key: 'dist', title: '%: ', type: 'line' }],
     calc: (dataList, indicator) => distanceFromHigh(dataList, indicator.calcParams[0]!),
   });
 
@@ -604,7 +604,7 @@ export function registerCustomIndicators(t: Tokens): void {
     shortName: 'CMF',
     calcParams: [...CATALOG.CMF.defaults],
     precision: 3,
-    figures: [{ key: 'cmf', title: 'CMF : ', type: 'line' }],
+    figures: [{ key: 'cmf', title: 'CMF: ', type: 'line' }],
     calc: (dataList, indicator) => chaikinMoneyFlow(dataList, indicator.calcParams[0]!),
   });
 
@@ -619,7 +619,7 @@ export function registerCustomIndicators(t: Tokens): void {
     figures: [
       {
         key: 'sar',
-        title: 'SAR : ',
+        title: 'SAR: ',
         type: 'circle',
         styles: ({ indicator, defaultStyles }) => ({ color: indicator.styles?.circles?.[0]?.upColor ?? defaultStyles!.circles[0]!.upColor }),
       },
@@ -634,7 +634,7 @@ export function registerCustomIndicators(t: Tokens): void {
   // right edge, the value area stronger than the rest, the point of control solid in its own colour.
   registerIndicator<Record<string, never>, number>({
     name: 'VRVP',
-    shortName: i18n('Volume profile'),
+    shortName: 'Volume profile',
     series: 'price',
     calcParams: [...CATALOG.VRVP.defaults],
     figures: [],
@@ -675,9 +675,9 @@ export function registerCustomIndicators(t: Tokens): void {
     calcParams: [...CATALOG.BOLL.defaults],
     precision: 2,
     figures: [
-      { key: 'up', title: `${i18n('Haute')} : `, type: 'line' },
-      { key: 'mid', title: `${i18n('Médiane')} : `, type: 'line' },
-      { key: 'dn', title: `${i18n('Basse')} : `, type: 'line' },
+      { key: 'up', title: `Upper: `, type: 'line' },
+      { key: 'mid', title: `Middle: `, type: 'line' },
+      { key: 'dn', title: `Lower: `, type: 'line' },
     ],
     calc: (dataList, indicator) => {
       const [length, deviations] = indicator.calcParams as [number, number];
@@ -706,7 +706,7 @@ export function registerCustomIndicators(t: Tokens): void {
   // Williams fractals as TradingView draws them: a diamond above each fractal high, one below each fractal low.
   registerIndicator<{ high?: number; low?: number }, number>({
     name: 'FRACTALS',
-    shortName: i18n('Fractales'),
+    shortName: 'Fractals',
     series: 'price',
     calcParams: [...CATALOG.FRACTALS.defaults],
     figures: [],
@@ -743,7 +743,7 @@ export function registerCustomIndicators(t: Tokens): void {
   // than squashing them (as the account's lines do); the labels on the lines say the values.
   registerIndicator<PeriodOpens>({
     name: 'DWMYO',
-    shortName: i18n('Ouvertures'),
+    shortName: 'Opens',
     series: 'price',
     precision: 2,
     figures: [],

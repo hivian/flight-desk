@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Cross, Menu, NameDialog } from '../ui.tsx';
@@ -22,10 +22,10 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
     <>
       <Menu
         id={menu}
-        label={t('Modèles')}
+        label="Templates"
         button={
           <>
-            {t('Modèle')}
+            Template
             <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
               <path d="M2 4l3 3 3-3" />
             </svg>
@@ -34,10 +34,10 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
       >
         <div className="grid w-60 gap-0.5">
           <button type="button" popoverTarget={menu} popoverTargetAction="hide" onClick={() => setNaming(true)} className={itemClass}>
-            {t('Enregistrer sous…')}
+            Save as…
           </button>
           <button type="button" popoverTarget={menu} popoverTargetAction="hide" onClick={onDefault} className={itemClass}>
-            {t('Valeurs par défaut')}
+            Defaults
           </button>
           {templates.length > 0 && <span className="my-1 h-px bg-rule" aria-hidden="true" />}
           {templates.map((template) => (
@@ -53,8 +53,8 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
               </button>
               <button
                 type="button"
-                aria-label={t('Supprimer le modèle {name}', { name: template.name })}
-                title={t('Supprimer le modèle')}
+                aria-label={t('Delete template {name}', { name: template.name })}
+                title="Delete template"
                 onClick={() => onRemove(template.name)}
                 className="mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 hover:text-ink focus-visible:opacity-100"
               >
@@ -69,9 +69,9 @@ export function ToolTemplateMenu<S>({ templates, onApply, onDefault, onSave, onR
         createPortal(
           <NameDialog
             open
-            title={t('Nouveau modèle')}
+            title="New template"
             initial=""
-            placeholder={t('Fibo court terme, vagues primaires…')}
+            placeholder="Short-term Fibo, primary waves…"
             submit="Enregistrer"
             onClose={() => setNaming(false)}
             existing={templates.map((t) => t.name)}

@@ -61,7 +61,7 @@ describe('the devices that take the desk’s notifications', () => {
     const phone = browser('phone');
     const { id } = (await signUp(phone.input)).json<{ id: string }>();
     expect((await listed()).devices).toEqual([{ id, label: 'iPhone', addedAt: 1_700_000_000_000 }]);
-    expect(phone.read(sent[0]!.body)).toMatchObject({ title: 'Notifications activées', open: { page: 'now' } });
+    expect(phone.read(sent[0]!.body)).toMatchObject({ title: 'Notifications on', open: { page: 'now' } });
     expect(sent[0]!.headers.authorization).toContain(`k=${publicKey}`);
     // What the page reads holds neither the desk's signing key nor the device's address.
     expect(JSON.stringify(await listed())).not.toMatch(/private|apple/);
@@ -84,7 +84,7 @@ describe('the devices that take the desk’s notifications', () => {
     expect(sent).toEqual([]);
     expect(existsSync(file)).toBe(false);
     service.status = 403;
-    expect((await signUp(input)).json().error).toBe('Notification non envoyée : le service de notifications a répondu 403');
+    expect((await signUp(input)).json().error).toBe('Notification not sent: the notification service answered 403');
     expect((await listed()).devices).toEqual([]);
   });
 
@@ -104,17 +104,17 @@ describe('the devices that take the desk’s notifications', () => {
     await vi.advanceTimersByTimeAsync(3_000);
     expect(sent.map(({ url }) => url.split('/').at(-1))).toEqual(['phone', 'mac', 'phone', 'mac']);
     const first = phone.read(sent[0]!.body);
-    expect(first).toMatchObject({ title: 'NVDA : stop exécuté', open: { page: 'trades', symbol: 'NVDA' } });
+    expect(first).toMatchObject({ title: 'NVDA: stop filled', open: { page: 'trades', symbol: 'NVDA' } });
     // 25 at 117.20 and 15 at 117.40: 117.275 on average.
-    expect(first.body.replace(/\s/g, ' ')).toBe('40 actions à 117,28 $US.');
-    expect(mac.read(sent[3]!.body).title).toBe('AAPL : entrée exécutée');
+    expect(first.body.replace(/\s/g, ' ')).toBe('40 shares at $117.28.');
+    expect(mac.read(sent[3]!.body).title).toBe('AAPL: entry filled');
 
     sent.length = 0;
     const sim = follow('sim');
-    sim(STREAM_EVENT.alert, { key: 'margin-low', message: '**Réserve de marge basse**\n12 %, sous ton minimum de 20 %.', at: 1 });
+    sim(STREAM_EVENT.alert, { key: 'margin-low', message: '**Low margin cushion**\n12%, under your minimum of 20%.', at: 1 });
     sim(STREAM_EVENT.note, { id: 1, kind: 'signal', body: `## NVDA\n${'x'.repeat(900)}`, writtenAt: 1, symbol: 'NVDA' });
-    expect(phone.read(sent[0]!.body)).toMatchObject({ title: 'Réserve de marge basse (Simulation)', body: '12 %, sous ton minimum de 20 %.', open: { page: 'now' } });
-    expect(phone.read(sent[2]!.body)).toMatchObject({ title: 'Hermes : Signal du jour sur NVDA', body: 'NVDA', open: { page: 'journal', note: { kind: 'signal', symbol: 'NVDA' } } });
+    expect(phone.read(sent[0]!.body)).toMatchObject({ title: 'Low margin cushion (Simulation)', body: '12%, under your minimum of 20%.', open: { page: 'now' } });
+    expect(phone.read(sent[2]!.body)).toMatchObject({ title: 'Hermes: Daily signal on NVDA', body: 'NVDA', open: { page: 'journal', note: { kind: 'signal', symbol: 'NVDA' } } });
   });
 
   it('sends the kinds the trader wants there alone, as he changes his mind', async () => {
@@ -127,25 +127,25 @@ describe('the devices that take the desk’s notifications', () => {
     const push = follow('live', (kind) => wanted.has(kind));
     const events = () => {
       push(STREAM_EVENT.fill, fill());
-      push(STREAM_EVENT.alert, { key: 'day-loss:1', message: '**Perte du jour atteinte**\n3 %.', at: 1 });
-      push(STREAM_EVENT.alert, { key: 'earnings:NVDA:2026-12-24', message: '**NVDA : résultats demain**\n25 actions.', at: 1 });
+      push(STREAM_EVENT.alert, { key: 'day-loss:1', message: '**Day loss reached**\n3%.', at: 1 });
+      push(STREAM_EVENT.alert, { key: 'earnings:NVDA:2026-12-24', message: '**NVDA: earnings tomorrow**\n25 shares.', at: 1 });
       push(STREAM_EVENT.note, { id: 1, kind: 'signal', body: 'NVDA', writtenAt: 1, symbol: 'NVDA' });
       return vi.advanceTimersByTimeAsync(3_000);
     };
     await events();
-    expect(sent.map(({ body }) => phone.read(body).title)).toEqual(['Perte du jour atteinte']);
+    expect(sent.map(({ body }) => phone.read(body).title)).toEqual(['Day loss reached']);
     wanted.clear();
     wanted.add('fill').add('signal');
     sent.length = 0;
     await events();
-    expect(sent.map(({ body }) => phone.read(body).title).sort()).toEqual(['Hermes : Signal du jour sur NVDA', 'NVDA : stop exécuté']);
+    expect(sent.map(({ body }) => phone.read(body).title).sort()).toEqual(['Hermes: Daily signal on NVDA', 'NVDA: stop filled']);
   });
 
   it('forgets a device its service no longer knows, and says any other failure to the log alone', async () => {
     const { service, warn, signUp, listed, follow } = desk();
     await signUp(browser('phone').input);
     const push = follow('live');
-    const note = { id: 1, kind: 'weekly', body: 'Revue.', writtenAt: 1, symbol: null };
+    const note = { id: 1, kind: 'weekly', body: 'Review.', writtenAt: 1, symbol: null };
     service.status = 500;
     push(STREAM_EVENT.note, note);
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));

@@ -1,4 +1,4 @@
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { SECOND_MS } from '../../../shared/time.ts';
 import { createHmac } from 'node:crypto';
 import type { Alert } from './alerts.ts';
@@ -26,7 +26,7 @@ export function hermesNotifier({ url, secret }: { url: string; secret: string },
       body,
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
-    if (!response.ok) throw new Error(t('Hermes a répondu {status}.', { status: response.status }));
+    if (!response.ok) throw new Error(t('Hermes answered {status}.', { status: response.status }));
     return ((await response.json().catch(() => null)) as { delivery_id?: string } | null)?.delivery_id ?? null;
   };
 }

@@ -29,17 +29,17 @@ const all = { amount: true, r: true };
 describe('the trade picture', () => {
   it("shows the price's move the trade's way, the result and the R only when asked", () => {
     const shown = cardFigures(trade(), 'EUR', all)!;
-    expect(shown).toMatchObject({ symbol: 'ANT', side: 'LONG', gain: true, entry: '89,31', exit: '99,52' });
+    expect(shown).toMatchObject({ symbol: 'ANT', side: 'LONG', gain: true, entry: '89.31', exit: '99.52' });
     expect(shown).not.toHaveProperty('duration');
-    expect(shown.move.replace(/\s/g, ' ')).toBe('+11,43 %');
+    expect(shown.move.replace(/\s/g, ' ')).toBe('+11.43%');
     // In the desk's money format: whole units.
-    expect(shown.amount!.replace(/\s/g, ' ')).toBe('+351 €');
-    expect(shown.r).toBe('+5,8 R');
+    expect(shown.amount!.replace(/\s/g, ' ')).toBe('+€351');
+    expect(shown.r).toBe('+5.8 R');
     expect(cardFigures(trade(), 'EUR', { amount: false, r: false })).toMatchObject({ amount: null, r: null });
     // A short that rose lost: the move is said against it.
     const short = cardFigures(trade({ side: 'SHORT', entryPrice: 100, exitPrice: 104, pnl: -160, r: -1 }), 'EUR', { amount: false, r: true })!;
     expect(short.gain).toBe(false);
-    expect(short.move.replace(/\s/g, ' ')).toBe('-4 %');
+    expect(short.move.replace(/\s/g, ' ')).toBe('-4%');
   });
 
   it('makes none for a trade still open or without its entry, and names the file after the stock, the side and the day', () => {
@@ -61,18 +61,18 @@ describe('the trade picture', () => {
   it('counts a flat exit as a gain, and a short that fell as one', () => {
     const flat = cardFigures(trade({ exitPrice: 89.31 }), 'EUR', all)!;
     expect(flat.gain).toBe(true);
-    expect(flat.move.replace(/\s/g, ' ')).toBe('0 %');
+    expect(flat.move.replace(/\s/g, ' ')).toBe('0%');
     const short = cardFigures(trade({ side: 'SHORT', entryPrice: 100, exitPrice: 90 }), 'USD', all)!;
     expect(short.gain).toBe(true);
-    expect(short.move.replace(/\s/g, ' ')).toBe('+10 %');
+    expect(short.move.replace(/\s/g, ' ')).toBe('+10%');
   });
 
   it("writes the result in the account's currency and the day in words", () => {
     const shown = cardFigures(trade(), 'USD', all)!;
-    expect(shown.amount!.replace(/\s/g, ' ')).toBe('+351 $US');
-    expect(shown.closed).toBe('20 novembre 2026');
+    expect(shown.amount!.replace(/\s/g, ' ')).toBe('+$351');
+    expect(shown.closed).toBe('November 20, 2026');
     // A loss under half a unit rounds to zero, and zero bears no sign.
-    expect(cardFigures(trade({ pnl: -0.4 }), 'EUR', all)!.amount!.replace(/\s/g, ' ')).toBe('0 €');
+    expect(cardFigures(trade({ pnl: -0.4 }), 'EUR', all)!.amount!.replace(/\s/g, ' ')).toBe('€0');
   });
 
   it('names a short, a trade still open after its opening day, and keeps only safe characters of the symbol', () => {
@@ -120,7 +120,7 @@ class FakePath2D {
 }
 
 const figures = (patch: Partial<CardFigures> = {}): CardFigures => ({
-  symbol: 'ANT', side: 'LONG', gain: true, move: '+11,43 %', amount: '+351 €', r: '+5,8 R', entry: '89,31', exit: '99,52', closed: '20 novembre 2026', ...patch,
+  symbol: 'ANT', side: 'LONG', gain: true, move: '+11.43%', amount: '+€351', r: '+5.8 R', entry: '89.31', exit: '99.52', closed: 'November 20, 2026', ...patch,
 });
 const texts = (calls: Call[]) => calls.filter((c) => c.name === 'fillText').map((c) => c.args[0] as string);
 // The colour the text was lit in: the last fillStyle set before it was written.
@@ -175,63 +175,63 @@ describe('drawCard', () => {
   it('writes the name, the side, the stock, the move, every readout and the day', async () => {
     stub((canvas) => fakeContext(canvas, calls));
     await drawCard(figures());
-    expect(texts(calls)).toEqual(['FLIGHT DESK', 'LONG', 'ANT', '+11,43 %', 'RISQUE', '+5,8 R', 'RÉSULTAT', '+351 €', 'ENTRÉE', '89,31', 'SORTIE', '99,52', 'Variation du cours ; résultat net des frais.', '20 novembre 2026']);
+    expect(texts(calls)).toEqual(['FLIGHT DESK', 'LONG', 'ANT', '+11.43%', 'RISK', '+5.8 R', 'RESULT', '+€351', 'ENTRY', '89.31', 'EXIT', '99.52', 'Price move; result net of fees.', 'November 20, 2026']);
   });
 
   it('leaves out the R and the result not shown, and says the move is before fees', async () => {
     stub((canvas) => fakeContext(canvas, calls));
     await drawCard(figures({ amount: null, r: null }));
     const written = texts(calls);
-    expect(written).not.toContain('RISQUE');
-    expect(written).not.toContain('RÉSULTAT');
-    expect(written).toContain('Variation du cours, hors frais.');
-    expect(written).not.toContain('Variation du cours ; résultat net des frais.');
+    expect(written).not.toContain('RISK');
+    expect(written).not.toContain('RESULT');
+    expect(written).toContain('Price move, before fees.');
+    expect(written).not.toContain('Price move; result net of fees.');
   });
 
   it('shares the width between the readouts in equal columns, however many there are', async () => {
     stub((canvas) => fakeContext(canvas, calls));
     await drawCard(figures());
     // Four readouts over 1 030 px from x = 84: the entry is third.
-    expect(xOf(calls, 'ENTRÉE')).toBe(84 + 2 * 257.5);
-    expect(xOf(calls, 'SORTIE')).toBe(84 + 3 * 257.5);
+    expect(xOf(calls, 'ENTRY')).toBe(84 + 2 * 257.5);
+    expect(xOf(calls, 'EXIT')).toBe(84 + 3 * 257.5);
     calls.length = 0;
     await drawCard(figures({ amount: null, r: null }));
-    expect(xOf(calls, 'ENTRÉE')).toBe(84);
-    expect(xOf(calls, 'SORTIE')).toBe(84 + 515);
+    expect(xOf(calls, 'ENTRY')).toBe(84);
+    expect(xOf(calls, 'EXIT')).toBe(84 + 515);
     calls.length = 0;
     await drawCard(figures({ amount: null }));
-    expect(xOf(calls, 'RISQUE')).toBe(84);
-    expect(xOf(calls, 'ENTRÉE')).toBe(84 + 1030 / 3);
+    expect(xOf(calls, 'RISK')).toBe(84);
+    expect(xOf(calls, 'ENTRY')).toBe(84 + 1030 / 3);
   });
 
   it('lights a gain green and a loss red, the result with the move', async () => {
     stub((canvas) => fakeContext(canvas, calls));
     await drawCard(figures());
-    expect(inkOf(calls, '+11,43 %')).toBe(GREEN);
-    expect(inkOf(calls, '+351 €')).toBe(GREEN);
+    expect(inkOf(calls, '+11.43%')).toBe(GREEN);
+    expect(inkOf(calls, '+€351')).toBe(GREEN);
     calls.length = 0;
-    await drawCard(figures({ gain: false, move: '-4 %', amount: '-160 €' }));
-    expect(inkOf(calls, '-4 %')).toBe(RED);
-    expect(inkOf(calls, '-160 €')).toBe(RED);
+    await drawCard(figures({ gain: false, move: '-4%', amount: '-€160' }));
+    expect(inkOf(calls, '-4%')).toBe(RED);
+    expect(inkOf(calls, '-€160')).toBe(RED);
   });
 
   it("lights the side's lamp by the side alone: a short that gained is red on the lamp, green on the move", async () => {
     stub((canvas) => fakeContext(canvas, calls));
     await drawCard(figures({ side: 'SHORT', gain: true }));
     expect(inkOf(calls, 'SHORT')).toBe(RED);
-    expect(inkOf(calls, '+11,43 %')).toBe(GREEN);
+    expect(inkOf(calls, '+11.43%')).toBe(GREEN);
     calls.length = 0;
-    await drawCard(figures({ side: 'LONG', gain: false, move: '-4 %' }));
+    await drawCard(figures({ side: 'LONG', gain: false, move: '-4%' }));
     expect(inkOf(calls, 'LONG')).toBe(GREEN);
-    expect(inkOf(calls, '-4 %')).toBe(RED);
+    expect(inkOf(calls, '-4%')).toBe(RED);
   });
 
   it('keeps the entry and the exit in the engraved ink, not the lamp’s', async () => {
     stub((canvas) => fakeContext(canvas, calls));
     await drawCard(figures());
-    expect(inkOf(calls, '89,31')).toBe('#b9bfbf');
-    expect(inkOf(calls, '99,52')).toBe('#b9bfbf');
-    expect(inkOf(calls, '+5,8 R')).toBe('#e8e9e4');
+    expect(inkOf(calls, '89.31')).toBe('#b9bfbf');
+    expect(inkOf(calls, '99.52')).toBe('#b9bfbf');
+    expect(inkOf(calls, '+5.8 R')).toBe('#e8e9e4');
   });
 
   it('writes the day right-aligned at the display’s edge, then goes back to the left', async () => {
@@ -239,7 +239,7 @@ describe('drawCard', () => {
     await drawCard(figures());
     const aligns = calls.filter((c) => c.name === 'set textAlign').map((c) => c.args[0]);
     expect(aligns).toEqual(['right', 'left']);
-    expect(xOf(calls, '20 novembre 2026')).toBe(46 + 1108 - 40);
+    expect(xOf(calls, 'November 20, 2026')).toBe(46 + 1108 - 40);
   });
 
   it('draws the price line on the card alone when the tape’s own layer has no context', async () => {

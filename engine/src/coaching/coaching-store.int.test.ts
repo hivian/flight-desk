@@ -40,7 +40,7 @@ describe("Hermes' notes", () => {
       [10, 'note', 'Signal du jour, 17 décembre 2026 : CRM — un rapport battu.', 400, 'CRM'],
       [11, 'note', '**Daily signal, December 18, 2026:** nothing passes the filter today.', 500, null],
       [12, 'note', 'Observation period review, November 13 to December 13, 2026', 600, null],
-      [13, 'note', 'SYM — position longue, ouverte jeudi.', 700, 'SYM'],
+      [13, 'note', 'SYM — long position, opened on Thursday.', 700, 'SYM'],
       [14, 'conversation', 'BTC.USD, 1W : neutre.', 800, 'BTC.USD'],
     ];
     for (const row of rows) insert.run(...row);
@@ -66,8 +66,8 @@ describe("Hermes' notes", () => {
   it('keeps a signal and a review as such, and refuses a kind it does not know', () => {
     const db = openDatabase(':memory:');
     const coaching = createCoachingStore(db);
-    coaching.recordNote('review', 'Bilan de la période d’observation.', 1);
-    coaching.recordNote('signal', 'Signal du jour : SYM.', 2, 'SYM');
+    coaching.recordNote('review', 'Observation period review.', 1);
+    coaching.recordNote('signal', 'Daily signal: SYM.', 2, 'SYM');
     expect(coaching.notes(5).map(({ kind, symbol }) => ({ kind, symbol }))).toEqual([
       { kind: 'signal', symbol: 'SYM' },
       { kind: 'review', symbol: null },
@@ -79,15 +79,15 @@ describe("Hermes' notes", () => {
     const paper = createCoachingStore(openDatabase(':memory:'));
     const live = createCoachingStore(openDatabase(':memory:'));
     expect(paper.read()).toEqual({ seen: 0, unread: 0 });
-    const first = paper.recordNote('signal', 'Signal du jour : SYM.', 1, 'SYM');
-    const second = paper.recordNote('weekly', 'Semaine propre.', 2);
-    live.recordNote('note', 'AIR — position longue.', 3, 'AIR');
+    const first = paper.recordNote('signal', 'Daily signal: SYM.', 1, 'SYM');
+    const second = paper.recordNote('weekly', 'A clean week.', 2);
+    live.recordNote('note', 'AIR — long position.', 3, 'AIR');
     expect(paper.read()).toEqual({ seen: 0, unread: 2 });
     expect(paper.see(first)).toEqual({ seen: first, unread: 1 });
     // A page left on an older list never takes it back, and none reads past the newest note.
     expect(paper.see(0)).toEqual({ seen: first, unread: 1 });
     expect(paper.see(second + 10)).toEqual({ seen: second, unread: 0 });
-    paper.recordNote('conversation', 'BTC.USD : neutre.', 4, 'BTC.USD');
+    paper.recordNote('conversation', 'BTC.USD: neutral.', 4, 'BTC.USD');
     expect(paper.read()).toEqual({ seen: second, unread: 1 });
     expect(live.read()).toEqual({ seen: 0, unread: 1 });
   });

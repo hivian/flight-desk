@@ -57,37 +57,37 @@ describe('orderReadiness', () => {
 
   it('blocks every order while IBKR is disconnected', () => {
     expect(ready({ account: { ...account, connected: false } }).blocker).toBe(
-      'IBKR est déconnecté : envoi impossible tant que la connexion ne revient pas.',
+      'IBKR is disconnected: nothing can be sent until it reconnects.',
     );
   });
 
   it('holds a new trade once the day is lost, the lock on, and says why', () => {
     const lost = { ...account, dayPnl: -800 };
     expect(ready({ account: lost }).blocker).toBeNull();
-    expect(ready({ account: lost, limitConfig: { ...limitConfig, dayLock: true } }).blocker).toMatch(/^Verrou du jour \(perte du jour de 1,6\s%/);
+    expect(ready({ account: lost, limitConfig: { ...limitConfig, dayLock: true } }).blocker).toMatch(/^Day lock \(day loss of 1\.6%/);
   });
 
   it('names the first thing missing, in the order the trader fills the ticket', () => {
-    expect(ready({ plan: null }).blocker).toBe('Pose ton plan sur le graphique.');
-    expect(ready({ plan: { ...plan, stop: 101 } }).blocker).toBe("Le stop doit être sous l'entrée.");
+    expect(ready({ plan: null }).blocker).toBe('Set your plan on the chart.');
+    expect(ready({ plan: { ...plan, stop: 101 } }).blocker).toBe("The stop must be below the entry.");
     expect(ready({ sizing: { ...sizing, riskPct: 0.001 } }).blocker).toBe(
-      'Ce risque ne couvre pas une seule action : augmente-le ou rapproche le stop.',
+      'This risk does not cover a single share: raise it or tighten the stop.',
     );
   });
 
   it('asks for a size on a new order, and measures no limit before there is one', () => {
     const blank = ready({ sizing: { ...sizing, riskPct: 0 } });
-    expect(blank.blocker).toBe('Choisis un risque ou un nombre d’actions.');
+    expect(blank.blocker).toBe('Pick a risk or a number of shares.');
     expect(blank.checks).toEqual([]);
     expect(ready({ sizing: { ...sizing, riskPct: 0, shares: 10 } })).toMatchObject({ blocker: null, exposure: { qty: 10 } });
   });
 
   it('refuses a plan against the shares held: closing is the simple order at the market', () => {
     const long = { ...account, positions: [{ symbol: 'AIR', currency: 'EUR' as const, qty: 20, avgCost: 100, marketPrice: 104, tracked: true }] };
-    expect(ready({ account: long, plan: { side: 'SHORT', entry: 100, stop: 102, target: 94 } }).blocker).toMatch(/Tu détiens 20 AIR : un trade vendeur retournerait la position/);
+    expect(ready({ account: long, plan: { side: 'SHORT', entry: 100, stop: 102, target: 94 } }).blocker).toMatch(/You hold 20 AIR: a short trade would reverse the position/);
     expect(ready({ account: long }).blocker).toBeNull();
     const short = { ...long, positions: [{ ...long.positions[0]!, qty: -20 }] };
-    expect(ready({ account: short }).blocker).toMatch(/à découvert de 20 AIR : un trade acheteur/);
+    expect(ready({ account: short }).blocker).toMatch(/short 20 AIR: a long trade/);
   });
 
   it('only warns of a breach, twice past the limit too, and counts the stock already held', () => {
@@ -112,7 +112,7 @@ describe('simpleOrderReadiness', () => {
 
   it('refuses a quantity that is no whole number of the lots the stock trades by', () => {
     const buy = { symbol: '1810', action: 'BUY' as const, orderType: 'LMT' as const, price: 29, lastPrice: 29.7, lot: 200 };
-    expect(simple({ ...buy, qty: 300 }).blocker).toBe('1810 se traite par lots de 200 actions : la quantité doit en être un multiple.');
+    expect(simple({ ...buy, qty: 300 }).blocker).toBe('1810 trades in lots of 200 shares: the quantity must be a multiple.');
     expect(simple({ ...buy, qty: 400 }).blocker).toBeNull();
   });
 
@@ -120,7 +120,7 @@ describe('simpleOrderReadiness', () => {
     const leg = (id: string, role: 'stop' | 'target', qty: number, bracket: string | null) => ({ id, symbol: 'AIR', action: 'SELL' as const, role, price: 100, qty, ownedByDesk: true, bracket });
     // A bracket's stop and target count once: 20 on the way out already, a limit sale of 10 makes 30 for 20 held.
     const bracketed = { ...holding, orders: [leg('s', 'stop', 20, 'b'), leg('t', 'target', 20, 'b')] };
-    expect(simple({ account: bracketed, orderType: 'LMT', price: 110, qty: 10 }).blocker).toMatch(/vend déjà 20 actions : en vendre 10 de plus dépasserait les 20 détenues/);
+    expect(simple({ account: bracketed, orderType: 'LMT', price: 110, qty: 10 }).blocker).toMatch(/already sells 20 shares: selling 10 more would exceed the 20 you hold/);
     // A lone stop on part of the position leaves room for the rest.
     expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 5, null)] }, orderType: 'MKT', price: null, qty: 15 }).blocker).toBeNull();
     // The engine's own cases pass: a market order for the whole position (the exits cancelled first), a target added to
@@ -131,48 +131,48 @@ describe('simpleOrderReadiness', () => {
     expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 20, null)] }, orderType: 'LMT', price: 110, qty: 10 }).blocker).toBeNull();
     expect(simple({ account: { ...holding, orders: [leg('t', 'target', 10, null)] }, orderType: 'STP', price: 99, qty: 20 }).blocker).toBeNull();
     // A stop limit wants its limit, on the side the order fills.
-    expect(simple({ orderType: 'STPLMT', price: 99, limitPrice: null, qty: 20 }).blocker).toBe('Entre la limite du stop limite.');
-    expect(simple({ orderType: 'STPLMT', price: 99, limitPrice: 99.5, qty: 20 }).blocker).toMatch(/sous le stop pour une vente/);
+    expect(simple({ orderType: 'STPLMT', price: 99, limitPrice: null, qty: 20 }).blocker).toBe('Enter the stop limit’s limit.');
+    expect(simple({ orderType: 'STPLMT', price: 99, limitPrice: 99.5, qty: 20 }).blocker).toMatch(/below the stop for a sale/);
     expect(simple({ orderType: 'STPLMT', price: 99, limitPrice: 98.5, qty: 20 }).blocker).toBeNull();
     const tranches = { ...holding, orders: [leg('s1', 'stop', 10, 'p'), leg('t1', 'target', 10, 'p'), leg('s2', 'stop', 10, null)] };
     expect(simple({ account: tranches, orderType: 'LMT', price: 110, qty: 10 }).blocker).toBeNull();
-    expect(simple({ account: tranches, orderType: 'LMT', price: 110, qty: 15 }).blocker).toMatch(/vend déjà 20 actions : en vendre 15 de plus dépasserait les 20 détenues/);
+    expect(simple({ account: tranches, orderType: 'LMT', price: 110, qty: 15 }).blocker).toMatch(/already sells 20 shares: selling 15 more would exceed the 20 you hold/);
     // A stop left alone by its bracket (its target cancelled) is a lone exit too.
     expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 20, 'b')] }, orderType: 'LMT', price: 110 }).blocker).toBeNull();
-    expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 20, null)] }, orderType: 'STP', price: 99 }).blocker).toMatch(/vente à découvert/);
+    expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 20, null)] }, orderType: 'STP', price: 99 }).blocker).toMatch(/short sale/);
   });
 
   it("says IBKR's rules on a cryptocurrency: no stop order, no legs, a market buy for an amount", () => {
     const btc = (overrides: Partial<Parameters<typeof simpleOrderReadiness>[0]> = {}) =>
       simpleOrderReadiness({ symbol: 'BTC.USD', account: holding, action: 'BUY', orderType: 'MKT', price: null, qty: 0.001, legs: none, lastPrice: 95_000, cashQty: 95, ...overrides });
     expect(btc().blocker).toBeNull();
-    expect(btc({ orderType: 'STP', price: 90_000 }).blocker).toMatch(/pas de stop sur une cryptomonnaie/);
-    expect(btc({ orderType: 'LMT', price: 90_000, legs: { stop: 80_000, target: null } }).blocker).toMatch(/ni stop ni objectif/);
-    expect(btc({ cashQty: null, qty: null }).blocker).toMatch(/pour un montant/);
+    expect(btc({ orderType: 'STP', price: 90_000 }).blocker).toMatch(/IBKR takes no stop order on a cryptocurrency: market or limit only\./);
+    expect(btc({ orderType: 'LMT', price: 90_000, legs: { stop: 80_000, target: null } }).blocker).toMatch(/no attached stop or target/);
+    expect(btc({ cashQty: null, qty: null }).blocker).toMatch(/for an amount/);
     expect(btc({ action: 'SELL', cashQty: null, qty: 0.0005 }).blocker).toBeNull();
   });
 
   it('lets a stop under the price close the long, and names what is missing first', () => {
     expect(simple()).toMatchObject({ closes: true, blocker: null });
-    expect(simple({ price: null }).blocker).toBe("Pas encore de cours : entre le prix de l'ordre.");
-    expect(simple({ qty: null }).blocker).toBe("Entre le nombre d'actions.");
-    expect(simple({ orderType: 'MKT', price: null, lastPrice: null }).blocker).toBe('Pas encore de cours : un ordre au marché partirait à l’aveugle.');
-    expect(simple({ account: { ...holding, connected: false } }).blocker).toMatch(/déconnecté/);
+    expect(simple({ price: null }).blocker).toBe("No price yet: enter the order price.");
+    expect(simple({ qty: null }).blocker).toBe("Enter the number of shares.");
+    expect(simple({ orderType: 'MKT', price: null, lastPrice: null }).blocker).toBe('No price yet: a market order would go in blind.');
+    expect(simple({ account: { ...holding, connected: false } }).blocker).toMatch(/disconnected/);
   });
 
   it('refuses an exit the market would fill at once, and a stop entry past the price', () => {
-    expect(simple({ price: 105 }).blocker).toMatch(/Ce stop se déclencherait tout de suite/);
-    expect(simple({ orderType: 'LMT', price: 103 }).blocker).toMatch(/objectif s'exécuterait tout de suite/);
+    expect(simple({ price: 105 }).blocker).toMatch(/This stop would trigger at once/);
+    expect(simple({ orderType: 'LMT', price: 103 }).blocker).toMatch(/target would fill at once/);
     expect(simple({ orderType: 'LMT', price: 106 }).blocker).toBeNull();
     // Past the position, the order opens a short: a sell stop above the price is then an entry past it.
     expect(simple({ qty: 30, price: 105 })).toMatchObject({ closes: false });
-    expect(simple({ qty: 30, price: 105 }).blocker).toMatch(/Une vente stop au-dessus du cours partirait tout de suite/);
+    expect(simple({ qty: 30, price: 105 }).blocker).toMatch(/A sell stop above the price would fill at market right away, the price is at .*\./);
   });
 
   it('keeps the attached legs on the right side of the fill, and drops them on an exit', () => {
     const legs = { stop: 98, target: 110 };
     expect(simple({ account, action: 'BUY', orderType: 'MKT', price: null, legs })).toMatchObject({ closes: false, stop: 98, target: 110, blocker: null });
-    expect(simple({ account, action: 'BUY', orderType: 'MKT', price: null, legs: { stop: 105, target: null } }).blocker).toBe("Le stop doit être sous l'entrée.");
+    expect(simple({ account, action: 'BUY', orderType: 'MKT', price: null, legs: { stop: 105, target: null } }).blocker).toBe("The stop must be below the entry.");
     expect(simple({ legs })).toMatchObject({ closes: true, stop: null, target: null, blocker: null });
   });
 });

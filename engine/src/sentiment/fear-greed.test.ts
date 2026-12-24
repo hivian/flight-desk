@@ -26,7 +26,7 @@ describe('the crypto Fear & Greed Index', () => {
     try {
       expect(await createFearGreed()()).toEqual([{ time: DAY, value: 30 }]);
       vi.stubGlobal('fetch', async () => new Response('', { status: 503 }));
-      await expect(createFearGreed()()).rejects.toThrow('alternative.me répond 503.');
+      await expect(createFearGreed()()).rejects.toThrow('alternative.me answers 503.');
     } finally {
       vi.unstubAllGlobals();
     }

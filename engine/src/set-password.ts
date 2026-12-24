@@ -9,7 +9,7 @@ const password = readFileSync(0, 'utf8').replace(/\r?\n$/, '');
 const { authPath } = readEngineConfig(process.env);
 try {
   setDeskPassword(authPath, password);
-  console.log(`Mot de passe du poste enregistré (${authPath}). Les sessions ouvertes restent valides jusqu'à leur expiration.`);
+  console.log(`Desk password saved (${authPath}). Open sessions stay valid until they expire.`);
 } catch (failure) {
   console.error(messageOf(failure));
   process.exit(1);

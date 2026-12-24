@@ -3,7 +3,6 @@ import { Drawing, DrawingsQuery } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { INVALID_REQUEST, parsed } from '../http.ts';
 import type { createDrawingStore } from './drawing-store.ts';
-import { t } from '../../../shared/i18n.ts';
 
 // The chart's drawings, kept by stock: they come back after a reload and on the phone.
 export function registerDrawingRoutes(app: FastifyInstance, { drawings, now }: { drawings: ReturnType<typeof createDrawingStore>; now: () => number }): void {
@@ -16,7 +15,7 @@ export function registerDrawingRoutes(app: FastifyInstance, { drawings, now }: {
   app.put<{ Params: { id: string } }>(`${API.drawings}/:id`, async (request, reply) => {
     const body = parsed(Drawing, request.body, reply);
     if (!body) return reply;
-    if (body.id !== request.params.id) return reply.code(400).send({ error: t(INVALID_REQUEST) });
+    if (body.id !== request.params.id) return reply.code(400).send({ error: INVALID_REQUEST });
     drawings.save(body, now());
     return reply.code(204).send();
   });

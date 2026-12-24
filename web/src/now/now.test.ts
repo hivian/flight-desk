@@ -35,7 +35,7 @@ describe('now', () => {
     expect(foreign!.pnl).toBeNaN();
   });
 
-  it('says a level within 1 % of the price, one already past too, the stop before the target', () => {
+  it('says a level within 1% of the price, one already past too, the stop before the target', () => {
     const near = (price: number, levels: WorkingOrder[], qty = 20) => nearLevel(read([position({ marketPrice: price, qty })], levels)[0]!);
     const target = order({ role: 'target', price: 194 });
     expect(near(187, [order({}), target])).toBeNull();

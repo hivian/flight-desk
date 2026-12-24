@@ -5,7 +5,7 @@ import { API } from '../../../shared/api.ts';
 import { parsed } from '../http.ts';
 import type { createDrawingSetStore } from './drawing-set-store.ts';
 import type { createDrawingStore } from './drawing-store.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 // Where a drawing stands: its tool, its pane and its points, to the cent, whatever its look.
 const placeOf = (drawing: Drawing) =>
@@ -22,7 +22,7 @@ export function registerDrawingSetRoutes(app: FastifyInstance, { drawings, drawi
     const body = parsed(DrawingSetInput, request.body, reply);
     if (!body) return reply;
     const saved = drawings.forSymbol(body.symbol);
-    if (saved.length === 0) return reply.code(409).send({ error: t('Aucun tracé sur {symbol} à enregistrer.', { symbol: body.symbol }) });
+    if (saved.length === 0) return reply.code(409).send({ error: t('No drawing on {symbol} to save.', { symbol: body.symbol }) });
     return reply.code(201).send(drawingSets.save({ id: randomUUID(), name: body.name, symbol: body.symbol, lastPrice: body.lastPrice, drawings: saved }, now()));
   });
 
@@ -34,7 +34,7 @@ export function registerDrawingSetRoutes(app: FastifyInstance, { drawings, drawi
     const body = parsed(DrawingSetApply, request.body, reply);
     if (!body) return reply;
     const found = drawingSets.drawingsOf(request.params.id);
-    if (!found) return reply.code(404).send({ error: t('Ce jeu de tracés n’existe plus.') });
+    if (!found) return reply.code(404).send({ error: 'This drawing set no longer exists.' });
     const at = now();
     // One set at a time on a stock: the drawings the set before left go away, the trader's own stay. A drawing a set
     // left before the sets were marked is known by its place: the same tool at the same points as a drawing of a set

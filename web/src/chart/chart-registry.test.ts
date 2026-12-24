@@ -8,7 +8,7 @@ import type { Tokens } from '../tokens.ts';
 // user agent and a width by the letter for its text measure.
 const recorded = vi.hoisted(() => {
   (globalThis as { window?: unknown }).window ??= { navigator: { userAgent: 'node' } };
-  return { indicators: new Map<string, IndicatorTemplate>(), locales: [] as [string, Record<string, string>][], figures: [] as { name: string; draw: Function; checkEventOn: Function }[] };
+  return { indicators: new Map<string, IndicatorTemplate>(), figures: [] as { name: string; draw: Function; checkEventOn: Function }[] };
 });
 vi.mock('klinecharts', async (importOriginal) => {
   const real = await importOriginal<typeof KLineCharts>();
@@ -33,14 +33,13 @@ vi.mock('klinecharts', async (importOriginal) => {
   return {
     ...real,
     registerIndicator: (template: IndicatorTemplate) => recorded.indicators.set(template.name, template),
-    registerLocale: (locale: string, words: Record<string, string>) => recorded.locales.push([locale, words]),
     registerFigure: (figure: { name: string; draw: Function; checkEventOn: Function }) => recorded.figures.push(figure),
     getFigureClass: () => Rect,
     utils: { ...real.utils, calcTextWidth: (text: string) => text.length * 6 },
   };
 });
 const { registerVolumeBars, volumeBarsLegend, VOLUME_BARS_CANDLES } = await import('./volume-bars.ts');
-const { chartOptions, priceAxisWidth, registerFrenchLocale, TAG_TICK, tagHeight, tagWidth } = await import('./theme.ts');
+const { chartOptions, priceAxisWidth, TAG_TICK, tagHeight, tagWidth } = await import('./theme.ts');
 const { registerThinRects } = await import('./thin-rects.ts');
 const { registerCustomIndicators, HLC_BAND } = await import('./custom-indicators.ts');
 
@@ -56,7 +55,7 @@ describe('volume bars', () => {
     expect(volumeBarsLegend(undefined, '1 M', tokens, palette)).toHaveLength(1);
     const [mark, ratio] = volumeBarsLegend({ volume: 1, kind: 'high', up: true, relative: 2.4 }, '1 M', tokens, palette);
     expect((mark!.value as { text: string }).text).toBe('1 M');
-    expect((ratio!.value as { text: string }).text).toMatch(/×2,4/);
+    expect((ratio!.value as { text: string }).text).toMatch(/×2\.4/);
   });
 
   it('colours each bar by its class, a low one dimmed, and none when its pane is folded', async () => {
@@ -118,23 +117,21 @@ describe('volume bars', () => {
 });
 
 describe('chart theme', () => {
-  it('speaks French on the chart, and writes its dates by the axis or the crosshair', () => {
-    registerFrenchLocale();
-    expect(recorded.locales[0]![1]).toMatchObject({ open: 'O ', low: 'B ', day: 'j' });
+  it('writes its dates by the axis or the crosshair', () => {
     const options = chartOptions(tokens);
-    expect(options.locale).toBe('fr-FR');
+    expect(options.locale).toBe('en-US');
     expect(options.styles.grid).toEqual({ show: false });
     const at = Date.UTC(2026, 10, 13, 14, 30);
     expect(options.formatter.formatDate({ timestamp: at, template: 'YYYY-MM-DD HH:mm', type: 'crosshair' })).toMatch(/13/);
     expect(options.formatter.formatDate({ timestamp: at, template: 'YYYY-MM-DD', type: 'tooltip' })).toMatch(/2026/);
     expect(options.formatter.formatDate({ timestamp: at, template: 'YYYY', type: 'xAxis' })).toBe('2026');
-    expect(options.thousandsSeparator.format('1234.5')).toMatch(/1\s234,5/);
+    expect(options.thousandsSeparator.format('1234.5')).toMatch(/1,234\.5/);
   });
 
   it('sizes the price axis for twice the highest price loaded and its tick, none before any bar', () => {
     expect(tagHeight(tokens)).toBeGreaterThan(11);
     // The text's width and a padding on each side.
-    expect(tagWidth('152,00', tokens)).toBeGreaterThan(36);
+    expect(tagWidth('152.00', tokens)).toBeGreaterThan(36);
     expect(priceAxisWidth({ getDataList: () => [{ high: 150 }, { high: 160 }] } as never, (p) => p.toFixed(2), tokens)).toBe(Math.ceil(tagWidth('320.00', tokens)) + TAG_TICK + 8);
     expect(priceAxisWidth({ getDataList: () => [] } as never, String, tokens)).toBeNull();
   });

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { locale, msg, translated } from '../../../shared/i18n.ts';
+import { LOCALE } from '../../../shared/text.ts';
 import { DRAWING_TOOLS, Period, ChartSession, LineStyle, VwapStyle, RectStyle, DRAWING_DASHES } from '../../../shared/schemas.ts';
 import {
   defaultSetting,
@@ -16,16 +16,16 @@ import { ToolTemplates } from './tool-templates.ts';
 import { DEFAULT_LINE, DEFAULT_RECT, DEFAULT_VWAP } from './rect.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 
-export const CANDLE_STYLES = translated({
-  candle_solid: msg('Bougies pleines'),
-  candle_up_stroke: msg('Bougies creuses'),
-  ohlc: msg('Barres OHLC'),
-  area: msg('Ligne'),
-  hlc_area: msg('Zone HLC'),
-} as const);
+export const CANDLE_STYLES = {
+  candle_solid: 'Solid candles',
+  candle_up_stroke: 'Hollow candles',
+  ohlc: 'OHLC bars',
+  area: 'Line',
+  hlc_area: 'HLC area',
+} as const;
 export type CandleStyle = keyof typeof CANDLE_STYLES;
 const CANDLE_STYLE_KEYS = Object.keys(CANDLE_STYLES) as [CandleStyle, ...CandleStyle[]];
-const PRICE_SCALES = translated({ normal: msg('Échelle linéaire'), logarithm: msg('Échelle logarithmique') } as const);
+const PRICE_SCALES = { normal: 'Linear scale', logarithm: 'Logarithmic scale' } as const;
 export type PriceScale = keyof typeof PRICE_SCALES;
 const PRICE_SCALE_KEYS = Object.keys(PRICE_SCALES) as [PriceScale, ...PriceScale[]];
 
@@ -81,7 +81,7 @@ const DrawingPrefs = z.object({
   recent: z.record(z.string(), z.enum(DRAWING_TOOLS)),
   // The Fibonacci tools' levels and look, shared by every drawing of each tool; absent before they were settable.
   fib: FibSettings.catch(DEFAULT_FIB),
-  // The look a new drawing takes, by tool, as saved from a drawing's settings (« Enregistrer par défaut »); read with its
+  // The look a new drawing takes, by tool, as saved from a drawing's settings ("Save as default"); read with its
   // family's reader, a look that no longer fits falls back on the family's below.
   defaults: z.record(z.string(), z.unknown()).catch({}),
   // The family's look for a tool with no default of its own: the last validated in its settings, from before the
@@ -137,7 +137,7 @@ const ChartPrefs = z.object({
   session: ChartSession.catch(DEFAULTS.session),
   indicators: z.array(IndicatorSetting.nullable().catch(null)).catch([]),
   templates: z.array(IndicatorTemplate.nullable().catch(null)).catch([]),
-  // The settings an indicator takes when added, by name, as saved from its settings (« Enregistrer par défaut »);
+  // The settings an indicator takes when added, by name, as saved from its settings ("Save as default");
   // absent before they could be.
   indicatorDefaults: z.record(z.string(), IndicatorSetting.nullable().catch(null)).catch({}),
   drawing: DrawingPrefs.catch(DEFAULTS.drawing),
@@ -156,7 +156,7 @@ export type ChartPrefs = Omit<StoredPrefs, 'indicators' | 'templates' | 'indicat
 
 // A name already taken, whatever its case, replaces that template's indicators and keeps its favourite.
 export function withTemplateSaved(prefs: ChartPrefs, name: string, id: string): ChartPrefs {
-  const taken = prefs.templates.find((t) => t.name.toLocaleLowerCase(locale()) === name.toLocaleLowerCase(locale()));
+  const taken = prefs.templates.find((t) => t.name.toLocaleLowerCase(LOCALE) === name.toLocaleLowerCase(LOCALE));
   const templates = taken
     ? prefs.templates.map((t) => (t === taken ? { ...t, indicators: prefs.indicators, version: VERSION } : t))
     : [...prefs.templates, { id, name, favorite: false, indicators: prefs.indicators, version: VERSION }];

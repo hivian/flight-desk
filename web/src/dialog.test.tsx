@@ -11,21 +11,21 @@ describe('Dialog', () => {
     HTMLElement.prototype.setPointerCapture = capture;
     const onClose = vi.fn();
     render(
-      <Dialog open label="Ordre" onClose={() => undefined} movable modal={false}>
+      <Dialog open label="Order" onClose={() => undefined} movable modal={false}>
         <div data-handle>
-          Barre
+          Bar
           <button type="button" onClick={onClose}>
-            Fermer
+            Close
           </button>
         </div>
       </Dialog>,
     );
-    const close = screen.getByRole('button', { name: 'Fermer', hidden: true });
+    const close = screen.getByRole('button', { name: 'Close', hidden: true });
     fireEvent.pointerDown(close, { button: 0, pointerId: 1 });
     expect(capture).not.toHaveBeenCalled();
     fireEvent.click(close);
     expect(onClose).toHaveBeenCalled();
-    fireEvent.pointerDown(screen.getByText('Barre'), { button: 0, pointerId: 1 });
+    fireEvent.pointerDown(screen.getByText('Bar'), { button: 0, pointerId: 1 });
     expect(capture).toHaveBeenCalledWith(1);
   });
 });

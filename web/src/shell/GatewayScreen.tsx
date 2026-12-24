@@ -2,7 +2,7 @@ import type RFB from '@novnc/novnc';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { API } from '../../../shared/api.ts';
 import { errorText, getJson } from '../api.ts';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { useRetryCountdown } from '../use-engine.ts';
 
 type Status = { kind: 'connecting' } | { kind: 'open' } | { kind: 'failed'; message: string; retryAt?: number };
@@ -20,8 +20,8 @@ const XK = { control: 0xffe3, shift: 0xffe1, meta: 0xffe7, alt: 0xffe9, super: 0
 // The gateway's keyboard is an American one, read by Java once at its start: only these characters reach it, whether
 // typed or pasted (its clipboard turns accents into question marks).
 const TYPABLE = /^[\x20-\x7e]*$/;
-const NOT_TYPABLE = msg('IB Gateway ne reçoit que les lettres sans accent, les chiffres et les symboles du clavier américain.');
-const LOGIN_HINT = msg('« Se connecter » tape tes identifiants dans la fenêtre, à partir de son champ d’identifiant. Tu peux aussi les y taper toi-même. Valide ensuite la notification d’IBKR Mobile.');
+const NOT_TYPABLE = 'IB Gateway only accepts unaccented letters, digits and US keyboard symbols.';
+const LOGIN_HINT = '“Log in” types your login into the window, starting at its username field. You can also type it there yourself. Then approve the IBKR Mobile notification.';
 // X11 keysyms: the printable ASCII characters are their own code.
 const keysymOf = (char: string) => char.codePointAt(0)!;
 
@@ -69,7 +69,7 @@ export const loginKeys = (username: string, password: string): KeyPress[] => [
   [KEY.enter, 'Enter'],
 ];
 // Key by key, a moment apart: sent in one burst, the gateway's Java reads Shift late and a capital arrives in lower case
-// (its first login after a start refused « Unrecognized Username or Password », 18 Nov. 2026).
+// (its first login after a start refused "Unrecognized Username or Password", 18 Nov. 2026).
 const KEY_GAP_MS = 20;
 async function send(rfb: RFB, keys: readonly KeyPress[]) {
   for (const [keysym, code, down] of keys) {
@@ -153,7 +153,7 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
           rfb.addEventListener('connect', () => setStatus({ kind: 'open' }));
           rfb.addEventListener('disconnect', () => {
             if (stopped) return;
-            setStatus({ kind: 'failed', message: t('Fenêtre IB Gateway fermée : la passerelle a peut-être redémarré.'), retryAt: Date.now() + RECONNECT_MS });
+            setStatus({ kind: 'failed', message: 'IB Gateway window closed: the gateway may have restarted.', retryAt: Date.now() + RECONNECT_MS });
             again = setTimeout(connect, RECONNECT_MS);
           });
         };
@@ -182,7 +182,7 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
         }}
         className={`${className} relative w-[760px] max-w-full overflow-hidden rounded-control border border-rule bg-black`}
       >
-        <div ref={target} aria-label={t('Fenêtre IB Gateway')} className="absolute inset-0" />
+        <div ref={target} aria-label="IB Gateway window" className="absolute inset-0" />
         <textarea
           ref={pasteBox}
           aria-hidden="true"
@@ -207,7 +207,7 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
         // A form a password manager recognises and fills: the page types what it holds into the gateway's window, which
         // no manager can reach. Nothing of it is kept; the password field is emptied once sent.
         <form
-          aria-label={t('Identifiants IBKR')}
+          aria-label="IBKR credentials"
           onSubmit={(event) => {
             event.preventDefault();
             const rfb = screen.current;
@@ -223,33 +223,33 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
           className="flex flex-wrap items-end gap-2"
         >
           <label className="grid gap-1 text-2xs text-ink-2">
-            {t('Identifiant IBKR')}
+            IBKR username
             <input ref={username} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="field w-44 px-2 py-1" />
           </label>
           <label className="grid gap-1 text-2xs text-ink-2">
-            {t('Mot de passe')}
+            Password
             <input ref={password} name="password" type="password" autoComplete="current-password" required className="field w-44 px-2 py-1" />
           </label>
           <button type="submit" className="btn btn-primary btn-sm">
-            {t('Se connecter')}
+            Log in
           </button>
         </form>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        {status.kind === 'connecting' && <p className="text-2xs text-muted">{t('Connexion à la passerelle…')}</p>}
+        {status.kind === 'connecting' && <p className="text-2xs text-muted">Connecting to the gateway…</p>}
         {status.kind === 'open' && (
           <p className="text-2xs text-muted">
-            {t(LOGIN_HINT)}
+            {LOGIN_HINT}
           </p>
         )}
-        {loginRefused && <p className="text-2xs text-critical-ink">{t('Identifiants non envoyés.')} {t(NOT_TYPABLE)}</p>}
+        {loginRefused && <p className="text-2xs text-critical-ink">Login not sent. {NOT_TYPABLE}</p>}
         {status.kind === 'failed' && (
           <p className="text-2xs text-critical-ink">
             {status.message}
-            {status.retryAt !== undefined && ` ${t('Nouvel essai dans {seconds} s.', { seconds })}`}
+            {status.retryAt !== undefined && ` ${t('Retrying in {seconds} s.', { seconds })}`}
           </p>
         )}
-        {pasteRefused && <p className="text-2xs text-critical-ink">{t('Collage refusé.')} {t(NOT_TYPABLE)}</p>}
+        {pasteRefused && <p className="text-2xs text-critical-ink">Paste refused. {NOT_TYPABLE}</p>}
         {aside}
       </div>
     </div>

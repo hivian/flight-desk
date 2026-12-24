@@ -52,7 +52,7 @@ def main() -> None:
     db.executemany("INSERT OR REPLACE INTO member VALUES (?, ?, ?)", [(r["ticker"], r["start_date"], r["end_date"] or None) for r in members])
     done = {row[0] for row in db.execute("SELECT symbol FROM fetched")}
     wanted = sorted(({r["ticker"] for r in members} | {"SPY"}) - done)
-    print(f"{len(wanted)} valeurs à récupérer", flush=True)
+    print(f"{len(wanted)} stocks to fetch", flush=True)
     for i in range(0, len(wanted), BATCH):
         batch = wanted[i : i + BATCH]
         counts = dict.fromkeys(batch, 0)
@@ -74,7 +74,7 @@ def main() -> None:
                 break
         db.executemany("INSERT OR REPLACE INTO fetched VALUES (?, ?)", list(counts.items()))
         db.commit()
-        print(f"{min(i + BATCH, len(wanted))}/{len(wanted)}, sans barre : {[s for s, n in counts.items() if n == 0]}", flush=True)
+        print(f"{min(i + BATCH, len(wanted))}/{len(wanted)}, without bars: {[s for s, n in counts.items() if n == 0]}", flush=True)
     total, symbols = db.execute("SELECT count(*), count(DISTINCT symbol) FROM bar").fetchone()
     print(f"fini : {total} barres, {symbols} valeurs")
 

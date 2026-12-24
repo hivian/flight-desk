@@ -11,7 +11,7 @@ import { orderReadiness } from './readiness.ts';
 import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
 import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SEND_FOOT, SendBar, SetupChoice, SizeSection, trailFrom } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
 
 // The order as its summary shows it. tif: none for an entry at the market, which goes for the day.
@@ -70,7 +70,7 @@ type Props = {
 // to confirm before it leaves.
 export function Ticket(props: Props) {
   const report = nextEarnings(props.company, new Date().toISOString().slice(0, 10));
-  const soon = report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS ? t('Résultats {when}', { when: report.text }) : null;
+  const soon = report && report.days <= EARNINGS_SHOWN_WITHIN_DAYS ? t('Earnings {when}', { when: report.text }) : null;
   const { instrument, lastPrice, account, sizing, limitConfig, plan, submission, stopAlone = false } = props;
   const orderType = props.planOrderType;
   const setOrderType = props.onPlanOrderTypeChange;
@@ -91,7 +91,7 @@ export function Ticket(props: Props) {
   // capital and the exchange rate move the quantity meanwhile. A change of plan or of order type closes it.
   useEffect(() => setReview(null), [plan, orderType]);
 
-  if (!account || !sizing) return <p className="px-4 py-6 text-muted">{t('En attente du compte…')}</p>;
+  if (!account || !sizing) return <p className="px-4 py-6 text-muted">Waiting for the account…</p>;
 
   const currency = account.baseCurrency;
   const local = { currency: instrument.currency, fxToBase: sizing.fxToBase };
@@ -163,7 +163,7 @@ export function Ticket(props: Props) {
           <p className="text-figure font-bold max-desk:hidden">{instrument.symbol}</p>
           <p className="truncate text-2xs text-muted">
             <span className="max-desk:hidden">
-              {t('{name}, {exchange}, en {currency}', { name: instrument.name, exchange: instrument.exchange, currency: instrument.currency })}
+              {t('{name}, {exchange}, in {currency}', { name: instrument.name, exchange: instrument.exchange, currency: instrument.currency })}
               {props.company?.sector ? ` · ${props.company.sector}` : ''}
               {soon && ' · '}
             </span>
@@ -171,10 +171,10 @@ export function Ticket(props: Props) {
           </p>
         </div>
         <div className="text-right">
-          <p className="text-figure tabular-nums max-desk:hidden" aria-label={t('Dernier prix')}>
+          <p className="text-figure tabular-nums max-desk:hidden" aria-label="Last price">
             {lastPrice === null ? '—' : priceText(lastPrice)}
           </p>
-          {held !== 0 && <p className="text-2xs text-good-ink">{t('En position')}</p>}
+          {held !== 0 && <p className="text-2xs text-good-ink">In position</p>}
         </div>
       </header>
 
@@ -185,7 +185,7 @@ export function Ticket(props: Props) {
       {!crypto && !stopAlone && (
         <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
           <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
-          {t('Ordre avec stop et objectif')}
+          Order with stop and target
         </label>
       )}
 
@@ -236,7 +236,7 @@ export function Ticket(props: Props) {
                 />
               ) : (
                 chartOnly(instrument.symbol) && (
-                  <Section title={t('Plan')}>
+                  <Section title="Plan">
                     <p className="text-2xs text-warning">{chartOnlyMessage(instrument.symbol)}</p>
                   </Section>
                 )
@@ -253,9 +253,9 @@ export function Ticket(props: Props) {
               <SendBar
                 blocker={blocker}
                 ready={
-                  exposure && `${t('En envoyant, tu acceptes de perdre {amount} si {symbol} touche {stop}.', { amount: formatMoney(exposure.riskAmount, currency), symbol: instrument.symbol, stop: priceText(plan.stop) })} ${MODE_COPY[choice].account}.`
+                  exposure && `${t('By sending, you accept a loss of {amount} if {symbol} hits {stop}.', { amount: formatMoney(exposure.riskAmount, currency), symbol: instrument.symbol, stop: priceText(plan.stop) })} ${MODE_COPY[choice].account}.`
                 }
-                label={`${orderHeadline(plan.side, unsized(sizing) ? null : (exposure?.qty ?? 0), instrument.symbol)} ${orderType === 'MKT' ? ORDER_TYPE_COPY.MKT.word : t('à {price}', { price: priceText(plan.entry) })}`}
+                label={`${orderHeadline(plan.side, unsized(sizing) ? null : (exposure?.qty ?? 0), instrument.symbol)} ${orderType === 'MKT' ? ORDER_TYPE_COPY.MKT.word : t('at {price}', { price: priceText(plan.entry) })}`}
                 mode={mode}
                 submission={submission}
                 onReview={openReview}

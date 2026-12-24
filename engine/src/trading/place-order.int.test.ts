@@ -37,9 +37,9 @@ function brokerFailing(failures: Failure[]): BrokerGateway & { calls: BracketOrd
     async placeBracket(order) {
       calls.push(order);
       const failure = failures[calls.length - 1];
-      if (failure === 'before') throw new Error('connexion perdue');
+      if (failure === 'before') throw new Error('connection lost');
       const placed = await fake.placeBracket(order);
-      if (failure === 'after') throw new Error('réponse perdue');
+      if (failure === 'after') throw new Error('answer lost');
       return placed;
     },
   };
@@ -100,7 +100,7 @@ describe('placeOrder', () => {
     const order = OrderRequest.parse(airbusOrder());
 
     expect(await placeOrder(deps(gateway, store), order)).toMatchObject({ kind: 'broker_error', journalError: null });
-    expect(JSON.parse(store.find(order.clientOrderId)!.request).decision.thesis).toBe('Cassure du range hebdo');
+    expect(JSON.parse(store.find(order.clientOrderId)!.request).decision.thesis).toBe('Weekly range breakout');
     expect(await placeOrder(deps(gateway, store), order)).toMatchObject({ kind: 'placed', replayed: false });
     expect(gateway.calls.map((call) => call.ref)).toEqual([order.clientOrderId, order.clientOrderId]);
   });
@@ -249,10 +249,10 @@ describe('placeOrder', () => {
     const store = createDecisionStore(openDatabase(':memory:'));
     const refusing = new (class extends ScriptedBroker {
       override async placeBracket(): Promise<never> {
-        throw new OrderRefused('refusé par le courtier (201 marge insuffisante)');
+        throw new OrderRefused('refused by the broker (201 not enough margin)');
       }
     })();
-    expect(await placeOrder(deps(refusing, store), OrderRequest.parse(airbusOrder()))).toMatchObject({ kind: 'refused', reason: /201 marge/ });
+    expect(await placeOrder(deps(refusing, store), OrderRequest.parse(airbusOrder()))).toMatchObject({ kind: 'refused', reason: /201 not enough margin/ });
   });
 
   it('measures an entry waiting on a stock the desk does not follow by its own currency, and lets orders go', async () => {
@@ -310,14 +310,14 @@ describe('placeOrder', () => {
     const brokenJournal: DecisionStore = {
       ...store,
       recordPlaced: () => {
-        throw new Error('disque plein');
+        throw new Error('disk full');
       },
     };
 
     expect(await placeOrder(deps(gateway, brokenJournal), OrderRequest.parse(airbusOrder()))).toMatchObject({
       kind: 'placed',
       brokerOrderId: 'SIM-1-AIR',
-      journalWarning: 'Ordre passé, mais pas inscrit au journal : disque plein',
+      journalWarning: 'Order placed, but not written to the journal: disk full',
     });
   });
 
@@ -327,13 +327,13 @@ describe('placeOrder', () => {
     const brokenJournal: DecisionStore = {
       ...store,
       recordFailed: () => {
-        throw new Error('disque plein');
+        throw new Error('disk full');
       },
     };
 
     expect(await placeOrder(deps(gateway, brokenJournal), OrderRequest.parse(airbusOrder()))).toMatchObject({
       kind: 'broker_error',
-      journalError: 'disque plein',
+      journalError: 'disk full',
     });
   });
 });

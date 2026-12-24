@@ -160,9 +160,9 @@ describe('a conversation with Hermes', () => {
     act(() => voice().talk());
     say(1, 0.3);
     act(() => voice().talk());
-    turns[0]!.answer(new Response(JSON.stringify({ error: 'Hermes ne répond pas.' }), { status: 503 }));
+    turns[0]!.answer(new Response(JSON.stringify({ error: 'Hermes does not answer.' }), { status: 503 }));
     await settle();
-    expect(voice()).toMatchObject({ state: 'waiting', error: 'Hermes ne répond pas.' });
+    expect(voice()).toMatchObject({ state: 'waiting', error: 'Hermes does not answer.' });
     // He speaks again: the failure is over, and he sees that he is listened to.
     act(() => voice().talk());
     expect(voice()).toMatchObject({ state: 'listening', error: null });
@@ -190,18 +190,18 @@ describe('a conversation with Hermes', () => {
     const session = voice().session()!;
     const command = { kind: 'order', symbol: 'NVDA', side: 'LONG', orderType: 'MKT', price: null, qty: 5 };
     const tell = (event: object) => act(() => streamed.voice!({ session, ...event }));
-    tell({ session: 'another-tab', kind: 'heard', text: 'Pas pour nous' });
-    tell({ session: 'another-tab', kind: 'command', command, text: 'Pas pour nous' });
+    tell({ session: 'another-tab', kind: 'heard', text: 'Not for us' });
+    tell({ session: 'another-tab', kind: 'command', command, text: 'Not for us' });
     expect([voice().heard, voice().cards, onCommand.mock.calls]).toEqual([null, [], []]);
-    tell({ kind: 'heard', text: 'Achète cinq Nvidia' });
-    tell({ kind: 'command', command, text: 'Ordre préparé' });
-    tell({ kind: 'done', text: 'Note gardée', open: 'journal' });
-    expect(voice().heard).toBe('Achète cinq Nvidia');
+    tell({ kind: 'heard', text: 'Buy five Nvidia' });
+    tell({ kind: 'command', command, text: 'Order prepared' });
+    tell({ kind: 'done', text: 'Note kept', open: 'journal' });
+    expect(voice().heard).toBe('Buy five Nvidia');
     expect(onCommand.mock.calls).toEqual([[command]]);
-    expect(voice().cards.map(({ text, tone, open: page }) => [text, tone, page])).toEqual([['Ordre préparé', 'prepared', undefined], ['Note gardée', 'done', 'journal']]);
+    expect(voice().cards.map(({ text, tone, open: page }) => [text, tone, page])).toEqual([['Order prepared', 'prepared', undefined], ['Note kept', 'done', 'journal']]);
     // An order prepared stays longer: it waits for the trader.
     await settle(10_000);
-    expect(voice().cards.map((c) => c.text)).toEqual(['Ordre préparé']);
+    expect(voice().cards.map((c) => c.text)).toEqual(['Order prepared']);
     await settle(20_000);
     expect(voice().cards).toEqual([]);
   });
@@ -213,7 +213,7 @@ describe('a message typed to Hermes', () => {
     renderHook(() => usePageCommands(carried));
     const command = { kind: 'show', period: '1h' };
     act(() => streamed.voice?.({ kind: 'command', session: 'another-page', command, text: '1h' }));
-    act(() => streamed.voice?.({ kind: 'heard', session: PAGE_ID, text: 'Passe en une heure' }));
+    act(() => streamed.voice?.({ kind: 'heard', session: PAGE_ID, text: 'Switch to one hour' }));
     expect(carried).not.toHaveBeenCalled();
     act(() => streamed.voice?.({ kind: 'command', session: PAGE_ID, command, text: '1h' }));
     expect(carried).toHaveBeenCalledExactlyOnceWith(command);

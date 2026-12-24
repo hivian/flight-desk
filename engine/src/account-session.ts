@@ -1,6 +1,5 @@
 import { messageOf } from '../../shared/errors.ts';
 import type { AccountChoice } from '../../shared/schemas.ts';
-import { msg, t } from '../../shared/i18n.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 
 // The account a desk can be opened on but whose broker waits for the trader's own login (the live gateway, logged in
@@ -24,7 +23,7 @@ type Deps<P extends { mode: AccountChoice }> = {
   // Time for the answer to a switch request to leave before the server it came through closes.
   swapDelayMs: number;
   // How long a switch request, and the start, wait for the account to open. IBKR cut from its servers, a connection
-  // takes minutes (each stock of the lists waits for its answer): the request answers « switching » and the page waits
+  // takes minutes (each stock of the lists waits for its answer): the request answers "switching" and the page waits
   // on the session state (Cloudflare cut it after 100 s, a 524); the start tries the next account instead.
   answerWithinMs: number;
   // How long the start waits for the account chosen, longer than for the next ones: the desk that comes back on another
@@ -38,8 +37,8 @@ export type LogoutResult = { error: string } | { loggedOut: AccountChoice };
 // The account being opened, until it serves; why the last one picked did not open.
 export type SwitchState = { switching: AccountChoice | null; failure: string | null };
 
-const SWITCHING = msg('Changement de compte déjà en cours.');
-const NO_SESSION = msg('Aucune session IBKR à fermer.');
+const SWITCHING = 'Account switch already under way.';
+const NO_SESSION = 'No IBKR session to close.';
 
 // At start, the accounts tried in turn: the one chosen, paper, then the Simulation (which needs Alpaca's keys). None
 // opening, the desk serves its page with no account, for the trader to open one.
@@ -74,7 +73,7 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     try {
       deps.remember(mode);
     } catch (failure) {
-      deps.log(failure, 'Choix du compte non enregistré : le prochain démarrage reprendra le précédent');
+      deps.log(failure, 'Account choice not saved: the next start will take the previous one');
     }
   }
 
@@ -110,17 +109,17 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   async function swap(prepared: P): Promise<void> {
     const previous = running?.mode ?? null;
     try {
-      await running?.stop().catch((failure: unknown) => deps.log(failure, 'Compte précédent mal fermé'));
+      await running?.stop().catch((failure: unknown) => deps.log(failure, 'Previous account not closed cleanly'));
       running = null;
       // Leaving the live account for another closes its gateway's session too: IBKR serves market data to one session
       // of a login at a time, and the paper account would get none while the live gateway stays logged in.
       if (previous === 'live' && prepared.mode !== 'live' && deps.closeSession) {
-        await deps.closeSession('live').catch((failure: unknown) => deps.log(failure, 'Session du compte réel non fermée : les cotations du compte démo peuvent être refusées'));
+        await deps.closeSession('live').catch((failure: unknown) => deps.log(failure, 'Live account session not closed: the paper account may be refused quotes'));
       }
       await begin(prepared).then(
         () => remember(prepared.mode),
         async (cause: unknown) => {
-          deps.log(cause, `Compte ${prepared.mode} non ouvert : le poste repasse sur le compte démo`);
+          deps.log(cause, `Account ${prepared.mode} not opened: the desk goes back to the paper account`);
           failure = messageOf(cause);
           await open('paper');
         },
@@ -147,14 +146,14 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
           }
           settled = true;
           if (!value) {
-            deps.log(cause, `Compte ${mode} non ouvert au démarrage`);
-            causes.push(`${MODE_COPY[mode].account} : ${messageOf(cause)}`);
+            deps.log(cause, `Account ${mode} not opened at start`);
+            causes.push(`${MODE_COPY[mode].account}: ${messageOf(cause)}`);
           }
           resolve(value);
         };
         wanted = { mode, take: settle };
         prepareOnce(mode).catch((cause: unknown) => settle(null, cause));
-        void delay(within).then(() => settle(null, new Error(`pas de réponse en ${within / 1000} s`)));
+        void delay(within).then(() => settle(null, new Error(`no answer in ${within / 1000} s`)));
       });
       wanted = null;
       if (prepared) return begin(prepared);
@@ -164,7 +163,7 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   }
 
   async function switchTo(mode: AccountChoice): Promise<SwitchResult> {
-    if (swapping) return { error: t(SWITCHING), busy: true };
+    if (swapping) return { error: SWITCHING, busy: true };
     if (wanted?.mode === mode) return { switching: mode };
     if (running?.mode === mode && !loggedOut) {
       // Back to the account in use: what opens for another one is closed on arrival.
@@ -194,7 +193,7 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
 
   async function logout(): Promise<LogoutResult> {
     const current = running;
-    if (!deps.closeSession || !current?.mode || loggedOut || swapping) return { error: t(NO_SESSION) };
+    if (!deps.closeSession || !current?.mode || loggedOut || swapping) return { error: NO_SESSION };
     try {
       await deps.closeSession(current.mode);
     } catch (failure) {

@@ -19,7 +19,7 @@ function show(shown: Account | null, more: Partial<Parameters<typeof NowView>[0]
 }
 const text = () => document.body.textContent!.replace(/\s/g, ' ');
 
-describe('« Maintenant »', () => {
+describe('“Now”', () => {
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
@@ -28,12 +28,12 @@ describe('« Maintenant »', () => {
   it('says one thing of the day: what is left before its loss limit, or that it is reached', () => {
     show(account({ positions: [position('AAPL')], orders: [order('1', 'AAPL')] }));
     // 1.5 % of 50,000 less the 250 lost.
-    expect(text()).toMatch(/Encore 500 .* avant ta limite de perte du jour\./);
-    expect(screen.queryByRole('heading', { name: 'À regarder' })).toBeNull();
+    expect(text()).toMatch(/\$?.*500 left before your daily loss limit\./);
+    expect(screen.queryByRole('heading', { name: 'Needs a look' })).toBeNull();
     cleanup();
     show(account({ dayPnl: -900 }));
-    expect(text()).toContain('Ta limite de perte du jour est atteinte.');
-    expect(text()).not.toContain('Encore');
+    expect(text()).toContain('Your daily loss limit is reached.');
+    expect(text()).not.toContain('Left');
   });
 
   it('reddens the day’s bar up to the limit on a loss, and has green on a gain alone, however large', () => {
@@ -45,22 +45,22 @@ describe('« Maintenant »', () => {
     };
     // Against 1.5 % of 50,000.
     expect([-375, -5_000, 0, 375, 5_000].map(bar)).toEqual(['empty, red 50%', 'empty, red 100%', 'empty, red 0%', 'green, red 0%', 'green, red 0%']);
-    expect(text()).toMatch(/Ta limite de perte du jour : 750/);
+    expect(text()).toMatch(/Your daily loss limit: .*750/);
   });
 
   it('warns only when the stops, all hit, would go past what is left', () => {
     show(account({ dayPnl: -600, positions: [position('AAPL')], orders: [order('1', 'AAPL')] }));
     // 20 × (110 − 95), against 750 − 600.
-    expect(text()).toMatch(/Tes stops peuvent dépasser ta limite du jourS’ils sautent tous, tu perds encore 300 .* ; il te reste 150/);
+    expect(text()).toMatch(/Your stops can go past your daily limitIf they are all hit, you lose another .*300; you have .*150/);
   });
 
   it('shows missing what is not known: no day P&L yet, no price, positions not listed', () => {
     show(account({ dayPnl: Number.NaN, positions: [position('AAPL', { marketPrice: Number.NaN })], orders: [order('1', 'AAPL')] }));
-    expect(text()).toContain('P&L du jour pas encore reçu');
+    expect(text()).toContain('No day P&L yet, so what is left before your limit is unknown.');
     expect(within(screen.getByRole('button', { name: /AAPL/ })).getAllByText(/—/).length).toBeGreaterThan(1);
     cleanup();
     show(account({ positionsKnown: false }));
-    expect(text()).toContain('IBKR n’a pas encore listé tes positions.');
+    expect(text()).toContain('IBKR has not listed your positions yet.');
     cleanup();
     show(null);
     screen.getByRole('status');
@@ -69,13 +69,13 @@ describe('« Maintenant »', () => {
   it('leads each thing to see where it is dealt with; a stock the desk does not follow only says', () => {
     const held = [position('AAPL', { marketPrice: 95.5 }), position('TSLA'), position('OUT')];
     const { onChart, onStop, onView } = show(account({ marginCushion: 0.1, positions: held, orders: [order('1', 'AAPL')] }), { unread: 2 });
-    const see = within(screen.getByRole('heading', { name: 'À regarder' }).closest('section')!);
+    const see = within(screen.getByRole('heading', { name: 'Needs a look' }).closest('section')!);
     expect(see.getAllByRole('listitem').map((item) => item.querySelector('b')!.textContent)).toEqual([
-      'Réserve de marge basse',
-      'TSLA n’a pas de stop',
-      'OUT n’a pas de stop',
-      'AAPL approche de son stop',
-      '2 notes de Hermes à lire',
+      'Low margin cushion',
+      'TSLA has no stop',
+      'OUT has no stop',
+      'AAPL is close to its stop',
+      '2 notes from Hermes to read',
     ]);
     fireEvent.click(see.getByRole('button', { name: /TSLA/ }));
     expect(onStop.mock.calls[0]![0]).toMatchObject({ position: { symbol: 'TSLA', qty: 20 }, bare: 20 });
@@ -96,12 +96,12 @@ describe('« Maintenant »', () => {
       order('4', 'AAPL'),
     ];
     show(account({ positions: [position('AAPL')], orders }));
-    const list = within(screen.getByRole('heading', { name: 'Ordres en attente' }).closest('section')!);
-    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['AMZNAchat 24, limite 181,50Annuler', 'AAPLVente 20, au marchéAnnuler', 'TSLAAchat 20, 200,00passé hors du poste (TWS)']);
-    fireEvent.click(list.getByRole('button', { name: 'Annuler l’ordre AMZN' }));
+    const list = within(screen.getByRole('heading', { name: 'Working orders' }).closest('section')!);
+    expect(list.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['AMZNBuy 24, limit 181.50Cancel', 'AAPLSell 20, at marketCancel', 'TSLABuy 20, 200.00placed outside the desk (TWS)']);
+    fireEvent.click(list.getByRole('button', { name: 'Cancel the AMZN order' }));
     expect(fetch).not.toHaveBeenCalled();
-    fireEvent.click(within(await screen.findByRole('dialog', { name: "Supprimer l'ordre" })).getAllByRole('button').at(-1)!);
+    fireEvent.click(within(await screen.findByRole('dialog', { name: "Cancel order" })).getAllByRole('button').at(-1)!);
     await waitFor(() => expect(fetch.mock.calls).toEqual([[`${API.orders}/1`, expect.objectContaining({ method: 'DELETE' })]]));
-    await screen.findByText('Ordre annulé.');
+    await screen.findByText('Order cancelled.');
   });
 });

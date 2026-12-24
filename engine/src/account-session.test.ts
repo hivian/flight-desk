@@ -47,16 +47,16 @@ const gate = () => {
 
 describe('account session', () => {
   it('starts on paper when the live account cannot be opened, keeping live chosen', async () => {
-    const { session, events } = sessionOver({ refuse: new Map([['live', new NeedsLogin('pas connecté')]]) });
+    const { session, events } = sessionOver({ refuse: new Map([['live', new NeedsLogin('not connected')]]) });
     await session.open('live');
     expect(session.mode()).toBe('paper');
     expect(events).toEqual(['start paper 1']);
   });
 
   it('asks for the login window when the live gateway waits for it, and leaves the desk where it was', async () => {
-    const { session } = sessionOver({ refuse: new Map([['live', new NeedsLogin('pas connecté')]]) });
+    const { session } = sessionOver({ refuse: new Map([['live', new NeedsLogin('not connected')]]) });
     await session.open('paper');
-    expect(await session.switchTo('live')).toEqual({ error: 'pas connecté', needsLogin: true });
+    expect(await session.switchTo('live')).toEqual({ error: 'not connected', needsLogin: true });
     expect(session.mode()).toBe('paper');
   });
 
@@ -64,7 +64,7 @@ describe('account session', () => {
     const { session, events } = sessionOver();
     await session.open('paper');
     expect(await session.switchTo('live')).toEqual({ switching: 'live' });
-    expect(await session.switchTo('paper')).toEqual({ error: 'Changement de compte déjà en cours.', busy: true });
+    expect(await session.switchTo('paper')).toEqual({ error: 'Account switch already under way.', busy: true });
     await settle();
     expect(session.mode()).toBe('live');
     expect(events).toEqual(['start paper 1', 'stop 1', 'start live 2', 'remember live']);
@@ -93,7 +93,7 @@ describe('account session', () => {
     const { session, events } = sessionOver();
     await session.open('live');
     expect(await session.logout()).toEqual({ loggedOut: 'live' });
-    expect(await session.logout()).toEqual({ error: 'Aucune session IBKR à fermer.' });
+    expect(await session.logout()).toEqual({ error: 'No IBKR session to close.' });
     expect(session.loggedOut()).toBe(true);
     expect(await session.switchTo('live')).toEqual({ switching: 'live' });
     await settle();
@@ -109,11 +109,11 @@ describe('account session', () => {
     expect(await session.switchTo('live')).toEqual({ switching: 'live' });
     // The gateway stuck: closed through IBC, it comes back at its login window, which the page shows.
     cutOff.add('live');
-    refuse.set('live', new NeedsLogin('pas connecté'));
-    expect(await session.switchTo('live')).toEqual({ error: 'pas connecté', needsLogin: true });
+    refuse.set('live', new NeedsLogin('not connected'));
+    expect(await session.switchTo('live')).toEqual({ error: 'not connected', needsLogin: true });
     expect(session.loggedOut()).toBe(true);
     // Asked again while it restarts: no second close.
-    expect(await session.switchTo('live')).toEqual({ error: 'pas connecté', needsLogin: true });
+    expect(await session.switchTo('live')).toEqual({ error: 'not connected', needsLogin: true });
     refuse.delete('live');
     expect(await session.switchTo('live')).toEqual({ switching: 'live' });
     await settle();
@@ -177,18 +177,18 @@ describe('account session', () => {
 
   it('tells the page waiting on a slow account why it did not open', async () => {
     const paper = gate();
-    const refuse = new Map<AccountChoice, Error>([['paper', new Error('IB Gateway injoignable.')]]);
+    const refuse = new Map<AccountChoice, Error>([['paper', new Error('IB Gateway unreachable.')]]);
     const { session } = sessionOver({ refuse, held: new Map([['paper', paper.closed]]) });
     await session.open('sim');
     expect(await session.switchTo('paper')).toEqual({ switching: 'paper' });
     paper.open();
     await settle();
-    expect(session.state()).toEqual({ switching: null, failure: 'IB Gateway injoignable.' });
+    expect(session.state()).toEqual({ switching: null, failure: 'IB Gateway unreachable.' });
     expect(session.mode()).toBe('sim');
   });
 
   it('starts on the Simulation when paper does not open, or not in time, rather than stopping the engine', async () => {
-    const refused = sessionOver({ refuse: new Map([['paper', new Error('IB Gateway injoignable.')]]) });
+    const refused = sessionOver({ refuse: new Map([['paper', new Error('IB Gateway unreachable.')]]) });
     await refused.session.open('paper');
     expect(refused.session.mode()).toBe('sim');
 
@@ -212,18 +212,18 @@ describe('account session', () => {
 
   it('serves the page with no account when neither paper nor the Simulation opens, then opens the one picked', async () => {
     const refuse = new Map<AccountChoice, Error>([
-      ['paper', new Error('IB Gateway injoignable.')],
-      ['sim', new Error('Clés Alpaca absentes.')],
+      ['paper', new Error('IB Gateway unreachable.')],
+      ['sim', new Error('No Alpaca keys.')],
     ]);
     const { session, events } = sessionOver({ refuse });
     await session.open('paper');
     expect(session.mode()).toBeNull();
-    expect(session.state()).toEqual({ switching: null, failure: 'Compte démo : IB Gateway injoignable.\nSimulation : Clés Alpaca absentes.' });
+    expect(session.state()).toEqual({ switching: null, failure: 'Paper account: IB Gateway unreachable.\nSimulation: No Alpaca keys.' });
     expect(events).toEqual(['idle']);
     // No IBKR session to close with no account open.
-    expect(await session.logout()).toEqual({ error: 'Aucune session IBKR à fermer.' });
+    expect(await session.logout()).toEqual({ error: 'No IBKR session to close.' });
     // Still refused: the page says why, the desk stays without account.
-    expect(await session.switchTo('sim')).toEqual({ error: 'Clés Alpaca absentes.' });
+    expect(await session.switchTo('sim')).toEqual({ error: 'No Alpaca keys.' });
     expect(session.mode()).toBeNull();
     // The keys given: the Simulation opens in its place.
     refuse.delete('sim');
@@ -234,7 +234,7 @@ describe('account session', () => {
   });
 
   it('tries paper after a Simulation chosen that no longer opens', async () => {
-    const { session, events } = sessionOver({ refuse: new Map([['sim', new Error('Clés Alpaca absentes.')]]) });
+    const { session, events } = sessionOver({ refuse: new Map([['sim', new Error('No Alpaca keys.')]]) });
     await session.open('sim');
     expect(session.mode()).toBe('paper');
     expect(events).toEqual(['start paper 1']);
@@ -259,7 +259,7 @@ describe('account session', () => {
       idle: async () => ({ mode: null, stop: async () => undefined, dropBroker: () => undefined, connected: () => false }),
       discard: () => undefined,
       closeSession: async () => {
-        throw new Error('IB Gateway ne répond pas');
+        throw new Error('IB Gateway does not answer');
       },
       remember: () => undefined,
       swapDelayMs: 0,
@@ -268,7 +268,7 @@ describe('account session', () => {
       log: () => undefined,
     });
     await session.open('paper');
-    expect(await session.logout()).toEqual({ error: 'IB Gateway ne répond pas' });
+    expect(await session.logout()).toEqual({ error: 'IB Gateway does not answer' });
     expect(dropBroker).not.toHaveBeenCalled();
   });
 });

@@ -91,12 +91,12 @@ def main() -> None:
     cik = {v["ticker"].replace("-", "."): int(v["cik_str"]) for v in tickers.values()}
     done = {s for (s,) in db.execute("SELECT symbol FROM earnings_fetched")}
     todo = [s for s in panel.symbols if s not in done]
-    print(f"{len(todo)} valeurs, {sum(s in cik for s in todo)} connues de la SEC", flush=True)
+    print(f"{len(todo)} stocks, {sum(s in cik for s in todo)} known to the SEC", flush=True)
 
     def fetch(symbol: str) -> tuple[list[tuple], str | None]:
         try:
             if symbol not in cik:
-                raise LookupError("inconnue de la SEC (ticker ancien ou société disparue)")
+                raise LookupError("unknown to the SEC (old ticker, or a company that is gone)")
             padded = f"{cik[symbol]:010d}"
             eps = quarters(get(f"https://data.sec.gov/api/xbrl/companyfacts/CIK{padded}.json"))
             days = announcements(get(f"https://data.sec.gov/submissions/CIK{padded}.json"))

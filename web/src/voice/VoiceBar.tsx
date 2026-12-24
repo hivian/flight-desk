@@ -1,24 +1,24 @@
 import { useEffect, useRef } from 'react';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
 import { Cross } from '../ui.tsx';
 import type { VoiceState } from './speech.ts';
 import { VOICE_KEY, type useVoice } from './use-voice.ts';
 
-const STATE_LABEL = translated<Record<Exclude<VoiceState, 'off'>, string>>({
-  opening: msg('Hermes ouvre le micro…'),
-  waiting: msg('Hermes attend'),
-  listening: msg('Hermes écoute'),
-  thinking: msg('Hermes réfléchit…'),
-  speaking: msg('Hermes parle'),
-});
+const STATE_LABEL: Record<Exclude<VoiceState, 'off'>, string> = {
+  opening: 'Hermes is opening the microphone…',
+  waiting: 'Hermes is waiting',
+  listening: 'Hermes is listening',
+  thinking: 'Hermes is thinking…',
+  speaking: 'Hermes is speaking',
+};
 // What the key, and its button, does now: send while Hermes listens, cut him off while he thinks or speaks, else talk.
-const TALK_LABEL = translated<Record<Exclude<VoiceState, 'off' | 'opening'>, string>>({
-  waiting: msg('Parler'),
-  listening: msg('Envoyer'),
-  thinking: msg('Couper'),
-  speaking: msg('Couper'),
-});
+const TALK_LABEL: Record<Exclude<VoiceState, 'off' | 'opening'>, string> = {
+  waiting: 'Talk',
+  listening: 'Send',
+  thinking: 'Interrupt',
+  speaking: 'Interrupt',
+};
 // A line under the words, as wide as them, drawn at twice its CSS size. Flat while nobody speaks; the sound lifts it into
 // bars, the low notes of a voice in the middle and the higher ones out to both sides, over its band (some 100 Hz to
 // 4 kHz); a light slides along it while Hermes thinks.
@@ -121,7 +121,7 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
               </span>
             </button>
           )}
-          <button type="button" onClick={voice.close} aria-label={t('Fermer la conversation')} title={t('Échap ferme la conversation')} className="touch -ml-1.5 grid size-6 shrink-0 max-desk:size-7 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">
+          <button type="button" onClick={voice.close} aria-label="Close the conversation" title="Escape closes the conversation" className="touch -ml-1.5 grid size-6 shrink-0 max-desk:size-7 place-items-center rounded-full text-base leading-none opacity-70 hover:bg-current/15 hover:opacity-100">
             <Cross letter="×" />
           </button>
         </div>
@@ -133,20 +133,20 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
         )}
         {heard && (
           // Never wider than the bar under it, whatever was said: its own width counts for nothing in theirs.
-          <p aria-label={t('Ce que Hermes a entendu')} title={heard} className="hermes-voice-heard line-clamp-3 w-0 min-w-full rounded-[12px] px-3 py-1 text-2xs">
-            {t('« {heard} »', { heard })}
+          <p aria-label="What Hermes heard" title={heard} className="hermes-voice-heard line-clamp-3 w-0 min-w-full rounded-[12px] px-3 py-1 text-2xs">
+            {t('“{heard}”', { heard })}
           </p>
         )}
       </div>
       {cards.length > 0 && (
-        <ul aria-label={t('Ce que Hermes a fait')} aria-live="polite" className="grid max-w-full justify-items-end gap-1">
+        <ul aria-label="What Hermes did" aria-live="polite" className="grid max-w-full justify-items-end gap-1">
           {cards.map((card) => (
             <li key={card.id} data-tone={card.tone} className="hermes-voice-card pointer-events-auto flex max-w-full items-center gap-2 rounded-control border px-3 py-1 text-2xs">
               <span aria-hidden="true">{card.tone === 'prepared' ? '◆' : '✓'}</span>
               <span className="min-w-0">{card.text}</span>
               {card.open && onOpen && (
                 <button type="button" onClick={() => onOpen(card.open!)} className="font-bold underline underline-offset-2 hover:no-underline">
-                  {t('Ouvrir le journal')}
+                  Open the journal
                 </button>
               )}
             </li>
@@ -167,12 +167,12 @@ export function VoiceButton({ voice, place }: { voice: Pick<ReturnType<typeof us
     <button
       type="button"
       onClick={voice.talk}
-      title={voice.error ?? t('{key} : parler à Hermes de vive voix', { key: VOICE_KEY })}
-      aria-label={place === 'bar' ? t('Parler à Hermes') : undefined}
+      title={voice.error ?? t('{key}: talk to Hermes aloud', { key: VOICE_KEY })}
+      aria-label={place === 'bar' ? 'Talk to Hermes' : undefined}
       className={`hermes-voice flex h-12 items-center gap-2 rounded-full border px-4 text-xs font-bold max-desk:text-base ${place === 'wide' ? 'w-full justify-center' : place === 'bar' ? 'shrink-0' : 'fixed right-20 bottom-4 z-40 max-desk:bottom-[calc(var(--foot)+16px)]'}`}
     >
       <Caduceus size={16} />
-      <Keyed word={place === 'bar' ? t('Parler') : t('Parler à Hermes')} />
+      <Keyed word={place === 'bar' ? 'Talk' : 'Talk to Hermes'} />
     </button>
   );
 }

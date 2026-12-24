@@ -1,7 +1,6 @@
 import type { z } from 'zod';
 import { ElliottStyle, type DrawingTool } from '../../../shared/schemas.ts';
 import { ColorChoiceSchema } from './indicator-catalog.ts';
-import { msg, translated } from '../../../shared/i18n.ts';
 
 // Elliott's waves as TradingView draws them: the path through each turn, each turn named after its wave (the origin
 // left bare), above a top and below a bottom.
@@ -25,17 +24,17 @@ export const elliottLookOf = (extendData: unknown): ElliottLook => {
   return parsed.success ? parsed.data : DEFAULT_ELLIOTT;
 };
 
-export const DEGREE_NAME: Record<ElliottDegree, string> = translated({
-  grandSupercycle: msg('Grand supercycle'),
-  supercycle: msg('Supercycle'),
-  cycle: msg('Cycle'),
-  primary: msg('Primaire'),
-  intermediate: msg('Intermédiaire'),
-  minor: msg('Mineur'),
-  minute: msg('Minute'),
-  minuette: msg('Minuette'),
-  subminuette: msg('Sous-minuette'),
-});
+export const DEGREE_NAME: Record<ElliottDegree, string> = {
+  grandSupercycle: 'Grand supercycle',
+  supercycle: 'Supercycle',
+  cycle: 'Cycle',
+  primary: 'Primary',
+  intermediate: 'Intermediate',
+  minor: 'Minor',
+  minute: 'Minute',
+  minuette: 'Minuette',
+  subminuette: 'Subminuette',
+};
 
 // Frost and Prechter's notation, a degree told from the next by its turns' names: motive waves in roman numerals, in
 // digits or circled, corrective ones in letters; Minute's circled numerals written ((i)), as Elliott Wave International does.

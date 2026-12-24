@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { z } from 'zod';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { LAB_UNIVERSE } from '../../../shared/lab-universe.ts';
 import { isIsin } from '../../../shared/schemas.ts';
 
@@ -28,7 +28,7 @@ export function createUsIsins({ file, key, fetcher = fetch, log }: { file: strin
     const response = await fetcher(`${SEARCH_URL}?q=${encodeURIComponent(symbol)}`, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null);
     if (response === null) return null;
     if (REFUSED.has(response.status)) {
-      if (!refused) log(t('Eulerpool refuse sa recherche ({status}) avec cette clé : les ISIN des actions hors de la liste du poste ne sont plus cherchés jusqu’au redémarrage.', { status: response.status }));
+      if (!refused) log(t('Eulerpool refuses its search ({status}) with this key: the ISINs of stocks outside the desk’s list are no longer searched until the restart.', { status: response.status }));
       refused = true;
       return null;
     }

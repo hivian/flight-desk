@@ -14,9 +14,9 @@ import { usePhone } from '../shell/use-phone.ts';
 import { simpleOrderReadiness } from './readiness.ts';
 import { SEND_FOOT, SendBar, OutsideRthBox, TifChoice, TrailBox, trailFrom } from './TicketSections.tsx';
 import type { OrderSubmission } from './use-order-submission.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
-// Read when the window draws, in the desk's language.
+// Read when the window draws.
 const sideOptions = () => Side.options.map((side) => ({ value: side, label: SIDE_COPY[side].short }));
 // Market first: the one an exit most often takes.
 const typeOptionsOf = () => (['MKT', 'STP', 'STPLMT', 'LMT'] as const satisfies readonly OrderType[]).map((type) => ({ value: type, label: ORDER_TYPE_COPY[type].label, title: ORDER_TYPE_COPY[type].title }));
@@ -65,7 +65,7 @@ type Props = {
 export function SimpleOrder(props: Props) {
   const { instrument, account, limitConfig, lastPrice, tickOf, side, onSideChange, orderType, onOrderTypeChange, price, onPriceChange, legs, onLegChange, submission, onConfirmed, presetQty = null, stopAlone = false, working = null } = props;
   const [typedQty, setTypedQty] = useState<number | null>(presetQty?.qty ?? null);
-  // Prepared from elsewhere (by voice, from « Maintenant »): its price and its size in view, on a phone too, where they are
+  // Prepared from elsewhere (by voice, from "Now"): its price and its size in view, on a phone too, where they are
   // under the fold and the price of a stop is left to the trader.
   const figures = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -95,7 +95,7 @@ export function SimpleOrder(props: Props) {
   const extended = !stopAlone && outsideRth && extendedMarket && (orderType === 'LMT' || orderType === 'STPLMT');
   // A cryptocurrency: in fractions of a coin, bought at the market for an amount, no stop order nor legs (IBKR's rules).
   const crypto = isCryptoSymbol(instrument.symbol);
-  const unit = crypto ? (cryptoTicker(instrument.symbol) ?? instrument.symbol) : t('actions');
+  const unit = crypto ? (cryptoTicker(instrument.symbol) ?? instrument.symbol) : 'shares';
   const byAmount = crypto && action === 'BUY' && market;
   // Against a position held, its whole quantity by default; bought for an amount, what it is worth at the last price.
   const qty = byAmount ? (amount !== null && lastPrice ? amount / lastPrice : null) : (typedQty ?? (held !== 0 && held > 0 === (action === 'SELL') ? Math.abs(held) : null));
@@ -107,14 +107,14 @@ export function SimpleOrder(props: Props) {
   const limitPrice = stopLimit ? (typedLimit ?? (price === null ? null : snapToTick(price * (1 + ((action === 'SELL' ? -1 : 1) * STOP_LIMIT_GAP_PCT) / 100), tickOf))) : null;
   const { closes, stop, target, ...readiness } = simpleOrderReadiness({ symbol: instrument.symbol, account, action, orderType, price, limitPrice, qty, lot: lotOf(instrument), cashQty: byAmount ? amount : null, legs, lastPrice, limitConfig });
   // More than the position holds is no stop for it: the rest would open one the other way.
-  const beyond = stopAlone && !closes && qty !== null ? t('Ta position n’est que de {held} {unit}.', { held: formatQty(Math.abs(held)), unit }) : null;
+  const beyond = stopAlone && !closes && qty !== null ? t('Your position is only {held} {unit}.', { held: formatQty(Math.abs(held)), unit }) : null;
   const blocker = props.frozen ?? beyond ?? readiness.blocker;
   // The time in force is an entry's to choose: an exit stays until cancelled, one at the market goes for the day.
   const offersTif = !closes && !market && !crypto;
   // A stop on the position held may trail, at its distance from the last price now.
   const trailable = !stopAlone && closes && orderType === 'STP';
   const trail = trailable && trailUnit !== null && price !== null && lastPrice !== null ? trailFrom(lastPrice, price, trailUnit, tickOf) : null;
-  const typeWord = trail ? t('stop suiveur') : ORDER_TYPE_COPY[orderType].word;
+  const typeWord = trail ? 'trailing stop' : ORDER_TYPE_COPY[orderType].word;
   // The price it fills at, the last one at the market: what its stop and target stand from.
   const fillsAt = market ? lastPrice : price;
   const sign = side === 'LONG' ? 1 : -1;
@@ -128,24 +128,24 @@ export function SimpleOrder(props: Props) {
   const position = qty === null || fillsAt === null || !(fx > 0) ? null : qty * fillsAt * fx;
   const gainAtTarget = amountAt(target);
   const money = (value: number) => <Money value={value} currency={account.baseCurrency} />;
-  // An exit sells or buys back; « à découvert » is for an order that opens a short.
-  const verb = closes ? (side === 'LONG' ? t('Acheter') : t('Vendre')) : SIDE_COPY[side].verb;
+  // An exit sells or buys back; "short" is for an order that opens a short.
+  const verb = closes ? (side === 'LONG' ? 'Buy' : 'Sell') : SIDE_COPY[side].verb;
   const label = byAmount
-    ? `${verb} ${instrument.symbol} ${ORDER_TYPE_COPY[orderType].word}${amount === null ? '' : ` ${t('pour {amount} {currency}', { amount: formatCount(amount), currency: instrument.currency })}`}`
-    : `${verb} ${qty === null ? '' : `${formatQty(qty)} `}${instrument.symbol} ${typeWord}${market || price === null ? '' : ` ${t('à {price}', { price: priceText(price) })}`}${stopLimit && limitPrice !== null ? `, ${t('limite {limit}', { limit: priceText(limitPrice) })}` : ''}`;
+    ? `${verb} ${instrument.symbol} ${ORDER_TYPE_COPY[orderType].word}${amount === null ? '' : ` ${t('for {amount} {currency}', { amount: formatCount(amount), currency: instrument.currency })}`}`
+    : `${verb} ${qty === null ? '' : `${formatQty(qty)} `}${instrument.symbol} ${typeWord}${market || price === null ? '' : ` ${t('at {price}', { price: priceText(price) })}`}${stopLimit && limitPrice !== null ? `, ${t('limit {limit}', { limit: priceText(limitPrice) })}` : ''}`;
   // Past the position, the rest opens one the other way.
   const effect =
     qty !== null && closes
-      ? t('Ferme {qty} de tes {held} {unit}.', { qty: formatQty(qty), held: formatQty(Math.abs(held)), unit })
+      ? t('Closes {qty} of your {held} {unit}.', { qty: formatQty(qty), held: formatQty(Math.abs(held)), unit })
       : crypto
-        ? t('Ouvre une position sans stop : IBKR n’en prend pas sur une cryptomonnaie.')
+        ? 'Opens a position without a stop: IBKR does not take stops on crypto.'
         : stop !== null
           ? target === null
-            ? t('Ouvre une position, stop à {stop}.', { stop: priceText(stop) })
-            : t('Ouvre une position, stop à {stop}, objectif à {target}.', { stop: priceText(stop), target: priceText(target) })
+            ? t('Opens a position, stop at {stop}.', { stop: priceText(stop) })
+            : t('Opens a position, stop at {stop}, target at {target}.', { stop: priceText(stop), target: priceText(target) })
           : target === null
-            ? t('Ouvre une position sans stop attaché.')
-            : t('Ouvre une position sans stop attaché, objectif à {target}.', { target: priceText(target) });
+            ? 'Opens a position without an attached stop.'
+            : t('Opens a position without an attached stop, target at {target}.', { target: priceText(target) });
   // The effect is said once: over the send button when the order can go, under the fields while it cannot. Without a
   // stop it stays under the fields, in the warning's colour.
   const bare = !stopAlone && !closes && stop === null;
@@ -165,16 +165,16 @@ export function SimpleOrder(props: Props) {
     onLegChange('target', null);
   }
 
-  const typeChoice = <Segmented label={t("Type d'ordre")} options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />;
+  const typeChoice = <Segmented label="Order type" options={typeOptions} value={orderType} onChange={onOrderTypeChange} size="sm" />;
 
   return (
     <>
       {/* A stop alone is shorter than its window: the send button's line is the only one under it. */}
       <fieldset disabled={submission.busy} className={`contents ${stopAlone ? '[&>section]:border-b-0' : ''}`}>
-        <Section title={stopAlone ? null : t('Ordre simple')}>
+        <Section title={stopAlone ? null : 'Single order'}>
           {!stopAlone && (
             <div className="grid gap-2">
-              <Segmented label={t('Sens')} options={sideOptions()} value={side} onChange={onSideChange} />
+              <Segmented label="Side" options={sideOptions()} value={side} onChange={onSideChange} />
               {typeChoice}
               {offersTif && <TifChoice value={tif} onChange={setTif} />}
               {extendedMarket && <OutsideRthBox checked={outsideRth} market={market || orderType === 'STP'} onChange={setOutsideRth} />}
@@ -183,7 +183,7 @@ export function SimpleOrder(props: Props) {
           )}
           <div ref={figures} className={`grid gap-1.5 ${stopAlone ? '' : 'mt-3'}`}>
             {!market && (
-              <NumberField label={t('Prix')} value={price === null ? '' : priceText(price)} onStep={price === null ? undefined : (direction) => onPriceChange(stepPrice(price, direction, tickOf))} onCommit={(text) => {
+              <NumberField label="Price" value={price === null ? '' : priceText(price)} onStep={price === null ? undefined : (direction) => onPriceChange(stepPrice(price, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
                 if (parsed !== null) onPriceChange(snapToTick(parsed, tickOf));
               }} />
@@ -191,20 +191,20 @@ export function SimpleOrder(props: Props) {
             {/* Over the limit it brings: it stays under the finger. */}
             {stopAlone && typeChoice}
             {stopLimit && (
-              <NumberField label={t('Limite')} value={limitPrice === null ? '' : priceText(limitPrice)} onStep={limitPrice === null ? undefined : (direction) => setTypedLimit(stepPrice(limitPrice, direction, tickOf))} onCommit={(text) => {
+              <NumberField label="Limit" value={limitPrice === null ? '' : priceText(limitPrice)} onStep={limitPrice === null ? undefined : (direction) => setTypedLimit(stepPrice(limitPrice, direction, tickOf))} onCommit={(text) => {
                 const parsed = parseDecimal(text);
                 setTypedLimit(parsed === null ? null : snapToTick(parsed, tickOf));
               }} />
             )}
             {byAmount ? (
-              <NumberField label={t('Montant ({currency})', { currency: instrument.currency })} value={amount === null ? '' : formatCount(amount)} onCommit={(text) => setAmount(parseDecimal(text))} />
+              <NumberField label={t('Amount ({currency})', { currency: instrument.currency })} value={amount === null ? '' : formatCount(amount)} onCommit={(text) => setAmount(parseDecimal(text))} />
             ) : (
-              <NumberField label={crypto ? t('Quantité') : t('Actions')} value={qty === null ? '' : formatQty(qty)} onCommit={(text) => {
+              <NumberField label={crypto ? 'Quantity' : 'Shares'} value={qty === null ? '' : formatQty(qty)} onCommit={(text) => {
                 const parsed = parseDecimal(text);
                 setTypedQty(parsed !== null && (crypto || Number.isInteger(parsed)) ? parsed : null);
               }} />
             )}
-            {byAmount && qty !== null && <p className="text-right text-2xs text-ink-2">{t('≈ {qty} {unit} au dernier cours', { qty: formatQty(Math.round(qty * 1e8) / 1e8), unit })}</p>}
+            {byAmount && qty !== null && <p className="text-right text-2xs text-ink-2">{t('≈ {qty} {unit} at the last price', { qty: formatQty(Math.round(qty * 1e8) / 1e8), unit })}</p>}
           </div>
           {!closes && !crypto && !stopAlone && (
             <div className="mt-3 grid gap-1.5">
@@ -217,7 +217,7 @@ export function SimpleOrder(props: Props) {
                       {LEVEL_COPY[leg].label}
                     </label>
                     {level !== null && (
-                      <NumberField label={t('Prix {level}', { level: LEVEL_COPY[leg].label.toLowerCase() })} value={priceText(level)} onStep={(direction) => onLegChange(leg, stepPrice(level, direction, tickOf))} onCommit={(text) => {
+                      <NumberField label={t('{level} price', { level: LEVEL_COPY[leg].label.toLowerCase() })} value={priceText(level)} onStep={(direction) => onLegChange(leg, stepPrice(level, direction, tickOf))} onCommit={(text) => {
                         const parsed = parseDecimal(text);
                         if (parsed !== null) onLegChange(leg, snapToTick(parsed, tickOf));
                       }} />
@@ -227,9 +227,9 @@ export function SimpleOrder(props: Props) {
               })}
               {(lossAtStop !== null || gainAtTarget !== null) && (
                 <dl className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-                  {lossAtStop !== null && <Line label={t('Risque au stop')} value={money(lossAtStop)} hint={t('({pct} du capital)', { pct: formatPct((lossAtStop / account.nav) * 100, 2) })} />}
+                  {lossAtStop !== null && <Line label="Risk at stop" value={money(lossAtStop)} hint={t('({pct} of equity)', { pct: formatPct((lossAtStop / account.nav) * 100, 2) })} />}
                   {gainAtTarget !== null && (
-                    <Line label={t("Gain à l'objectif")} value={money(gainAtTarget)} hint={lossAtStop !== null && lossAtStop > 0 ? `(${formatR(gainAtTarget / lossAtStop)})` : ''} />
+                    <Line label="Reward at target" value={money(gainAtTarget)} hint={lossAtStop !== null && lossAtStop > 0 ? `(${formatR(gainAtTarget / lossAtStop)})` : ''} />
                   )}
                 </dl>
               )}
@@ -252,7 +252,7 @@ export function SimpleOrder(props: Props) {
             stopAlone
               ? Number.isFinite(atStop) && (
                   <>
-                    {atStop < 0 ? t('Perte au stop :') : t('Gain au stop :')} <span className={signClass(atStop)}>{money(Math.abs(atStop))}</span>
+                    {atStop < 0 ? 'Loss at stop:' : 'Gain at stop:'} <span className={signClass(atStop)}>{money(Math.abs(atStop))}</span>
                   </>
                 )
               : `${bare ? '' : `${effect} `}${MODE_COPY[choice].account}.`
@@ -264,19 +264,19 @@ export function SimpleOrder(props: Props) {
           onReview={() => (closes ? void send() : setReviewing(true))}
           slide={phone && (closes || stopAlone)}
         />
-        <Dialog open={reviewing && blocker === null && !submission.busy} label={t("Confirmation de l'ordre")} onClose={() => setReviewing(false)} className={RECAP_WINDOW}>
+        <Dialog open={reviewing && blocker === null && !submission.busy} label="Order confirmation" onClose={() => setReviewing(false)} className={RECAP_WINDOW}>
           <Confirmation mode={choice} onConfirm={() => void send()} onBack={() => setReviewing(false)}>
             <RecapHeader mode={choice} headline={label}>
-              {extended && <p>{t('Exécutable aussi hors séance (nuit, pré-marché et après-clôture).')}</p>}
+              {extended && <p>Also fills outside regular hours (overnight, pre-market and after-hours).</p>}
               {market
                 ? crypto
-                  ? t('Au cours, autour de {price}, exécuté tout de suite ou annulé.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
-                  : t('Au cours, autour de {price}, pour la journée.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
+                  ? t('At market, around {price}, filled at once or cancelled.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
+                  : t('At market, around {price}, good for the day.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
                 : crypto && action === 'BUY'
-                  ? t('Achat limite crypto : exécuté tout de suite à ce prix ou mieux, sinon annulé. IBKR ne le garde pas en attente.')
+                  ? 'Crypto limit buy: filled at once at this price or better, otherwise cancelled. IBKR does not keep it waiting.'
                   : tif === 'DAY'
-                    ? t('Ordre simple, pour la journée.')
-                    : t("Ordre simple, gardé jusqu'à son annulation.")}{' '}
+                    ? 'Single order, good for the day.'
+                    : 'Single order, good till cancelled.'}{' '}
               {effect}
             </RecapHeader>
           </Confirmation>

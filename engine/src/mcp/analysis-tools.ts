@@ -38,7 +38,7 @@ import type { createDrawingStore } from '../drawings/drawing-store.ts';
 import { usMarket } from '../broker/alpaca-market.ts';
 import { DESK_CLOCK, READ_ONLY, readable, refusal } from './common.ts';
 import { DISCREET_NOTE, discreetAccount } from './discreet.ts';
-import { language, msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 export const DEFAULT_COUNT = 150;
 export const MAX_COUNT = 1000;
@@ -146,7 +146,7 @@ const NOT_DRAWN: ReadonlySet<string> = new Set(['anchoredVwap']);
 const kept = (drawings: readonly DrawingInput[]) => drawings.filter((d) => !NOT_DRAWN.has(d.tool));
 // The two paths every analysis ends on, each a set of drawings of its own in the object tree.
 const SCENARIOS = ['haussier', 'baissier'] as const;
-const SCENARIO_WORD = translated<Record<(typeof SCENARIOS)[number], string>>({ haussier: msg('haussier'), baissier: msg('baissier') });
+const SCENARIO_WORD: Record<(typeof SCENARIOS)[number], string> = { haussier: 'bullish', baissier: 'bearish' };
 const CHOSEN_NAMES: readonly string[] = [...COMPUTED_INDICATORS, FEAR_GREED, ...FUNDAMENTAL_INDICATORS];
 // A point in time as the tools give it back: a day, or a day and time, in the desk's zone.
 const DESK_MOMENT = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?$/;
@@ -219,7 +219,7 @@ function countOn(tool: string, points: readonly Point[], bars: readonly Bar[]) {
   const log = checkCount(tool, turns.map((turn, i) => ({ value: Math.log(turn.value), at: at[i]! })), running);
   return { turns, running, ...linear, log, fitsAny: linear.fits.length > 0 || log.fits.length > 0 };
 }
-const SCALE_WORD = { linear: msg('linéaire'), log: msg('log') } as const;
+const SCALE_WORD = { linear: 'linear', log: 'log' } as const;
 
 export const IndicatorChoice = z.object({
   name: z.string().describe(`One of: ${COMPUTED_INDICATORS.join(', ')}.`),
@@ -254,9 +254,9 @@ export function parseDrawings(drawings: readonly DrawingInput[], symbol: string)
   const built: Drawing[] = [];
   for (const [i, drawing] of drawings.entries()) {
     const wanted = DRAWING_POINTS[drawing.tool];
-    if (drawing.points.length !== wanted) return { error: t('Tracé {n} ({tool}) : {wanted} point(s) attendu(s), {got} reçu(s).', { n: i + 1, tool: drawing.tool, wanted, got: drawing.points.length }) };
+    if (drawing.points.length !== wanted) return { error: t('Drawing {n} ({tool}): {wanted} point(s) expected, {got} received.', { n: i + 1, tool: drawing.tool, wanted, got: drawing.points.length }) };
     const points = drawing.points.map((p) => ({ timestamp: deskMoment(p.time), value: p.price }));
-    if (points.some((p) => p.timestamp === null)) return { error: t('Tracé {n} : une date n’est ni YYYY-MM-DD ni YYYY-MM-DD HH:mm.', { n: i + 1 }) };
+    if (points.some((p) => p.timestamp === null)) return { error: t('Drawing {n}: a date is neither YYYY-MM-DD nor YYYY-MM-DD HH:mm.', { n: i + 1 }) };
     const parsed = Drawing.safeParse({
       id: randomUUID(),
       symbol,
@@ -266,15 +266,15 @@ export function parseDrawings(drawings: readonly DrawingInput[], symbol: string)
       ...(drawing.style ? { style: drawing.style } : {}),
       ...(drawing.pane ? { pane: drawing.pane } : {}),
     });
-    if (!parsed.success) return { error: t('Tracé {n} refusé : {reason}.', { n: i + 1, reason: firstIssueWithPath(parsed.error, t('invalide')) }) };
+    if (!parsed.success) return { error: t('Drawing {n} refused: {reason}.', { n: i + 1, reason: firstIssueWithPath(parsed.error, 'invalid') }) };
     built.push(parsed.data);
   }
   return { drawings: built };
 }
 
 const pagesOf = (desk: AnalysisDesk, symbol: string, period: Period, session: ChartSession) => (to?: number) => desk.bars(symbol, period, to, session);
-const NO_BARS = msg('Aucune bougie pour {symbol} : le poste ne suit que les valeurs de ses watchlists.');
-const BARS_UNAVAILABLE = msg('Bougies de {symbol} indisponibles : {error}');
+const NO_BARS = 'No bars for {symbol}: the desk only follows the stocks of its watchlists.';
+const BARS_UNAVAILABLE = 'Bars of {symbol} unavailable: {error}';
 
 // The benchmarks' bars one read of the desk takes, each read once by symbol and unit, back to the stock's first bar:
 // several comparative strengths, or a pack's units, share them.
@@ -293,7 +293,7 @@ async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: P
   const shown = candles.slice(-count);
   if (name === FEAR_GREED) {
     const points = await desk.fearGreed().catch(() => []);
-    if (points.length === 0) return { name, error: t('L’indice Fear & Greed crypto est indisponible pour le moment.') };
+    if (points.length === 0) return { name, error: 'The crypto Fear & Greed Index is unavailable for now.' };
     return { name, lines: { 'F&G': fearGreedAt(points, shown) } };
   }
   // The profile of what is read, as the page's is of what is on screen; the comparative strength against its
@@ -304,12 +304,12 @@ async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: P
   const reference = read ? candlesOf(read.bars) : undefined;
   if (reference?.length === 0) return { name, error: t(NO_BARS, { symbol: against ?? '' }) };
   const values = indicatorValues(name, name === 'VRVP' ? shown : candles, params, { benchmark: reference });
-  if (!values) return { name, error: t('Inconnu ici. Indicateurs : {known}.', { known: [...COMPUTED_INDICATORS, FEAR_GREED].join(', ') }) };
+  if (!values) return { name, error: t('Unknown here. Indicators: {known}.', { known: [...COMPUTED_INDICATORS, FEAR_GREED].join(', ') }) };
   const lines = Object.fromEntries(Object.entries(values.lines).map(([label, line]) => [label, line.slice(-count).map(tidy)]));
   // A benchmark read that starts after the first bar given: the strength is null before its first bar (and its
   // average for its length after), and the read says why it starts there.
   const gap = read && reference && shown[0] && reference[0]!.timestamp > shown[0].timestamp ? { incomplete: { nullBefore: DESK_CLOCK.format(reference[0]!.timestamp), benchmarkRead: readOf(read.bars, read) } } : {};
-  return { name, params: params ?? 'défaut', ...(against ? { benchmark: against } : {}), lines, ...gap, ...(values.summary ? { summary: values.summary } : {}) };
+  return { name, params: params ?? 'default', ...(against ? { benchmark: against } : {}), lines, ...gap, ...(values.summary ? { summary: values.summary } : {}) };
 }
 
 // The drawings on a stock's chart with their author: the trader's, or Hermes' in an analysis or as he spoke, and
@@ -347,15 +347,15 @@ async function part<T extends object>(source: string, read: () => T | Promise<T>
 }
 const NEWS_SOURCE = 'Alpaca (Benzinga headlines)';
 const DATA_SOURCE = 'Eulerpool, the desk\'s data provider';
-const NO_NEWS_FEED = msg('Le fil de news est éteint : pas de clé Alpaca sur le poste (Réglages › Données). Dis que tu ne vois pas les news, jamais qu’il n’y en a pas.');
-const NO_NEWS_KEY = msg('Pas de clé Alpaca sur le poste (Réglages › Données) : les news ne peuvent pas être lues. Dis que tu ne les vois pas, jamais qu’il n’y en a pas.');
+const NO_NEWS_FEED = 'The news feed is off: no Alpaca key on the desk (Settings › Data). Say you do not see the news, never that there are none.';
+const NO_NEWS_KEY = 'No Alpaca key on the desk (Settings › Data): the news cannot be read. Say you do not see them, never that there are none.';
 const headlinesOf = (items: readonly NewsItem[]) => items.map(({ headline, createdAt, category, url }) => ({ at: Date.parse(createdAt), headline, category, ...(url ? { url } : {}) }));
 
 // A stock's headlines between two moments, the newest `shown` of them: `from`, `to`, what they cover (from the oldest
 // one given when there were more), and `leftOut`, the items Alpaca gave that are not there (noise, or unreadable).
 async function headlinesBetween(desk: AnalysisDesk, symbol: string, from: number, to: number, shown: number) {
   const read = await desk.stockNews(symbol, from, to);
-  if (!read) throw new Error(t(NO_NEWS_KEY));
+  if (!read) throw new Error(NO_NEWS_KEY);
   const items = read.items.slice(0, shown);
   const since = read.items.length > shown ? Date.parse(items.at(-1)!.createdAt) : read.since;
   return { from: DESK_CLOCK.format(since), to: DESK_CLOCK.format(to), items: headlinesOf(items), ...(read.noise + read.unreadable > 0 ? { leftOut: { noise: read.noise, unreadable: read.unreadable } } : {}) };
@@ -377,7 +377,7 @@ async function newsOn(desk: AnalysisDesk, symbol: string, visible: ChartView['vi
 // broker while its positions are known.
 function positionOn(desk: AnalysisDesk, symbol: string) {
   const account = desk.account();
-  if (!account.connected || account.positionsKnown === false) throw new Error(t('Le courtier ne donne pas les positions en ce moment : la position et les ordres sur {symbol} sont inconnus.', { symbol }));
+  if (!account.connected || account.positionsKnown === false) throw new Error(t('The broker does not give the positions right now: the position and the orders on {symbol} are unknown.', { symbol }));
   const on = <T extends { symbol: string }>(list: readonly T[]) => list.filter((each) => each.symbol === symbol);
   if (!desk.discreet()) return { account: account.mode, held: on(account.positions)[0] ?? null, orders: on(account.orders) };
   const { positions, orders } = discreetAccount(account);
@@ -423,12 +423,12 @@ export async function readScreen(desk: AnalysisDesk, view: Omit<ChartView, 'show
   return { usMarket: usMarket(desk.now()), symbol, period, session, visible: visible && { from: DESK_CLOCK.format(visible.from), to: DESK_CLOCK.format(visible.to) }, bars, indicators, drawings, position, alerts, news };
 }
 export type Screen = Awaited<ReturnType<typeof readScreen>>;
-const SCREEN_DESCRIPTION = `what the trader sees on the chart, with \`usMarket\`, the US market now (\`open\` or not) and its next sessions: \`symbol\`, \`period\`, \`session\` (the hours shown: regular, or extended with the pre-market, the after-hours and the night), \`visible\` (the range in view, ${deskTimeZone}); \`bars\`, that range with context before it as rows of \`columns\` [time, open, high, low, close, volume], read in those hours, with its \`from\`, \`to\` and \`history\`; \`indicators\`, every indicator shown with the trader's settings and its values aligned with those rows; \`drawings\`, every drawing on screen (levels, lines, zones, counts) with its points, author and set, and how many are \`hidden\`; \`position\`, the position and working orders on the stock; \`alerts\`, its price alerts; \`news\`, its headlines over the range in view and the week before (\`from\`, \`to\`: what they cover; \`leftOut\`: items Alpaca gave that are not there, noise or unreadable), and the \`latest\` when that range is old, a part of its own. An RS indicator whose benchmark's bars start late says so (\`incomplete.nullBefore\`). Each part has \`available\` and \`source\`; one not available gives its \`reason\`: then you do not see it, say so (« je ne vois pas … »), never fill it in.`;
+const SCREEN_DESCRIPTION = `what the trader sees on the chart, with \`usMarket\`, the US market now (\`open\` or not) and its next sessions: \`symbol\`, \`period\`, \`session\` (the hours shown: regular, or extended with the pre-market, the after-hours and the night), \`visible\` (the range in view, ${deskTimeZone}); \`bars\`, that range with context before it as rows of \`columns\` [time, open, high, low, close, volume], read in those hours, with its \`from\`, \`to\` and \`history\`; \`indicators\`, every indicator shown with the trader's settings and its values aligned with those rows; \`drawings\`, every drawing on screen (levels, lines, zones, counts) with its points, author and set, and how many are \`hidden\`; \`position\`, the position and working orders on the stock; \`alerts\`, its price alerts; \`news\`, its headlines over the range in view and the week before (\`from\`, \`to\`: what they cover; \`leftOut\`: items Alpaca gave that are not there, noise or unreadable), and the \`latest\` when that range is old, a part of its own. An RS indicator whose benchmark's bars start late says so (\`incomplete.nullBefore\`). Each part has \`available\` and \`source\`; one not available gives its \`reason\`: then you do not see it, say so ("I can't see …"), never fill it in.`;
 
 // Hermes' chart analyses: what it reads (the request, bars, any indicator of the chart on any unit of time, the
 // trader's drawings, the fundamentals) and the one thing it writes, its answer with its drawings. Nothing reaches orders.
 // The kinds of analysis as the page names them.
-const ANALYSIS_KIND_LABEL = translated({ standard: msg('Analyse standard'), elliott: msg('Analyse Elliott'), fundamental: msg('Analyse fondamentale') });
+const ANALYSIS_KIND_LABEL = { standard: 'Standard analysis', elliott: 'Elliott analysis', fundamental: 'Fundamental analysis' };
 
 export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): void {
   const noBars = (symbol: string) => refusal(t(NO_BARS, { symbol }));
@@ -439,8 +439,8 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     const read = await readBack(pagesOf(desk, symbol, period, session), (bars) => bars.filter((bar) => bar.time < earliest).length >= SNAP_BARS);
     const first = read.bars[0];
     if (!first || first.time <= earliest) return read.bars;
-    const why = !read.stopped ? t('début de son historique') : read.stopped.reason === 'cap' ? t('{pages} pages d’historique au plus par lecture : compte sur une unité plus grande', { pages: MAX_PAGES }) : t('page précédente en échec : {error}', { error: read.stopped.error });
-    return t('Les bougies {period} lues commencent au {from} ({why}) : le point du {time} est avant, le comptage ne peut pas être vérifié.', { period, from: DESK_CLOCK.format(first.time), why, time: DESK_CLOCK.format(earliest) });
+    const why = !read.stopped ? 'the start of its history' : read.stopped.reason === 'cap' ? t('{pages} pages of history per read at most: count on a larger unit', { pages: MAX_PAGES }) : t('the page before failed: {error}', { error: read.stopped.error });
+    return t('The {period} bars read start on {from} ({why}): the point of {time} is before them, the count cannot be checked.', { period, from: DESK_CLOCK.format(first.time), why, time: DESK_CLOCK.format(earliest) });
   }
 
   // What get_analysis_request gives, and the pack with it: the request, its conversation, its units.
@@ -450,7 +450,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     // A standard analysis reads the chart's own indicators; an Elliott or a fundamental one, its template's.
     const requiredIndicators = analysis.kind === 'elliott' || analysis.kind === 'fundamental' ? desk.requiredIndicators(analysis.kind) : [];
     const guide = analysis.kind === 'fundamental' ? { guide: desk.fundamentalGuide() } : {};
-    return { ...rest, at: requestedAt, language: language(), subwavePeriod: SUBWAVE_PERIOD[presetUnder(analysis.period)], requiredIndicators, ...guide, ...(visible ? { since: visible.from, until: visible.to } : {}), conversation };
+    return { ...rest, at: requestedAt, subwavePeriod: SUBWAVE_PERIOD[presetUnder(analysis.period)], requiredIndicators, ...guide, ...(visible ? { since: visible.from, until: visible.to } : {}), conversation };
   }
 
   // The swings of some bars at the three degrees, or at the thresholds asked.
@@ -465,7 +465,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
   async function fundamentalsOf(symbol: string, chartClose: number | null) {
     const found = await desk.fundamentals(symbol);
     const last = found?.quarters.at(-1);
-    if (!found || !last) throw new Error(t('Pas de fondamentaux pour {symbol}.', { symbol }));
+    if (!found || !last) throw new Error(t('No fundamentals for {symbol}.', { symbol }));
     const close = found.chartPriced ? chartClose : (found.closes.at(-1)?.close ?? null);
     const cap = close !== null && last.shares ? close * last.shares : null;
     const over = (numerator: number | null, denominator: number | null) => (numerator !== null && denominator !== null && denominator > 0 ? tidy(numerator / denominator) : null);
@@ -500,8 +500,8 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       if (bars.length === 0) return noBars(symbol);
       const asked = await desk.ask({ symbol, period, kind, question: question ?? '', indicators: shown?.indicators ?? [], visible: shown?.visible ?? null, session });
       if ('error' in asked) return refusal(asked.error);
-      desk.told?.(t('{kind} de {symbol} en {period} demandée : la réponse arrivera dans la fenêtre de Hermes.', { kind: ANALYSIS_KIND_LABEL[kind], symbol, period }));
-      return readable({ asked: { id: asked.analysis.id, symbol, period, kind }, note: t('Hermes répond sur le poste dans quelques minutes ; le trader en est prévenu.') });
+      desk.told?.(t("{kind} of {symbol} on {period} asked: the answer will come in Hermes' window.", { kind: ANALYSIS_KIND_LABEL[kind], symbol, period }));
+      return readable({ asked: { id: asked.analysis.id, symbol, period, kind }, note: 'Hermes answers on the desk within minutes; the trader is told.' });
     },
   );
 
@@ -509,7 +509,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'get_analysis_request',
     {
       description:
-        "A chart analysis the trader asked for, with the chart as it was on screen: its kind (standard: the chart as the trader sees it is the whole brief, its indicators, drawings, unit and bars in view; elliott: the template's indicators, the count and its two scenarios as get_wave_reference says; fundamental: the business and its price, read through the trader's Fonda template and the pack's `fundamentals`, as its `guide` says; chat: a message typed in the conversation, to answer in a few plain lines, no framed analysis), the stock, the unit of time (period) and the unit under it for the sub-waves of a count (subwavePeriod), the hours the chart showed (session: regular, or extended with the pre-market, the after-hours and the night; the pack and the bar tools read them), the bars in view (since, until), the indicators shown with their settings, the indicators the analysis must read and carry (requiredIndicators: the desk's Elliott Wave template on an Elliott analysis, its Fonda template on a fundamental one, with their settings), the question if any, the language the trader reads the desk in (language: fr or en, answer in it); and the conversation on this stock so far, the exchanges before it (question, answer, bias), the oldest first, empty when the trader started afresh; and `screen`, read now in the request's hours: " +
+        "A chart analysis the trader asked for, with the chart as it was on screen: its kind (standard: the chart as the trader sees it is the whole brief, its indicators, drawings, unit and bars in view; elliott: the template's indicators, the count and its two scenarios as get_wave_reference says; fundamental: the business and its price, read through the trader's Fonda template and the pack's `fundamentals`, as its `guide` says; chat: a message typed in the conversation, to answer in a few plain lines, no framed analysis), the stock, the unit of time (period) and the unit under it for the sub-waves of a count (subwavePeriod), the hours the chart showed (session: regular, or extended with the pre-market, the after-hours and the night; the pack and the bar tools read them), the bars in view (since, until), the indicators shown with their settings, the indicators the analysis must read and carry (requiredIndicators: the desk's Elliott Wave template on an Elliott analysis, its Fonda template on a fundamental one, with their settings), the question if any; and the conversation on this stock so far, the exchanges before it (question, answer, bias), the oldest first, empty when the trader started afresh; and `screen`, read now in the request's hours: " +
         SCREEN_DESCRIPTION +
         ' Answer it with record_chart_analysis.',
       inputSchema: { id: z.string() },
@@ -517,7 +517,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     },
     async ({ id }) => {
       const analysis = desk.analyses.get(id);
-      if (!analysis) return refusal(t('Aucune demande d’analyse sous cet id.'));
+      if (!analysis) return refusal('No analysis request under this id.');
       return readable({ ...requestOf(analysis), screen: await readScreen(desk, analysis) });
     },
   );
@@ -532,7 +532,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     },
     async ({ id }) => {
       const analysis = desk.analyses.get(id);
-      if (!analysis) return refusal(t('Aucune demande d’analyse sous cet id.'));
+      if (!analysis) return refusal('No analysis request under this id.');
       const { symbol, period, kind, session } = analysis;
       const elliott = kind === 'elliott';
       const fundamental = kind === 'fundamental';
@@ -656,7 +656,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     },
     async ({ symbols, hours, limit }) => {
       const feed = desk.news();
-      if (feed.state === 'off') return refusal(t(NO_NEWS_FEED));
+      if (feed.state === 'off') return refusal(NO_NEWS_FEED);
       const since = desk.now() - hours * HOUR_MS;
       const items = feed.items
         .filter((item) => Date.parse(item.createdAt) >= since && (!symbols || item.symbols.some((s) => symbols.includes(s))))
@@ -715,9 +715,9 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const parsed: Point[][] = [];
       for (const [i, count] of counts.entries()) {
         const wanted = DRAWING_POINTS[count.tool];
-        if (count.points.length !== wanted) return refusal(t('Tracé {n} ({tool}) : {wanted} point(s) attendu(s), {got} reçu(s).', { n: i + 1, tool: count.tool, wanted, got: count.points.length }));
+        if (count.points.length !== wanted) return refusal(t('Drawing {n} ({tool}): {wanted} point(s) expected, {got} received.', { n: i + 1, tool: count.tool, wanted, got: count.points.length }));
         const points = count.points.map((p) => ({ timestamp: deskMoment(p.time), value: p.price }));
-        if (points.some((p) => p.timestamp === null)) return refusal(t('Tracé {n} : une date n’est ni YYYY-MM-DD ni YYYY-MM-DD HH:mm.', { n: i + 1 }));
+        if (points.some((p) => p.timestamp === null)) return refusal(t('Drawing {n}: a date is neither YYYY-MM-DD nor YYYY-MM-DD HH:mm.', { n: i + 1 }));
         parsed.push(points as Point[]);
       }
       const bars = await barsUnder(symbol, period, session, Math.min(...parsed.flat().map((p) => p.timestamp)));
@@ -772,7 +772,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       // chart's own for a standard one (the trader's screen is the brief). Nothing bounds a reading outside an analysis.
       const bounds = readableIndicators(desk);
       const outside = bounds ? indicators.filter((i) => !bounds.names.has(i.name)) : [];
-      if (outside.length > 0) return refusal(bounds!.elliott ? t('Hors du gabarit Elliott Wave : {names}. Les indicateurs de l’analyse sont ceux du gabarit seulement : {known}.', { names: outside.map((i) => i.name).join(', '), known: [...bounds!.names].join(', ') }) : t('Hors du graphique : {names}. L’analyse standard lit les indicateurs que le trader affiche, seulement : {known}.', { names: outside.map((i) => i.name).join(', '), known: [...bounds!.names].join(', ') || '—' }));
+      if (outside.length > 0) return refusal(bounds!.elliott ? t('Outside the Elliott Wave template: {names}. The analysis’ indicators are the template’s only: {known}.', { names: outside.map((i) => i.name).join(', '), known: [...bounds!.names].join(', ') }) : t('Not on the chart: {names}. A standard analysis reads the indicators the trader shows, and those only: {known}.', { names: outside.map((i) => i.name).join(', '), known: [...bounds!.names].join(', ') || '—' }));
       const read = await readBack(pagesOf(desk, symbol, period, session), (bars) => bars.length >= count + WARM_UP);
       const candles = candlesOf(read.bars);
       if (candles.length === 0) return noBars(symbol);
@@ -807,7 +807,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     },
     async () => {
       const view = desk.talking?.();
-      return view ? readable(await readScreen(desk, view)) : refusal(t('Aucune page ne parle avec toi en ce moment : l’écran d’une analyse se lit dans get_analysis_request.'));
+      return view ? readable(await readScreen(desk, view)) : refusal('No page is talking with you right now: an analysis’ screen is read in get_analysis_request.');
     },
   );
 
@@ -821,7 +821,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     },
     async ({ symbol }) => {
       const found = await desk.fundamentals(symbol);
-      if (!found) return refusal(t('Pas de fondamentaux pour {symbol}.', { symbol }));
+      if (!found) return refusal(t('No fundamentals for {symbol}.', { symbol }));
       return readable({ symbol, currency: found.currency, quarters: found.quarters.slice(-QUARTERS_SHOWN) });
     },
   );
@@ -830,7 +830,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     'record_chart_analysis',
     {
       description:
-        `Record your answer to a chart analysis, once: the analysis (Markdown, in the request's language, in the skill's shape: the verdict in two sentences, then its sections, their headings in that language too (« ## In brief », « ## Levels » as « price — meaning » bullets, « ## Scenarios », « ## Watch »), then every number and technical reading under « ## Detail » (« ## Détail » in French), which the desk folds; on a chat request, a message of the conversation, a plain answer of a few lines instead, no sections: the desk takes it as is), the bias, the indicators you read the chart by (the trader shows them in one click; the request's requiredIndicators are added when left out), the drawings you leave on the chart, and the two scenarios (haussier, baissier): each a set of drawings of its own, the wave count that path implies drawn whole with its key levels, saved in the object tree as a drawing set the trader applies in one click, not drawn on the chart by itself. ${DRAWINGS_DESCRIPTION}`,
+        `Record your answer to a chart analysis, once: the analysis (Markdown, in English, in the skill's shape: the verdict in two sentences, then its sections ("## In brief", "## Levels" as "price — meaning" bullets, "## Scenarios", "## Watch"), then every number and technical reading under "## Detail", which the desk folds; on a chat request, a message of the conversation, a plain answer of a few lines instead, no sections: the desk takes it as is), the bias, the indicators you read the chart by (the trader shows them in one click; the request's requiredIndicators are added when left out), the drawings you leave on the chart, and the two scenarios (haussier, baissier): each a set of drawings of its own, the wave count that path implies drawn whole with its key levels, saved in the object tree as a drawing set the trader applies in one click, not drawn on the chart by itself. ${DRAWINGS_DESCRIPTION}`,
       inputSchema: {
         id: z.string(),
         analysis: z.string().trim().min(1).max(ANALYSIS_LENGTH_MAX),
@@ -850,15 +850,15 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
     },
     async ({ id, analysis: text, bias, indicators, plan, drawings, scenarios }) => {
       const request = desk.analyses.get(id);
-      if (!request) return refusal(t('Aucune demande d’analyse sous cet id.'));
-      if (request.status !== 'pending') return refusal(t('Cette analyse est déjà enregistrée.'));
+      if (!request) return refusal('No analysis request under this id.');
+      if (request.status !== 'pending') return refusal('This analysis is already recorded.');
       if (plan) {
-        if (bias === 'neutre') return refusal(t('Un plan va avec un biais haussier ou baissier.'));
+        if (bias === 'neutre') return refusal('A plan goes with a bullish or bearish bias.');
         const issue = planIssue({ side: bias === 'haussier' ? 'LONG' : 'SHORT', ...plan });
-        if (issue) return refusal(t('Plan refusé : {reason}', { reason: planIssueMessage(issue, bias === 'haussier' ? 'LONG' : 'SHORT') }));
+        if (issue) return refusal(t('Plan refused: {reason}', { reason: planIssueMessage(issue, bias === 'haussier' ? 'LONG' : 'SHORT') }));
       }
       const unknown = indicators.filter((i) => !CHOSEN_NAMES.includes(i.name));
-      if (unknown.length > 0) return refusal(t('Indicateurs inconnus : {names}. Possibles : {known}.', { names: unknown.map((i) => i.name).join(', '), known: CHOSEN_NAMES.join(', ') }));
+      if (unknown.length > 0) return refusal(t('Unknown indicators: {names}. Possible: {known}.', { names: unknown.map((i) => i.name).join(', '), known: CHOSEN_NAMES.join(', ') }));
       // An Elliott analysis carries the desk's Elliott Wave template and nothing else (the Elliott Wave Oscillator alone
       // without a template). A standard one carries the chart's own indicators as they were: showing it changes nothing.
       const templated = request.kind === 'elliott' || request.kind === 'fundamental';
@@ -871,7 +871,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       else if (!indicators.some((i) => i.name === ALWAYS_CHOSEN)) indicators.push({ name: ALWAYS_CHOSEN });
       // Readable first: the technical reading under its own heading, folded in the desk until the trader wants it. A
       // message of the conversation takes a plain answer, no shape asked.
-      if (request.kind !== 'chat' && !hasDetailSection(text)) return refusal(t('L’analyse doit porter sa lecture technique sous un titre « ## Détail » : au-dessus l’essentiel en mots, dessous les chiffres.'));
+      if (request.kind !== 'chat' && !hasDetailSection(text)) return refusal('The analysis must carry its technical reading under a "## Detail" heading: words above, numbers below.');
       const parsedDrawings = parseDrawings(kept(drawings), request.symbol);
       if ('error' in parsedDrawings) return refusal(parsedDrawings.error);
       const built = parsedDrawings.drawings;
@@ -879,18 +879,18 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const sets: { name: (typeof SCENARIOS)[number]; drawings: Drawing[] }[] = [];
       for (const scenario of scenarios) {
         const parsedScenario = parseDrawings(kept(scenario.drawings), request.symbol);
-        if ('error' in parsedScenario) return refusal(t('Scénario {name} : {reason}', { name: SCENARIO_WORD[scenario.name], reason: parsedScenario.error }));
+        if ('error' in parsedScenario) return refusal(t('Scenario {name}: {reason}', { name: SCENARIO_WORD[scenario.name], reason: parsedScenario.error }));
         // A scenario is a count: its waves drawn whole, with the wave tools, not levels alone.
-        if (!parsedScenario.drawings.some((d) => d.tool.startsWith('elliott'))) return refusal(t('Scénario {name} : il lui faut son comptage entier, tracé avec un outil de vagues (elliottImpulse, elliottCorrection…), pas seulement des niveaux.', { name: SCENARIO_WORD[scenario.name] }));
+        if (!parsedScenario.drawings.some((d) => d.tool.startsWith('elliott'))) return refusal(t('Scenario {name}: it needs its whole count, drawn with a wave tool (elliottImpulse, elliottCorrection…), not levels alone.', { name: SCENARIO_WORD[scenario.name] }));
         sets.push({ name: scenario.name, drawings: parsedScenario.drawings });
       }
-      if (sets.length > 0 && new Set(sets.map((s) => s.name)).size !== sets.length) return refusal(t('Un scénario haussier et un scénario baissier, chacun une fois.'));
+      if (sets.length > 0 && new Set(sets.map((s) => s.name)).size !== sets.length) return refusal('One bullish and one bearish scenario, each once.');
       // A wave count set on the market's turns, then held to the rules: one that fits no pattern of its tool records
       // nothing, and the analyst is told which rules each pattern breaks, to count again. The scenarios' counts too.
       const counted = [...built, ...sets.flatMap((s) => s.drawings)].filter((d) => d.tool.startsWith('elliott') && !d.pane);
       const bars = await barsUnder(request.symbol, request.period, request.session, Math.min(...counted.flatMap((d) => d.points.map((p) => p.timestamp)))).catch((failure: unknown) => t(BARS_UNAVAILABLE, { symbol: request.symbol, error: messageOf(failure) }));
       if (typeof bars === 'string') return refusal(bars);
-      // No bars (the broker away): the counts cannot be checked, and a refusal says so rather than « fits no pattern ».
+      // No bars (the broker away): the counts cannot be checked, and a refusal says so rather than "fits no pattern".
       if (bars.length === 0) return noBars(request.symbol);
       const brokenIn = (list: Drawing[], where: string): string[] => {
         const broken: string[] = [];
@@ -899,13 +899,13 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
           drawing.points = turns;
           // Kept when it fits a pattern on either scale: a count that only the log chart confirms is a count.
           if (fitsAny) continue;
-          const issuesOn = (scale: keyof typeof SCALE_WORD, checks: typeof patterns) => `${t(SCALE_WORD[scale])} : ${checks.map((check) => `${check.pattern} : ${check.broken.join(', ')}`).join(' / ')}`;
-          broken.push(t('{where}, tracé {n} ({tool}) : {issues}', { where, n: list.indexOf(drawing) + 1, tool: drawing.tool, issues: `${issuesOn('linear', patterns)} ; ${issuesOn('log', log.patterns)}` }));
+          const issuesOn = (scale: keyof typeof SCALE_WORD, checks: typeof patterns) => `${SCALE_WORD[scale]}: ${checks.map((check) => `${check.pattern}: ${check.broken.join(', ')}`).join(' / ')}`;
+          broken.push(t('{where}, drawing {n} ({tool}): {issues}', { where, n: list.indexOf(drawing) + 1, tool: drawing.tool, issues: `${issuesOn('linear', patterns)}; ${issuesOn('log', log.patterns)}` }));
         }
         return broken;
       };
-      const broken = [...brokenIn(built, t('graphique')), ...sets.flatMap((s) => brokenIn(s.drawings, t('scénario {name}', { name: SCENARIO_WORD[s.name] })))];
-      if (broken.length > 0) return refusal(t('Comptage d’Elliott refusé, il n’entre dans aucune figure de son outil sur aucune des deux échelles (les points sont pris aux plus hauts et plus bas des bougies) : {broken}. Vérifie tes scénarios avec check_wave_counts, sur les pivots de get_swings.', { broken: broken.join(' ; ') }));
+      const broken = [...brokenIn(built, 'chart'), ...sets.flatMap((s) => brokenIn(s.drawings, t('{name} scenario', { name: SCENARIO_WORD[s.name] })))];
+      if (broken.length > 0) return refusal(t('Elliott count refused, it fits no pattern of its tool (the points are taken at the bars’ highs and lows): {broken}. Check your scenarios with check_wave_counts, on the turns of get_swings.', { broken: broken.join('; ') }));
       const at = desk.now();
       for (const drawing of built) desk.drawings.save(drawing, at);
       // The scenarios land in the object tree, one named set each, the day's set replacing the day before's of the same
@@ -927,10 +927,10 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
       const answered = desk.analyses.record(id, { answer: text, bias, chosenIndicators: indicators.map((i) => ({ name: i.name, params: i.params ?? [], ...(i.benchmark ? { benchmark: i.benchmark } : {}) })), drawingIds: built.map((d) => d.id), plan: plan ?? null }, at);
       if (!answered) {
         for (const drawing of built) desk.drawings.remove(drawing.id);
-        return refusal(t('Cette analyse est déjà enregistrée.'));
+        return refusal('This analysis is already recorded.');
       }
       desk.onAnswer(answered);
-      return readable({ recorded: true, drawings: built.length, scenarios: sets.map((s) => s.name), shown, ...(dropped > 0 ? { dropped: t('anchoredVwap retirés : {count} (l’analyste n’en pose pas, le trader ancre la sienne).', { count: dropped }) } : {}) });
+      return readable({ recorded: true, drawings: built.length, scenarios: sets.map((s) => s.name), shown, ...(dropped > 0 ? { dropped: t('anchoredVwap dropped: {count} (the analyst draws none, the trader anchors his own).', { count: dropped }) } : {}) });
     },
   );
 }

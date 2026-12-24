@@ -62,7 +62,7 @@ describe('readStatement', () => {
   });
 
   it('names the missing section and the unreadable date format', () => {
-    expect(() => readStatement('<FlexQueryResponse></FlexQueryResponse>')).toThrow(/Net Asset Value/);
+    expect(() => readStatement('<FlexQueryResponse></FlexQueryResponse>')).toThrow(/The Flex report lacks the Net Asset Value \(NAV\) Summary in Base section: add it to the query\./);
     expect(() => readStatement(STATEMENT.replaceAll('reportDate="20261104"', 'reportDate="11/04/2026"'))).toThrow(/yyyyMMdd/);
   });
 });

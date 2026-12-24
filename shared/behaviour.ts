@@ -1,5 +1,5 @@
 import { formatPct } from './format.ts';
-import { msg, t } from './i18n.ts';
+import { t } from './text.ts';
 import { DAY_MS, deskDay, HOUR_MS, MINUTE_MS, zonedParts } from './time.ts';
 
 // The trader's habits, read from the closed trades: how long they hold, when they enter, how many trades a day, how
@@ -25,11 +25,11 @@ export const BUSY_DAY = 10;
 export const QUIET_DAY = 3;
 const TAIL_SHARE = 0.05;
 const HOLD_BUCKETS: { label: string; under: number }[] = [
-  { label: msg('< 15 min'), under: 15 * MINUTE_MS },
-  { label: msg('15 min – 2 h'), under: 2 * HOUR_MS },
-  { label: msg('2 h – 1 j'), under: DAY_MS },
-  { label: msg('1 – 5 j'), under: 5 * DAY_MS },
-  { label: msg('> 5 j'), under: Number.POSITIVE_INFINITY },
+  { label: '< 15 min', under: 15 * MINUTE_MS },
+  { label: '15 min – 2 h', under: 2 * HOUR_MS },
+  { label: '2 h – 1 d', under: DAY_MS },
+  { label: '1 – 5 d', under: 5 * DAY_MS },
+  { label: '> 5 d', under: Number.POSITIVE_INFINITY },
 ];
 
 const cut = (label: string, trades: readonly ClosedTrade[]): Cut => ({ label, trades: trades.length, wins: trades.filter((t) => t.pnl > 0).length, pnl: trades.reduce((s, t) => s + t.pnl, 0) });
@@ -63,8 +63,8 @@ export function behaviourOf(trades: readonly ClosedTrade[]): Behaviour {
   const days = {
     median: upperMedian(dayCounts),
     max: Math.max(0, ...dayCounts),
-    busy: cut(msg('Journées à {count} trades et plus'), [...byDay.values()].filter((of) => of.length >= BUSY_DAY).flat()),
-    quiet: cut(msg('Journées à {count} trades et moins'), [...byDay.values()].filter((of) => of.length <= QUIET_DAY).flat()),
+    busy: cut('Days with {count} or more trades', [...byDay.values()].filter((of) => of.length >= BUSY_DAY).flat()),
+    quiet: cut('Days with {count} or fewer trades', [...byDay.values()].filter((of) => of.length <= QUIET_DAY).flat()),
   };
   const count = Math.max(1, Math.round(trades.length * TAIL_SHARE));
   const ranked = [...trades].sort((a, b) => b.pnl - a.pnl);
@@ -73,7 +73,7 @@ export function behaviourOf(trades: readonly ClosedTrade[]): Behaviour {
     holds,
     hours,
     days,
-    reentry: cut(msg('Rentrées sous 15 min après une perte'), reentries(trades)),
+    reentry: cut('Re-entries within 15 min of a loss', reentries(trades)),
     tails: trades.length === 0 ? { count: 0, wins: 0, losses: 0, without: 0 } : { count, wins: sum(ranked.slice(0, count)), losses: sum(ranked.slice(-count)), without: sum(ranked.slice(0, trades.length - count)) },
   };
 }
@@ -90,14 +90,14 @@ export function tradeCautions(trades: readonly ClosedTrade[], symbol: string, no
     const again = cut('', reentries(trades));
     cautions.push(
       again.trades >= CAUTION_MIN_TRADES
-        ? t('{symbol} : perte soldée il y a {minutes} min. Tes rentrées sous 15 min gagnent {rate} du temps, sur {count} trades.', { symbol, minutes, rate: formatPct((winRate(again) ?? 0) * 100, 0), count: again.trades })
-        : t('{symbol} : perte soldée il y a {minutes} min. Attends une nouvelle raison d’entrer.', { symbol, minutes }),
+        ? t('{symbol}: a loss closed {minutes} min ago. Your re-entries within 15 min win {rate} of the time, over {count} trades.', { symbol, minutes, rate: formatPct((winRate(again) ?? 0) * 100, 0), count: again.trades })
+        : t('{symbol}: a loss closed {minutes} min ago. Wait for a fresh reason to enter.', { symbol, minutes }),
     );
   }
   const all = cut('', trades);
   const hour = cut('', trades.filter((trade) => deskHour(trade.openedAt) === deskHour(now)));
   if (hour.trades >= CAUTION_MIN_TRADES && (winRate(hour) ?? 1) <= (winRate(all) ?? 0) - CAUTION_GAP) {
-    cautions.push(t('Entrée à {hour} h : {rate} de réussite sur {count} de tes trades, contre {overall} sur l’ensemble.', { hour: deskHour(now), rate: formatPct((winRate(hour) ?? 0) * 100, 0), count: hour.trades, overall: formatPct((winRate(all) ?? 0) * 100, 0) }));
+    cautions.push(t('Entry at {hour}:00: {rate} win rate over {count} of your trades, against {overall} overall.', { hour: deskHour(now), rate: formatPct((winRate(hour) ?? 0) * 100, 0), count: hour.trades, overall: formatPct((winRate(all) ?? 0) * 100, 0) }));
   }
   return cautions;
 }

@@ -7,11 +7,11 @@ import type { Desk } from '../desk.ts';
 import { BEHIND_FAILED, parsed } from '../http.ts';
 import { titled } from '../monitor/alerts.ts';
 import { hermesNotifier } from '../monitor/hermes.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const TOKEN_BYTES = 32;
 
-// Hermes' settings of the Réglages view: its MCP listener and token, its alert and coaching routes.
+// Hermes' settings of the Settings view: its MCP listener and token, its alert and coaching routes.
 export function registerHermesRoutes(app: FastifyInstance, { hermes, mcp, now }: Pick<Desk, 'hermes' | 'mcp' | 'now'>): void {
   // Secrets never travel back: the browser learns whether they are set, and sees a new MCP token once.
   const view = (): HermesSettings => {
@@ -42,12 +42,12 @@ export function registerHermesRoutes(app: FastifyInstance, { hermes, mcp, now }:
   // One message on the alert route as saved, to see it reach Discord.
   app.post(API.testAlert, async (_request, reply) => {
     const target = hermes.alertTarget();
-    if (!target) return reply.code(409).send({ error: t('Active le webhook des alertes et enregistre-le avant de l’essayer.') });
+    if (!target) return reply.code(409).send({ error: 'Turn on the alerts webhook and save it before testing it.' });
     const at = now();
     try {
-      await hermesNotifier(target, () => at)({ key: `test:${at}`, message: titled(t('Alerte d’essai'), t('Le poste joint Hermes : les alertes arriveront ici.')) });
+      await hermesNotifier(target, () => at)({ key: `test:${at}`, message: titled('Test alert', 'The desk reaches Hermes: the alerts will arrive here.') });
     } catch (failure) {
-      return reply.code(BEHIND_FAILED).send({ error: t('Hermes n’a pas reçu l’alerte : {error}.', { error: messageOf(failure) }) });
+      return reply.code(BEHIND_FAILED).send({ error: t('Hermes did not receive the alert: {error}.', { error: messageOf(failure) }) });
     }
     return reply.code(204).send();
   });

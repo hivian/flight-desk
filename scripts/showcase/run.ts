@@ -18,7 +18,7 @@ import { seedAnalysis, seedDemo, seedLab } from './seed.ts';
 
 // The page as it is published (a fragment the host wraps), wrapped here to open on its own.
 const pageOf = (fragment: string) =>
-  `<!doctype html>\n<html lang="fr">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n${fragment}\n</body>\n</html>\n`;
+  `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n</head>\n<body>\n${fragment}\n</body>\n</html>\n`;
 
 const ROOT = resolve(import.meta.dirname, '../..');
 const OUT = resolve(process.argv[2] ?? join(ROOT, 'showcase'));
@@ -38,11 +38,11 @@ const freePort = () =>
 async function ready(url: string, child: ChildProcess, log: string) {
   const until = Date.now() + READY_MS;
   while (Date.now() < until) {
-    if (child.exitCode !== null) throw new Error(`Processus arrêté avant d'être prêt, voir ${log}`);
+    if (child.exitCode !== null) throw new Error(`Process stopped before it was ready, see ${log}`);
     if (await fetch(url).then((r) => r.ok, () => false)) return;
     await new Promise((wait) => setTimeout(wait, POLL_MS));
   }
-  throw new Error(`${url} ne répond pas après ${READY_MS / 1000} s, voir ${log}`);
+  throw new Error(`${url} does not answer after ${READY_MS / 1000} s, see ${log}`);
 }
 
 // What the throwaway servers keep of the shell's environment: enough to run, nothing of the desk's own settings (its
@@ -65,7 +65,7 @@ try {
   mkdirSync(OUT, { recursive: true });
   seedDemo(join(work, 'desk.db'));
   seedLab(join(work, 'desk-lab.db'));
-  seedAnalysis(join(work, 'desk-lists.db'), Date.now(), process.env.SHOWCASE_LANG === 'en' ? 'en' : 'fr');
+  seedAnalysis(join(work, 'desk-lists.db'), Date.now());
   // Its own password, for the login screen to open the gallery.
   setDeskPassword(join(work, 'desk-auth.json'), DEMO_PASSWORD);
   const engine = await showcaseEngine(work);
@@ -84,7 +84,7 @@ try {
     // The phone first: the desk's last picture leaves orders and the day's lock behind.
     await phoneStills(browser, url, OUT);
     await stills(browser, url, OUT);
-    console.log('Vidéos…');
+    console.log('Videos…');
     const talk = await voiceFilm(browser, OUT);
     // The voice film, its end card kept: the showcase page plays it, the README's loop is cut from it.
     const video = basename(toMp4(talk.file, talk.start));
@@ -98,7 +98,7 @@ try {
       writeFileSync(index, pageOf(page));
       await architecturePicture(browser, index, join(OUT, '00-architecture.png'));
     }
-    console.log(`Prêt dans ${OUT} : ${video} et les captures${existsSync(own) ? ', index.html' : ''}.`);
+    console.log(`Ready in ${OUT}: ${video} and the pictures${existsSync(own) ? ', index.html' : ''}.`);
   } finally {
     await browser.close();
   }

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { DRAWING_EXTENDS } from '../../../shared/schemas.ts';
 import { ColorChoiceSchema } from './indicator-catalog.ts';
-import { msg, translated } from '../../../shared/i18n.ts';
 
 // The Fibonacci tools' settings, one set per tool, kept with the chart's preferences: TradingView's levels and colours,
 // readable on both themes, each level shown or hidden and editable.
@@ -12,7 +11,7 @@ export type FibKind = 'retracement' | 'extension';
 export const fibKindOf = (tool: string): FibKind | null => (tool === FIB_RETRACEMENT ? 'retracement' : tool === FIB_EXTENSION ? 'extension' : null);
 
 export const FIB_EXTENDS = DRAWING_EXTENDS;
-export const EXTEND_LABEL: Record<(typeof DRAWING_EXTENDS)[number], string> = translated({ none: msg('Non'), right: msg('À droite'), left: msg('À gauche'), both: msg('Des deux côtés') });
+export const EXTEND_LABEL: Record<(typeof DRAWING_EXTENDS)[number], string> = { none: 'No', right: 'Right', left: 'Left', both: 'Both sides' };
 export const FIB_WIDTHS = [1, 1.5, 2] as const;
 
 const FibLevel = z.object({ value: z.number().finite(), color: ColorChoiceSchema, visible: z.boolean() });

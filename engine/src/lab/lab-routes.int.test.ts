@@ -56,7 +56,7 @@ describe('the lab routes', () => {
     app = buildServer({ ...createDesk(db, sim, () => SIMULATED_NOW, { lab: labDb, labOn: true }), allowedHosts: new Set(['localhost']), logger: false });
     const refused = await app.inject({ method: 'POST', url: `${API.lab}/harvest` });
     expect(refused.statusCode).toBe(409);
-    expect(refused.json<{ error: string }>().error).toMatch(/clés d’Alpaca/);
+    expect(refused.json<{ error: string }>().error).toMatch(/Without Alpaca's keys, the harvest runs from the paper account: add them in Settings › Data\./);
     expect((await app.inject({ method: 'POST', url: `${API.lab}/harvest`, payload: { replace: true } })).statusCode).toBe(409);
 
     await app.close();
@@ -84,13 +84,13 @@ describe('the lab routes', () => {
   });
 
   it('refuses a run before any bar, then creates one with the defaults and reads it back', async () => {
-    const refused = await app.inject({ method: 'POST', url: runs, payload: { name: 'Essai' } });
+    const refused = await app.inject({ method: 'POST', url: runs, payload: { name: 'Trial' } });
     expect(refused.statusCode).toBe(409);
     seedBars();
-    const created = await app.inject({ method: 'POST', url: runs, payload: { name: 'Essai' } });
+    const created = await app.inject({ method: 'POST', url: runs, payload: { name: 'Trial' } });
     expect(created.statusCode).toBe(201);
     const run = created.json<LabRun>();
-    expect(run).toMatchObject({ name: 'Essai', capital: 10_000, maxTurns: 300, clock: day(0), status: 'ready', nav: 10_000, cash: 10_000, limits: { limits: { TRADE_RISK_PCT: 1 } } });
+    expect(run).toMatchObject({ name: 'Trial', capital: 10_000, maxTurns: 300, clock: day(0), status: 'ready', nav: 10_000, cash: 10_000, limits: { limits: { TRADE_RISK_PCT: 1 } } });
     expect((await app.inject({ method: 'GET', url: runs })).json<LabRun[]>()).toHaveLength(1);
     const state = (await app.inject({ method: 'GET', url: `${runs}/${run.id}` })).json<LabState>();
     expect(state).toMatchObject({ run: { id: run.id }, positions: [], orders: [], events: [], strategy: null, turn: null });
@@ -102,7 +102,7 @@ describe('the lab routes', () => {
 
   it('lists the notes of the kinds asked, newest first, the turns’ apart from the reviews and lessons', async () => {
     seedBars();
-    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Essai' } })).json<LabRun>();
+    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Trial' } })).json<LabRun>();
     const note = (id: string, kind: 'turn' | 'review' | 'lesson', at: number) => desk.lab.store.notes.write(run.id, { id, writtenAt: at, kind, body: id });
     note('t1', 'turn', 1);
     note('r1', 'review', 2);
@@ -117,7 +117,7 @@ describe('the lab routes', () => {
 
   it('serves the bars around a trade never past the clock, the drawings tied to a trade, and the strategy\'s way to proof', async () => {
     seedBars();
-    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Essai' } })).json<LabRun>();
+    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Trial' } })).json<LabRun>();
     desk.lab.store.runs.update(run.id, { clock: day(3) });
     const times = async (query: string) => (await app.inject({ method: 'GET', url: `${runs}/${run.id}/bars?symbol=AAPL${query}` })).json<Bar[]>().map((bar) => bar.time);
     expect(await times(`&from=${day(1)}&to=${day(5)}`)).toEqual([day(1), day(2), day(3)]);
@@ -142,7 +142,7 @@ describe('the lab routes', () => {
 
   it('changes the cap and the limits, pauses a run that cannot reach Hermes, and deletes it', async () => {
     seedBars();
-    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Essai', capital: 5000, maxTurns: 10 } })).json<LabRun>();
+    const run = (await app.inject({ method: 'POST', url: runs, payload: { name: 'Trial', capital: 5000, maxTurns: 10 } })).json<LabRun>();
     const changed = await app.inject({ method: 'PATCH', url: `${runs}/${run.id}`, payload: { maxTurns: 20, limits: { ...run.limits.limits, TRADE_RISK_PCT: 0.5 } } });
     expect(changed.json<LabRun>()).toMatchObject({ maxTurns: 20, limits: { limits: { TRADE_RISK_PCT: 0.5, POSITION_PCT: 20 } } });
     expect((await app.inject({ method: 'PATCH', url: `${runs}/${run.id}`, payload: { maxTurns: 0 } })).statusCode).toBe(400);

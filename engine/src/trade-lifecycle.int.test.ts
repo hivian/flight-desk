@@ -92,7 +92,7 @@ describe('a long trade from its plan to its target', () => {
     const pnl = 4 * 120 - 2 * COMMISSION;
     expect(trade).toMatchObject({ side: 'LONG', qty: 120, entryPrice: 58, exitPrice: 62, commissions: 2 * COMMISSION, pnl });
     expect(trade!.r).toBeCloseTo(pnl / (2 * 120));
-    expect(trade!.decision).toMatchObject({ thesis: 'Cassure du range hebdo', stop: 56, target: 62 });
+    expect(trade!.decision).toMatchObject({ thesis: 'Weekly range breakout', stop: 56, target: 62 });
     expect(trade!.closedAt).not.toBeNull();
     expect(brokerOrderId).toBe('SIM-1-TTE');
   });
@@ -155,7 +155,7 @@ describe('a short stop entry in dollars', () => {
     broker.setPrice('AMZN', 179);
     const refused = await send(AMZN, 43);
     expect(refused.statusCode).toBe(409);
-    expect(refused.json().error).toMatch(/partirait tout de suite au marché/);
+    expect(refused.json().error).toMatch(/would fill at market right away/);
     expect(legs('AMZN')).toEqual([]);
   });
 });
@@ -182,17 +182,17 @@ describe('an open position', () => {
     await opened();
     const close = (symbol: string) => app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close`, payload: {} });
     // AAPL is held with orders placed outside the desk: they would outlive the position.
-    expect((await close('AAPL')).json().error).toMatch(/hors du poste/);
+    expect((await close('AAPL')).json().error).toMatch(/outside the desk/);
     // An entry still waiting on TTE would fill after the close.
     await send({ ...TTE, entry: 50, stop: 48, target: 55 }, 10, { acknowledgedBreaches: ['POSITION_PCT'] });
-    expect((await close('TTE')).json().error).toMatch(/entrée de TTE attend encore/);
+    expect((await close('TTE')).json().error).toMatch(/entry on TTE is still waiting/);
     await cancel(legs('TTE').find((o) => o.role === 'entry')!.id);
 
     const closed = await close('TTE');
     expect(closed.statusCode, closed.body).toBe(204);
     expect(position('TTE')).toBeUndefined();
     expect(legs('TTE')).toEqual([]);
-    expect((await close('TTE')).json().error).toMatch(/Aucune position TTE/);
+    expect((await close('TTE')).json().error).toMatch(/No open TTE position/);
   });
 
   it('cancels its stop as the trader asks: the position is left without one, its open risk unknown', async () => {
@@ -237,7 +237,7 @@ describe('a position built from two brackets', () => {
     await send(TTE, 120);
     // Added to the 120 the first bracket buys, the stock passes 20 % of the capital: the breach is accepted.
     await send({ symbol: 'TTE', side: 'LONG', entry: 57, stop: 55, target: 61 }, 60, {
-      decision: { thesis: 'Renfort sur le support', invalidation: 'Clôture sous 55' },
+      decision: { thesis: 'Added at support', invalidation: 'Close below 55' },
       acknowledgedBreaches: ['POSITION_PCT'],
     });
     broker.setPrice('TTE', 57);
@@ -256,8 +256,8 @@ describe('a position built from two brackets', () => {
     const closed = await trades();
     expect(closed.map(({ qty, exitPrice, pnl, decision }) => [qty, exitPrice, pnl, decision?.thesis])).toEqual(
       expect.arrayContaining([
-        [120, 62, 5 * 120 - 2 * COMMISSION, 'Cassure du range hebdo'],
-        [60, 61, 4 * 60 - 2 * COMMISSION, 'Renfort sur le support'],
+        [120, 62, 5 * 120 - 2 * COMMISSION, 'Weekly range breakout'],
+        [60, 61, 4 * 60 - 2 * COMMISSION, 'Added at support'],
       ]),
     );
   });
@@ -281,7 +281,7 @@ describe('when things go wrong', () => {
     createExecutionStore(db).record(await failing.executions());
     const closed = (await server.inject(API.trades)).json<TradeSummary[]>();
     expect(closed).toHaveLength(1);
-    expect(closed[0]).toMatchObject({ qty: 120, pnl: 4 * 120 - 2 * COMMISSION, decision: { thesis: 'Cassure du range hebdo', stop: 56 } });
+    expect(closed[0]).toMatchObject({ qty: 120, pnl: 4 * 120 - 2 * COMMISSION, decision: { thesis: 'Weekly range breakout', stop: 56 } });
     await server.close();
   });
 
@@ -291,7 +291,7 @@ describe('when things go wrong', () => {
     broker.offline = true;
     const refused = await send({ symbol: 'TTE', side: 'LONG', entry: 57, stop: 55, target: 61 }, 60);
     expect(refused.statusCode).toBe(409);
-    expect(refused.json().error).toBe("IBKR est déconnecté : l'ordre n'est pas parti.");
+    expect(refused.json().error).toBe("IBKR is disconnected: the order was not sent.");
     // At the broker the stop still works while the desk is cut off.
     broker.setPrice('TTE', 56);
     broker.offline = false;
@@ -324,7 +324,7 @@ describe('a journal written by another process', () => {
     expect((await read()).decision).toBeNull();
 
     const other = openDatabase(path);
-    createCoachingStore(other).recordReview('t1', 'plan_followed', 'Essai automatique : pas un trade.', SIMULATED_NOW);
+    createCoachingStore(other).recordReview('t1', 'plan_followed', 'Automatic test: not a trade.', SIMULATED_NOW);
     other.close();
     expect((await read()).review).toMatchObject({ verdict: 'plan_followed' });
     await server.close();
@@ -357,9 +357,9 @@ describe('a trade judged by Hermes', () => {
       await client.connect(new StreamableHTTPClientTransport(new URL(`http://${MCP.host}:${MCP.port}${MCP_PATH}`), { requestInit: { headers: { authorization: `Bearer ${MCP.token}` } } }));
       const text = (result: Awaited<ReturnType<Client['callTool']>>) => JSON.parse((result.content as { text: string }[])[0]!.text) as Record<string, unknown>;
       const read = text(await client.callTool({ name: 'get_trade', arguments: { trade_id: closed!.id } }));
-      expect(read).toMatchObject({ id: closed!.id, entryPrice: 58, exitPrice: 62, decision: { thesis: 'Cassure du range hebdo', stop: 56, target: 62 } });
+      expect(read).toMatchObject({ id: closed!.id, entryPrice: 58, exitPrice: 62, decision: { thesis: 'Weekly range breakout', stop: 56, target: 62 } });
       expect((read.pricePath as { bars: unknown[] }).bars.length).toBeGreaterThan(0);
-      const reasons = "Sortie à l'objectif prévu, sans toucher au stop : le plan est tenu.";
+      const reasons = "Out at the planned target, the stop untouched: the plan is kept.";
       // A mistake of the trader's list proposed with it, from the lists list_rules gives.
       expect(text(await client.callTool({ name: 'list_rules', arguments: {} }))).toMatchObject({ mistakes: expect.arrayContaining([expect.objectContaining({ id: 'early-exit' })]) });
       expect(text(await client.callTool({ name: 'record_review', arguments: { trade_id: closed!.id, verdict: 'plan_followed', reasons, mistakes: ['early-exit'] } }))).toMatchObject({ recorded: true });

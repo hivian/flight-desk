@@ -5,7 +5,7 @@ import type { AlpacaMarket } from './alpaca-market.ts';
 import type { ScanCode, ScanMarket, ScanRow, Bar, BrokerAccount, Instrument, OrderType, Period, PlanLevel, Quote, SymbolMatch, WorkingOrder, ChartSession, WatchItem } from '../../../shared/schemas.ts';
 import { type ExitPair, OrderRefused, type BracketOrder, type BrokerExecution, type BrokerGateway, type PlacedOrder, type SingleOrder } from './gateway.ts';
 import { openRiskPct } from './ibkr-mapping.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { UsIsins } from '../fundamentals/us-isins.ts';
 import { formatMoney } from '../../../shared/format.ts';
 
@@ -167,7 +167,7 @@ export class SimulatedBroker implements BrokerGateway {
   #placedUnder(ref: string, symbol: string): [PlacedOrder, boolean] {
     const existing = this.#placed.get(ref);
     if (existing) return [existing, false];
-    if (this.lastPrice(symbol) === undefined) throw new OrderRefused(t('Pas de cours pour {symbol}.', { symbol }));
+    if (this.lastPrice(symbol) === undefined) throw new OrderRefused(t('No price for {symbol}.', { symbol }));
     const placed = { brokerOrderId: `${this.#idPrefix}-${this.#placed.size + 1}-${symbol}` };
     this.#placed.set(ref, placed);
     return [placed, true];
@@ -248,7 +248,7 @@ export class SimulatedBroker implements BrokerGateway {
   async closePosition(symbol: string): Promise<PlacedOrder> {
     const held = this.#positions.get(symbol);
     const last = this.lastPrice(symbol);
-    if (!held || held.qty === 0 || last === undefined) throw new OrderRefused(t('Aucune position {symbol} à clôturer.', { symbol }));
+    if (!held || held.qty === 0 || last === undefined) throw new OrderRefused(t('No {symbol} position to close.', { symbol }));
     const id = `CLOSE-${symbol}-${this.#executions.length + 1}`;
     this.#orders = this.#orders.filter((o) => o.symbol !== symbol || !o.ownedByDesk);
     this.#orders.push({ id, symbol, action: held.qty > 0 ? 'SELL' : 'BUY', role: 'target', price: last, qty: Math.abs(held.qty), ownedByDesk: true, bracket: null, orderType: 'MKT', tif: 'DAY' });
@@ -295,12 +295,12 @@ export class SimulatedBroker implements BrokerGateway {
     add(symbol, action, qty, price ?? this.lastPrice(symbol) ?? Number.NaN);
     const margin = INITIAL_MARGIN * [...holding.values()].reduce((sum, p) => sum + Math.abs(p.qty * p.price), 0);
     const { nav } = this.account();
-    if (!(margin <= nav)) throw new OrderRefused(t('ton capital de {nav} ne couvre pas la marge de {margin} qu’il demande', { nav: formatMoney(nav, 'USD'), margin: formatMoney(margin, 'USD') }));
+    if (!(margin <= nav)) throw new OrderRefused(t('your equity of {nav} does not cover the {margin} margin it needs', { nav: formatMoney(nav, 'USD'), margin: formatMoney(margin, 'USD') }));
   }
 
   #ownOrder(id: string): WorkingOrder {
     const order = this.#orders.find((o) => o.id === id && o.ownedByDesk);
-    if (!order) throw new Error(t('Ordre introuvable : {id}', { id }));
+    if (!order) throw new Error(t('Order not found: {id}', { id }));
     return order;
   }
 

@@ -18,55 +18,55 @@ describe('small views', () => {
     const onView = vi.fn();
     render(<ViewNav hermes={quietHermes} view="trades" onView={onView} front={null} onFront={() => {}} />);
     expect(screen.getByRole('radio', { name: 'Trades' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('radio', { name: 'Graphique' }).getAttribute('aria-checked')).toBe('false');
-    fireEvent.click(screen.getByRole('radio', { name: 'Règles' }));
+    expect(screen.getByRole('radio', { name: 'Chart' }).getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(screen.getByRole('radio', { name: 'Rules' }));
     expect(onView).toHaveBeenCalledWith('limits');
   });
 
-  it('gives a phone « Maintenant », the lists or Hermes in the chart’s place, and the pages read less often behind the gear', () => {
+  it('gives a phone “Now”, the lists or Hermes in the chart’s place, and the pages read less often behind the gear', () => {
     const onView = vi.fn();
     const onFront = vi.fn();
     const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={onView} front="now" onFront={onFront} />);
     const lit = () => screen.getAllByRole('radio', { checked: true }).map((tab) => tab.textContent);
-    expect(lit()).toEqual(['Maintenant']);
-    fireEvent.click(screen.getByRole('radio', { name: 'Valeurs' }));
+    expect(lit()).toEqual(['Now']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Symbols' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Hermes' }));
     expect(onFront.mock.calls).toEqual([['lists'], ['hermes']]);
     rerender(<ViewNav hermes={{ pending: false, unread: 2 }} view="chart" onView={onView} front="lists" onFront={onFront} />);
-    expect(lit()).toEqual(['Valeurs']);
-    screen.getByRole('radio', { name: 'Hermes, 2 réponses de Hermes à lire' });
+    expect(lit()).toEqual(['Symbols']);
+    screen.getByRole('radio', { name: 'Hermes, 2 answers from Hermes to read' });
     rerender(<ViewNav hermes={{ pending: true, unread: 0 }} view="chart" onView={onView} front="hermes" onFront={onFront} />);
     expect(lit()).toEqual(['Hermes']);
-    screen.getByRole('radio', { name: 'Hermes, Hermes analyse le graphique…' });
+    screen.getByRole('radio', { name: 'Hermes, Hermes is analysing the chart…' });
     cleanup();
     render(<MoreViews view="chart" onView={onView} />);
-    screen.getByRole('button', { name: 'Règles et réglages' });
-    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['', 'Règles', 'Réglages']);
-    fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
+    screen.getByRole('button', { name: 'Rules and settings' });
+    expect(screen.getAllByRole('button', { hidden: true }).map((each) => each.textContent)).toEqual(['', 'Rules', 'Settings']);
+    fireEvent.click(screen.getByRole('button', { name: 'Settings', hidden: true }));
     expect(onView).toHaveBeenCalledExactlyOnceWith('settings');
   });
 
-  it('opens a phone’s « Carnet » on the notes to read, else on the trades, and lights it on its three views', () => {
+  it('opens a phone’s “Logbook” on the notes to read, else on the trades, and lights it on its three views', () => {
     const onView = vi.fn();
     const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={onView} front={null} onFront={() => {}} unread={2} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Carnet, 2 notes de Hermes à lire' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Logbook, 2 notes from Hermes to read' }));
     rerender(<ViewNav hermes={quietHermes} view="chart" onView={onView} front={null} onFront={() => {}} />);
-    fireEvent.click(screen.getByRole('radio', { name: 'Carnet' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Logbook' }));
     expect(onView.mock.calls).toEqual([['journal'], ['trades']]);
     for (const [view, lit] of [['trades', 'true'], ['analysis', 'true'], ['journal', 'true'], ['lab', 'false']] as const) {
       rerender(<ViewNav hermes={quietHermes} view={view} onView={onView} front={null} onFront={() => {}} />);
-      expect(screen.getByRole('radio', { name: 'Carnet' }).getAttribute('aria-checked'), view).toBe(lit);
+      expect(screen.getByRole('radio', { name: 'Logbook' }).getAttribute('aria-checked'), view).toBe(lit);
     }
   });
 
   it('counts the notes of the journal not read yet on its button, said in words, nine shown at most', () => {
     const { rerender } = render(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={3} />);
-    const journal = screen.getByRole('radio', { name: 'Journal, 3 notes non lues' });
+    const journal = screen.getByRole('radio', { name: 'Journal, 3 unread notes' });
     expect(journal.textContent).toBe('3Journal');
     rerender(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={1} />);
-    screen.getByRole('radio', { name: 'Journal, 1 note non lue' });
+    screen.getByRole('radio', { name: 'Journal, 1 unread note' });
     rerender(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={12} />);
-    expect(screen.getByRole('radio', { name: 'Journal, 12 notes non lues' }).textContent).toBe('9+Journal');
+    expect(screen.getByRole('radio', { name: 'Journal, 12 unread notes' }).textContent).toBe('9+Journal');
     rerender(<ViewNav hermes={quietHermes} view="chart" onView={() => {}} front={null} onFront={() => {}} unread={0} />);
     expect(screen.getByRole('radio', { name: 'Journal' }).textContent).toBe('Journal');
   });
@@ -77,33 +77,33 @@ describe('small views', () => {
     const shown = () => screen.getAllByRole('radio').map((each) => each.textContent);
     expect(shown()).toEqual(['1m', '5m', '15m', '1h', '4h']);
     rerender(picker('1W'));
-    expect(shown()).toEqual(['1m', '5m', '15m', '1h', '1S']);
-    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('1S');
+    expect(shown()).toEqual(['1m', '5m', '15m', '1h', '1W']);
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe('1W');
   });
 
   it('picks a period from the bar, pins one from the full list, and applies a period typed on the chart', () => {
     const onChange = vi.fn();
     const onFavorites = vi.fn();
     render(<PeriodPicker period="15m" favorites={['5m', '15m', '1D']} onChange={onChange} onFavorites={onFavorites} />);
-    const bar = screen.getByRole('radiogroup', { name: 'Unité de temps' });
+    const bar = screen.getByRole('radiogroup', { name: 'Timeframe' });
     expect(bar.querySelectorAll('[role="radio"]')).toHaveLength(3);
     fireEvent.click(screen.getAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'false')!);
     expect(onChange).toHaveBeenCalledWith('5m');
     // The full list lives in a popover jsdom does not open: reached as hidden.
-    fireEvent.click(screen.getByRole('button', { name: /^Épingler 1 heure/, hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Pin 1 hour/, hidden: true }));
     expect(onFavorites).toHaveBeenCalledWith(['5m', '15m', '1h', '1D']);
-    fireEvent.click(screen.getByRole('button', { name: /^Retirer 15 minutes de la barre/, hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: /^Remove 15 minutes from the bar/, hidden: true }));
     expect(onFavorites).toHaveBeenLastCalledWith(['5m', '1D']);
     cleanup();
 
     const onTyped = vi.fn();
     const onClose = vi.fn();
     render(<PeriodPrompt typed="4" onChange={onTyped} onClose={onClose} />);
-    const field = screen.getByLabelText('Unité de temps');
+    const field = screen.getByLabelText('Timeframe');
     fireEvent.change(field, { target: { value: '4h' } });
-    expect(screen.getByText('4 heures')).toBeTruthy();
+    expect(screen.getByText('4 hours')).toBeTruthy();
     fireEvent.change(field, { target: { value: '4x' } });
-    expect(screen.getByText('Unité de temps non valable')).toBeTruthy();
+    expect(screen.getByText('Not a valid timeframe')).toBeTruthy();
     fireEvent.submit(field.closest('form')!);
     expect(onTyped).not.toHaveBeenCalled();
     fireEvent.change(field, { target: { value: '4h' } });
@@ -116,12 +116,12 @@ describe('small views', () => {
     vi.useFakeTimers();
     vi.setSystemTime(Date.UTC(2026, 10, 13, 14, 30));
     render(<Clocks />);
-    expect(screen.getByRole('timer', { name: 'Heure New York' }).textContent).toMatch(/09:30/);
+    expect(screen.getByRole('timer', { name: 'New York time' }).textContent).toMatch(/09:30/);
     // Its sessions on its own clock, described for the pointer and the keyboard.
-    const hk = screen.getByRole('timer', { name: 'Heure Hong Kong' }).parentElement!;
+    const hk = screen.getByRole('timer', { name: 'Hong Kong time' }).parentElement!;
     const hours = document.getElementById(hk.getAttribute('aria-describedby')!)!;
     expect(hours.getAttribute('role')).toBe('tooltip');
-    expect(hours.textContent).toBe('Bourse de Hong Kongpré-ouverture09:00 – 09:30matin09:30 – 12:00après-midi13:00 – 16:00enchère de clôture16:00 – 16:10');
+    expect(hours.textContent).toBe('Hong Kong Stock Exchangepre-open09:00 – 09:30morning09:30 – 12:00afternoon13:00 – 16:00closing auction16:00 – 16:10');
     vi.setSystemTime(Date.UTC(2026, 10, 13, 14, 31));
     vi.advanceTimersByTime(1000);
   });
@@ -138,8 +138,8 @@ describe('small views', () => {
     );
     const rows = screen.getAllByRole('row');
     expect(rows).toHaveLength(3);
-    expect(rows[1]!.textContent!.replace(/\s/g, ' ')).toMatch(/2025.*10 000 €.*\+1 500 €.*-500 €.*12 500 €.*\+1 500 €.*-40 €.*\+13,6 %.*\+14 %.*\+13 %/);
+    expect(rows[1]!.textContent!.replace(/\s/g, ' ')).toMatch(/2025.*€10,000.*\+€1,500.*-€500.*€12,500.*\+€1,500.*-€40.*\+13\.6%.*\+14%.*\+13%/);
     // Dated in the browser's own language.
-    expect(rows[2]!.textContent).toMatch(/ouvert le .*5/);
+    expect(rows[2]!.textContent).toMatch(/opened on .*5/);
   });
 });

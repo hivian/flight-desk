@@ -41,14 +41,14 @@ export const SHOWCASE_STOPS: Omit<SingleOrder, 'ref'>[] = [
 // The demo's closed trades, all in the week before the one the demo is shot in, so that its review has a full week
 // with Hermes' note; the positions come after them.
 const TRADES = [
-  { symbol: 'MSFT', entry: 405, stop: 398, target: 419, exit: 418, day: 0, setup: 'support', verdict: 'plan_followed', reasons: "Entrée sur le retour au support de 405 comme prévu, sortie à l'objectif. L'invalidation (clôture sous 398) n'a jamais été approchée." },
-  { symbol: 'GOOGL', entry: 168.4, stop: 165.9, target: 173.4, exit: 166.6, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: "Sortie à 166,60 alors que l'invalidation (clôture sous 165,90) n'était pas atteinte. La thèse tenait encore : la sortie suit la peur, pas le plan." },
-  { symbol: 'AAPL', entry: 182, stop: 179, target: 188, exit: 178.9, day: 1, setup: 'breakout', verdict: 'wrong_thesis', reasons: 'La cassure attendue n’a pas eu lieu, le stop a joué au niveau prévu. Perte de 1 R conforme au plan.' },
+  { symbol: 'MSFT', entry: 405, stop: 398, target: 419, exit: 418, day: 0, setup: 'support', verdict: 'plan_followed', reasons: 'Entered on the return to the 405 support as planned, exited at the target. The invalidation (a close under 398) was never near.' },
+  { symbol: 'GOOGL', entry: 168.4, stop: 165.9, target: 173.4, exit: 166.6, day: 0, setup: 'pullback', mistakes: ['early-exit'], verdict: 'early_exit', reasons: 'Exited at 166.60 while the invalidation (a close under 165.90) was not reached. The thesis still held: the exit followed fear, not the plan.' },
+  { symbol: 'AAPL', entry: 182, stop: 179, target: 188, exit: 178.9, day: 1, setup: 'breakout', verdict: 'wrong_thesis', reasons: 'The expected breakout did not come, the stop worked at its planned level. A loss of 1 R, as planned.' },
   { symbol: 'NVDA', entry: 117.09, stop: 114, target: 121, exit: 114.2, day: 1, setup: 'reversal', mistakes: ['fomo'], verdict: null, reasons: null },
   { symbol: 'TSLA', entry: 250, stop: 242, target: 266, exit: 266, day: 2, setup: 'breakout', verdict: null, reasons: null },
   { symbol: 'META', entry: 590, stop: 578, target: 614, exit: 579, day: 3, setup: 'reversal', mistakes: ['early-entry'], verdict: null, reasons: null },
   // Its invalidation above its stop: a close under 207 said the idea was wrong before the stop was reached.
-  { symbol: 'AMZN', entry: 210, stop: 205, invalidation: 207, target: 220, exit: 218, day: 4, setup: 'support', mistakes: ['off-plan'], verdict: 'lucky_win', reasons: "L'invalidation (clôture sous 207) a été franchie mardi sans sortie ; le titre est ensuite reparti. Gain obtenu malgré le plan." },
+  { symbol: 'AMZN', entry: 210, stop: 205, invalidation: 207, target: 220, exit: 218, day: 4, setup: 'support', mistakes: ['off-plan'], verdict: 'lucky_win', reasons: 'The invalidation (a close under 207) was crossed on Tuesday without an exit; the stock then recovered. A gain made despite the plan.' },
 ] as const;
 
 // The weeks before, a few trades each with no verdict: enough history for the calendar and the curve.
@@ -96,16 +96,16 @@ export function monthsBackToSeededWeek(now = Date.now()): number {
 }
 
 const WEEKLY_NOTE =
-  "Semaine de 7 trades, 3 suivis du plan.\n\nTon point faible reste la sortie : GOOGL quitté avant l'invalidation, AMZN gardé après elle. Les deux erreurs vont dans des sens opposés, ce qui montre que la règle n'est pas encore un réflexe.\n\nPour la semaine prochaine : note l'invalidation en prix dans le ticket et ne sors qu'à elle ou à l'objectif.";
+  'A week of 7 trades, 3 on plan.\n\nYour weak point is still the exit: GOOGL left before its invalidation, AMZN kept past it. The two mistakes go in opposite directions, which shows the rule is not a reflex yet.\n\nFor next week: write the invalidation as a price in the ticket, and exit only there or at the target.';
 
 // Hermes' other notes of that week, one per section of the journal: the daily signal, a stock's dossier, the
 // observation month's review, a conversation at the desk. Hours from the week's Monday.
 const NOTES = [
-  { kind: 'review', hours: 9, symbol: null, body: "Bilan de la période d'observation, du 3 novembre au 3 décembre\n\n42 ordres envoyés, 9 au-delà d'une limite : 6 fois le nombre de trades du jour, 3 fois le risque par trade. Les dépassements viennent tous des après-midi qui suivent une perte.\n\nLimites que je fixerais : risque par trade 0,75 %, perte du jour 2 %, 4 trades par jour." },
-  { kind: 'signal', hours: 3 * 24 + 8, symbol: 'NVDA', body: "Signal du jour : NVDA — un volume à 2,6 fois sa moyenne de 20 séances, sans nouvelle, sur un plus haut de trois mois.\n\nHypothèse (confiance moyenne) : des achats d'institutions avant les résultats. À surveiller : une clôture sous 114 l'invaliderait d'ici deux semaines." },
-  { kind: 'note', hours: 6 * 24 + 18, symbol: 'MSFT', body: "MSFT — aucune position ; le trade de la semaine, acheté lundi sur le support de 405 et vendu à l'objectif. Le titre tient au-dessus de sa moyenne de 50 séances ; la prochaine résistance est vers 430." },
-  { kind: 'note', hours: 6 * 24 + 18, symbol: 'AMZN', body: "AMZN — aucune position ; gagnant malgré une invalidation franchie mardi. Le titre a repris 218, mais le gain vient du marché, pas du plan." },
-  { kind: 'conversation', hours: 5 * 24 + 11, symbol: 'MSFT', body: 'MSFT, 1D : biais haussier tant que 398 tient. On attend une clôture au-dessus de 419 pour parler de reprise de tendance.' },
+  { kind: 'review', hours: 9, symbol: null, body: 'Review of the observation period, November 3 to December 3\n\n42 orders sent, 9 over a limit: 6 times the trades of the day, 3 times the risk per trade. Every breach came on an afternoon that followed a loss.\n\nLimits I would set: risk per trade 0.75%, daily loss 2%, 4 trades a day.' },
+  { kind: 'signal', hours: 3 * 24 + 8, symbol: 'NVDA', body: 'Daily signal: NVDA — volume at 2.6 times its 20-session average, with no news, on a three-month high.\n\nMy read (medium confidence): institutions buying ahead of earnings. Watch: a close under 114 within two weeks would prove it wrong.' },
+  { kind: 'note', hours: 6 * 24 + 18, symbol: 'MSFT', body: 'MSFT — no position; the trade of the week, bought on Monday at the 405 support and sold at the target. The stock holds above its 50-session average; the next resistance is near 430.' },
+  { kind: 'note', hours: 6 * 24 + 18, symbol: 'AMZN', body: 'AMZN — no position; a winner despite an invalidation crossed on Tuesday. The stock is back at 218, but the gain comes from the market, not from the plan.' },
+  { kind: 'conversation', hours: 5 * 24 + 11, symbol: 'MSFT', body: 'MSFT, 1D: bullish as long as 398 holds. We wait for a close above 419 before calling the trend back.' },
 ] as const;
 
 // Monday at midnight, in the desk's zone, of the week before the one of `now`: the week the engine's review names.
@@ -139,7 +139,7 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
       stop: t.stop,
       target: t.target,
       qty,
-      decision: { thesis: `Rebond sur ${price(t.entry)}, volume en hausse`, invalidation: `Clôture sous ${price(invalidation)}` },
+      decision: { thesis: `Bounce off ${price(t.entry)}, volume rising`, invalidation: `Close under ${price(invalidation)}` },
       acknowledgedBreaches: [],
     });
     // Kept as the engine keeps a sent order.
@@ -169,9 +169,8 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
 // The lab's demo: six US stocks of the generated market's history, and a run where Hermes traded his rules over the
 // last months, its strategy revised once, its notes and its last turns. Nothing of it reaches the account's DB.
 const LAB_SYMBOLS = ['AAPL', 'NVDA', 'MSFT', 'TSLA', 'AMZN', 'META'];
-const EN = process.env.SHOWCASE_LANG === 'en';
-export const LAB_RUN_NAME = EN ? 'Research 2022' : 'Recherche 2022';
-const LAB_HOLDOUT_NAME = EN ? 'Holdout 2023' : 'Validation 2023';
+export const LAB_RUN_NAME = 'Research 2022';
+const LAB_HOLDOUT_NAME = 'Holdout 2023';
 // The lab's history stops mid-2023: the research run plays up to the holdout's eve, its holdout the half-year after.
 const LAB_HISTORY_END = deskTime('2023-06-30');
 const LAB_HOLDOUT_FROM = deskTime('2023-01-01');
@@ -191,31 +190,31 @@ const LAB_RESEARCH_FROM = deskTime('2022-05-01');
 const LAB_REVIEW_AFTER = 72;
 // The first orders were placed before the orders kept their stop and before their changes were logged.
 const LAB_OLD_TRADES = 3;
-const PULLBACK = 'pullback MM20';
-const BREAKOUT = 'cassure de range';
+const PULLBACK = 'MA20 pullback';
+const BREAKOUT = 'range breakout';
 const LAB_STRATEGY_V1 = `## Setups
-- **pullback MM20** : clôture au-dessus de la MM60, MM20 au-dessus de la MM60, un plus bas des trois dernières barres sur la MM20 ou dessous, clôture au-dessus d'elle.
-- **cassure de range** : clôture au-dessus du plus haut des vingt séances précédentes, volume supérieur à 1,5 fois sa moyenne à vingt séances.
+- **MA20 pullback**: close above the MA60, MA20 above the MA60, a low of the last three bars on or under the MA20, close above it.
+- **range breakout**: close above the high of the previous twenty sessions, volume over 1.5 times its twenty-session average.
 
-## Ordres et risque
-Achat stop au plus haut de la barre du signal pour la séance suivante, annulé s'il n'est pas touché. Stop à 1,5 ATR(14) sous ce prix d'entrée, objectif à deux fois le risque, sortie au marché après six barres sans objectif. 1 % du NAV au stop, deux positions au plus, jamais la même valeur deux fois.`;
+## Orders and risk
+Buy stop at the high of the signal bar for the next session, cancelled if not touched. Stop 1.5 ATR(14) under that entry price, target at twice the risk, out at the market after six bars without the target. 1% of the NAV at the stop, two positions at most, never the same stock twice.`;
 const LAB_STRATEGY_V2 = `${LAB_STRATEGY_V1}
 
-## Révision 2
-Les pullbacks gardent leurs règles, avec une gestion écrite : à +1 R en clôture, stop à l'entrée et moitié de la sortie à l'objectif ; après l'objectif, le reste suivi sous le plus bas des trois dernières barres, six barres au plus.`;
-const LAB_UNIVERSE = `Les six valeurs américaines du labo : ${LAB_SYMBOLS.join(', ')}.`;
-const LAB_ENTRY_ORDER = 'achat stop au plus haut de la barre du signal pour la séance suivante, annulé s’il n’est pas touché.';
+## Revision 2
+The pullbacks keep their rules, with their management written down: at +1 R on a close, stop at the entry and half out at the target; past the target, the rest trailed under the low of the last three bars, six bars at most.`;
+const LAB_UNIVERSE = `The lab’s six US stocks: ${LAB_SYMBOLS.join(', ')}.`;
+const LAB_ENTRY_ORDER = 'buy stop at the high of the signal bar for the next session, cancelled if not touched.';
 // Version 2's setups as rules a trader could follow by hand (lab_write_strategy's `rules`), as the seed plays them.
 const LAB_RULES_V2 = [
   {
     setup: PULLBACK, timeframe: '1D', universe: LAB_UNIVERSE,
-    entry: `Clôture au-dessus de la MM60, MM20 au-dessus de la MM60, un plus bas des trois dernières barres sur la MM20 ou dessous, clôture au-dessus d’elle : ${LAB_ENTRY_ORDER}`, stop: '1,5 ATR(14) sous le prix de l’ordre d’entrée.',
-    exit: 'Objectif à 2 R. À +1 R en clôture, stop à l’entrée et moitié de la sortie à l’objectif ; après l’objectif, le reste suivi sous le plus bas des trois dernières barres et clôturé six barres plus tard. Sans objectif, clôturé au marché après six barres.', size: '1 % de la NAV au stop, deux positions au plus, jamais la même valeur deux fois.', invalidation: 'Le stop : aucune autre sortie anticipée.',
+    entry: `Close above the MA60, MA20 above the MA60, a low of the last three bars on or under the MA20, close above it: ${LAB_ENTRY_ORDER}`, stop: '1.5 ATR(14) under the entry order’s price.',
+    exit: 'Target at 2 R. At +1 R on a close, stop at the entry and half out at the target; past the target, the rest trailed under the low of the last three bars and closed six bars later. Without the target, closed at the market after six bars.', size: '1% of the NAV at the stop, two positions at most, never the same stock twice.', invalidation: 'The stop: no other early exit.',
   },
   {
     setup: BREAKOUT, timeframe: '1D', universe: LAB_UNIVERSE,
-    entry: `Clôture au-dessus du plus haut des 20 séances précédentes, volume au-dessus de 1,5 fois sa moyenne à 20 séances : ${LAB_ENTRY_ORDER}`, stop: '1,5 ATR(14) sous le prix de l’ordre d’entrée.',
-    exit: 'Objectif à 2 R, clôturé au marché après six barres sans objectif.', size: '1 % de la NAV au stop, deux positions au plus, jamais la même valeur deux fois.', invalidation: 'Le stop : aucune autre sortie anticipée.',
+    entry: `Close above the high of the previous 20 sessions, volume over 1.5 times its 20-session average: ${LAB_ENTRY_ORDER}`, stop: '1.5 ATR(14) under the entry order’s price.',
+    exit: 'Target at 2 R, closed at the market after six bars without it.', size: '1% of the NAV at the stop, two positions at most, never the same stock twice.', invalidation: 'The stop: no other early exit.',
   },
 ];
 
@@ -235,12 +234,12 @@ function setupAt(s: readonly Bar[], i: number): { setup: string; why: string } |
   const ma20 = mean(closes(20));
   const ma60 = mean(closes(60));
   if (bar.close > ma60 && ma20 > ma60 && bar.close > ma20 && Math.min(...s.slice(i - 2, i + 1).map((b) => b.low)) <= ma20) {
-    return { setup: PULLBACK, why: `au-dessus de sa MM60 (${formatQuote(round(ma60))}), repli sur la MM20 (${formatQuote(round(ma20))}) dans les trois dernières barres, clôture au-dessus` };
+    return { setup: PULLBACK, why: `above its MA60 (${formatQuote(round(ma60))}), a pullback to the MA20 (${formatQuote(round(ma20))}) in the last three bars, close above it` };
   }
   const prior = s.slice(i - 20, i);
   const high = Math.max(...prior.map((b) => b.high));
   const volume = bar.volume / mean(prior.map((b) => b.volume));
-  if (bar.close > high && volume > 1.5) return { setup: BREAKOUT, why: `clôture au-dessus du plus haut des vingt séances (${formatQuote(high)}), volume ${volume.toFixed(1).replace('.', ',')} fois sa moyenne` };
+  if (bar.close > high && volume > 1.5) return { setup: BREAKOUT, why: `close above the twenty-session high (${formatQuote(high)}), volume ${volume.toFixed(1)} times its average` };
   return null;
 }
 
@@ -293,8 +292,8 @@ function labRun(bars: Map<string, Bar[]>, from: number, to: number, versionAt: (
         id, symbol, currency: 'USD', side: 'LONG', role, orderType, price: legPrice, qty, bracket: inBracket, status: 'cancelled', placedAt: at, filledAt: null, decision,
       });
       const entryLeg = leg('entry', 'STP', price, placedAt, {
-        thesis: `${setup} : ${symbol} ${why} ; achat stop au plus haut de la barre.`,
-        invalidation: `Le stop à ${formatQuote(stop0)}, 1,5 ATR(14) sous l’entrée.`,
+        thesis: `${setup}: ${symbol} ${why}; buy stop at the bar’s high.`,
+        invalidation: `The stop at ${formatQuote(stop0)}, 1.5 ATR(14) under the entry.`,
         setup, strategyVersion: version, riskPct: limit,
         checks: [{ kind: 'TRADE_RISK_PCT', measured, limit, state: measured >= limit * DEFAULT_LIMIT_CONFIG.nearRatio ? 'near' : 'ok' }],
         ...(kept ? { stop: stop0, target } : {}),
@@ -356,8 +355,8 @@ function labRun(bars: Map<string, Bar[]>, from: number, to: number, versionAt: (
           out.fills.push(fill(close, held, next.open - tick, next));
           Object.assign(trade, { exit: partial === null ? 'time' : 'target', closedAt: next.time });
           out.closes.push(partial === null
-            ? { at: evening(bar), summary: `${symbol} : six barres sans objectif, je sors au marché comme le setup le prévoit.`, note: `Clôture de ${symbol} : le ${setup} n’a pas atteint son objectif en six barres. Sortie à l’ouverture.${atOneR ? ' Le stop était à l’entrée depuis +1 R.' : ''}` }
-            : { at: evening(bar), summary: `${symbol} : moitié prise à l’objectif, le reste clôturé six barres plus tard comme la règle le prévoit.`, note: `Clôture du reste de ${symbol} : six barres depuis l’objectif, le stop suivi à ${formatQuote(stop)}. Sortie à l’ouverture.` });
+            ? { at: evening(bar), summary: `${symbol}: six bars without the target, I exit at the market as the setup says.`, note: `${symbol} closed: the ${setup} did not reach its target in six bars. Out at the open.${atOneR ? ' The stop had been at the entry since +1 R.' : ''}` }
+            : { at: evening(bar), summary: `${symbol}: half taken at the target, the rest closed six bars later as the rule says.`, note: `Rest of ${symbol} closed: six bars since the target, the trailing stop at ${formatQuote(stop)}. Out at the open.` });
           busy.push({ symbol, from: i, to: j + 1 });
           break;
         }
@@ -424,14 +423,14 @@ export function seedLab(labPath: string, now = Date.now()): void {
   // The review quotes the trades closed by then, as the run's records give them.
   const reviewed = research.trades.filter((trade) => trade.exit !== 'unfilled' && trade.closedAt <= revisedAt);
   const count = (exit: SeedTrade['exit']) => reviewed.filter((trade) => trade.exit === exit).length;
-  lab.strategy.write(runId, { version: 1, writtenAt: startTime, body: LAB_STRATEGY_V1, reason: 'Première version : deux setups de continuation, 1 % de risque.' });
-  lab.strategy.write(runId, { version: 2, writtenAt: revisedAt, body: LAB_STRATEGY_V2, reason: 'Revue : la gestion des pullbacks écrite.', rules: LAB_RULES_V2 });
-  lab.notes.write(runId, { id: randomUUID(), writtenAt: revisedAt, kind: 'review', body: `Revue : ${reviewed.length} trades clos (${count('stop')} au stop, ${count('target')} à l’objectif, ${count('time')} à six barres), trop peu pour trancher sur un chiffre. Je garde les deux setups et j’écris la gestion des pullbacks : à +1 R, stop à l’entrée et moitié à l’objectif. Version 2 écrite.` });
+  lab.strategy.write(runId, { version: 1, writtenAt: startTime, body: LAB_STRATEGY_V1, reason: 'First version: two continuation setups, 1% of risk.' });
+  lab.strategy.write(runId, { version: 2, writtenAt: revisedAt, body: LAB_STRATEGY_V2, reason: 'Review: how pullbacks are managed, written down.', rules: LAB_RULES_V2 });
+  lab.notes.write(runId, { id: randomUUID(), writtenAt: revisedAt, kind: 'review', body: `Review: ${reviewed.length} closed trades (${count('stop')} at the stop, ${count('target')} at the target, ${count('time')} at six bars), too few to decide on a figure. I keep both setups and write down how pullbacks are managed: at +1 R, stop at the entry and half out at the target. Version 2 written.` });
   // The last turn's note, at its start (a note is dated by the run's clock, which stands still through its turn): what
   // the rules gave on that close.
   const lastTurn = clockIndex - 5;
   const signal = LAB_SYMBOLS.map((symbol) => ({ symbol, found: setupAt(bars.get(symbol)!, lastTurn) })).find((s) => s.found);
-  lab.notes.write(runId, { id: randomUUID(), writtenAt: allBars[lastTurn]!.time, kind: 'turn', body: signal ? `${signal.symbol} donne un ${signal.found!.setup}, mais la fin du run tombe avant ses six barres : pas d’entrée. Réveil dans cinq barres.` : 'Aucun setup aujourd’hui : ni repli sur la MM20 en tendance, ni cassure de range sur volume. Réveil dans cinq barres.' });
+  lab.notes.write(runId, { id: randomUUID(), writtenAt: allBars[lastTurn]!.time, kind: 'turn', body: signal ? `${signal.symbol} gives a ${signal.found!.setup}, but the run ends before its six bars: no entry. Next look in five bars.` : 'No setup today: no pullback to the MA20 in a trend, no range breakout on volume. Next look in five bars.' });
   // The turns Hermes closed a trade in, numbered on the way to the last three, then those.
   research.closes.forEach((close, i) => {
     const n = 40 - research.closes.length + i;
@@ -445,7 +444,7 @@ export function seedLab(labPath: string, now = Date.now()): void {
     const held = research.fills.filter((f) => f.executedAt <= to).reduce((sum, f) => sum + (f.side === 'BUY' ? f.qty : -f.qty), 0) > 0;
     const raised = research.changes.some((c) => c.change === 'price' && c.at > from && c.at <= to);
     lab.turns.open(runId, { n, clockStart: from, openedAt: now - (43 - n) * HOUR });
-    lab.turns.end(runId, n, { clockEnd: to, wake: { bars: 5 }, summary: held ? (raised ? 'Position tenue, stop remonté.' : 'Position tenue, réveil dans cinq barres.') : 'Rien à faire, réveil dans cinq barres.', endedAt: now - (43 - n) * HOUR + 3 * 60_000, events: [] });
+    lab.turns.end(runId, n, { clockEnd: to, wake: { bars: 5 }, summary: held ? (raised ? 'Position held, stop raised.' : 'Position held, next look in five bars.') : 'Nothing to do, next look in five bars.', endedAt: now - (43 - n) * HOUR + 3 * 60_000, events: [] });
   }
 
   // Version 2's holdout: the half-year research never saw, played once with the strategy frozen.
@@ -455,41 +454,19 @@ export function seedLab(labPath: string, now = Date.now()): void {
   const holdoutEquity = labEquity(bars, allBars.slice(holdoutStart).map((bar) => bar.time), holdout.fills);
   lab.runs.create({
     id: holdoutId, name: LAB_HOLDOUT_NAME, createdAt: now - 2 * DAY, capital: LAB_CAPITAL, baseCurrency: 'USD', fxToBase: fx, startTime: allBars[holdoutStart]!.time, endTime: null, clock: allBars.at(-1)!.time, status: 'done',
-    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: EN ? 'End of the harvested history.' : 'Fin de l’historique récolté.', blind: false, source: { runId, version: 2 }, barSource: 'simulated', companyEvents: false,
+    turns: 31, maxTurns: 300, limits: DEFAULT_LIMIT_CONFIG, strategyVersion: 1, cash: holdoutEquity.at(-1)!.cash, turnOpenedAt: null, notice: 'End of the harvested history.', blind: false, source: { runId, version: 2 }, barSource: 'simulated', companyEvents: false,
   });
   // The holdout's one version is research's second: its trades carry its own number.
   for (const order of holdout.orders) lab.orders.insert(holdoutId, order.decision ? { ...order, decision: { ...order.decision, strategyVersion: 1 } } : order);
   for (const fill of holdout.fills) lab.fills.insert(holdoutId, fill);
   for (const change of holdout.changes) lab.changes.record(holdoutId, change);
   for (const point of holdoutEquity) lab.equity.record(holdoutId, point);
-  lab.strategy.write(holdoutId, { version: 1, writtenAt: allBars[holdoutStart]!.time, body: LAB_STRATEGY_V2, reason: `Reprise de la stratégie v2 du run « ${LAB_RUN_NAME} », pour un contre-test sur une autre période.`, rules: LAB_RULES_V2 });
+  lab.strategy.write(holdoutId, { version: 1, writtenAt: allBars[holdoutStart]!.time, body: LAB_STRATEGY_V2, reason: `Strategy v2 of the run “${LAB_RUN_NAME}” taken over, for a check on another period.`, rules: LAB_RULES_V2 });
   db.close();
 }
 
 // Hermes' Elliott analysis of NVDA, two hours old, in the desk's shape: the AI tab shows it folded.
 const ANALYSIS = [
-  'NVDA finit sa quatrième vague : repli en trois temps sur la moyenne à cinquante jours, biais haussier à trois semaines.',
-  '## En bref',
-  '- Le repli depuis le sommet d’octobre se lit en zigzag, pas en impulsion : une correction, pas un retournement.',
-  '- L’oscillateur fait un creux moins profond que le précédent : la pression vendeuse s’épuise.',
-  '- Le volume des trois dernières séances est sous sa moyenne : personne ne vend la baisse.',
-  '## Niveaux',
-  '- 104,90 — creux de la vague 2, invalidation',
-  '- 112,00 — moyenne à cinquante jours, zone d’achat',
-  '- 121,50 — sommet de la vague 3, premier objectif',
-  '- 128–131 — extension de la vague 5',
-  '## Scénarios',
-  '- Haussier : clôture au-dessus de 115,20 sur volume, vague 5 vers 128–131.',
-  '- Baissier : clôture sous 104,90, la hausse depuis avril n’était qu’une correction.',
-  '- Je favorise le haussier : zigzag propre, divergence de l’oscillateur, moyenne qui tient.',
-  '## À surveiller',
-  '- La séance de jeudi : publication des résultats, pas d’entrée la veille.',
-  '## Détail',
-  'Impulsion depuis 86,20 validée sur les deux échelles : 1 à 104,30, 2 à 94,80 (61,8 % de 1), 3 à 121,50 (1,65 × 1), 4 en zigzag a 113,40 b 118,10 c 110,20 (38,2 % de 3, entre dans la 4 de 3). EWO : pic +9,4 sur la 3, creux −2,1 sur la 4 contre −5,8 en juin : divergence. Volume relatif 0,7× sur trois séances. Confiance moyenne : la 4 peut s’étirer en plat.',
-].join('\n');
-
-// The same analysis as Hermes writes it on an English desk (SHOWCASE_LANG=en).
-const ANALYSIS_EN = [
   'NVDA is finishing its fourth wave: a three-leg pullback to the fifty-day average, bullish bias over three weeks.',
   '## In short',
   '- The drop from the October top reads as a zigzag, not an impulse: a correction, not a reversal.',
@@ -525,22 +502,18 @@ const PAST_CALLS = [
 ] as const;
 const CALL_STOP = 0.05;
 const CALL_TARGET = 0.08;
-const callAnswer = (lang: 'fr' | 'en', symbol: string, long: boolean) =>
-  lang === 'en'
-    ? long
-      ? `${symbol}: the pullback held the fifty-day average, bullish bias over three weeks.`
-      : `${symbol}: lower highs under the fifty-day average, bearish bias over three weeks.`
-    : long
-      ? `${symbol} : le repli tient sur la moyenne à cinquante jours, biais haussier à trois semaines.`
-      : `${symbol} : plus hauts décroissants sous la moyenne à cinquante jours, biais baissier à trois semaines.`;
-const callInvalidation = (lang: 'fr' | 'en', long: boolean, stop: number) =>
-  lang === 'en' ? `A close ${long ? 'below' : 'above'} ${formatQuote(stop)}.` : `Clôture ${long ? 'sous' : 'au-dessus de'} ${formatQuote(stop)}.`;
+const callAnswer = (symbol: string, long: boolean) =>
+  long
+    ? `${symbol}: the pullback held the fifty-day average, bullish bias over three weeks.`
+    : `${symbol}: lower highs under the fifty-day average, bearish bias over three weeks.`;
+const callInvalidation = (long: boolean, stop: number) =>
+  `A close ${long ? 'below' : 'above'} ${formatQuote(stop)}.`;
 
-export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | 'en' = 'fr'): void {
+export function seedAnalysis(listsPath: string, now = Date.now()): void {
   const db = openDatabase(listsPath);
   const analyses = createAnalysisStore(db);
   const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'elliott', question: '', indicators: [{ name: 'MA', params: [20, 50] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], visible: null, session: 'regular' }, now - 2 * HOUR);
-  analyses.record(asked.id, { answer: lang === 'en' ? ANALYSIS_EN : ANALYSIS, bias: 'haussier', chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], drawingIds: [], plan: { entry: 112, stop: 104.9, target: 128, invalidation: lang === 'en' ? 'A close below 104.90.' : 'Clôture sous 104,90.' } }, now - 2 * HOUR + 6 * 60_000);
+  analyses.record(asked.id, { answer: ANALYSIS, bias: 'haussier', chosenIndicators: [{ name: 'EWO', params: [5, 35] }, { name: 'VOLB', params: [20, 30, 0, 3, 0.25] }], drawingIds: [], plan: { entry: 112, stop: 104.9, target: 128, invalidation: 'A close below 104.90.' } }, now - 2 * HOUR + 6 * 60_000);
   // His past calls, scored as the engine scores them, on the generated market's daily bars.
   for (const call of PAST_CALLS) {
     const bars = generatedBars(call.symbol, '1D', now);
@@ -548,9 +521,9 @@ export function seedAnalysis(listsPath: string, now = Date.now(), lang: 'fr' | '
     const at = day.time + 15 * HOUR;
     const long = call.bias === 'haussier';
     const stop = round(day.close * (long ? 1 - CALL_STOP : 1 + CALL_STOP));
-    const plan = { entry: round(day.close), stop, target: round(day.close * (long ? 1 + CALL_TARGET : 1 - CALL_TARGET)), invalidation: callInvalidation(lang, long, stop) };
+    const plan = { entry: round(day.close), stop, target: round(day.close * (long ? 1 + CALL_TARGET : 1 - CALL_TARGET)), invalidation: callInvalidation(long, stop) };
     const done = analyses.create({ symbol: call.symbol, period: '1D', kind: 'standard', question: '', indicators: [{ name: 'MA', params: [20, 50] }], visible: null, session: 'regular' }, at);
-    analyses.record(done.id, { answer: callAnswer(lang, call.symbol, long), bias: call.bias, chosenIndicators: [], drawingIds: [], plan }, at + 5 * 60_000);
+    analyses.record(done.id, { answer: callAnswer(call.symbol, long), bias: call.bias, chosenIndicators: [], drawingIds: [], plan }, at + 5 * 60_000);
     analyses.score(done.id, outcomeOf(bars, at, plan));
   }
   db.close();

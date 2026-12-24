@@ -7,37 +7,37 @@ const fill = (role: FillEvent['role'], action: FillEvent['action'] = 'BUY'): Fil
 
 describe('fill notice', () => {
   it('says what the fill did, a stop hit in red, the side alone when its role is unknown', () => {
-    expect(fillNotice(fill('entry')).text.replace(/\s/g, ' ')).toBe('AIR : entrée exécutée, 40 actions à 152,40 €.');
-    expect(fillNotice(fill('stop', 'SELL'))).toMatchObject({ tone: 'critical', text: expect.stringContaining('stop exécuté') });
-    expect(fillNotice(fill('target', 'SELL'))).toMatchObject({ tone: 'good', text: expect.stringContaining('objectif atteint') });
-    expect(fillNotice(fill(null, 'BUY')).text).toContain('achat exécuté');
-    expect(fillNotice(fill(null, 'SELL')).text).toContain('vente exécutée');
+    expect(fillNotice(fill('entry')).text.replace(/\s/g, ' ')).toBe('AIR: entry filled, 40 shares at €152.40.');
+    expect(fillNotice(fill('stop', 'SELL'))).toMatchObject({ tone: 'critical', text: expect.stringContaining('stop filled') });
+    expect(fillNotice(fill('target', 'SELL'))).toMatchObject({ tone: 'good', text: expect.stringContaining('target reached') });
+    expect(fillNotice(fill(null, 'BUY')).text).toContain('buy filled');
+    expect(fillNotice(fill(null, 'SELL')).text).toContain('sale filled');
   });
 
   it('says a price alert reached, in amber: its level, the quote that reached it and its note', () => {
     const alert = { id: 'a', symbol: 'AIR', currency: 'EUR', price: 150, direction: 'below', note: null, repeat: false, closeUnit: null, createdAt: 1, triggeredAt: 2, triggeredPrice: 149.95 } as const;
     expect(priceAlertNotice(alert)).toMatchObject({ tone: 'warning' });
-    expect(priceAlertNotice(alert).text.replace(/\s/g, ' ')).toBe('AIR : alerte 150,00 € déclenchée à 149,95 €.');
-    expect(priceAlertNotice({ ...alert, note: 'Support du mois' }).text).toMatch(/149,95\s€\. Support du mois$/);
+    expect(priceAlertNotice(alert).text.replace(/\s/g, ' ')).toBe('AIR: alert €150.00 triggered at €149.95.');
+    expect(priceAlertNotice({ ...alert, note: 'Support of the month' }).text).toMatch(/€149\.95\. Support of the month$/);
     // Reached by a bar's close: the close and its unit.
-    expect(priceAlertNotice({ ...alert, closeUnit: '1D' }).text.replace(/\s/g, ' ')).toBe('AIR : alerte 150,00 € déclenchée, clôture 1 jour à 149,95 €.');
+    expect(priceAlertNotice({ ...alert, closeUnit: '1D' }).text.replace(/\s/g, ' ')).toBe('AIR: alert €150.00 triggered, 1 day close at €149.95.');
   });
 });
 
 describe('what a trader away from the desk is told', () => {
   it('names what happened, and what the desk opens on when it is touched', () => {
     const open = (event: string, data: unknown) => noticeOf(event, data)?.open;
-    expect(open(STREAM_EVENT.alert, { key: 'day-loss:2026-12-22', message: '**Perte du jour atteinte**', at: 1 })).toEqual({ page: 'now' });
-    expect(open(STREAM_EVENT.alert, { key: 'earnings:NVDA:2027-02-24', message: '**NVDA : résultats demain**', at: 1 })).toEqual({ page: 'chart', symbol: 'NVDA' });
-    const analysis = { id: 'a1', symbol: 'NVDA', period: '1D', status: 'done', answer: '# NVDA\n**Haussier** au-dessus de 112.\n## Niveaux\n- 112' };
+    expect(open(STREAM_EVENT.alert, { key: 'day-loss:2026-12-22', message: '**Day loss reached**', at: 1 })).toEqual({ page: 'now' });
+    expect(open(STREAM_EVENT.alert, { key: 'earnings:NVDA:2027-02-24', message: '**NVDA: earnings tomorrow**', at: 1 })).toEqual({ page: 'chart', symbol: 'NVDA' });
+    const analysis = { id: 'a1', symbol: 'NVDA', period: '1D', status: 'done', answer: '# NVDA\n**Bullish** above 112.\n## Levels\n- 112' };
     expect(noticeOf(STREAM_EVENT.analysis, analysis)).toEqual({
       kind: 'analysis',
-      title: 'Hermes a répondu sur NVDA',
-      body: 'Haussier au-dessus de 112.',
+      title: 'Hermes answered on NVDA',
+      body: 'Bullish above 112.',
       tag: 'analysis:a1',
       open: { page: 'hermes', analysis: { id: 'a1', symbol: 'NVDA', period: '1D' } },
     });
-    expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'failed', answer: 'Sans réponse.' })).toMatchObject({ title: 'Pas de réponse de Hermes sur NVDA', body: 'Sans réponse.' });
+    expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'failed', answer: 'No answer.' })).toMatchObject({ title: 'No answer from Hermes on NVDA', body: 'No answer.' });
     // What the page follows without it being news.
     expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'pending', answer: null })).toBeNull();
     for (const event of [STREAM_EVENT.quotes, STREAM_EVENT.account, STREAM_EVENT.drawings, STREAM_EVENT.voice]) expect(noticeOf(event, {})).toBeNull();

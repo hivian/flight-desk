@@ -13,10 +13,10 @@ describe('fundamentalsOf', () => {
 
   it('keeps why a stock’s fundamentals are missing, asks again a minute later, and forgets the reason once they come', async () => {
     vi.useFakeTimers();
-    const fetch = vi.fn().mockResolvedValueOnce(answer(502, { error: 'Eulerpool a répondu 503.' })).mockResolvedValue(answer(200, data));
+    const fetch = vi.fn().mockResolvedValueOnce(answer(502, { error: 'Eulerpool answered 503.' })).mockResolvedValue(answer(200, data));
     vi.stubGlobal('fetch', fetch);
     expect(await fundamentalsOf('ALAB')).toBeNull();
-    expect(fundamentalsFailure('ALAB')).toBe('Eulerpool a répondu 503.');
+    expect(fundamentalsFailure('ALAB')).toBe('Eulerpool answered 503.');
     // Within the minute, the failure is not asked again.
     expect(await fundamentalsOf('ALAB')).toBeNull();
     expect(fetch).toHaveBeenCalledTimes(1);

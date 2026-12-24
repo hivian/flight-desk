@@ -21,7 +21,7 @@ describe('top bar views', () => {
     const onAddToList = vi.fn(async () => undefined);
     const account = { baseCurrency: 'EUR', fxToBase: { EUR: 1, USD: 0.92, HKD: 0.11 }, positions: [{ symbol: 'AIR', currency: 'EUR', qty: 30, avgCost: 150, marketPrice: 152, tracked: true }] } as unknown as Account;
     render(
-      <SymbolSearch open initialQuery="" mode="open" listName="Liste principale" current="TTE" instruments={[instrument('TTE', 'TotalEnergies'), instrument('AIR', 'Airbus')]} account={account} onPick={onPick} onAddToList={onAddToList} onClose={() => undefined} />,
+      <SymbolSearch open initialQuery="" mode="open" listName="Main list" current="TTE" instruments={[instrument('TTE', 'TotalEnergies'), instrument('AIR', 'Airbus')]} account={account} onPick={onPick} onAddToList={onAddToList} onClose={() => undefined} />,
     );
     fireEvent.change(screen.getByRole('combobox', { hidden: true }), { target: { value: 'ai' } });
     const list = screen.getByRole('listbox', { hidden: true });
@@ -33,10 +33,10 @@ describe('top bar views', () => {
   });
 
   it('says why the broker search failed', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'Recherche impossible : IBKR ne répond pas' }, 503)));
+    vi.stubGlobal('fetch', vi.fn(async () => json({ error: 'Search failed: IBKR does not answer' }, 503)));
     render(<SymbolSearch open initialQuery="zz" mode="add" listName="Indices" current="AIR" instruments={[]} account={null} onPick={() => undefined} onAddToList={async () => undefined} onClose={() => undefined} />);
-    expect(screen.getByRole('dialog', { name: 'Ajouter à Indices', hidden: true })).toBeTruthy();
-    await screen.findByText(/IBKR ne répond pas/);
+    expect(screen.getByRole('dialog', { name: 'Add to Indices', hidden: true })).toBeTruthy();
+    await screen.findByText(/IBKR does not answer/);
   });
 
   it('lists the indicators by family, finds one by name, adds it, and opens or removes one already on the chart', () => {
@@ -44,22 +44,22 @@ describe('top bar views', () => {
     const onRemove = vi.fn();
     const onSettings = vi.fn();
     render(<IndicatorCatalog open settings={[{ name: 'RSI', params: [14, 14], colors: [], width: 1.5, visible: true }] as never} onAdd={onAdd} onRemove={onRemove} onSettings={onSettings} onClose={() => undefined} />);
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Chercher un indicateur', hidden: true }), { target: { value: 'yield' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ajouter', hidden: true }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search for an indicator', hidden: true }), { target: { value: 'yield' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add', hidden: true }));
     expect(onAdd).toHaveBeenCalledWith('FCFY');
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Chercher un indicateur', hidden: true }), { target: { value: 'rsi' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Réglages', hidden: true }));
-    fireEvent.click(screen.getByRole('button', { name: 'Retirer', hidden: true }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search for an indicator', hidden: true }), { target: { value: 'rsi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove', hidden: true }));
     expect(onSettings).toHaveBeenCalledWith('RSI');
     expect(onRemove).toHaveBeenCalledWith('RSI');
   });
 
   it('finds an indicator typed without its accents, and lists no tool', () => {
     render(<IndicatorCatalog open settings={[]} onAdd={() => undefined} onRemove={() => undefined} onSettings={() => undefined} onClose={() => undefined} />);
-    expect(screen.queryByRole('button', { name: 'Outils', hidden: true })).toBeNull();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Chercher un indicateur', hidden: true }), { target: { value: 'moyenne' } });
-    expect(screen.getAllByRole('button', { name: 'Ajouter', hidden: true }).length).toBeGreaterThan(0);
-    expect(screen.queryByText('Règle')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Tools', hidden: true })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search for an indicator', hidden: true }), { target: { value: 'average' } });
+    expect(screen.getAllByRole('button', { name: 'Add', hidden: true }).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Rule')).toBeNull();
   });
 
   it('shows an interval of the trader’s own, refuses one no bar can have, lists it among the others and pins it, one of the desk’s typed there too', () => {
@@ -67,20 +67,20 @@ describe('top bar views', () => {
     const onFavorites = vi.fn();
     HTMLElement.prototype.hidePopover = vi.fn();
     render(<PeriodPicker period="45m" favorites={['1h', '45m', '3D']} onChange={onChange} onFavorites={onFavorites} />);
-    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['45m', '1h', '3J']);
+    expect(screen.getAllByRole('radio').map((radio) => radio.textContent)).toEqual(['45m', '1h', '3D']);
     expect(within(screen.getByRole('group', { name: 'Minutes', hidden: true })).getAllByRole('button', { name: /^\d+ minutes?$/, hidden: true }).at(-1)!.textContent).toBe('45 minutes');
     const choose = (typed: string) => {
-      fireEvent.click(screen.getByRole('button', { name: 'Autre…', hidden: true }));
-      const field = screen.getByRole('textbox', { name: 'Unité de temps' });
+      fireEvent.click(screen.getByRole('button', { name: 'Custom…', hidden: true }));
+      const field = screen.getByRole('textbox', { name: 'Timeframe' });
       fireEvent.change(field, { target: { value: typed } });
       fireEvent.submit(field.closest('form')!);
     };
     choose('30h');
-    expect(screen.getByText('Unité de temps non valable')).toBeTruthy();
+    expect(screen.getByText('Not a valid timeframe')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
     choose('6h');
     expect(onChange).toHaveBeenCalledWith('6h');
-    expect(screen.queryByRole('textbox', { name: 'Unité de temps' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Timeframe' })).toBeNull();
     expect(onFavorites).toHaveBeenCalledExactlyOnceWith(['45m', '1h', '6h', '3D']);
     choose('2h');
     expect(onChange).toHaveBeenLastCalledWith('2h');
@@ -96,8 +96,8 @@ describe('top bar views', () => {
     HTMLElement.prototype.hidePopover = vi.fn();
     render(<PeriodPicker period="4h" favorites={['1h', '1D']} onChange={onChange} onFavorites={vi.fn()} fits={1} />);
     expect(screen.queryByRole('radiogroup')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Unité de temps : 4 heures' }).textContent).toBe('4h');
-    fireEvent.click(screen.getByRole('button', { name: '1 jour', hidden: true }));
+    expect(screen.getByRole('button', { name: 'Timeframe: 4 hours' }).textContent).toBe('4h');
+    fireEvent.click(screen.getByRole('button', { name: '1 day', hidden: true }));
     expect(onChange).toHaveBeenCalledExactlyOnceWith('1D');
   });
 
@@ -105,8 +105,8 @@ describe('top bar views', () => {
     const onChange = vi.fn();
     const onFavorites = vi.fn();
     render(<PeriodPicker period="5D" favorites={['1h', '45m', '5D']} onChange={onChange} onFavorites={onFavorites} />);
-    const removals = () => screen.getAllByRole('button', { name: /^Retirer .* de la liste$/, hidden: true });
-    expect(removals().map((each) => each.getAttribute('aria-label'))).toEqual(['Retirer 45 minutes de la liste', 'Retirer 5 jours de la liste']);
+    const removals = () => screen.getAllByRole('button', { name: /^Remove .* from the list$/, hidden: true });
+    expect(removals().map((each) => each.getAttribute('aria-label'))).toEqual(['Remove 45 minutes from the list', 'Remove 5 days from the list']);
     fireEvent.click(removals()[0]!);
     expect(onFavorites).toHaveBeenLastCalledWith(['1h', '5D']);
     expect(onChange).not.toHaveBeenCalled();

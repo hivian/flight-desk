@@ -3,7 +3,7 @@ import { rowKey, SECTION_KEY_PREFIX, type Watchlist, type WatchlistRow } from '.
 import type { WatchItem } from '../../../shared/schemas.ts';
 import type { Db } from '../db/database.ts';
 
-// The first list's name, the same word in both of the desk's languages.
+// The first list's name.
 export const FIRST_LIST = 'Watchlist';
 // The first list on an empty desk, US stocks: the Simulation prices them, IB Gateway too. The lists are managed in the
 // desk from then on; a desk that has lists keeps them.

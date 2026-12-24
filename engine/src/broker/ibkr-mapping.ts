@@ -4,7 +4,6 @@ import { isCurrency, listingSymbol, type Bar, type FxRates, type Period, type Pl
 import type { AccountPositionsUpdate, OpenOrder, Position } from '@stoqey/ib';
 import { pad, DAY_MS, deskDay, deskMonday, WEEK_DAYS, zonedTime } from '../../../shared/time.ts';
 import { brokerExecution, type BrokerExecution } from './gateway.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
 
 export const PAGE_DURATION: Record<Preset, string> = {
   '1m': '2 D',
@@ -301,11 +300,11 @@ export function toExecutions(
 
 // IBKR's code 162 covers every historical data error, the end of a stock's history as well as a login in use elsewhere:
 // the text tells them apart.
-const DATA_REFUSALS: Record<number, string> = translated({
-  354: msg("IBKR refuse les données : pas d'abonnement aux cotations pour cette valeur."),
-  10197: msg('IBKR refuse les données : une autre session utilise les mêmes cotations.'),
-});
-const ELSEWHERE = msg('IBKR refuse les données : ton identifiant est déjà connecté ailleurs. Souvent, c’est le compte réel, resté connecté après le passage en démo : dans le menu des comptes, déconnecte-le. Sinon, cherche le portail, le mobile ou TradingView.');
+const DATA_REFUSALS: Record<number, string> = {
+  354: 'IBKR refuses the data: no market data subscription for this stock.',
+  10197: 'IBKR refuses the data: another session uses the same market data.',
+};
+const ELSEWHERE = 'IBKR refuses the data: your login is already connected elsewhere. Often it is the live account, still connected after switching to paper: log it out in the account menu. Otherwise, check the portal, the mobile app or TradingView.';
 const ELSEWHERE_TEXT = /different IP|competing live session/i;
 const NO_DATA_TEXT = /HMDS query returned no data/i;
 
@@ -321,10 +320,10 @@ export function describeIbkrFailure(failure: unknown): Error {
   const known = typeof code === 'number' ? DATA_REFUSALS[code] : undefined;
   if (known) return new Error(known);
   const text = textOf(failure);
-  if (ELSEWHERE_TEXT.test(text)) return new Error(t(ELSEWHERE));
+  if (ELSEWHERE_TEXT.test(text)) return new Error(ELSEWHERE);
   // The desk's own words already name IBKR.
   if (text.startsWith('IBKR')) return new Error(text);
-  return new Error(`IBKR : ${text.replace(/^Historical Market Data Service error message:\s*/, '')}`);
+  return new Error(`IBKR: ${text.replace(/^Historical Market Data Service error message:\s*/, '')}`);
 }
 
 // The account's positions after an update of IBKR's stream. The library's own list (`all`) cannot be trusted once a

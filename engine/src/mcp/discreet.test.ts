@@ -21,7 +21,7 @@ const account = {
     { symbol: 'IBKR', currency: 'USD', qty: -10, avgCost: 50, marketPrice: 45, tracked: false },
   ],
   orders: [{ id: 'o1', symbol: 'AAPL', action: 'BUY', role: 'entry', price: 150, qty: 10, ownedByDesk: true, bracket: null }],
-  notices: [{ at: 1, message: 'Appel de marge évité : 1 234 € de liquidités en plus.' }],
+  notices: [{ at: 1, message: 'Margin call avoided: €1,234 more in cash.' }],
   tradesToday: 2,
   observation: null,
 } as unknown as Account;
@@ -39,7 +39,7 @@ describe('discreetAccount', () => {
     // A short gains when the price falls.
     expect(shown.positions[1]).toMatchObject({ side: 'SHORT', weightPct: 2.03, pnlPct: 10 });
     expect(shown.orders[0]).toEqual({ id: 'o1', symbol: 'AAPL', action: 'BUY', role: 'entry', price: 150, ownedByDesk: true, bracket: null });
-    expect(shown.notices?.[0]?.message).toBe('Appel de marge évité : [montant] de liquidités en plus.');
+    expect(shown.notices?.[0]?.message).toBe('Margin call avoided: [amount] more in cash.');
   });
 
   it('gives null where the account value or a price is unknown', () => {
@@ -76,11 +76,11 @@ describe('discreetBehaviour and discreetReport', () => {
 
 describe('maskAmounts', () => {
   it('takes the amounts and the share counts out of a message, the percents and the prices by themselves left', () => {
-    expect(maskAmounts('Perte du jour : -1 234 € (-2,3 %), marge à 59 %.')).toBe('Perte du jour : [montant] (-2,3 %), marge à 59 %.');
-    expect(maskAmounts('ALAB : 200 actions vendues, $5,700 de moins, soit 12 HK$ et 3 USD.')).toBe('ALAB : [quantité] actions vendues, [montant] de moins, soit [montant] et [montant].');
-    expect(maskAmounts('Cours 195,50 à 16:02, stop à 194.')).toBe('Cours 195,50 à 16:02, stop à 194.');
+    expect(maskAmounts('Day loss: -€1,234 (-2.3%), margin at 59%.')).toBe('Day loss: [amount] (-2.3%), margin at 59%.');
+    expect(maskAmounts('ALAB: 200 shares sold, $5,700 less, or HK$12 and 3 USD.')).toBe('ALAB: [quantity] shares sold, [amount] less, or [amount] and [amount].');
+    expect(maskAmounts('Price 195.50 at 16:02, stop at 194.')).toBe('Price 195.50 at 16:02, stop at 194.');
     // An account kept in pounds or francs, a stock in yen or kronor, in either language's format.
     const amounts = [-1234, 1234].flatMap((value) => ['GBP', 'CHF', 'JPY', 'SEK', 'CAD', 'AUD', 'SGD'].flatMap((currency) => ['fr', 'en'].map((locale) => new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: 0 }).format(value))));
-    expect(amounts.map((amount) => maskAmounts(`Perte du jour : ${amount}.`))).toEqual(amounts.map(() => 'Perte du jour : [montant].'));
+    expect(amounts.map((amount) => maskAmounts(`Day loss: ${amount}.`))).toEqual(amounts.map(() => 'Day loss: [amount].'));
   });
 });

@@ -124,7 +124,7 @@ describe('loadChartPrefs', () => {
 describe('templates', () => {
   it('moves a template saved before the colour changes, as the indicators on screen, and dates it', () => {
     const teal = { name: 'BOLL', params: [20, 2], colors: ['series-4', 'series-1', 'series-4'], width: 1.5, visible: true };
-    stored({ version: VERSION, indicators: [], templates: [{ id: 't', name: 'Ancien', favorite: false, indicators: [teal] }] });
+    stored({ version: VERSION, indicators: [], templates: [{ id: 't', name: 'Former', favorite: false, indicators: [teal] }] });
     const [template] = loadChartPrefs().templates;
     expect(template?.indicators[0]?.colors).toEqual(defaultSetting('BOLL').colors);
     expect(template?.version).toBe(VERSION);

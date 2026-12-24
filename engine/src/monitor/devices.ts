@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { STREAM_EVENT } from '../../../shared/api.ts';
 import { MODE_COPY } from '../../../shared/copy.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { noticeOf, type Notice } from '../../../shared/notices.ts';
 import { DeviceInput, type AccountChoice, type DevicesStatus, type FillEvent, type NoticeKind } from '../../../shared/schemas.ts';
 import type { LiveFeed } from '../http.ts';
@@ -24,7 +24,7 @@ const BODY_MAX = 300;
 const FILL_GATHER_MS = 3_000;
 
 const SYSTEMS: [RegExp, string][] = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Macintosh/, 'Mac'], [/Windows/, 'Windows'], [/Linux/, 'Linux']];
-export const deviceLabel = (userAgent: string) => SYSTEMS.find(([system]) => system.test(userAgent))?.[1] ?? t('Navigateur');
+export const deviceLabel = (userAgent: string) => SYSTEMS.find(([system]) => system.test(userAgent))?.[1] ?? 'Browser';
 
 const together = (fills: FillEvent[]): FillEvent => {
   const qty = fills.reduce((sum, fill) => sum + fill.qty, 0);
@@ -52,7 +52,7 @@ export function createDevices(file: string, { fetcher = fetch, now = Date.now, w
     const body = notice.body.length > BODY_MAX ? `${notice.body.slice(0, BODY_MAX - 1)}…` : notice.body;
     const answer = await pushTo(device, JSON.stringify({ ...notice, body }), kept().vapid, now(), fetcher);
     if (GONE.includes(answer)) remove(device.id);
-    if (answer >= 300) throw new Error(t('le service de notifications a répondu {status}', { status: answer }));
+    if (answer >= 300) throw new Error(t('the notification service answered {status}', { status: answer }));
   }
   const tell = (notice: Omit<Notice, 'kind'>) => Promise.all(kept().devices.map((device) => send(device, notice).catch(warn)));
 
@@ -67,7 +67,7 @@ export function createDevices(file: string, { fetcher = fetch, now = Date.now, w
     async add(input: DeviceInput, label: string): Promise<{ id: string }> {
       const id = createHash('sha256').update(input.endpoint).digest('hex').slice(0, 16);
       const device: Device = { ...input, id, label, addedAt: now() };
-      await send(device, { title: t('Notifications activées'), body: t('Le poste te préviendra ici, même application fermée.'), tag: 'hello', open: { page: 'now' } });
+      await send(device, { title: 'Notifications on', body: 'The desk will notify you here, even with the app closed.', tag: 'hello', open: { page: 'now' } });
       keep([...kept().devices.filter((other) => other.id !== id), device]);
       return { id };
     },

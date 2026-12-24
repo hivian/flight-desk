@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { CloseUnit, PRICE_ALERT_NOTE_MAX, Ticker, type Instrument } from '../../../shared/schemas.ts';
 import { CLOSE_UNIT_COPY } from '../../../shared/copy.ts';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { createDrawingStore } from '../drawings/drawing-store.ts';
 import type { PriceAlertStore } from '../monitor/price-alerts.ts';
 import { DRAWINGS_DESCRIPTION, DrawingInput, parseDrawings } from './analysis-tools.ts';
@@ -48,7 +48,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
       annotations: WRITE_ONCE,
     },
     async ({ symbol, drawings, illustrates = false }) => {
-      if (illustrates && drawings.length > MAX_SPOKEN) return refusal(t('{max} tracés au plus pour illustrer une réponse.', { max: MAX_SPOKEN }));
+      if (illustrates && drawings.length > MAX_SPOKEN) return refusal(t('{max} drawings at most to illustrate an answer.', { max: MAX_SPOKEN }));
       const built = parseDrawings(drawings, symbol);
       if ('error' in built) return refusal(built.error);
       const at = desk.now();
@@ -56,7 +56,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
       for (const drawing of built.drawings) desk.drawings.save(drawing, at, illustrates);
       desk.onDrawings(symbol);
       const count = built.drawings.length;
-      desk.told?.(count === 1 ? t('Un tracé sur {symbol}.', { symbol }) : t('{count} tracés sur {symbol}.', { count, symbol }));
+      desk.told?.(count === 1 ? t('A drawing on {symbol}.', { symbol }) : t('{count} drawings on {symbol}.', { count, symbol }));
       return readable({ drawn: built.drawings.map(({ id, tool }) => ({ id, tool })) });
     },
   );
@@ -91,20 +91,20 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
     'set_price_alert',
     {
       description:
-        "Poses a price alert on a stock the desk follows: reached, it is said on the page, and to the trader through the alert route when one is set. The side comes from the last price: set above it, the alert waits for a rise; below, for a fall. Without closeUnit, the first quote at the price reaches it, a wick through it too; with closeUnit (5m, 15m, 30m, 1h, 2h, 4h, 1D), only a bar of that unit closing beyond the price does, the regular session's (a daily close is the session's close, the extended hours apart): what « a close above 115 » means. A note says why it was posed.",
+        "Poses a price alert on a stock the desk follows: reached, it is said on the page, and to the trader through the alert route when one is set. The side comes from the last price: set above it, the alert waits for a rise; below, for a fall. Without closeUnit, the first quote at the price reaches it, a wick through it too; with closeUnit (5m, 15m, 30m, 1h, 2h, 4h, 1D), only a bar of that unit closing beyond the price does, the regular session's (a daily close is the session's close, the extended hours apart): what 'a close above 115' means. A note says why it was posed.",
       inputSchema: { symbol: Ticker, price: z.number().positive(), closeUnit: CloseUnit.optional(), note: z.string().trim().max(PRICE_ALERT_NOTE_MAX).optional() },
       annotations: WRITE_ONCE,
     },
     async ({ symbol, price, closeUnit, note }) => {
       const stock = desk.instruments().find((instrument) => instrument.symbol === symbol);
-      if (!stock) return refusal(t("{symbol} n'est pas suivie : ajoute-la à une watchlist.", { symbol }));
+      if (!stock) return refusal(t('{symbol} is not followed: add it to a watchlist.', { symbol }));
       const lastPrice = await desk.lastPrice(symbol);
-      if (lastPrice === null) return refusal(t('Pas de cours connu sur {symbol} : le sens de l’alerte ne peut pas être fixé.', { symbol }));
+      if (lastPrice === null) return refusal(t('No known price on {symbol}: the side the alert is reached from cannot be set.', { symbol }));
       const at = desk.now();
       const alert = desk.priceAlerts.add({ symbol: stock.symbol, currency: stock.currency, primaryExchange: stock.exchange }, price, lastPrice, at, closeUnit ?? null);
       if (note) desk.priceAlerts.change(alert.id, price, lastPrice, at, { note });
       desk.onPriceAlerts(symbol);
-      desk.told?.(closeUnit ? t('Alerte à la clôture {unit} posée sur {symbol} à {price}.', { unit: CLOSE_UNIT_COPY[closeUnit], symbol, price }) : t('Alerte posée sur {symbol} à {price}.', { symbol, price }));
+      desk.told?.(closeUnit ? t('Alert on the {unit} close set on {symbol} at {price}.', { unit: CLOSE_UNIT_COPY[closeUnit], symbol, price }) : t('Alert set on {symbol} at {price}.', { symbol, price }));
       return readable({ ...alert, note: note || null, lastPrice });
     },
   );
@@ -118,7 +118,7 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
     },
     async ({ id }) => {
       const alert = desk.priceAlerts.waiting().find((waiting) => waiting.id === id);
-      if (!alert || !desk.priceAlerts.remove(id)) return refusal(t('Alerte introuvable ou déjà déclenchée.'));
+      if (!alert || !desk.priceAlerts.remove(id)) return refusal('Alert not found or already triggered.');
       desk.onPriceAlerts(alert.symbol);
       return readable({ removed: id, symbol: alert.symbol, price: alert.price });
     },

@@ -21,28 +21,28 @@ describe('layouts', () => {
     const onApply = vi.fn();
     const onRemove = vi.fn();
     render(<LayoutMenu layouts={[swing]} onSave={onSave} onApply={onApply} onRemove={onRemove} />);
-    expect(screen.getByText('AIR · 1D · 2 indicateurs', { hidden: true } as never)).toBeTruthy();
+    expect(screen.getByText('AIR · 1D · 2 indicators', { hidden: true } as never)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Swing/, hidden: true }));
     expect(onApply).toHaveBeenCalledWith(swing);
-    fireEvent.click(screen.getByRole('button', { name: 'Supprimer la mise en page Swing', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete layout Swing', hidden: true }));
     expect(onRemove).toHaveBeenCalledWith('Swing');
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la mise en page…', hidden: true }));
-    const field = screen.getByPlaceholderText('Scalping, swing, revue du soir…');
+    fireEvent.click(screen.getByRole('button', { name: 'Save layout…', hidden: true }));
+    const field = screen.getByPlaceholderText('Scalping, swing, evening review…');
     // The layouts saved are offered under the field.
     expect([...document.querySelectorAll(`#${CSS.escape(field.getAttribute('list')!)} option`)].map((o) => o.getAttribute('value'))).toEqual(['Swing']);
-    fireEvent.change(field, { target: { value: 'Revue du soir' } });
-    expect(screen.getByRole('button', { name: 'Enregistrer', hidden: true })).toBeTruthy();
+    fireEvent.change(field, { target: { value: 'Evening review' } });
+    expect(screen.getByRole('button', { name: 'Save', hidden: true })).toBeTruthy();
     fireEvent.submit(field.closest('form')!);
-    expect(onSave).toHaveBeenCalledWith('Revue du soir');
+    expect(onSave).toHaveBeenCalledWith('Evening review');
   });
 
   it('says that a name already saved is replaced, whatever its case, and saves it under its own spelling', () => {
     const onSave = vi.fn();
     render(<LayoutMenu layouts={[swing]} onSave={onSave} onApply={() => undefined} onRemove={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Enregistrer la mise en page…', hidden: true }));
-    const field = screen.getByPlaceholderText('Scalping, swing, revue du soir…');
+    fireEvent.click(screen.getByRole('button', { name: 'Save layout…', hidden: true }));
+    const field = screen.getByPlaceholderText('Scalping, swing, evening review…');
     fireEvent.change(field, { target: { value: 'swing ' } });
-    expect(screen.getByText('Remplace « Swing ».', { hidden: true } as never)).toBeTruthy();
+    expect(screen.getByText('Replaces “Swing”.', { hidden: true } as never)).toBeTruthy();
     fireEvent.submit(field.closest('form')!);
     expect(onSave).toHaveBeenCalledWith('Swing');
   });

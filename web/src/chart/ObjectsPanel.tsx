@@ -6,7 +6,7 @@ import { DATE_TIME } from '../format.ts';
 import { Dialog, NameDialog, Section, toolClass } from '../ui.tsx';
 import { DashButton } from './DashButton.tsx';
 import { toolLabel } from './ToolRail.tsx';
-import { locale, t } from '../../../shared/i18n.ts';
+import { LOCALE, t } from '../../../shared/text.ts';
 
 type Props = {
   hidden: boolean;
@@ -73,16 +73,16 @@ export function ObjectsPanel(props: Props) {
   const own = sets?.filter((set) => set.symbol === symbol) ?? null;
   return (
     <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}>
-      <Section title={t('Tracés sur {symbol}', { symbol })} aside={<span className="text-2xs text-muted">{t('{count} tracé', { count: drawings.length })}</span>}>
+      <Section title={t('Drawings on {symbol}', { symbol })} aside={<span className="text-2xs text-muted">{t('{count} drawings', { count: drawings.length })}</span>}>
         {drawings.length === 0 ? (
-          <p className="text-2xs text-muted">{t('Aucun tracé sur ce graphique.')}</p>
+          <p className="text-2xs text-muted">No drawing on this chart.</p>
         ) : (
           <ul className="grid gap-1">
             {drawings.map((drawing) => {
               const label = drawing.name ?? textOf(drawing) ?? toolLabel(drawing.tool);
               return (
                 <li key={drawing.id} className={`flex items-center gap-1 rounded-control px-1 ${drawing.hidden ? 'text-muted' : 'text-ink'}`}>
-                  <button type="button" onClick={() => props.onFocus(drawing.id)} title={t('Voir sur le graphique')} className="min-w-0 flex-1 py-1 text-left">
+                  <button type="button" onClick={() => props.onFocus(drawing.id)} title="Show on the chart" className="min-w-0 flex-1 py-1 text-left">
                     <span className="block truncate">{label}</span>
                     <span className="block truncate text-2xs text-muted">
                       {label === toolLabel(drawing.tool) ? '' : `${toolLabel(drawing.tool)} · `}
@@ -90,17 +90,17 @@ export function ObjectsPanel(props: Props) {
                       {hermesIds.has(drawing.id) ? ' · Hermes' : ''}
                     </span>
                   </button>
-                  <button type="button" onClick={() => props.onHide(drawing.id, !drawing.hidden)} aria-label={drawing.hidden ? t('Afficher') : t('Masquer')} title={drawing.hidden ? t('Afficher') : t('Masquer')} className={toolClass}>
+                  <button type="button" onClick={() => props.onHide(drawing.id, !drawing.hidden)} aria-label={drawing.hidden ? 'Show' : 'Hide'} title={drawing.hidden ? 'Show' : 'Hide'} className={toolClass}>
                     <Icon d={drawing.hidden ? ICON.eyeOff : ICON.eye} />
                   </button>
-                  <button type="button" onClick={() => props.onLock(drawing.id, !drawing.locked)} aria-label={drawing.locked ? t('Déverrouiller') : t('Verrouiller')} title={drawing.locked ? t('Déverrouiller') : t('Verrouiller')} className={toolClass}>
+                  <button type="button" onClick={() => props.onLock(drawing.id, !drawing.locked)} aria-label={drawing.locked ? 'Unlock' : 'Lock'} title={drawing.locked ? 'Unlock' : 'Lock'} className={toolClass}>
                     <Icon d={drawing.locked ? ICON.lock : ICON.unlock} />
                   </button>
                   <DashButton dash={drawing.dash ?? 'solid'} onChange={(dash) => props.onDash(drawing.id, dash)} />
-                  <button type="button" onClick={() => setRenaming(drawing)} aria-label={t('Renommer')} title={t('Renommer')} className={toolClass}>
+                  <button type="button" onClick={() => setRenaming(drawing)} aria-label="Rename" title="Rename" className={toolClass}>
                     <Icon d={ICON.pencil} />
                   </button>
-                  <button type="button" onClick={() => props.onRemove(drawing.id)} aria-label={t('Supprimer')} title={t('Supprimer')} className={toolClass}>
+                  <button type="button" onClick={() => props.onRemove(drawing.id)} aria-label="Delete" title="Delete" className={toolClass}>
                     <Icon d={ICON.trash} />
                   </button>
                 </li>
@@ -110,15 +110,15 @@ export function ObjectsPanel(props: Props) {
         )}
       </Section>
       <Section
-        title={t('Jeux de tracés')}
+        title="Drawing sets"
         aside={
           <button type="button" onClick={() => setSaving(true)} disabled={drawings.length === 0} className="btn btn-secondary btn-sm">
-            {t('Enregistrer ceux de {symbol}…', { symbol })}
+            {t('Save those on {symbol}…', { symbol })}
           </button>
         }
       >
         {props.setsError && <p className="text-2xs text-critical-ink">{props.setsError}</p>}
-        {own && own.length === 0 && <p className="text-2xs text-muted">{t('Aucun jeu enregistré.')}</p>}
+        {own && own.length === 0 && <p className="text-2xs text-muted">No set saved.</p>}
         {own && own.length > 0 && (
           <ul className="grid gap-1">
             {own.map((set) => (
@@ -126,13 +126,13 @@ export function ObjectsPanel(props: Props) {
                 <span className="min-w-0 flex-1 py-1">
                   <span className="block truncate text-ink">{set.name}</span>
                   <span className="block truncate text-2xs text-muted">
-                    {set.symbol} · {t('{count} tracé', { count: set.count })} · {DATE_TIME.format(set.savedAt)}
+                    {set.symbol} · {t('{count} drawings', { count: set.count })} · {DATE_TIME.format(set.savedAt)}
                   </span>
                 </span>
                 <button type="button" onClick={() => askScale(set)} className="btn btn-secondary btn-sm">
-                  {t('Appliquer')}
+                  Apply
                 </button>
-                <button type="button" onClick={() => void props.onRemoveSet(set)} aria-label={t('Supprimer')} title={t('Supprimer')} className={toolClass}>
+                <button type="button" onClick={() => void props.onRemoveSet(set)} aria-label="Delete" title="Delete" className={toolClass}>
                   <Icon d={ICON.trash} />
                 </button>
               </li>
@@ -142,10 +142,10 @@ export function ObjectsPanel(props: Props) {
       </Section>
       <NameDialog
         open={renaming !== null}
-        title={t('Renommer le tracé')}
+        title="Rename the drawing"
         initial={renaming?.name ?? ''}
         placeholder={renaming ? toolLabel(renaming.tool) : ''}
-        submit={t('Renommer')}
+        submit="Rename"
         onClose={() => setRenaming(null)}
         onSave={async (name) => {
           if (renaming) props.onRename(renaming.id, name);
@@ -154,10 +154,10 @@ export function ObjectsPanel(props: Props) {
       />
       <NameDialog
         open={saving}
-        title={t('Enregistrer les tracés de {symbol}', { symbol })}
+        title={t('Save the drawings on {symbol}', { symbol })}
         initial=""
-        placeholder={t('Nom du jeu')}
-        submit={t('Enregistrer')}
+        placeholder="Set name"
+        submit="Save"
         existing={sets?.map((set) => set.name) ?? []}
         onClose={() => setSaving(false)}
         onSave={async (name) => {
@@ -165,16 +165,16 @@ export function ObjectsPanel(props: Props) {
           setSaving(false);
         }}
       />
-      <Dialog open={applying !== null} label={t('Appliquer sur {symbol}', { symbol })} onClose={() => setApplying(null)} className="mt-[20vh] w-[min(380px,calc(100vw-32px))]">
+      <Dialog open={applying !== null} label={t('Apply on {symbol}', { symbol })} onClose={() => setApplying(null)} className="mt-[20vh] w-[min(380px,calc(100vw-32px))]">
         {applying && (
           <div className="grid gap-3 p-4">
-            <h2 className="font-bold">{t('Appliquer « {name} » sur {symbol}', { name: applying.name, symbol })}</h2>
-            <p className="text-2xs text-ink-2">{t('Ce jeu vient de {from}. Garde ses prix, ou adapte-les au cours de {symbol}.', { from: applying.symbol, symbol })}</p>
+            <h2 className="font-bold">{t('Apply “{name}” on {symbol}', { name: applying.name, symbol })}</h2>
+            <p className="text-2xs text-ink-2">{t('This set comes from {from}. Keep its prices, or scale them to {symbol}’s price.', { from: applying.symbol, symbol })}</p>
             <button type="button" onClick={() => void apply(applying, 1)} className="btn btn-secondary">
-              {t('Garder les prix')}
+              Keep the prices
             </button>
             <button type="button" onClick={() => void apply(applying, ratio)} className="btn btn-primary">
-              {t('Adapter à {symbol} (×{ratio})', { symbol, ratio: new Intl.NumberFormat(locale(), { maximumFractionDigits: 3 }).format(ratio) })}
+              {t('Scale to {symbol} (×{ratio})', { symbol, ratio: new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 3 }).format(ratio) })}
             </button>
           </div>
         )}

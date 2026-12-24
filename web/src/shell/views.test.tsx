@@ -24,50 +24,50 @@ describe('views', () => {
       'fetch',
       vi.fn(async (url: string, init?: RequestInit) => {
         if (url === API.session && init?.method === 'POST') {
-          const ok = JSON.parse(init.body as string).password === 'bon mot de passe';
+          const ok = JSON.parse(init.body as string).password === 'the right password';
           authenticated ||= ok;
-          return ok ? new Response(null, { status: 204 }) : json({ error: 'Mot de passe incorrect.' }, 401);
+          return ok ? new Response(null, { status: 204 }) : json({ error: 'Wrong password.' }, 401);
         }
         return json({ required: true, authenticated });
       }),
     );
-    render(<LoginGate>Le poste</LoginGate>);
-    const password = await screen.findByLabelText('Mot de passe');
+    render(<LoginGate>The desk</LoginGate>);
+    const password = await screen.findByLabelText('Password');
     fireEvent.change(password, { target: { value: 'faux' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ouvrir le poste' }));
-    await screen.findByText('Mot de passe incorrect.');
-    fireEvent.change(password, { target: { value: 'bon mot de passe' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Open the desk' }));
+    await screen.findByText('Wrong password.');
+    fireEvent.change(password, { target: { value: 'the right password' } });
     fireEvent.submit(password.closest('form')!);
-    await screen.findByText('Le poste');
+    await screen.findByText('The desk');
     authenticated = false;
     act(() => void window.dispatchEvent(new Event(SESSION_LOST)));
-    await screen.findByRole('button', { name: 'Ouvrir le poste' });
+    await screen.findByRole('button', { name: 'Open the desk' });
   });
 
   it('opens at once a desk without password, and retries while the engine is away', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let up = false;
     vi.stubGlobal('fetch', vi.fn(async () => (up ? json({ required: false, authenticated: true }) : Promise.reject(new TypeError('fetch failed')))));
-    render(<LoginGate>Le poste</LoginGate>);
-    await screen.findByText(/Nouvel essai dans 3 s/);
+    render(<LoginGate>The desk</LoginGate>);
+    await screen.findByText(/Retrying in 3 s/);
     up = true;
     await act(async () => void (await vi.advanceTimersByTimeAsync(3000)));
-    await screen.findByText('Le poste');
+    await screen.findByText('The desk');
   });
 
   it('shows the link problem first, then what IBKR did, until dismissed', () => {
-    const { rerender } = render(<Caution link={{ title: 'IBKR déconnecté', detail: 'Cours figés.' }} notice={{ at: 1, message: 'IBKR a refusé le stop.' }} />);
-    expect(screen.getByRole('alert').textContent).toMatch(/IBKR déconnecté/);
+    const { rerender } = render(<Caution link={{ title: 'IBKR disconnected', detail: 'Prices frozen.' }} notice={{ at: 1, message: 'IBKR refused the stop.' }} />);
+    expect(screen.getByRole('alert').textContent).toMatch(/IBKR disconnected/);
     const run = vi.fn();
-    rerender(<Caution link={{ title: 'IBKR déconnecté', detail: 'Cours figés.', action: { label: 'Reconnecter le compte démo', run } }} notice={null} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Reconnecter le compte démo' }));
+    rerender(<Caution link={{ title: 'IBKR disconnected', detail: 'Prices frozen.', action: { label: 'Reconnect the paper account', run } }} notice={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect the paper account' }));
     expect(run).toHaveBeenCalledOnce();
-    rerender(<Caution link={null} notice={{ at: 1, message: 'IBKR a refusé le stop.' }} />);
-    expect(screen.getByRole('alert').textContent).toMatch(/IBKR a refusé le stop/);
-    fireEvent.click(screen.getByRole('button', { name: 'Masquer' }));
+    rerender(<Caution link={null} notice={{ at: 1, message: 'IBKR refused the stop.' }} />);
+    expect(screen.getByRole('alert').textContent).toMatch(/IBKR refused the stop/);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
     expect(screen.queryByRole('alert')).toBeNull();
-    rerender(<Caution link={null} notice={{ at: 2, message: 'IBKR a annulé la cible.' }} />);
-    expect(screen.getByRole('alert').textContent).toMatch(/annulé la cible/);
+    rerender(<Caution link={null} notice={{ at: 2, message: 'IBKR cancelled the target.' }} />);
+    expect(screen.getByRole('alert').textContent).toMatch(/cancelled the target/);
   });
 
   it('says the next report in the bar and opens its details: date, EPS expected, the last reports with their surprise, the next ex-dividend', () => {
@@ -81,12 +81,12 @@ describe('views', () => {
       splits: [],
     };
     render(<CompanyMenu company={company} today="2026-11-13" />);
-    const button = screen.getByRole('button', { name: /^Résultats dans 2 jours/ });
-    expect(button.textContent).toBe('Résultats dans 2 jours');
+    const button = screen.getByRole('button', { name: /^Earnings in 2 days/ });
+    expect(button.textContent).toBe('Earnings in 2 days');
     fireEvent.click(button);
-    expect(screen.getByText(/BPA attendu 3,01/)).toBeTruthy();
-    expect(screen.getByText('+25 %')).toBeTruthy();
-    expect(screen.getByText('Prochain détachement')).toBeTruthy();
+    expect(screen.getByText(/EPS expected 3\.01/)).toBeTruthy();
+    expect(screen.getByText('+25%')).toBeTruthy();
+    expect(screen.getByText('Next ex-dividend')).toBeTruthy();
     cleanup();
     const { container } = render(<CompanyMenu company={{ ...company, earnings: [] }} today="2026-11-13" />);
     expect(container.textContent).toBe('');
@@ -94,20 +94,20 @@ describe('views', () => {
     // Within ninety days of a report, its surprise beside it in the bar, and what it means in the menu; with no report
     // announced, the surprise alone.
     render(<CompanyMenu company={company} today="2026-08-12" />);
-    const withSurprise = screen.getByRole('button', { name: /^Résultats le 15 nov/ });
-    expect(withSurprise.textContent).toMatch(/BPA \+25 %/);
-    expect(withSurprise.querySelector('.text-good-ink')?.textContent).toBe('BPA +25 %');
+    const withSurprise = screen.getByRole('button', { name: /^Earnings on Nov 15/ });
+    expect(withSurprise.textContent).toMatch(/EPS \+25%/);
+    expect(withSurprise.querySelector('.text-good-ink')?.textContent).toBe('EPS +25%');
     fireEvent.click(withSurprise);
-    expect(screen.getByText(/BPA 1,50 contre 1,20 attendu/)).toBeTruthy();
-    expect(screen.getByText(/monter encore pendant une soixantaine de séances.*gêne une vente à découvert/)).toBeTruthy();
+    expect(screen.getByText(/EPS 1\.50 against 1\.20 expected/)).toBeTruthy();
+    expect(screen.getByText(/keep rising for about sixty sessions.*works against a short/)).toBeTruthy();
     cleanup();
     render(<CompanyMenu company={{ ...company, earnings: company.earnings.slice(0, 1) }} today="2026-08-12" />);
-    expect(screen.getByRole('button', { name: 'Derniers résultats : le détail' }).textContent).toBe('BPA +25 %');
+    expect(screen.getByRole('button', { name: 'Latest earnings: details' }).textContent).toBe('EPS +25%');
     cleanup();
     // A phone's bar has the room for the day alone; the button still says all of it.
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
     render(<CompanyMenu company={company} today="2026-11-13" />);
-    expect(screen.getByRole('button', { name: /^Résultats dans 2 jours/ }).textContent).toBe('Rés. 15 nov.');
+    expect(screen.getByRole('button', { name: /^Earnings in 2 days/ }).textContent).toBe('Earn. Nov 15');
   });
 
   it('lists every trade on its row, the open ones on top and tinted, then the latest event first, nothing to unfold; the closed one makes its picture', async () => {
@@ -123,23 +123,23 @@ describe('views', () => {
     // The open trades on top, even with a trade closed since they opened; the closed one below them.
     expect(rows.map((row) => row.className.includes('bg-set/10'))).toEqual([true, true, false]);
     expect(rows[2]!.textContent).toContain('TTE');
-    expect(screen.getByText('avant l’historique')).toBeTruthy();
+    expect(screen.getByText('before the records')).toBeTruthy();
     // One stock alone, then by result: the open trades (no P&L yet) still on top.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: 'AIR' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Symbol' }), { target: { value: 'AIR' } });
     expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([expect.stringContaining('AIR')]);
-    fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: '' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Trier par' }), { target: { value: 'pnl' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Symbol' }), { target: { value: '' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'pnl' } });
     expect(screen.getAllByRole('row')[3]!.textContent).toContain('TTE');
     // Nothing unfolds under a row: the closed trade's buttons are its mistakes' list and its picture, which the open ones have not.
-    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Erreurs du trade TTE', 'Image du trade TTE']);
-    fireEvent.click(screen.getByRole('button', { name: 'Image du trade TTE' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Image du trade' });
-    expect(within(dialog).getByRole('button', { name: 'Enregistrer' })).toBeTruthy();
-    expect(within(dialog).getByLabelText('Montrer le résultat en EUR')).toBeTruthy();
+    expect(screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual(['Mistakes of the TTE trade', 'Picture of the TTE trade']);
+    fireEvent.click(screen.getByRole('button', { name: 'Picture of the TTE trade' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Trade picture' });
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeTruthy();
+    expect(within(dialog).getByLabelText('Show the result in EUR')).toBeTruthy();
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async () => json([])));
     render(<TradesView baseCurrency="EUR" account={null} instruments={[]} quotes={{}} />);
-    await screen.findByText(/Aucun trade pour l’instant/);
+    await screen.findByText(/No trade yet\./);
   });
 
   it('shows an open trade’s P&L at the last price, long and short, in the account’s currency, and nothing it cannot know', async () => {
@@ -159,12 +159,12 @@ describe('views', () => {
     await screen.findByRole('cell', { name: 'UP' });
     const pnl = (symbol: string) => within(screen.getAllByRole('row').find((r) => r.textContent!.includes(symbol))!).getAllByRole('cell')[7]!.textContent!.replace(/\s/g, ' ');
     // 10 × (110 − 100) × 0.5, then −10 × (104 − 100) × 0.5.
-    expect(pnl('UP')).toBe('+50 €');
-    expect(pnl('DOWN')).toBe('-20 €');
+    expect(pnl('UP')).toBe('+€50');
+    expect(pnl('DOWN')).toBe('-€20');
     expect(pnl('BLIND')).toBe('—');
     expect(pnl('FLIP')).toBe('—');
     // By result, the open trades follow the P&L they show.
-    fireEvent.change(screen.getByRole('combobox', { name: 'Trier par' }), { target: { value: 'pnl' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sort by' }), { target: { value: 'pnl' } });
     expect(screen.getAllByRole('row').slice(1, 3).map((r) => within(r).getAllByRole('cell')[2]!.textContent)).toEqual(['UP', 'DOWN']);
   });
 
@@ -174,7 +174,7 @@ describe('views', () => {
       entryPrice: 58, exitPrice: 60, pnl: 18, commissions: 2, r: 1, decision: null, review: null, setup: null, mistakes: [], ...patch,
     });
     const trades = [
-      trade('desk', { decision: { setup: 'breakout', stop: 57, target: 62 }, setup: 'breakout', review: { verdict: 'early_exit', reasons: 'Sorti avant.', reviewedAt: 1_700_000_200_000, brokenRules: [], mistakes: ['moved-stop'] } }),
+      trade('desk', { decision: { setup: 'breakout', stop: 57, target: 62 }, setup: 'breakout', review: { verdict: 'early_exit', reasons: 'Out before.', reviewedAt: 1_700_000_200_000, brokenRules: [], mistakes: ['moved-stop'] } }),
       trade('tws', {}),
       trade('held', { closedAt: null, exitPrice: null, pnl: null, r: null }),
     ];
@@ -187,7 +187,7 @@ describe('views', () => {
           patched.push({ url, body });
           return json({ ...trades.find((t) => url.endsWith(`/${t.id}`)), ...body });
         }
-        return url === API.trades ? json(trades) : json({ error: 'aucune' }, 404);
+        return url === API.trades ? json(trades) : json({ error: 'none' }, 404);
       }),
     );
     render(<TradesView baseCurrency="EUR" account={null} instruments={[]} quotes={{}} />);
@@ -195,19 +195,19 @@ describe('views', () => {
     const row = (symbol: string) => screen.getAllByRole('row').find((r) => r.textContent!.includes(symbol))!;
     // Picked in the ticket: shown, not changeable. Placed elsewhere: chosen here, the retired setups not offered.
     expect(within(row('DESK')).queryByRole('combobox')).toBeNull();
-    expect(within(row('DESK')).getByText('Cassure')).toBeTruthy();
-    fireEvent.change(screen.getByRole('combobox', { name: 'Setup du trade TWS' }), { target: { value: 'pullback' } });
-    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Setup du trade TWS' }).value).toBe('pullback');
+    expect(within(row('DESK')).getByText('Breakout')).toBeTruthy();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Setup of the TWS trade' }), { target: { value: 'pullback' } });
+    expect(screen.getByRole<HTMLSelectElement>('combobox', { name: 'Setup of the TWS trade' }).value).toBe('pullback');
     await waitFor(() => expect(patched).toEqual([{ url: `${API.trades}/tws`, body: { setup: 'pullback' } }]));
     // Hermes' proposal waits in the button until the trader ticks it; an open trade has no mistakes yet.
-    expect(within(row('DESK')).getByRole('button', { name: 'Erreurs du trade DESK' }).textContent).toBe('Hermes : Stop déplacé');
-    expect(within(row('DESK')).getByText('proposée par Hermes')).toBeTruthy();
-    fireEvent.click(within(row('DESK')).getByRole('checkbox', { name: /Stop déplacé/, hidden: true }));
+    expect(within(row('DESK')).getByRole('button', { name: 'Mistakes of the DESK trade' }).textContent).toBe('Hermes: Stop moved');
+    expect(within(row('DESK')).getByText('proposed by Hermes')).toBeTruthy();
+    fireEvent.click(within(row('DESK')).getByRole('checkbox', { name: /Stop moved/, hidden: true }));
     // Ticked at once, a second one added to it before the engine answers.
     fireEvent.click(within(row('DESK')).getByRole('checkbox', { name: 'FOMO', hidden: true }));
-    expect(within(row('DESK')).getByRole('button', { name: 'Erreurs du trade DESK' }).textContent).toBe('Stop déplacé, FOMO');
+    expect(within(row('DESK')).getByRole('button', { name: 'Mistakes of the DESK trade' }).textContent).toBe('Stop moved, FOMO');
     await waitFor(() => expect(patched.at(-1)).toEqual({ url: `${API.trades}/desk`, body: { mistakes: ['moved-stop', 'fomo'] } }));
-    expect(within(row('HELD')).queryByRole('button', { name: /Erreurs/ })).toBeNull();
+    expect(within(row('HELD')).queryByRole('button', { name: /Mistakes/ })).toBeNull();
     // Filtered on a setup, or on the trades still without one.
     fireEvent.change(screen.getByRole('combobox', { name: 'Setup' }), { target: { value: 'breakout' } });
     expect(screen.getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('DESK')]);
@@ -227,17 +227,17 @@ describe('views', () => {
     await screen.findByText('TWS', { selector: 'b' });
     expect(screen.queryByRole('table')).toBeNull();
     const lines = [...document.querySelectorAll('summary')].map((line) => line.textContent!.replace(/\s/g, ' '));
-    expect(lines).toEqual([expect.stringMatching(/^SPCX.*100en attenteau marché$/), expect.stringMatching(/^HELD.*10en cours—$/), expect.stringMatching(/^TWS.*\+18 €\+1,5 R$/)]);
+    expect(lines).toEqual([expect.stringMatching(/^SPCX.*100waitingat market$/), expect.stringMatching(/^HELD.*10open—$/), expect.stringMatching(/^TWS.*\+€18\+1\.5 R$/)]);
     // One open at a time, and in it what the desk has in its other columns.
     expect(new Set([...document.querySelectorAll('details')].map((each) => each.getAttribute('name')))).toEqual(new Set(['trade']));
     const inside = (symbol: string) => within(screen.getByText(symbol, { selector: 'b' }).closest('details')!);
-    expect([...inside('TWS').getByText('Ouverture').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Ouverture', 'Entrée', 'Sortie', 'Frais', 'Setup', 'Erreurs']);
-    expect([...inside('HELD').getByText('Ouverture').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Ouverture', 'Entrée', 'Frais', 'Setup']);
-    inside('HELD').getByText('avant l’historique');
-    fireEvent.click(inside('TWS').getByRole('button', { name: 'Partager le trade en image', hidden: true }));
-    await screen.findByRole('dialog', { name: 'Image du trade' });
-    fireEvent.click(inside('SPCX').getByRole('button', { name: 'Annuler l’entrée SPCX', hidden: true }));
-    await screen.findByRole('dialog', { name: "Supprimer l'ordre" });
+    expect([...inside('TWS').getByText('Opened').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Opened', 'Entry', 'Exit', 'Fees', 'Setup', 'Mistakes']);
+    expect([...inside('HELD').getByText('Opened').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Opened', 'Entry', 'Fees', 'Setup']);
+    inside('HELD').getByText('before the records');
+    fireEvent.click(inside('TWS').getByRole('button', { name: 'Share the trade as a picture', hidden: true }));
+    await screen.findByRole('dialog', { name: 'Trade picture' });
+    fireEvent.click(inside('SPCX').getByRole('button', { name: 'Cancel the SPCX entry', hidden: true }));
+    await screen.findByRole('dialog', { name: "Cancel order" });
   });
 
   it('puts the entries still waiting at IBKR first, cancels the desk’s own after asking, and leaves the others alone', async () => {
@@ -251,14 +251,14 @@ describe('views', () => {
     // The two entries, not the stop: a market one, a limit one placed outside the desk.
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]!).getByText('en attente')).toBeTruthy();
-    expect(within(rows[0]!).getByText('au marché')).toBeTruthy();
-    expect(within(rows[1]!).getByText('passé hors du poste (TWS)')).toBeTruthy();
-    expect(rows[1]!.textContent).toContain('limite');
-    fireEvent.click(screen.getByRole('button', { name: 'Annuler l’entrée SPCX' }));
-    const dialog = await screen.findByRole('dialog', { name: "Supprimer l'ordre" });
+    expect(within(rows[0]!).getByText('waiting')).toBeTruthy();
+    expect(within(rows[0]!).getByText('at market')).toBeTruthy();
+    expect(within(rows[1]!).getByText('placed outside the desk (TWS)')).toBeTruthy();
+    expect(rows[1]!.textContent).toContain('limit');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel the SPCX entry' }));
+    const dialog = await screen.findByRole('dialog', { name: "Cancel order" });
     fireEvent.click(within(dialog).getAllByRole('button').at(-1)!);
     await waitFor(() => expect(fetch.mock.calls.some(([url, init]) => url === `${API.orders}/1` && init?.method === 'DELETE')).toBe(true));
-    expect(await screen.findByText('Ordre annulé.')).toBeTruthy();
+    expect(await screen.findByText('Order cancelled.')).toBeTruthy();
   });
 });

@@ -8,44 +8,44 @@ const fits = (tool: string, values: number[], at?: number[], running = false) =>
 
 describe('an Elliott count held to the reference', () => {
   it('tells an impulse from a diagonal, up or down, by its overlap and its lines', () => {
-    expect(fits('elliottImpulse', [100, 120, 108, 150, 135, 160])).toEqual(['impulsion']);
-    expect(fits('elliottImpulse', [160, 140, 152, 110, 125, 100])).toEqual(['impulsion']);
+    expect(fits('elliottImpulse', [100, 120, 108, 150, 135, 160])).toEqual(['impulse']);
+    expect(fits('elliottImpulse', [160, 140, 152, 110, 125, 100])).toEqual(['impulse']);
     // Wave 4 into wave 1, waves 1, 3, 5 contracting, the lines 1-3 and 2-4 converging.
-    expect(fits('elliottImpulse', [100, 130, 110, 135, 125, 134])).toEqual(['diagonale contractante']);
+    expect(fits('elliottImpulse', [100, 130, 110, 135, 125, 134])).toEqual(['contracting diagonal']);
     // Wave 4 into wave 1 again, but waves 1, 3, 5 each longer than the one before and the lines diverging.
-    expect(fits('elliottImpulse', [100, 120, 110, 140, 118, 160])).toEqual(['diagonale en expansion']);
+    expect(fits('elliottImpulse', [100, 120, 110, 140, 118, 160])).toEqual(['expanding diagonal']);
   });
 
   it('says which rule each pattern breaks, by price and by time, with the ratio measured', () => {
     const past = checkCount('elliottImpulse', turns([100, 120, 95, 150, 135, 160]));
     expect(past.fits).toEqual([]);
-    expect(past.patterns[0]!.broken[0]).toMatch(/^2\/1 en prix à 125\s%\s: la règle demande entre 20\s% et 100\s%$/u);
+    expect(past.patterns[0]!.broken[0]).toMatch(/^2\/1 by price at 125%: the rule asks for between 20% and 100%$/u);
     // Wave 2 ten times as long as wave 1.
-    expect(checkCount('elliottImpulse', turns([100, 120, 108, 150, 135, 160], [0, 1, 11, 12, 13, 14])).patterns[0]!.broken[0]).toMatch(/^2\/1 en durée/);
-    expect(checkCount('elliottImpulse', turns([100, 120, 125, 150, 135, 160])).patterns[0]!.broken).toEqual(['les vagues doivent alterner de sens, d’un sommet à un creux']);
+    expect(checkCount('elliottImpulse', turns([100, 120, 108, 150, 135, 160], [0, 1, 11, 12, 13, 14])).patterns[0]!.broken[0]).toMatch(/^2\/1 by time/);
+    expect(checkCount('elliottImpulse', turns([100, 120, 125, 150, 135, 160])).patterns[0]!.broken).toEqual(['the waves must alternate, from a top to a bottom']);
   });
 
   it('spares a wave still running the minimums it can still reach, not a target ahead', () => {
     // Wave 5 a third of wave 4 so far.
     expect(fits('elliottImpulse', [100, 120, 108, 150, 135, 140])).toEqual([]);
-    expect(fits('elliottImpulse', [100, 120, 108, 150, 135, 140], undefined, true)).toEqual(['impulsion']);
+    expect(fits('elliottImpulse', [100, 120, 108, 150, 135, 140], undefined, true)).toEqual(['impulse']);
   });
 
   it('checks a correction as a zigzag and a flat, a combination as a double zigzag and a double three, and a triangle', () => {
     expect(fits('elliottCorrection', [150, 140, 145, 135])).toEqual(['zigzag']);
     expect(fits('elliottCorrection', [150, 140, 153, 135])).toEqual(['flat']);
     expect(fits('elliottCorrection', [150, 140, 165, 135])).toEqual([]);
-    expect(fits('elliottCombo', [150, 130, 158, 120])).toEqual(['double trois']);
-    expect(fits('elliottTriangle', [100, 120, 105, 117, 108, 114])).toEqual(['triangle contractant']);
+    expect(fits('elliottCombo', [150, 130, 158, 120])).toEqual(['double three']);
+    expect(fits('elliottTriangle', [100, 120, 105, 117, 108, 114])).toEqual(['contracting triangle']);
     expect(fits('elliottTriangle', [100, 120, 105, 125, 108, 114])).toEqual([]);
   });
 
   it('rates the count by the guidelines, with their ratios', () => {
     const impulse = checkCount('elliottImpulse', turns([100, 120, 108, 150, 135, 160])).patterns[0]!.guidelines;
     expect(impulse[0]).toMatchObject({ met: true });
-    expect(impulse[0]!.guideline).toMatch(/^2\/1 en prix entre 30\s% et 80\s%$/u);
-    expect(impulse[0]!.value).toMatch(/^60\s%$/u);
-    expect(impulse.find((g) => g.guideline === 'la vague 5 dépasse la fin de la vague 3')).toMatchObject({ met: true });
+    expect(impulse[0]!.guideline).toMatch(/^2\/1 by price between 30% and 80%$/u);
+    expect(impulse[0]!.value).toMatch(/^60%$/u);
+    expect(impulse.find((g) => g.guideline === 'wave 5 goes beyond the end of wave 3')).toMatchObject({ met: true });
   });
 });
 

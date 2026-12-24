@@ -39,8 +39,8 @@ describe('guardOrder', () => {
     const result = guardOrder(order({ qty: 100, riskPct: undefined }), context());
     expect(result.kind).toBe('refused');
     if (result.kind !== 'refused') return;
-    expect(result.reason).toContain('Limite dépassée');
-    expect(result.reason).toContain('Risque de ce trade');
+    expect(result.reason).toContain('Limit breached:');
+    expect(result.reason).toContain('Risk on this trade');
   });
 
   it('refuses a stop already crossed and a stop on the wrong side', () => {
@@ -50,22 +50,22 @@ describe('guardOrder', () => {
 
   it('refuses what the cash cannot pay, the entries waiting counted', () => {
     const wide = { ...DEFAULT_LIMIT_CONFIG, limits: { ...DEFAULT_LIMIT_CONFIG.limits, POSITION_PCT: 200, TRADE_RISK_PCT: 50, DAY_LOSS_PCT: 50 } };
-    expect(guardOrder(order({ qty: 150, riskPct: undefined }), context({ limits: wide }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Liquidités insuffisantes') });
+    expect(guardOrder(order({ qty: 150, riskPct: undefined }), context({ limits: wide }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('available (no margin account).') });
     const waiting = { id: 'e', symbol: 'TTE', currency: 'EUR' as const, side: 'LONG' as const, role: 'entry' as const, orderType: 'LMT' as const, price: 50, qty: 100, bracket: 'b', status: 'working' as const, placedAt: 0, filledAt: null, decision: null };
-    expect(guardOrder(order({ qty: 60, riskPct: undefined }), context({ limits: wide, orders: [waiting] }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Liquidités insuffisantes') });
+    expect(guardOrder(order({ qty: 60, riskPct: undefined }), context({ limits: wide, orders: [waiting] }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('available (no margin account).') });
     expect(guardOrder(order({ qty: 40, riskPct: undefined }), context({ limits: wide, orders: [waiting] }))).toMatchObject({ kind: 'ok', qty: 40 });
   });
 
   it('refuses an order against a position held the other way, and a size under one share', () => {
     const short = { symbol: 'AIR', currency: 'EUR' as const, qty: -10, avgCost: 100, marketPrice: 101 };
-    expect(guardOrder(order(), context({ positions: [short] }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('autre sens') });
-    expect(guardOrder(order({ riskPct: 0.001 }), context())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('au moins une action') });
+    expect(guardOrder(order(), context({ positions: [short] }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('the other way') });
+    expect(guardOrder(order({ riskPct: 0.001 }), context())).toMatchObject({ kind: 'refused', reason: expect.stringContaining('At least one share') });
     expect(guardOrder(order({ riskPct: undefined }), context())).toMatchObject({ kind: 'refused' });
   });
 
   it('counts the day: a fourth trade passes, a fifth is refused', () => {
     expect(guardOrder(order(), context({ tradesToday: 3 }))).toMatchObject({ kind: 'ok' });
-    expect(guardOrder(order(), context({ tradesToday: 4 }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Trades du jour') });
+    expect(guardOrder(order(), context({ tradesToday: 4 }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Trades today') });
   });
 
   const leg = (bracket: string, symbol: string, role: LabOrder['role'], price: number | null, qty: number): LabOrder => ({ id: `${bracket}-${role}`, symbol, currency: 'EUR', side: 'LONG', role, orderType: role === 'entry' ? 'LMT' : role === 'stop' ? 'STP' : 'LMT', price, qty, bracket, status: 'working', placedAt: 0, filledAt: null, decision: null });
@@ -83,14 +83,14 @@ describe('guardOrder', () => {
     // 3.5 % already open: an entry of 70 to a stop 5 under it, on a NAV of 10 000.
     const orders = [leg('a', 'MC', 'entry', 100, 70), leg('a', 'MC', 'stop', 95, 70)];
     const result = guardOrder(order({ riskPct: 1 }), context({ orders }));
-    expect(result).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Risque ouvert total 4.50 %') });
+    expect(result).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Total open risk 4.50%') });
     expect(guardOrder(order({ riskPct: 0.5 }), context({ orders })).kind).toBe('ok');
   });
 
   it('refuses a third stock of a sector held or waiting', () => {
     const orders = [leg('b', 'HO', 'entry', 100, 1), leg('b', 'HO', 'stop', 99, 1)];
     const positions = [{ symbol: 'SAF', currency: 'EUR' as const, qty: 1, avgCost: 100, marketPrice: 100 }];
-    expect(guardOrder(order(), context({ orders, positions }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Secteur Industrie déjà pris par SAF, HO') });
+    expect(guardOrder(order(), context({ orders, positions }))).toMatchObject({ kind: 'refused', reason: expect.stringContaining('Sector Industrie already taken by SAF, HO') });
     expect(guardOrder(order(), context({ orders })).kind).toBe('ok');
   });
 });

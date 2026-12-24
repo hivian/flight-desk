@@ -37,7 +37,7 @@ export function createDockerApi(base: string, now: () => number = Date.now, requ
     // `since`: a span back from now (30s, 10m, 1h), as the command line takes it.
     async logs(container: string, since?: string): Promise<string> {
       const span = since === undefined ? null : SPAN.exec(since);
-      if (since !== undefined && !span) throw new Error(`Docker logs: span « ${since} » not understood`);
+      if (since !== undefined && !span) throw new Error(`Docker logs: span "${since}" not understood`);
       const from = span ? `&since=${Math.floor(now() / SECOND_MS) - Number(span[1]) * SPAN_SECONDS[span[2] as keyof typeof SPAN_SECONDS]}` : '';
       return demuxLog(Buffer.from(await (await call('GET', `containers/${name(container)}/logs?stdout=1&stderr=1${from}`)).arrayBuffer()));
     },
@@ -46,7 +46,7 @@ export function createDockerApi(base: string, now: () => number = Date.now, requ
       await call('POST', `containers/${name(container)}/restart${seconds === undefined ? '' : `?t=${seconds}`}`);
     },
     // From the list of containers, filtered on this one: a container's own /json would carry its whole environment,
-    // and the proxy refuses it (deploy/docker-api-proxy.cfg). The exit code is in its status (« Exited (1) 3 seconds ago »).
+    // and the proxy refuses it (deploy/docker-api-proxy.cfg). The exit code is in its status ("Exited (1) 3 seconds ago").
     async state(container: string): Promise<ContainerState> {
       const filters = encodeURIComponent(JSON.stringify({ name: [`^/${container}$`] }));
       const [found] = (await (await call('GET', `containers/json?all=1&filters=${filters}`)).json()) as { State: string; Status: string }[];

@@ -3,21 +3,21 @@ import { againstPosition, closesPosition, exitRole, exitThroughMarket, exposureW
 import { breachedKinds, checks, dayLock, marketRefusal, measuredPlan, planIssue, sizePlan, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { chartOnly, isCryptoSymbol, lotMessage, type Account, type OrderType, type Check, type LimitConfig, type LimitKind } from '../../../shared/schemas.ts';
 import type { AttachedLegs } from './SimpleOrder.tsx';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const marketText = (refusal: ReturnType<typeof marketRefusal>) => (refusal ? marketRefusalMessage(refusal) : null);
 
-const NO_PLAN = msg('Pose ton plan sur le graphique.');
-const OFFLINE = msg('IBKR est déconnecté : envoi impossible tant que la connexion ne revient pas.');
-const NO_SHARE = msg('Ce risque ne couvre pas une seule action : augmente-le ou rapproche le stop.');
-const NO_SIZE = msg('Choisis un risque ou un nombre d’actions.');
-const NO_PRICE = msg("Pas encore de cours : entre le prix de l'ordre.");
-const NO_QTY = msg("Entre le nombre d'actions.");
+const NO_PLAN = 'Set your plan on the chart.';
+const OFFLINE = 'IBKR is disconnected: nothing can be sent until it reconnects.';
+const NO_SHARE = 'This risk does not cover a single share: raise it or tighten the stop.';
+const NO_SIZE = 'Pick a risk or a number of shares.';
+const NO_PRICE = 'No price yet: enter the order price.';
+const NO_QTY = 'Enter the number of shares.';
 // A stop or a market order places itself against the price: none yet, no order.
 const NO_LAST: Record<OrderType, string | null> = {
-  STP: msg('Pas encore de cours : un stop se place par rapport à lui.'),
-  STPLMT: msg('Pas encore de cours : un stop limite se place par rapport à lui.'),
-  MKT: msg('Pas encore de cours : un ordre au marché partirait à l’aveugle.'),
+  STP: 'No price yet, and a stop is set relative to it.',
+  STPLMT: 'No price yet, and a stop limit is set relative to it.',
+  MKT: 'No price yet: a market order would go in blind.',
   LMT: null,
 };
 
@@ -51,13 +51,13 @@ export function orderReadiness({ symbol, plan, sizing, account, limitConfig, ord
   const blocker =
     [
       chartOnly(symbol) ? chartOnlyMessage(symbol) : null,
-      account.connected ? null : t(OFFLINE),
+      account.connected ? null : OFFLINE,
       dayLockMessage(dayLock(account, limitConfig)),
-      plan ? null : t(NO_PLAN),
+      plan ? null : NO_PLAN,
       plan && againstPosition(held, plan.side) ? againstPositionMessage(symbol, held) : null,
       plan && issue ? planIssueMessage(issue, plan.side) : null,
       plan && !issue ? marketText(marketRefusal({ ...plan, orderType }, lastPrice)) : null,
-      exposure?.qty === 0 ? t(unsized(sizing) ? NO_SIZE : NO_SHARE) : null,
+      exposure?.qty === 0 ? unsized(sizing) ? NO_SIZE : NO_SHARE : null,
       exposure && sizing.lot && sizing.lot > 1 && exposure.qty % sizing.lot !== 0 ? lotMessage(symbol, sizing.lot) : null,
     ].find((reason) => reason !== null) ?? null;
   return { exposure, checks: results, breached: breachedKinds(results), blocker };
@@ -97,12 +97,12 @@ type SimpleReadiness = {
 // An exit past the shares held, with the exits already working: what IBKR would do with it named on its accounts.
 const OVER_HELD = {
   SELL: {
-    ibkr: msg('Ton stop ou ton objectif vend déjà {working} actions : en vendre {qty} de plus dépasserait les {held} détenues, et IBKR refuserait cette vente à découvert. Solde la position, ou annule d’abord ces ordres.'),
-    sim: msg('Ton stop ou ton objectif vend déjà {working} actions : en vendre {qty} de plus dépasserait les {held} détenues. Solde la position, ou annule d’abord ces ordres.'),
+    ibkr: 'Your stop or target already sells {working} shares: selling {qty} more would exceed the {held} you hold, and IBKR would refuse it as a short sale. Close the position, or cancel those orders first.',
+    sim: 'Your stop or target already sells {working} shares: selling {qty} more would exceed the {held} you hold. Close the position, or cancel those orders first.',
   },
   BUY: {
-    ibkr: msg('Ton stop ou ton objectif rachète déjà {working} actions : en racheter {qty} de plus dépasserait les {held} vendues à découvert, et IBKR le refuserait. Solde la position, ou annule d’abord ces ordres.'),
-    sim: msg('Ton stop ou ton objectif rachète déjà {working} actions : en racheter {qty} de plus dépasserait les {held} vendues à découvert. Solde la position, ou annule d’abord ces ordres.'),
+    ibkr: 'Your stop or target already buys back {working} shares: buying {qty} more would exceed the {held} sold short, and IBKR would refuse it. Close the position, or cancel those orders first.',
+    sim: 'Your stop or target already buys back {working} shares: buying {qty} more would exceed the {held} sold short. Close the position, or cancel those orders first.',
   },
 } as const;
 
@@ -141,17 +141,17 @@ export function simpleOrderReadiness({ symbol, account, action, orderType, price
   const blocker =
     [
       chartOnly(symbol) ? chartOnlyMessage(symbol) : null,
-      account.connected ? null : t(OFFLINE),
+      account.connected ? null : OFFLINE,
       !closes && limitConfig ? dayLockMessage(dayLock(account, limitConfig)) : null,
       crypto && (orderType === 'STP' || orderType === 'STPLMT') ? CRYPTO_RULES.orderType : null,
       crypto && (legs.stop !== null || legs.target !== null) ? CRYPTO_RULES.legs : null,
-      !market && price === null ? t(NO_PRICE) : null,
-      orderType === 'STPLMT' && limitPrice === null ? t('Entre la limite du stop limite.') : null,
-      orderType === 'STPLMT' && price !== null && limitPrice !== null && (action === 'SELL' ? limitPrice > price : limitPrice < price) ? t('La limite d’un stop limite va sous le stop pour une vente, au-dessus pour un achat.') : null,
+      !market && price === null ? NO_PRICE : null,
+      orderType === 'STPLMT' && limitPrice === null ? 'Enter the stop limit’s limit.' : null,
+      orderType === 'STPLMT' && price !== null && limitPrice !== null && (action === 'SELL' ? limitPrice > price : limitPrice < price) ? 'A stop limit’s limit goes below the stop for a sale, above it for a purchase.' : null,
       crypto && action === 'BUY' && market && cashQty === null ? CRYPTO_RULES.amount : null,
-      qty === null ? t(NO_QTY) : null,
+      qty === null ? NO_QTY : null,
       lot > 1 && qty !== null && qty % lot !== 0 ? lotMessage(symbol, lot) : null,
-      lastPrice === null && NO_LAST[orderType] !== null ? t(NO_LAST[orderType]) : null,
+      lastPrice === null && NO_LAST[orderType] !== null ? NO_LAST[orderType] : null,
       marketIssue,
       overHeld,
       legs_ ? planIssueMessage(legs_, side) : null,

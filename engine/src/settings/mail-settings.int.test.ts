@@ -40,7 +40,7 @@ describe('the alerts’ mail account given in the page', () => {
     // Read again from its file, as at the engine's next start.
     expect(createMailSettings(file).account()).toMatchObject({ port: 587, password: ' app pass ' });
     expect((await app.inject({ method: 'POST', url: API.mailTest })).statusCode).toBe(204);
-    expect(sent[0]!.alert.message).toMatch(/^\*\*Flight Desk : mail d’essai\*\*\n/);
+    expect(sent[0]!.alert.message).toMatch(/^\*\*Flight Desk: test email\*\*\n/);
     expect((await app.inject({ method: 'DELETE', url: API.mailSettings })).json()).toMatchObject({ configured: false });
   });
 
@@ -49,6 +49,6 @@ describe('the alerts’ mail account given in the page', () => {
     await app.inject({ method: 'PUT', url: API.mailSettings, payload: ACCOUNT });
     const tried = await app.inject({ method: 'POST', url: API.mailTest });
     expect(tried.statusCode).toBe(503);
-    expect(tried.json().error).toBe('Mail non envoyé : Invalid login: 535 Authentication failed');
+    expect(tried.json().error).toBe('Email not sent: Invalid login: 535 Authentication failed');
   });
 });

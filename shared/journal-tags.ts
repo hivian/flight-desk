@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { msg, t } from './i18n.ts';
 
 // The trader's two closed lists, kept in the Rules view with the page's preferences (the same on every account): the
 // setups a trade is taken on, and the mistakes a closed trade shows. A decision or a trade keeps a tag's id, so a
@@ -13,18 +12,18 @@ export type JournalTag = z.infer<typeof Tag>;
 const JournalTags = z.object({ setups: z.array(Tag).max(MAX_TAGS), mistakes: z.array(Tag).max(MAX_TAGS) });
 export type JournalTags = z.infer<typeof JournalTags>;
 
-const SETUPS = { breakout: msg('Cassure'), support: msg('Rebond sur support'), pullback: msg('Pullback'), reversal: msg('Retournement') };
+const SETUPS = { breakout: 'Breakout', support: 'Support bounce', pullback: 'Pullback', reversal: 'Reversal' };
 const MISTAKES = {
-  'early-entry': msg('Entrée en avance'),
-  'moved-stop': msg('Stop déplacé'),
-  oversize: msg('Taille trop grosse'),
-  'early-exit': msg('Sortie trop tôt'),
-  'off-plan': msg('Hors plan'),
-  fomo: msg('FOMO'),
+  'early-entry': 'Early entry',
+  'moved-stop': 'Stop moved',
+  oversize: 'Size too big',
+  'early-exit': 'Exit too early',
+  'off-plan': 'Off plan',
+  fomo: 'FOMO',
 };
-const listOf = (names: Record<string, string>): JournalTag[] => Object.entries(names).map(([id, name]) => ({ id, name: t(name), retired: false }));
+const listOf = (names: Record<string, string>): JournalTag[] => Object.entries(names).map(([id, name]) => ({ id, name, retired: false }));
 
-// The lists kept, or the ones the trader starts from, named in the desk's language.
+// The lists kept, or the ones the trader starts from.
 export const journalTagsOf = (stored: unknown): JournalTags => JournalTags.safeParse(stored).data ?? { setups: listOf(SETUPS), mistakes: listOf(MISTAKES) };
 
 // A tag's name, a retired one's too; the id itself for one the list no longer holds.

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { Layout } from '../shell/layouts.ts';
 import { Cross, Menu, NameDialog, toolClass, toolRow } from '../ui.tsx';
-import { t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 
 const LAYOUTS_MENU = 'layouts-menu';
 const contents = (layout: Layout) => {
   const chart = layout.chart as { period?: unknown; indicators?: unknown[] };
-  const parts = [layout.page.symbol, typeof chart.period === 'string' ? chart.period : null, Array.isArray(chart.indicators) ? t('{count} indicateur', { count: chart.indicators.length }) : null];
+  const parts = [layout.page.symbol, typeof chart.period === 'string' ? chart.period : null, Array.isArray(chart.indicators) ? t('{count} indicators', { count: chart.indicators.length }) : null];
   return parts.filter((p) => p !== null && p !== '').join(' · ');
 };
 
@@ -26,7 +26,7 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }
     <>
       <Menu
         id={LAYOUTS_MENU}
-        label={t('Mises en page')}
+        label="Layouts"
         className={named ? toolRow : toolClass}
         button={
           <>
@@ -34,13 +34,13 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }
               <rect x="2" y="2" width="12" height="12" rx="1.5" />
               <path d="M2 6h12M10 6v8" />
             </svg>
-            {named && t('Mises en page')}
+            {named && 'Layouts'}
           </>
         }
       >
         <div className="grid w-64 gap-0.5">
-          <p className="px-2 pt-1 pb-1.5 text-2xs text-muted max-desk:hidden">{t('Mises en page')}</p>
-          {layouts.length === 0 && <p className="px-2 pb-2 text-2xs text-ink-2">{t('Aucune pour l’instant. Une mise en page garde la valeur, l’unité de temps, les indicateurs et la colonne.')}</p>}
+          <p className="px-2 pt-1 pb-1.5 text-2xs text-muted max-desk:hidden">Layouts</p>
+          {layouts.length === 0 && <p className="px-2 pb-2 text-2xs text-ink-2">None yet. A layout keeps the symbol, timeframe, indicators and right column.</p>}
           {layouts.map((layout) => (
             <div key={layout.name} className="group flex items-center gap-1 rounded-control hover:bg-raised">
               <button
@@ -57,8 +57,8 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }
               </button>
               <button
                 type="button"
-                aria-label={t('Supprimer la mise en page {name}', { name: layout.name })}
-                            title={t('Supprimer la mise en page')}
+                aria-label={t('Delete layout {name}', { name: layout.name })}
+                            title="Delete layout"
                 onClick={() => onRemove(layout.name)}
                 className="touch mr-1 grid size-6 place-items-center rounded-control text-muted opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 hover:text-ink focus-visible:opacity-100"
               >
@@ -68,17 +68,17 @@ export function LayoutMenu({ layouts, onSave, onApply, onRemove, named = false }
           ))}
           <span className="my-1 h-px bg-rule" aria-hidden="true" />
           <button type="button" popoverTarget={LAYOUTS_MENU} popoverTargetAction="hide" onClick={() => setNaming(true)} className="rounded-control px-2 py-1.5 text-left text-ink-2 hover:bg-raised hover:text-ink">
-            {t('Enregistrer la mise en page…')}
+            Save layout…
           </button>
         </div>
       </Menu>
       {naming && (
         <NameDialog
           open
-          title={t('Nouvelle mise en page')}
+          title="New layout"
           initial=""
-          placeholder={t('Scalping, swing, revue du soir…')}
-          submit={t('Enregistrer')}
+          placeholder="Scalping, swing, evening review…"
+          submit="Save"
           onClose={() => setNaming(false)}
           existing={layouts.map((l) => l.name)}
           // A name already taken replaces that layout.

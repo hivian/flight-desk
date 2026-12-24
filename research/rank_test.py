@@ -46,18 +46,18 @@ def ingredients(t: int) -> dict[str, np.ndarray]:
     with np.errstate(invalid="ignore", divide="ignore"):
         daily = np.diff(logc[:, t - 60 : t + 1], axis=1)
         out = {
-            "momentum 12-1 mois": logc[:, t - 21] - logc[:, t - 252],
+            "momentum 12-1 months": logc[:, t - 21] - logc[:, t - 252],
             "retournement 5 j": -(logc[:, t] - logc[:, t - 5]),
-            "volatilité basse 60 j": -np.nanstd(daily, axis=1),
+            "low volatility 60 d": -np.nanstd(daily, axis=1),
         }
     for key, name in (("h5", "Timestral 5 j"), ("h20", "Timestral 20 j")):
         if key in forecast:
             out[name] = forecast[key][:, t]
-    for key, name in (("sue", "surprise BPA (SUE)"), ("ear", "réaction aux résultats")):
+    for key, name in (("sue", "EPS surprise (SUE)"), ("ear", "reaction to earnings")):
         if key in events:
             out[name] = events[key][:, t]
     if "score" in mood:
-        out["sentiment des actualités"] = mood["score"][:, t]
+        out["news sentiment"] = mood["score"][:, t]
     return out
 
 
@@ -132,21 +132,21 @@ class Book:
         by_year = {y: np.mean([v for v, yy in zip(ic, self.years) if yy == y]) for y in sorted(set(self.years))}
         positive = sum(v > 0 for v in by_year.values())
         return (
-            f"{name:<28} IC {ic.mean():+.3f} (t {t_ic:+4.1f}) | années IC > 0 : {positive}/{len(by_year)}"
-            f" | dixièmes net {np.mean(self.net) * per_year * 100:+5.1f} %/an"
-            f" | pondéré par rang brut {np.mean(self.spread_gross) * per_year * 100:+5.1f} %/an, net {np.mean(self.spread_net) * per_year * 100:+5.1f} %/an"
+            f"{name:<28} IC {ic.mean():+.3f} (t {t_ic:+4.1f}) | years IC > 0: {positive}/{len(by_year)}"
+            f" | deciles net {np.mean(self.net) * per_year * 100:+5.1f}%/yr"
+            f" | rank-weighted gross {np.mean(self.spread_gross) * per_year * 100:+5.1f}%/yr, net {np.mean(self.spread_net) * per_year * 100:+5.1f}%/yr"
             f" (ratio {np.mean(self.spread_net) / np.std(self.spread_net) * np.sqrt(per_year):+.2f})"
-            f"\n{'':<28} par année : " + " ".join(f"{y[2:]} {v:+.3f}" for y, v in by_year.items())
+            f"\n{'':<28} by year: " + " ".join(f"{y[2:]} {v:+.3f}" for y, v in by_year.items())
         )
 
 
 for h in (5, 20):
-    print(f"\n=== rendement à {h} jours ===")
+    print(f"\n=== {h}-day return ===")
     data = list(periods(h))
     if not data:
-        print("pas assez de données")
+        print("not enough data")
         continue
-    print(f"{len(data)} périodes, {days[data[0][0]]} -> {days[data[-1][0]]}, {np.mean([a.sum() for _, a, _, _ in data]):.0f} valeurs en moyenne")
+    print(f"{len(data)} periods, {days[data[0][0]]} -> {days[data[-1][0]]}, {np.mean([a.sum() for _, a, _, _ in data]):.0f} stocks on average")
     names = list(data[0][3])
     for name in names:
         book = Book()
@@ -171,10 +171,10 @@ for h in (5, 20):
                 if days[t][:4] == year:
                     score = sum(wi * ranks[n][0] for wi, n in zip(w, chosen))
                     books.add(days[t], score, coming, alive)
-        print(books.line(f"{label} (hors échantillon)", h))
+        print(books.line(f"{label} (out of sample)", h))
         last = weights_by_year[max(weights_by_year)]
         print("   poids appris : " + ", ".join(f"{n} {wi:+.3f}" for n, wi in zip(chosen, last)))
         by_year = {}
         for v, y in zip(books.ic, books.years):
             by_year.setdefault(y, []).append(v)
-        print("   IC par année : " + ", ".join(f"{y} {np.mean(v):+.3f}" for y, v in sorted(by_year.items())))
+        print("   IC by year: " + ", ".join(f"{y} {np.mean(v):+.3f}" for y, v in sorted(by_year.items())))

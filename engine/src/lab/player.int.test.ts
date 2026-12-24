@@ -65,7 +65,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const newRun = () => player.createRun({ name: 'Essai', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, FX);
+const newRun = () => player.createRun({ name: 'Trial', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR' }, FX);
 
 describe('a run', () => {
   it('starts on the last bar at or before its first day, with its capital as cash and NAV', () => {
@@ -75,7 +75,7 @@ describe('a run', () => {
   });
 
   it('refuses to start before any bar', () => {
-    expect(() => player.createRun({ name: 'Trop tôt', capital: 10_000, maxTurns: 300, startDay: '2019-01-02', baseCurrency: 'EUR' }, FX)).toThrow(/récolte/);
+    expect(() => player.createRun({ name: 'Too early', capital: 10_000, maxTurns: 300, startDay: '2019-01-02', baseCurrency: 'EUR' }, FX)).toThrow(/harvest/);
   });
 });
 
@@ -85,20 +85,20 @@ describe('a turn', () => {
     player.step(run.id);
     await settle();
     expect(notify).toHaveBeenCalledTimes(1);
-    expect(notify.mock.calls[0]![0]).toContain('Premier tour');
+    expect(notify.mock.calls[0]![0]).toContain('First turn');
     expect(notify.mock.calls[0]![1]).toBe(`lab:${run.id}:1`);
     bracket(run.id);
-    const ended = player.endTurn(run.id, { onFill: true }, 'Achat AIR sur repli');
+    const ended = player.endTurn(run.id, { onFill: true }, 'Buy AIR on a pullback');
     expect(ended).toMatchObject({ kind: 'ok', clock: day(1), status: 'paused' });
     if (ended.kind !== 'ok') return;
     expect(ended.events.map((e) => e.kind)).toEqual(['fill']);
-    expect(ended.events[0]!.text).toContain('Entrée AIR');
+    expect(ended.events[0]!.text).toContain('Entry AIR filled');
     const state = player.state(run.id)!;
     expect(state.run).toMatchObject({ turns: 1, clock: day(1), cash: 10_000 - 1000 - 1, status: 'paused', turnOpenedAt: null });
     expect(state.positions).toEqual([{ symbol: 'AIR', currency: 'EUR', qty: 10, avgCost: 100, marketPrice: 102 }]);
     expect(state.run.nav).toBeCloseTo(10_000 - 1001 + 1020);
     expect(state.orders.map((o) => o.role).sort()).toEqual(['stop', 'target']);
-    expect(state.turn).toMatchObject({ n: 1, clockStart: day(0), clockEnd: day(1), summary: 'Achat AIR sur repli', wake: { onFill: true } });
+    expect(state.turn).toMatchObject({ n: 1, clockStart: day(0), clockEnd: day(1), summary: 'Buy AIR on a pullback', wake: { onFill: true } });
   });
 
   it('refuses to end a turn that is not open, and a wake on a fill with nothing to fill', async () => {
@@ -178,7 +178,7 @@ describe('a turn', () => {
     expect(player.endTurn(run.id, { bars: 1 }, null)).toMatchObject({ kind: 'ok', status: 'playing' });
     await settle();
     expect(notify).toHaveBeenCalledTimes(2);
-    expect(notify.mock.calls[1]![0]).toContain('tour 2 sur 2');
+    expect(notify.mock.calls[1]![0]).toContain('turn 2 of 2');
     player.pause(run.id);
     expect(player.endTurn(run.id, { bars: 1 }, null)).toMatchObject({ kind: 'ok', status: 'paused' });
     await settle();
@@ -186,7 +186,7 @@ describe('a turn', () => {
     player.play(run.id);
     await settle();
     expect(notify).toHaveBeenCalledTimes(2);
-    expect(player.run(run.id)).toMatchObject({ status: 'paused', notice: expect.stringContaining('Plafond') });
+    expect(player.run(run.id)).toMatchObject({ status: 'paused', notice: expect.stringContaining('Cap') });
   });
 
   it('runs at most the cap of bars for one wake', async () => {
@@ -206,9 +206,9 @@ describe('a turn', () => {
     await vi.advanceTimersByTimeAsync(0);
     clock += 61_000;
     await vi.advanceTimersByTimeAsync(61_000);
-    expect(player.run(run.id)).toMatchObject({ status: 'stuck', turnOpenedAt: null, notice: expect.stringContaining('sans lab_end_turn') });
+    expect(player.run(run.id)).toMatchObject({ status: 'stuck', turnOpenedAt: null, notice: expect.stringContaining('without lab_end_turn from Hermes in') });
     expect(store.turns.latest(run.id)).toMatchObject({ n: 1, endedAt: expect.any(Number) });
-    notify.mockRejectedValueOnce(new Error('Hermes a répondu 503'));
+    notify.mockRejectedValueOnce(new Error('Hermes answered 503'));
     player.step(run.id);
     await vi.advanceTimersByTimeAsync(0);
     expect(player.run(run.id)).toMatchObject({ status: 'stuck', notice: expect.stringContaining('503') });
@@ -261,24 +261,24 @@ describe('the second pass', () => {
     expect(ended).toMatchObject({ kind: 'ok', clock: day(3) });
     if (ended.kind !== 'ok') return;
     expect(ended.events.map((e) => e.kind)).toEqual(['dividend']);
-    expect(ended.events[0]!.text).toContain('Dividende AIR');
+    expect(ended.events[0]!.text).toContain('Dividend AIR');
     expect(player.run(held.id)!.cash).toBeCloseTo(10_000 - 1000 - 1 + 20);
     player.step(held.id);
     await settle();
-    player.createRun({ name: 'Court', capital: 5000, maxTurns: 10, startDay: '2020-01-02', endDay: '2020-01-04', baseCurrency: 'USD' }, FX);
-    const short = player.runs().find((r) => r.name === 'Court')!;
+    player.createRun({ name: 'Short', capital: 5000, maxTurns: 10, startDay: '2020-01-02', endDay: '2020-01-04', baseCurrency: 'USD' }, FX);
+    const short = player.runs().find((r) => r.name === 'Short')!;
     expect(short).toMatchObject({ baseCurrency: 'USD', endTime: deskTime('2020-01-04') });
     expect(short.fxToBase.USD).toBe(1);
     expect(short.fxToBase.EUR).toBeCloseTo(1 / 0.9);
     player.step(short.id);
     await settle();
     expect(player.endTurn(short.id, { bars: 10 }, null)).toMatchObject({ kind: 'ok', clock: day(2), status: 'done' });
-    expect(player.run(short.id)!.notice).toContain('Dernier jour');
+    expect(player.run(short.id)!.notice).toContain('Last day');
     store.strategy.write(run.id, { version: 1, writtenAt: day(0), body: '# V1', reason: 'first' });
-    const again = player.createRun({ name: 'Contre-test', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR', fromRun: { runId: run.id, version: 1 } }, FX);
+    const again = player.createRun({ name: 'Counter-test', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR', fromRun: { runId: run.id, version: 1 } }, FX);
     expect(again.strategyVersion).toBe(1);
-    expect(store.strategy.latest(again.id)).toMatchObject({ version: 1, body: '# V1', reason: expect.stringContaining('Reprise') });
-    expect(() => player.createRun({ name: 'Nope', capital: 1, maxTurns: 1, startDay: '2020-01-02', baseCurrency: 'EUR', fromRun: { runId: run.id, version: 9 } }, FX)).toThrow(/introuvable/);
+    expect(store.strategy.latest(again.id)).toMatchObject({ version: 1, body: '# V1', reason: expect.stringContaining('taken over') });
+    expect(() => player.createRun({ name: 'Nope', capital: 1, maxTurns: 1, startDay: '2020-01-02', baseCurrency: 'EUR', fromRun: { runId: run.id, version: 9 } }, FX)).toThrow(/not found/);
   });
 
   it('asks for a review once enough trades closed under a version, until a review note is written', async () => {
@@ -325,7 +325,7 @@ describe('the second pass', () => {
     store.bars.insert('AIR', [0, 1, 2].map((i) => ({ time: h0 + i * DAY_MS, open: 100, high: 101, low: 99, close: 100, volume: 1 })));
     const run = newRun();
     expect(player.proof(run.id)).toBeNull();
-    const rules = [{ setup: 'pullback', entry: 'Limite au retour sur MM20', stop: 'Sous le dernier creux' }];
+    const rules = [{ setup: 'pullback', entry: 'Limit on the return to the 20-day average', stop: 'Below the last low' }];
     store.strategy.write(run.id, { version: 1, writtenAt: day(0), body: '# V1', reason: 'first', rules });
     expect(player.proof(run.id)).toEqual({ record: { version: 1, writtenAt: day(0), closed: 0, maxDrawdownPct: 0 }, holdout: null });
 
@@ -377,7 +377,7 @@ describe('a run pinned to the bars it was made on', () => {
     store.symbols.harvested('MSFT', 1, 'alpaca', 'split');
     store.symbols.harvested('NVDA', 1, 'ibkr', 'split');
     store.harvestLock.held = true;
-    expect(() => newRun()).toThrow(/deux sources/);
+    expect(() => newRun()).toThrow(/Bars from two sources in the lab \(.*\): let the harvest finish before starting a run\./);
     store.harvestLock.held = false;
     expect(newRun()).toMatchObject({ barSource: 'alpaca' });
     const run = newRun();
@@ -398,14 +398,14 @@ describe('ratesFor', () => {
 
   it('stops a research run at the holdout’s eve, whatever its last day', () => {
     expect(newRun().endTime).toBe(deskTime(LAB_DEFAULTS.holdoutFrom) - 1);
-    const asked = player.createRun({ name: 'Court', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', endDay: '2020-06-30', baseCurrency: 'EUR' }, FX);
+    const asked = player.createRun({ name: 'Short', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', endDay: '2020-06-30', baseCurrency: 'EUR' }, FX);
     expect(asked.endTime).toBe(deskTime('2020-06-30'));
     expect(asked).toMatchObject({ holdout: false, blind: false, benchmark: 'SPY', benchmarkNav: null });
   });
 
   it('plays a blind run on the aliases: prices from 100, dates moved on, no ISIN, its own era and holdout', () => {
     store.symbols.harvested('AAPL', 1, 'ibkr', 'split');
-    const run = player.createRun({ name: 'Aveugle', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR', blind: true }, FX);
+    const run = player.createRun({ name: 'Blind', capital: 10_000, maxTurns: 300, startDay: '2020-01-02', baseCurrency: 'EUR', blind: true }, FX);
     const alias = BLIND_UNIVERSE.find((item) => item.source === 'AAPL')!.symbol;
     expect(run).toMatchObject({ blind: true, holdout: false, benchmark: 'MARCHE', clock: day(0) + BLIND_SHIFT_MS, endTime: holdoutTime(true) - 1 });
     expect(store.symbols.get(alias)).toMatchObject({ isin: null, bars: 5 });
@@ -414,6 +414,6 @@ describe('ratesFor', () => {
     expect(store.symbols.get('AIR')!.bars).toBe(5);
     expect(store.barsOf('ibkr').nextTime({ from: 0, to: day(0) + BLIND_SHIFT_MS - 1e9 }, day(4))).toBeNull();
     player.step(run.id);
-    expect(notify.mock.calls[0]![0]).toContain('Run aveugle');
+    expect(notify.mock.calls[0]![0]).toContain('Blind run');
   });
 });

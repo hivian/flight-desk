@@ -3,7 +3,6 @@ import { formatFixed } from '../format.ts';
 import { barStyle, type Tokens } from '../tokens.ts';
 import { CATALOG, type IndicatorName } from './indicator-catalog.ts';
 import { readExtend } from './indicator-extend.ts';
-import { msg, translated } from '../../../shared/i18n.ts';
 import { classifyVolume, volumeSlot, type VolumeBar, type VolumeBarsSettings, type VolumeKind } from '../../../shared/volume-classes.ts';
 
 // Its name in the catalog; the companion paints the candles.
@@ -11,7 +10,7 @@ const VOLUME_BARS = 'VOLB' satisfies IndicatorName;
 export const VOLUME_BARS_CANDLES = 'VOLB_CANDLES';
 
 type Palette = readonly string[];
-const KIND_LABEL = translated<Record<VolumeKind, string>>({ high: msg('fort'), low: msg('faible'), churn: 'churn', normal: 'normal' });
+const KIND_LABEL: Record<VolumeKind, string> = { high: 'high', low: 'low', churn: 'churn', normal: 'normal' };
 const BAR_MARK = '■ ';
 
 const volumeBarColor = (bar: VolumeBar, palette: Palette, t: Tokens): string => palette[volumeSlot(bar)] ?? t.muted;
@@ -45,7 +44,7 @@ export function registerVolumeBars(t: Tokens): void {
     figures: [
       {
         key: 'volume',
-        title: 'Volume : ',
+        title: 'Volume: ',
         type: 'bar',
         baseValue: 0,
         styles: ({ data, indicator }) => {

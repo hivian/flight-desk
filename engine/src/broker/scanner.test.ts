@@ -35,7 +35,7 @@ describe('the scanner', () => {
     now = 6 * 60_000;
     await scanner.run('TOP_PERC_GAIN', 'US');
     expect(gateway.scan).toHaveBeenCalledTimes(3);
-    gateway.answer(() => Promise.reject(new Error('IBKR refuse ce scan')));
+    gateway.answer(() => Promise.reject(new Error('IBKR refuses this scan')));
     await expect(scanner.run('MOST_ACTIVE', 'HK')).rejects.toThrow('refuse');
     gateway.answer(async () => []);
     expect(await scanner.run('MOST_ACTIVE', 'HK')).toEqual([]);

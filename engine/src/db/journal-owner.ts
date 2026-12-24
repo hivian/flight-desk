@@ -8,7 +8,7 @@ import { deskSetting } from './desk-setting.ts';
 const owner = (db: Db) => deskSetting(db, 'journal_owner', z.object({ mode: z.enum(['paper', 'live']), accountId: z.string().min(1) }));
 
 export const OTHER_ACCOUNT_JOURNAL =
-  'Ce journal appartient à un autre compte IBKR que celui de la passerelle : rien n’est ouvert. Vérifie le port de la passerelle et DESK_DB_PATH / DESK_LIVE_DB_PATH.';
+  'This journal belongs to another IBKR account than the gateway’s: nothing was opened. Check the gateway’s port and DESK_DB_PATH / DESK_LIVE_DB_PATH.';
 
 // The account's claim on its journal, written at its first opening; a refusal when the journal is another account's.
 export function claimJournal(db: Db, mode: TradingMode, accountId: string): string | null {

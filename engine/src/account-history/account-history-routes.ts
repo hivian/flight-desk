@@ -3,9 +3,8 @@ import { FlexChange, type AccountHistory } from '../../../shared/schemas.ts';
 import { API } from '../../../shared/api.ts';
 import { parsed } from '../http.ts';
 import type { AccountHistoryStore } from './account-history.ts';
-import { t } from '../../../shared/i18n.ts';
 
-// The account's value day by day, and the Flex settings of the Réglages view.
+// The account's value day by day, and the Flex settings of the Settings view.
 export function registerAccountHistoryRoutes(app: FastifyInstance, history: AccountHistoryStore): void {
   app.get(API.accountHistory, async (): Promise<AccountHistory> => ({ days: history.days(), flex: history.status() }));
   app.get(API.flexSettings, async () => history.status());
@@ -13,7 +12,7 @@ export function registerAccountHistoryRoutes(app: FastifyInstance, history: Acco
   app.put(API.flexSettings, async (request, reply) => {
     const body = parsed(FlexChange, request.body, reply);
     if (!body) return reply;
-    if (!body.token && !history.status().configured) return reply.code(400).send({ error: t('Donne le jeton du Flex Web Service.') });
+    if (!body.token && !history.status().configured) return reply.code(400).send({ error: 'Give the Flex Web Service token.' });
     history.configure(body);
     return history.sync();
   });

@@ -161,7 +161,7 @@ describe('the axis tags overlay', () => {
     getSymbol: () => ({ pricePrecision: 2 }),
     getOverlays: () => overlays,
     getDecimalFold: () => ({ format: (text: string) => text }),
-    getThousandsSeparator: () => ({ format: (text: string) => text.replace('.', ',') }),
+    getThousandsSeparator: () => ({ format: (text: string) => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',') }),
   });
   type Figure = { type: string; attrs: { x?: number; y?: number; text?: string; coordinates?: { x: number; y: number }[] }; styles: { color?: string; backgroundColor?: string } };
   const figures = (chartArgs: Parameters<typeof chart>[0], ticks: number[] = [], paneId = CANDLE_PANE) =>
@@ -171,7 +171,7 @@ describe('the axis tags overlay', () => {
   it('prints each true value, moves only the tag, and ticks from the axis to its true level', () => {
     const list = figures({});
     // MA 150 and 150,5, 2 px apart, and the last price, 120, far below: drawn from the top down.
-    expect(tags(list).map((f) => f.attrs.text)).toEqual(['150,50', '150,00', '120,00']);
+    expect(tags(list).map((f) => f.attrs.text)).toEqual(['150.50', '150.00', '120.00']);
     const [higher, lower, last] = tags(list).map((f) => f.attrs.y!);
     expect(lower! - higher!).toBeGreaterThanOrEqual(PITCH);
     expect(last).toBe(320);
@@ -188,8 +188,8 @@ describe('the axis tags overlay', () => {
 
   it('shortens a big number to one decimal, so it holds in the axis', () => {
     const volume = (value: number) => tags(figures({ indicators: [indicator({ shouldFormatBigNumber: true, precision: 0, figures: [{ key: 'a', type: 'line' }], result: [{ a: value }] })] }, [], 'volume')).map((f) => f.attrs.text);
-    expect(volume(145_441_000)).toEqual(['145,4M']);
-    expect(volume(35_082_000_000)).toEqual(['35,1B']);
+    expect(volume(145_441_000)).toEqual(['145.4M']);
+    expect(volume(35_082_000_000)).toEqual(['35.1B']);
     expect(volume(560_000_000)).toEqual(['560M']);
   });
 
@@ -202,7 +202,7 @@ describe('the axis tags overlay', () => {
       bounding,
       overlay: { paneId: CANDLE_PANE, extendData: { tokens } },
     });
-    expect(tags(list).sort((x, y) => x.attrs.y! - y.attrs.y!).map((f) => f.attrs.text)).toEqual(['150,00', '149,90']);
+    expect(tags(list).sort((x, y) => x.attrs.y! - y.attrs.y!).map((f) => f.attrs.text)).toEqual(['150.00', '149.90']);
   });
 
   it('hides the graduations under a tag, and only those', () => {
@@ -215,22 +215,22 @@ describe('the axis tags overlay', () => {
 
   it('tags no line unticked, nor any line of a hidden indicator or of a folded pane', () => {
     const unticked = indicator({ styles: { lines: [{ color: 'transparent' }, { color: '#24997f' }] } });
-    expect(tags(figures({ indicators: [unticked] }, [], 'pane_rsi')).map((f) => f.attrs.text)).toEqual(['150,50']);
+    expect(tags(figures({ indicators: [unticked] }, [], 'pane_rsi')).map((f) => f.attrs.text)).toEqual(['150.50']);
     expect(tags(figures({ indicators: [indicator({ visible: false })] }, [], 'pane_rsi'))).toEqual([]);
     expect(tags(figures({ indicators: [indicator({ extendData: { collapsed: true } })] }, [], 'pane_rsi'))).toEqual([]);
   });
 
   it('keeps a value beyond the pane at the edge it went past, a triangle pointing there; an account line not', () => {
     const above = figures({ indicators: [indicator({ result: [{ a: 250 }] })], close: 99 });
-    expect(tags(above).map((f) => [f.attrs.text, f.attrs.y])).toEqual([['250,00', 8], ['99,00', 392]]);
+    expect(tags(above).map((f) => [f.attrs.text, f.attrs.y])).toEqual([['250.00', 8], ['99.00', 392]]);
     const [up, down] = above.filter((f) => f.type === 'polygon').map((f) => f.attrs.coordinates!.map((c) => c.y));
     // The tip above the base for the value over the pane, under it for the one below.
     expect(up![2]).toBeLessThan(up![0]!);
     expect(down![2]).toBeGreaterThan(down![0]!);
     // Several beyond the same edge keep their values' order there, the farthest outermost.
     const two = figures({ indicators: [indicator({ result: [{ a: 230, b: 260 }] })], close: 120 });
-    expect(tags(two).map((f) => [f.attrs.text, f.attrs.y])).toEqual([['260,00', 8], ['230,00', 25], ['120,00', 320]]);
-    const offScreen = { name: ACCOUNT_LINE_OVERLAY, visible: true, points: [{ value: 260 }], extendData: { kind: 'stop', priceText: '260,00', tokens } };
-    expect(tags(figures({ indicators: [], overlays: [offScreen] })).map((f) => f.attrs.text)).toEqual(['120,00']);
+    expect(tags(two).map((f) => [f.attrs.text, f.attrs.y])).toEqual([['260.00', 8], ['230.00', 25], ['120.00', 320]]);
+    const offScreen = { name: ACCOUNT_LINE_OVERLAY, visible: true, points: [{ value: 260 }], extendData: { kind: 'stop', priceText: '260.00', tokens } };
+    expect(tags(figures({ indicators: [], overlays: [offScreen] })).map((f) => f.attrs.text)).toEqual(['120.00']);
   });
 });

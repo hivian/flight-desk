@@ -48,7 +48,7 @@ describe('the opens of the periods before', () => {
 
 describe('paramsText', () => {
   it('writes a choice by its name, the numbers in the desk’s language', () => {
-    expect(paramsText(defaultSetting('VOLSTOP'))).toBe('ADR · 20 · 1,5');
+    expect(paramsText(defaultSetting('VOLSTOP'))).toBe('ADR · 20 · 1.5');
     expect(paramsText({ ...defaultSetting('VOLSTOP'), params: [0, 14, 2] })).toBe('ATR · 14 · 2');
   });
 });

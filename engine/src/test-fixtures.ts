@@ -34,14 +34,14 @@ export class ScriptedBroker extends IbkrDouble {
   override async placeBracket(order: BracketOrder): Promise<PlacedOrder> {
     this.calls.push(order.ref);
     await sleep(this.#delayMs);
-    if (this.#failures-- > 0) throw new Error('connexion perdue');
+    if (this.#failures-- > 0) throw new Error('connection lost');
     return super.placeBracket(order);
   }
 
   override async placeSingle(order: SingleOrder): Promise<PlacedOrder> {
     this.calls.push(order.ref);
     await sleep(this.#delayMs);
-    if (this.#failures-- > 0) throw new Error('connexion perdue');
+    if (this.#failures-- > 0) throw new Error('connection lost');
     return super.placeSingle(order);
   }
 }
@@ -58,7 +58,7 @@ export function scripted<B extends BrokerGateway>(broker: B, { failures = 0, del
   const asked = async (ref: string) => {
     told.calls.push(ref);
     await sleep(delayMs);
-    if (left-- > 0) throw new Error('connexion perdue');
+    if (left-- > 0) throw new Error('connection lost');
   };
   return Object.assign(told, {
     account: (): BrokerAccount => ({ ...account(), connected: !told.offline }),

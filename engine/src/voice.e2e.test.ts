@@ -47,12 +47,12 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     const session = await page.locator('[role=status][data-session]').getAttribute('data-session');
     voice.begin(session!, words);
   };
-  const cards = () => page.getByRole('list', { name: 'Ce que Hermes a fait' }).getByRole('listitem');
+  const cards = () => page.getByRole('list', { name: 'What Hermes did' }).getByRole('listitem');
   const stock = () => page.evaluate(() => JSON.parse(localStorage.getItem('flight-desk:layout') ?? '{}').symbol as string | undefined);
   const chart = <T,>(field: string) => page.evaluate((f) => JSON.parse(localStorage.getItem('flight-desk:chart') ?? '{}')[f], field) as Promise<T>;
 
   beforeAll(async () => {
-    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`Interface absente de ${WEB_ROOT} : lance npm run build.`);
+    if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
     browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   });
   afterAll(() => browser?.close());
@@ -78,7 +78,7 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     // The fake microphone's tone is no sentence: nothing heard, the words come from the test.
     await page.route(`**${API.voiceTurn}**`, (route) => route.fulfill({ status: 204 }));
     await page.goto(url);
-    await page.getByRole('button', { name: 'Achat', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
     await page.waitForTimeout(SETTLE_MS);
     await page.keyboard.press('ControlOrMeta+e');
     await page.locator('[role=status][data-session]').waitFor();
@@ -91,17 +91,17 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
 
   it('takes turns by the one key, and Escape closes it once a dialog open over it is closed; a button opens it too', async () => {
     const status = page.locator('[role=status][data-session]');
-    await expect.poll(() => status.textContent()).toContain('Hermes écoute');
+    await expect.poll(() => status.textContent()).toContain('Hermes is listening');
     // Sent, the fake microphone's tone answered « nothing heard », or nothing said: Hermes waits for the key.
     await page.keyboard.press('ControlOrMeta+e');
-    await expect.poll(() => status.textContent()).toContain('Hermes attend');
-    await page.getByRole('button', { name: /^Parler/ }).click();
-    await expect.poll(() => status.textContent()).toContain('Hermes écoute');
+    await expect.poll(() => status.textContent()).toContain('Hermes is waiting');
+    await page.getByRole('button', { name: /^Talk/ }).click();
+    await expect.poll(() => status.textContent()).toContain('Hermes is listening');
     await shot('0-listening');
 
     // A letter typed on the chart opens the search, a modal: Escape closes it, and leaves the voice open.
     await page.keyboard.press('a');
-    const search = page.getByRole('dialog', { name: 'Rechercher une valeur' });
+    const search = page.getByRole('dialog', { name: 'Search for a symbol' });
     await search.waitFor();
     await page.keyboard.press('Escape');
     await search.waitFor({ state: 'hidden' });
@@ -111,17 +111,17 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     await status.waitFor({ state: 'detached' });
 
     // Without a keyboard: the button beside Hermes' bubble opens it and listens.
-    await page.getByRole('button', { name: /^Parler à Hermes/ }).click();
-    await expect.poll(() => status.textContent()).toContain('Hermes écoute');
+    await page.getByRole('button', { name: /^Talk to Hermes/ }).click();
+    await expect.poll(() => status.textContent()).toContain('Hermes is listening');
   });
 
   it('brings up the stock, its unit and an indicator said aloud, and shows the words and what was done', async () => {
-    await said('Mets Nvidia en quinze minutes avec le RSI');
+    await said('Put Nvidia on fifteen minutes with the RSI');
     await call('show_on_desk', { symbol: 'NVDA', period: '15m' });
     await call('set_indicators', { add: ['RSI'] });
-    await page.getByLabel('Ce que Hermes a entendu').getByText('« Mets Nvidia en quinze minutes avec le RSI »').waitFor();
+    await page.getByLabel('What Hermes heard').getByText('“Put Nvidia on fifteen minutes with the RSI”').waitFor();
     // As wide as the bar under it, whatever was said, never the side column's width.
-    const [words, bar] = await Promise.all([page.getByLabel('Ce que Hermes a entendu').boundingBox(), page.locator('.hermes-voice').boundingBox()]);
+    const [words, bar] = await Promise.all([page.getByLabel('What Hermes heard').boundingBox(), page.locator('.hermes-voice').boundingBox()]);
     expect(words!.width).toBeCloseTo(bar!.width, 0);
     await expect.poll(() => cards().allTextContents()).toEqual(['✓NVDA · 15m', '✓+ RSI']);
     await expect.poll(stock).toBe('NVDA');
@@ -131,10 +131,10 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
   });
 
   it('prepares a trade in the ticket, sized as the engine said, and sends nothing', async () => {
-    await said('Achète Nvidia à 112, stop 108, objectif 125');
+    await said('Buy Nvidia at 112, stop 108, target 125');
     const answer = (await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 })) as { qty: number };
-    const order = page.getByRole('dialog', { name: 'Ordre' });
-    await order.getByRole('button', { name: new RegExp(`^Acheter ${answer.qty} NVDA à 112`) }).waitFor();
+    const order = page.getByRole('dialog', { name: 'Order' });
+    await order.getByRole('button', { name: new RegExp(`^Buy ${answer.qty} NVDA at 112`) }).waitFor();
     await expect.poll(() => page.locator('[data-tone=prepared]').count()).toBe(1);
     await shot('2-trade');
     expect(broker.calls).toEqual([]);
@@ -142,25 +142,25 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
 
   it('prepares the exit of half a position, then the cancel of a working order, each waiting for the trader', async () => {
     const placed = await broker.placeSingle({ symbol: 'NVDA', action: 'BUY', orderType: 'LMT', price: 100, qty: 10, ref: 'voice-e2e' });
-    await said('Sors la moitié d’Apple');
+    await said('Sell half of Apple');
     await call('prepare_exit', { symbol: 'AAPL', fraction: 0.5 });
-    const order = page.getByRole('dialog', { name: 'Ordre' });
-    await order.getByRole('button', { name: /^Vendre 10 AAPL au marché$/ }).waitFor();
+    const order = page.getByRole('dialog', { name: 'Order' });
+    await order.getByRole('button', { name: /^Sell 10 AAPL at market$/ }).waitFor();
     await shot('3-exit');
 
-    await said('Annule mon ordre d’achat sur Nvidia');
+    await said('Cancel my buy order on Nvidia');
     await call('prepare_cancel', { symbol: 'NVDA', level: 'entry' });
     await expect.poll(stock).toBe('NVDA');
-    await page.getByRole('dialog', { name: "Supprimer l'ordre" }).getByText("Supprimer l'entrée NVDA ?").waitFor();
+    await page.getByRole('dialog', { name: "Cancel order" }).getByText("Cancel the entry on NVDA?").waitFor();
     await shot('4-cancel');
     expect(broker.calls).toEqual(['voice-e2e']);
     expect(placed.brokerOrderId).toBeTruthy();
   });
 
   it('leaves the page alone when another conversation is the one talking', async () => {
-    voice.begin('another-page', 'Montre Apple');
+    voice.begin('another-page', 'Show Apple');
     expect(voice.command({ kind: 'show', symbol: 'AAPL', view: 'chart' }, 'AAPL')).toBe(true);
-    await said('Et Nvidia ?');
+    await said('And Nvidia?');
     await call('show_on_desk', { symbol: 'NVDA' });
     await expect.poll(stock).toBe('NVDA');
     expect(await cards().allTextContents()).toEqual(['✓NVDA']);

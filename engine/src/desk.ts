@@ -20,7 +20,7 @@ import { createDrawingSetStore } from './drawings/drawing-set-store.ts';
 import { createDrawingStore } from './drawings/drawing-store.ts';
 import { createFortuneoStore } from './fortuneo/fortuneo-store.ts';
 import { createPrefStore } from './settings/pref-store.ts';
-import { msg, t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 
 import { HermesPrefs } from '../../shared/schemas.ts';
 import { createMcpListener } from './mcp/mcp-listener.ts';
@@ -49,9 +49,9 @@ import { hermesNotifier } from './monitor/hermes.ts';
 import type { TradeSummary } from '../../shared/schemas.ts';
 import type { JournalReader } from './trades/journal-reader.ts';
 
-const TRADER_ROUTE_MISSING = msg('Hermes n’a pas de route pour le labo : règle-la dans Réglages, Hermes.');
-const UNKNOWN_CONTRACT = msg('Pas de news pour {symbol} : ajoute-la d’abord à une watchlist.');
-const US_NEWS_ONLY = msg('Alpaca ne donne que les news des actions américaines : aucune pour {symbol}.');
+const TRADER_ROUTE_MISSING = 'Hermes has no route for the lab: set it in Settings, Hermes.';
+const UNKNOWN_CONTRACT = 'No news for {symbol}: add it to a watchlist first.';
+const US_NEWS_ONLY = 'Alpaca only has news on US stocks: none for {symbol}.';
 
 export type Desk = ReturnType<typeof createDesk>;
 
@@ -142,7 +142,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       now,
       notify: async (message, key) => {
         const target = hermes.traderTarget();
-        if (!target) throw new Error(t(TRADER_ROUTE_MISSING));
+        if (!target) throw new Error(TRADER_ROUTE_MISSING);
         await hermesNotifier(target, now)({ key, message });
       },
       log: warn,
@@ -223,7 +223,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     try {
       return traderRecord({ trades, account, limits: () => limits.current().limits, ordersSince: store.ordersSince, coaching, rules, mistakes: () => journalTags().mistakes, discreet, now }, symbol);
     } catch (failure) {
-      warn(`Dossier du trader illisible : ${String(failure)}`);
+      warn(`Trader record unreadable: ${String(failure)}`);
       return 'His record: not available. Say so if it matters, never guess it.';
     }
   };
@@ -268,7 +268,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     ...(voice ? { voice: { voice, instruments: () => gateway.instruments(), account, watchlists: () => watchlists.all(), lastPrice } } : {}),
     onRunEnded: (delivery, said) => {
       const id = analyses.delivered(delivery);
-      const failed = id && analyses.fail(id, t('Hermes s’est arrêté sans analyse : {error}', { error: gaveUp(said) || t('réponse vide') }), now());
+      const failed = id && analyses.fail(id, t('Hermes stopped without an analysis: {error}', { error: gaveUp(said) || 'empty answer' }), now());
       if (failed) onAnalysis?.(failed);
     },
     tokenMatches: hermes.tokenMatches,

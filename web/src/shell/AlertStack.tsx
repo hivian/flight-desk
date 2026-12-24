@@ -1,7 +1,6 @@
 import { Cross } from '../ui.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { STREAM_EVENT } from '../../../shared/api.ts';
-import { t } from '../../../shared/i18n.ts';
 import { alertNotice, isCritical, noteNotice, priceAlertNotice, priceAlertTitle } from '../../../shared/notices.ts';
 import type { CoachingNote, DeskAlert, PriceAlert } from '../../../shared/schemas.ts';
 import { Caduceus } from '../analyses/AnalysesPanel.tsx';
@@ -18,7 +17,7 @@ const priceAlertCard = (alert: PriceAlert): Card => ({ id: `price:${alert.id}@${
 const noteCard = (note: CoachingNote): Card => ({ id: `note:${note.id}`, ...noteNotice(note), tone: 'hermes', note });
 
 // The alerts of the account's watch and the price alerts reached, as they come: on screen until closed, with a sound
-// (Réglages › Notifications), and in the system's notifications while the page is hidden, when the browser allows them and
+// (Settings › Notifications), and in the system's notifications while the page is hidden, when the browser allows them and
 // the engine does not send them itself (its service worker there).
 // The notes Hermes keeps in the journal the same way, in his colour and without a sound (a note is not urgent): a click
 // opens the journal on the note's section (`onNote`).
@@ -75,7 +74,7 @@ export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void })
               </span>
               <span className="line-clamp-2 text-2xs text-ink-2">{card.body}</span>
             </button>
-            <button type="button" aria-label={t('Fermer')} className="px-1 pt-1 text-muted hover:text-ink" onClick={() => close(card.id)}>
+            <button type="button" aria-label="Close" className="px-1 pt-1 text-muted hover:text-ink" onClick={() => close(card.id)}>
               <Cross letter="×" />
             </button>
           </section>
@@ -83,7 +82,7 @@ export function AlertStack({ onNote }: { onNote: (note: CoachingNote) => void })
           <section key={card.id} role="alert" className={`rounded-control border bg-panel p-3 text-left shadow-dialog ${BORDER[card.tone]}`}>
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm font-bold text-ink">{card.title}</h3>
-              <button type="button" aria-label={t('Fermer l’alerte')} className="-mr-1 px-1 text-muted hover:text-ink" onClick={() => close(card.id)}>
+              <button type="button" aria-label="Close the alert" className="-mr-1 px-1 text-muted hover:text-ink" onClick={() => close(card.id)}>
                 <Cross letter="×" />
               </button>
             </div>

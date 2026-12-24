@@ -6,7 +6,6 @@ import type { RulesStore } from '../coaching/rules-store.ts';
 import type { JournalReader } from '../trades/journal-reader.ts';
 import { registerDeskTools, type DeskReader } from './desk-tools.ts';
 import { fakeServer } from './fake-mcp-server.ts';
-import { setLanguage } from '../../../shared/i18n.ts';
 
 
 // 2 Nov 2026, 15:00 UTC: 16:00 in Paris.
@@ -41,8 +40,8 @@ const TRADES = [judgeable, elsewhere, judged, open];
 
 // The trader's lists, each with a tag retired since some trades took it.
 const TAGS = {
-  setups: [{ id: 'breakout', name: 'Cassure', retired: false }, { id: 'gap', name: 'Gap', retired: true }],
-  mistakes: [{ id: 'moved-stop', name: 'Stop déplacé', retired: false }, { id: 'fomo', name: 'FOMO', retired: true }],
+  setups: [{ id: 'breakout', name: 'Breakout', retired: false }, { id: 'gap', name: 'Gap', retired: true }],
+  mistakes: [{ id: 'moved-stop', name: 'Stop moved', retired: false }, { id: 'fomo', name: 'FOMO', retired: true }],
 };
 
 const account = (mode: Account['mode'] = 'paper') => ({ mode, connected: true, baseCurrency: 'EUR', nav: 100_000, tradesToday: 1, observation: null }) as unknown as Account;
@@ -59,8 +58,8 @@ function fakeDesk(patch: Partial<DeskReader> = {}) {
   const recordNote = vi.fn(() => 7);
   const propose = vi.fn((): string | null => 'rule-1');
   const alerts = [
-    { message: 'Réserve de marge basse', sentAt: NOW - HOUR },
-    { message: 'Perte du jour', sentAt: NOW - 10 * DAY_MS },
+    { message: 'Low margin cushion', sentAt: NOW - HOUR },
+    { message: 'Day loss', sentAt: NOW - 10 * DAY_MS },
   ];
   const desk: DeskReader = {
     trades: () => TRADES,
@@ -69,7 +68,7 @@ function fakeDesk(patch: Partial<DeskReader> = {}) {
     limits: () => LIMITS,
     bars: async () => [],
     alertsSince: (since) => alerts.filter((a) => a.sentAt >= since),
-    coaching: { notes: (limit: number) => [{ id: 1, kind: 'note', body: 'Trop de trades.', writtenAt: NOW - DAY_MS }].slice(0, limit), recordReview, recordNote } as unknown as CoachingStore,
+    coaching: { notes: (limit: number) => [{ id: 1, kind: 'note', body: 'Too many trades.', writtenAt: NOW - DAY_MS }].slice(0, limit), recordReview, recordNote } as unknown as CoachingStore,
     rules: { adopted: () => [{ id: 'r-adopted' }], all: () => [{ id: 'r-adopted', status: 'adopted' }], propose } as unknown as RulesStore,
     journalTags: () => TAGS,
     observation: () => ({ active: null, last: null, report: null }),
@@ -104,8 +103,8 @@ describe('run_scanner', () => {
     const desk = fakeDesk({ scan: async (code, market) => (asked.push(`${code}|${market}`), [{ rank: 1, symbol: 'SMCI', name: 'SUPER MICRO COMPUTER INC', currency: 'USD', exchange: 'NASDAQ' }]) });
     expect(await desk.call('run_scanner', { scan: 'TOP_PERC_GAIN', market: 'US' })).toEqual({ scan: 'TOP_PERC_GAIN', market: 'US', rows: [{ rank: 1, symbol: 'SMCI', name: 'SUPER MICRO COMPUTER INC', currency: 'USD', exchange: 'NASDAQ' }] });
     expect(asked).toEqual(['TOP_PERC_GAIN|US']);
-    const refused = fakeDesk({ scan: async () => Promise.reject(new Error('IBKR refuse ce scan')) });
-    expect(await refused.call('run_scanner', { scan: 'MOST_ACTIVE', market: 'HK' })).toEqual({ error: 'IBKR refuse ce scan' });
+    const refused = fakeDesk({ scan: async () => Promise.reject(new Error('IBKR refuses this scan')) });
+    expect(await refused.call('run_scanner', { scan: 'MOST_ACTIVE', market: 'HK' })).toEqual({ error: 'IBKR refuses this scan' });
     refused.rejects('run_scanner', { scan: 'MOST_ACTIVE', market: 'TOKYO' });
   });
 });
@@ -134,7 +133,7 @@ describe('list_trades', () => {
   });
 
   it('reads the live journal when asked while on another account, the desk itself when on the live one, and refuses without a journal', async () => {
-    expect(await fakeDesk().call('list_trades', { account: 'live' })).toEqual({ error: expect.stringContaining('compte réel') });
+    expect(await fakeDesk().call('list_trades', { account: 'live' })).toEqual({ error: expect.stringContaining('real account') });
     const withJournal = fakeDesk({ liveJournal: journal(true) });
     expect(((await withJournal.call('list_trades', { account: 'live' })) as { trades: { id: string }[] }).trades.map((t) => t.id)).toEqual(['live-1']);
     const onLive = fakeDesk({ account: () => account('live') });
@@ -142,19 +141,19 @@ describe('list_trades', () => {
   });
 
   it('names the setup and the mistakes as the trader does, a retired setup still on the trades that carry it', async () => {
-    const tagged = trade({ id: 'tagged', decision: { ...decision!, setup: 'gap' }, setup: 'gap', mistakes: ['moved-stop', 'fomo'], review: { verdict: 'early_exit', reasons: 'Sorti avant.', reviewedAt: NOW, brokenRules: [], mistakes: ['moved-stop'] } });
+    const tagged = trade({ id: 'tagged', decision: { ...decision!, setup: 'gap' }, setup: 'gap', mistakes: ['moved-stop', 'fomo'], review: { verdict: 'early_exit', reasons: 'Out before.', reviewedAt: NOW, brokenRules: [], mistakes: ['moved-stop'] } });
     const { call } = fakeDesk({ trades: () => [tagged, trade({ id: 'bare' })] });
     const [first, second] = ((await call('list_trades')) as { trades: TradeSummary[] }).trades;
-    expect(first).toMatchObject({ setup: 'Gap', mistakes: ['Stop déplacé', 'FOMO'], decision: { setup: 'Gap', stop: 148 }, review: { mistakes: ['Stop déplacé'] } });
+    expect(first).toMatchObject({ setup: 'Gap', mistakes: ['Stop moved', 'FOMO'], decision: { setup: 'Gap', stop: 148 }, review: { mistakes: ['Stop moved'] } });
     expect(second).toMatchObject({ setup: null, mistakes: [] });
-    expect(await call('get_trade', { trade_id: 'tagged' })).toMatchObject({ setup: 'Gap', mistakes: ['Stop déplacé', 'FOMO'] });
+    expect(await call('get_trade', { trade_id: 'tagged' })).toMatchObject({ setup: 'Gap', mistakes: ['Stop moved', 'FOMO'] });
   });
 
   it('refuses a limit out of bounds or a day not written as one', () => {
     const { rejects } = fakeDesk();
     rejects('list_trades', { limit: 0 });
     rejects('list_trades', { limit: 201 });
-    rejects('list_trades', { since: '2 novembre' });
+    rejects('list_trades', { since: 'November 2' });
     rejects('list_trades', { status: 'pending' });
   });
 });
@@ -191,13 +190,13 @@ describe('get_trade', () => {
     expect(found.pricePath.bars).toHaveLength(1);
     expect(found.pricePath.error).toBeUndefined();
     const empty = (await fakeDesk().call('get_trade', { trade_id: 'judgeable' })) as { pricePath: { bars: unknown[]; error: string } };
-    expect(empty.pricePath).toMatchObject({ bars: [], error: expect.stringContaining('Aucune bougie') });
+    expect(empty.pricePath).toMatchObject({ bars: [], error: expect.stringContaining('No bars') });
   });
 
   it('keeps the trade when the bars fail, with the failure, and refuses an unknown id', async () => {
     const failing = fakeDesk({ bars: async () => Promise.reject(new Error('162 no data')) });
     expect(((await failing.call('get_trade', { trade_id: 'open' })) as { pricePath: { error: string } }).pricePath.error).toContain('162 no data');
-    expect(await fakeDesk().call('get_trade', { trade_id: 'nope' })).toEqual({ error: 'Trade introuvable : nope.' });
+    expect(await fakeDesk().call('get_trade', { trade_id: 'nope' })).toEqual({ error: 'Trade not found: nope.' });
     fakeDesk().rejects('get_trade', { trade_id: '' });
   });
 });
@@ -215,31 +214,20 @@ describe('get_company and list_watchlists', () => {
 
 describe('get_account', () => {
   it('gives the account open with its limits, the same when asked the live one while on it', async () => {
-    expect(await fakeDesk().call('get_account')).toEqual({ language: 'fr', usMarket: expect.objectContaining({ open: expect.any(Boolean), sessions: expect.any(Array) }), account: expect.objectContaining({ mode: 'paper' }), limits: LIMITS });
-    expect(await fakeDesk({ account: () => account('live') }).call('get_account', { account: 'live' })).toEqual({ language: 'fr', usMarket: expect.objectContaining({ open: expect.any(Boolean), sessions: expect.any(Array) }), account: expect.objectContaining({ mode: 'live' }), limits: LIMITS });
+    expect(await fakeDesk().call('get_account')).toEqual({ usMarket: expect.objectContaining({ open: expect.any(Boolean), sessions: expect.any(Array) }), account: expect.objectContaining({ mode: 'paper' }), limits: LIMITS });
+    expect(await fakeDesk({ account: () => account('live') }).call('get_account', { account: 'live' })).toEqual({ usMarket: expect.objectContaining({ open: expect.any(Boolean), sessions: expect.any(Array) }), account: expect.objectContaining({ mode: 'live' }), limits: LIMITS });
     fakeDesk().rejects('get_account', { account: 'sim' });
   });
 
   it('reads the real account from its journal while on another, confirmed by a snapshot or guessed from the fills', async () => {
-    expect(await fakeDesk().call('get_account', { account: 'live' })).toEqual({ error: expect.stringContaining('compte réel') });
+    expect(await fakeDesk().call('get_account', { account: 'live' })).toEqual({ error: expect.stringContaining('real account') });
     const confirmed = (await fakeDesk({ liveJournal: journal(true) }).call('get_account', { account: 'live' })) as Record<string, unknown>;
     expect(confirmed).toMatchObject({ source: 'journal', mode: 'live', positionsConfirmed: true, lastValue: { nav: 27_131 }, positions: [{ symbol: 'ANT', qty: 37 }], limits: LIMITS });
-    expect(confirmed.note).toContain('compte paper');
-    expect(confirmed.note).toContain('instantané de sa dernière session');
+    expect(confirmed.note).toContain('paper account');
+    expect(confirmed.note).toContain('account: the real account from its journal and the snapshot of its last session (positions and value as IBKR listed them), without the orders placed outside the desk nor the prices of the day.');
     const guessed = (await fakeDesk({ liveJournal: journal(false) }).call('get_account', { account: 'live' })) as Record<string, unknown>;
     expect(guessed).toMatchObject({ positionsConfirmed: false, snapshotAt: null });
-    expect(guessed.note).toContain('non confirmées');
-  });
-
-  // The daily signal went out in French on an English desk: Hermes shows his model the tools' answers, not the server's instructions.
-  it('names the language to write to the trader in, on the account open and on the journal', async () => {
-    setLanguage('en');
-    try {
-      expect(await fakeDesk().call('get_account')).toMatchObject({ language: 'en' });
-      expect(await fakeDesk({ liveJournal: journal(true) }).call('get_account', { account: 'live' })).toMatchObject({ language: 'en', source: 'journal' });
-    } finally {
-      setLanguage('fr');
-    }
+    expect(guessed.note).toContain('account and no live session left a snapshot: the positions are guessed from the fills alone, unconfirmed (a sale from before the history or a renamed symbol leaves a phantom position).');
   });
 
   it('writes the journal snapshot’s time as a Paris date, like every other timestamp', async () => {
@@ -256,7 +244,7 @@ describe('get_observation_report', () => {
     const report: ObservationReport = {
       window, day: 10, days: 30, orders: 4, ordersBreaching: 1, breaches: [{ kind: 'TRADE_RISK_PCT', orders: 1, worst: 0.8, limit: 0.5 }], riskPerTrade: { average: 0.4, max: 0.8 }, busiestDay: 2, stopMoves: 1, stopCancels: 0,
       trades: { closed: 3, wins: 2, losses: 1, pnl: 120, averageR: 1.2, worstR: -1 }, undecided: 1,
-      limitChanges: [{ kind: 'TRADE_RISK_PCT', value: 0.75, reason: 'Essai', at: NOW - 5 * DAY_MS } as ObservationReport['limitChanges'][number]],
+      limitChanges: [{ kind: 'TRADE_RISK_PCT', value: 0.75, reason: 'Trial', at: NOW - 5 * DAY_MS } as ObservationReport['limitChanges'][number]],
     };
     const during = fakeDesk({ observation: () => ({ active: window, last: window, report }) });
     expect(await during.call('get_observation_report')).toEqual({
@@ -273,18 +261,18 @@ describe('get_observation_report', () => {
 describe('list_alerts and list_coaching_notes', () => {
   it('lists the alerts of the last week by default, fewer days on request, and the notes to the limit', async () => {
     const { call, rejects } = fakeDesk();
-    expect(await call('list_alerts')).toEqual([{ message: 'Réserve de marge basse', sentAt: '2026-11-02 15:00' }]);
+    expect(await call('list_alerts')).toEqual([{ message: 'Low margin cushion', sentAt: '2026-11-02 15:00' }]);
     expect(await call('list_alerts', { days: 90 })).toHaveLength(2);
     expect(await call('list_alerts', { days: 1 })).toHaveLength(1);
     rejects('list_alerts', { days: 91 });
     rejects('list_alerts', { days: 0 });
-    expect(await call('list_coaching_notes')).toEqual([{ id: 1, kind: 'note', body: 'Trop de trades.', writtenAt: '2026-11-01 16:00' }]);
+    expect(await call('list_coaching_notes')).toEqual([{ id: 1, kind: 'note', body: 'Too many trades.', writtenAt: '2026-11-01 16:00' }]);
     expect(await call('list_coaching_notes', { limit: 0 }).catch((e: Error) => e)).toBeInstanceOf(Error);
   });
 });
 
 describe('record_review', () => {
-  const review = { trade_id: 'judgeable', verdict: 'plan_followed', reasons: 'Sortie à l’objectif, stop tenu.' };
+  const review = { trade_id: 'judgeable', verdict: 'plan_followed', reasons: 'Out at the target, stop kept.' };
 
   it('records one verdict on a trade to be judged, with the adopted rules it broke', async () => {
     const { call, recordReview } = fakeDesk();
@@ -298,24 +286,24 @@ describe('record_review', () => {
     const { call, recordReview } = fakeDesk();
     expect(await call('record_review', { ...review, mistakes: ['moved-stop'] })).toEqual({ recorded: true, trade_id: 'judgeable', verdict: 'plan_followed' });
     expect(recordReview).toHaveBeenLastCalledWith('judgeable', 'plan_followed', review.reasons, NOW, [], ['moved-stop']);
-    expect(await call('record_review', { ...review, mistakes: ['fomo', 'ghost', 'moved-stop'] })).toEqual({ error: 'Erreurs hors de la liste du trader : fomo, ghost. Lis-la avec list_rules.' });
+    expect(await call('record_review', { ...review, mistakes: ['fomo', 'ghost', 'moved-stop'] })).toEqual({ error: "Mistakes outside the trader's list: fomo, ghost. Read it with list_rules." });
     expect(recordReview).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a rule not adopted before anything else, an unknown trade, one judged, one open or placed elsewhere', async () => {
     const { call, recordReview } = fakeDesk();
-    expect(await call('record_review', { ...review, trade_id: 'nope', broken_rules: ['ghost', 'r-adopted', 'other'] })).toEqual({ error: 'Règles inconnues ou non adoptées : ghost, other. Lis-les avec list_rules.' });
-    expect(await call('record_review', { ...review, trade_id: 'nope' })).toEqual({ error: 'Trade introuvable : nope.' });
-    expect(await call('record_review', { ...review, trade_id: 'judged' })).toEqual({ error: 'Ce trade a déjà son verdict.' });
-    expect(await call('record_review', { ...review, trade_id: 'open' })).toEqual({ error: expect.stringContaining("n'est pas à juger") });
-    expect(await call('record_review', { ...review, trade_id: 'elsewhere' })).toEqual({ error: expect.stringContaining("n'est pas à juger") });
+    expect(await call('record_review', { ...review, trade_id: 'nope', broken_rules: ['ghost', 'r-adopted', 'other'] })).toEqual({ error: 'Unknown or not adopted rules: ghost, other. Read them with list_rules.' });
+    expect(await call('record_review', { ...review, trade_id: 'nope' })).toEqual({ error: 'Trade not found: nope.' });
+    expect(await call('record_review', { ...review, trade_id: 'judged' })).toEqual({ error: 'This trade has its verdict already.' });
+    expect(await call('record_review', { ...review, trade_id: 'open' })).toEqual({ error: expect.stringContaining("This trade is not up for a verdict: it must be closed, with its decision and a known entry.") });
+    expect(await call('record_review', { ...review, trade_id: 'elsewhere' })).toEqual({ error: expect.stringContaining("This trade is not up for a verdict: it must be closed, with its decision and a known entry.") });
     expect(recordReview).not.toHaveBeenCalled();
   });
 
   it('refuses when the store already holds a verdict written meanwhile', async () => {
     const { call, recordReview } = fakeDesk();
     recordReview.mockReturnValueOnce(false);
-    expect(await call('record_review', review)).toEqual({ error: 'Ce trade a déjà son verdict.' });
+    expect(await call('record_review', review)).toEqual({ error: 'This trade has its verdict already.' });
   });
 
   it('refuses a verdict it does not know, reasons too short, or too many rules', () => {
@@ -330,11 +318,11 @@ describe('the rules and the notes', () => {
   it('lists the rules, proposes one while the trader has room to decide, and refuses past five waiting', async () => {
     const { call, propose } = fakeDesk();
     expect(await call('list_rules')).toEqual({ rules: [{ id: 'r-adopted', status: 'adopted' }], ...TAGS });
-    const proposal = { text: 'Stop posé avant d’envoyer.', reason: 'Deux trades sans stop la semaine passée.' };
+    const proposal = { text: 'Stop placed before sending.', reason: 'Two trades without a stop last week.' };
     expect(await call('propose_rule', proposal)).toEqual({ proposed: true, id: 'rule-1' });
     expect(propose).toHaveBeenCalledWith(proposal.text, proposal.reason, NOW);
     propose.mockReturnValueOnce(null);
-    expect(await call('propose_rule', proposal)).toEqual({ error: "Déjà 5 règles en attente : le trader doit d'abord trancher." });
+    expect(await call('propose_rule', proposal)).toEqual({ error: "Already 5 rules waiting: the trader must decide first." });
     fakeDesk().rejects('propose_rule', { text: 'x', reason: 'why not' });
   });
 
@@ -342,25 +330,25 @@ describe('the rules and the notes', () => {
     const told = vi.fn();
     const onNote = vi.fn();
     const { call, recordNote } = fakeDesk({ told, onNote });
-    await call('record_coaching_note', { kind: 'conversation', body: 'BTC.USD, 1W : neutre, on attend.', symbol: 'btc.usd' });
-    expect(recordNote).toHaveBeenCalledWith('conversation', 'BTC.USD, 1W : neutre, on attend.', NOW, 'BTC.USD');
-    expect(told).toHaveBeenCalledWith('Note sur BTC.USD gardée dans ton journal.', 'journal');
-    expect(onNote).toHaveBeenCalledWith({ id: 7, kind: 'conversation', body: 'BTC.USD, 1W : neutre, on attend.', writtenAt: NOW, symbol: 'BTC.USD' });
+    await call('record_coaching_note', { kind: 'conversation', body: 'BTC.USD, 1W: neutral, waiting.', symbol: 'btc.usd' });
+    expect(recordNote).toHaveBeenCalledWith('conversation', 'BTC.USD, 1W: neutral, waiting.', NOW, 'BTC.USD');
+    expect(told).toHaveBeenCalledWith('Note on BTC.USD kept in your journal.', 'journal');
+    expect(onNote).toHaveBeenCalledWith({ id: 7, kind: 'conversation', body: 'BTC.USD, 1W: neutral, waiting.', writtenAt: NOW, symbol: 'BTC.USD' });
   });
 
   it('keeps a coaching note of a known kind at the desk’s clock', async () => {
     const { call, recordNote, rejects } = fakeDesk();
-    expect(await call('record_coaching_note', { kind: 'weekly', body: 'Semaine calme, deux trades tenus.' })).toEqual({ recorded: true, id: 7 });
-    expect(recordNote).toHaveBeenCalledWith('weekly', 'Semaine calme, deux trades tenus.', NOW, null);
-    await call('record_coaching_note', { kind: 'signal', body: 'Signal du jour, 18 décembre 2026 : SYM.', symbol: 'SYM' });
-    expect(recordNote).toHaveBeenCalledWith('signal', 'Signal du jour, 18 décembre 2026 : SYM.', NOW, 'SYM');
-    await call('record_coaching_note', { kind: 'review', body: "Bilan de la période d'observation." });
-    expect(recordNote).toHaveBeenCalledWith('review', "Bilan de la période d'observation.", NOW, null);
+    expect(await call('record_coaching_note', { kind: 'weekly', body: 'A quiet week, two trades held.' })).toEqual({ recorded: true, id: 7 });
+    expect(recordNote).toHaveBeenCalledWith('weekly', 'A quiet week, two trades held.', NOW, null);
+    await call('record_coaching_note', { kind: 'signal', body: 'Daily signal, December 18, 2026: SYM.', symbol: 'SYM' });
+    expect(recordNote).toHaveBeenCalledWith('signal', 'Daily signal, December 18, 2026: SYM.', NOW, 'SYM');
+    await call('record_coaching_note', { kind: 'review', body: "Observation period review." });
+    expect(recordNote).toHaveBeenCalledWith('review', "Observation period review.", NOW, null);
     // Kept off Discord by the trader: the job that wrote it posts nothing.
     const quiet = fakeDesk({ noteToDiscord: (kind) => kind !== 'signal' });
-    expect(await quiet.call('record_coaching_note', { kind: 'signal', body: 'Signal du jour : SYM.' })).toEqual({ recorded: true, id: 7, delivery: expect.stringContaining('[SILENT]') });
-    expect(await quiet.call('record_coaching_note', { kind: 'weekly', body: 'Semaine calme.' })).toEqual({ recorded: true, id: 7 });
-    rejects('record_coaching_note', { kind: 'daily', body: 'Semaine calme.' });
+    expect(await quiet.call('record_coaching_note', { kind: 'signal', body: 'Daily signal: SYM.' })).toEqual({ recorded: true, id: 7, delivery: expect.stringContaining('[SILENT]') });
+    expect(await quiet.call('record_coaching_note', { kind: 'weekly', body: 'A quiet week.' })).toEqual({ recorded: true, id: 7 });
+    rejects('record_coaching_note', { kind: 'daily', body: 'A quiet week.' });
     rejects('record_coaching_note', { kind: 'note', body: '' });
   });
 });
@@ -381,7 +369,7 @@ describe('discreet mode', () => {
     fakeDesk({
       discreet: () => true,
       account: () => ({ ...account(), fxToBase: { EUR: 1, USD: 0.9, HKD: 0.1 }, positions: [{ symbol: 'AIR', currency: 'EUR', qty: 10, avgCost: 150, marketPrice: 160, tracked: true }], orders: [] }) as unknown as Account,
-      alertsSince: () => [{ message: 'Perte du jour : -1 234 €', sentAt: NOW - HOUR }],
+      alertsSince: () => [{ message: 'Day loss: -€1,234', sentAt: NOW - HOUR }],
     });
 
   it('gives the account, the trades, the habits and the alerts without an amount nor a quantity', async () => {
@@ -398,6 +386,6 @@ describe('discreet mode', () => {
     const habits = await call('get_behaviour');
     expect(habits.discreet).toBe(true);
     expect((habits.holds as Record<string, unknown>[])[0]).not.toHaveProperty('pnl');
-    expect(await call('list_alerts')).toEqual([{ message: 'Perte du jour : [montant]', sentAt: expect.any(String) }]);
+    expect(await call('list_alerts')).toEqual([{ message: 'Day loss: [amount]', sentAt: expect.any(String) }]);
   });
 });

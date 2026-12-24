@@ -16,10 +16,10 @@ const company: Company = {
 
 describe('next earnings', () => {
   it('says how far the next report is', () => {
-    expect(nextEarnings(company, '2026-02-18')?.text).toBe('aujourd’hui');
-    expect(nextEarnings(company, '2026-02-17')?.text).toBe('demain');
-    expect(nextEarnings(company, '2026-02-10')?.text).toBe('dans 8 jours');
-    expect(nextEarnings(company, '2025-12-01')?.text).toBe('le 18 févr.');
+    expect(nextEarnings(company, '2026-02-18')?.text).toBe('today');
+    expect(nextEarnings(company, '2026-02-17')?.text).toBe('tomorrow');
+    expect(nextEarnings(company, '2026-02-10')?.text).toBe('in 8 days');
+    expect(nextEarnings(company, '2025-12-01')?.text).toBe('on Feb 18');
     expect(nextEarnings(company, '2026-03-01')).toBeNull();
     expect(nextEarnings(null, '2026-03-01')).toBeNull();
   });

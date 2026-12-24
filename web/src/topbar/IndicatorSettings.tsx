@@ -19,12 +19,12 @@ import { legendIcon, type LegendAction } from '../chart/use-indicators.ts';
 import { formatFixed } from '../format.ts';
 import { usePhone } from '../shell/use-phone.ts';
 import { Cross, Dialog, Menu, Segmented } from '../ui.tsx';
-import { msg, t } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { DashButton } from '../chart/DashButton.tsx';
 import type { DrawingDash } from '../../../shared/schemas.ts';
 
 const MENU_ITEM = 'rounded-control px-2 py-1.5 text-left text-ink-2 hover:bg-raised hover:text-ink';
-const PERIOD: Param = { label: msg('Période'), min: 1, max: 500, step: 1 };
+const PERIOD: Param = { label: 'Period', min: 1, max: 500, step: 1 };
 // The periods traders use most, offered first when a line is added: a moving average taken off comes back with them.
 const USUAL_PERIODS = [20, 50, 100, 200, 9, 10, 21];
 
@@ -56,7 +56,7 @@ export function IndicatorSettings({ setting, panes, onAction, benchmarks, onChan
     onClose();
   };
   return (
-    <Dialog open={setting !== null} label={t("Réglages de l'indicateur")} onClose={cancel} movable className="mt-[12vh] w-[min(460px,calc(100vw-32px))]">
+    <Dialog open={setting !== null} label="Indicator settings" onClose={cancel} movable className="mt-[12vh] w-[min(460px,calc(100vw-32px))]">
       {setting && <SettingsPanel key={setting.name} actions={phone && <PaneActions setting={setting} panes={panes} onAction={onAction} onClose={onClose} />} setting={setting} benchmarks={benchmarks} onChange={onChange} onSaveDefault={onSaveDefault} onCancel={cancel} onClose={onClose} />}
     </Dialog>
   );
@@ -83,12 +83,12 @@ function PaneActions({ setting, panes, onAction, onClose }: { setting: Indicator
     </button>
   );
   return (
-    <div role="group" aria-label={t('Sur le graphique')} className="grid auto-cols-fr grid-flow-col gap-1.5">
-      {button('visibility', state.visible ? t('Masquer') : t('Afficher'))}
-      {collapse && button('collapse', state.collapsed ? t('Déplier') : t('Replier'))}
-      {collapse && button('up', t('Monter'), !up)}
-      {collapse && button('down', t('Descendre'), !down)}
-      {button('remove', t('Retirer'))}
+    <div role="group" aria-label="On the chart" className="grid auto-cols-fr grid-flow-col gap-1.5">
+      {button('visibility', state.visible ? 'Hide' : 'Show')}
+      {collapse && button('collapse', state.collapsed ? 'Unfold' : 'Fold')}
+      {collapse && button('up', 'Move up', !up)}
+      {collapse && button('down', 'Move down', !down)}
+      {button('remove', 'Remove')}
     </div>
   );
 }
@@ -112,7 +112,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
   const specs = periods !== null ? texts.map(() => PERIOD) : (entry.params as readonly Param[]);
   const labels = lineLabels(entry, setting.params);
   const invalid = texts.map((text, i) => parse(text, specs[i]!) === null);
-  const levelSpec: Param | null = entry.levels ? { label: t('Niveau'), min: entry.levels.min, max: entry.levels.max, step: 0 } : null;
+  const levelSpec: Param | null = entry.levels ? { label: 'Level', min: entry.levels.min, max: entry.levels.max, step: 0 } : null;
   const [levelTexts, setLevelTexts] = useState(() => (setting.levels ?? []).map((level) => shownValue(level.value)));
   const levelInvalid = levelTexts.map((text) => levelSpec !== null && parse(text, levelSpec) === null);
   const editLevel = (i: number, patch: Partial<Level>) =>
@@ -182,21 +182,21 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
 
       {specs.length > 0 && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-2xs text-muted">{periods !== null ? t('Une ligne par période') : t('Paramètres')}</legend>
+          <legend className="mb-1.5 text-2xs text-muted">{periods !== null ? 'One line per period' : 'Parameters'}</legend>
           {texts.map((text, i) => (
             <div key={i} className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-center gap-3">
               <span className="flex items-center gap-2 text-ink-2">
                 {periods !== null && (
                   <input
                     type="checkbox"
-                    aria-label={t('Afficher la période {n}', { n: i + 1 })}
+                    aria-label={t('Show period {n}', { n: i + 1 })}
                     checked={!setting.hiddenLines?.includes(i)}
                     onChange={(event) => showLine(i, event.target.checked)}
                     style={{ accentColor: swatchStyle(setting.colors[i]).background }}
                   />
                 )}
                 <label htmlFor={`param-${i}`}>
-                  {t(specs[i]!.label)}
+                  {specs[i]!.label}
                   {periods !== null && texts.length > 1 ? ` ${i + 1}` : ''}
                 </label>
               </span>
@@ -227,13 +227,13 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
               )}
               {periods !== null ? (
                 <div className="flex items-center gap-2">
-                  <ColorPicker label={t('Couleur de la période {n}', { n: i + 1 })} value={setting.colors[i]} onChange={(c) => setColor(i, c)} />
-                  <DashButton of={t('la période {n}', { n: i + 1 })} dash={setting.dashes?.[i] ?? 'solid'} onChange={(dash) => setDash(i, dash)} />
+                  <ColorPicker label={t('Colour of period {n}', { n: i + 1 })} value={setting.colors[i]} onChange={(c) => setColor(i, c)} />
+                  <DashButton of={t('period {n}', { n: i + 1 })} dash={setting.dashes?.[i] ?? 'solid'} onChange={(dash) => setDash(i, dash)} />
                   <button
                     type="button"
                     disabled={texts.length === 1 || invalid.some(Boolean)}
-                    aria-label={t('Retirer la période {n}', { n: i + 1 })}
-                                      title={invalid.some(Boolean) ? t('Corrige d’abord la valeur hors limites') : undefined}
+                    aria-label={t('Remove period {n}', { n: i + 1 })}
+                                      title={invalid.some(Boolean) ? 'Fix the out-of-range value first' : undefined}
                     onClick={() => removeLine(i)}
                     className={`rounded-control px-1 text-muted hover:text-ink disabled:opacity-40 ${texts.length === 1 ? 'invisible' : ''}`}
                   >
@@ -251,12 +251,12 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
               onClick={() => editParams([...texts, String(nextPeriod)])}
               className="justify-self-start rounded-control border border-rule px-2.5 py-1 text-2xs text-ink-2 hover:border-set hover:text-ink"
             >
-              {t('+ Ajouter une moyenne ({period})', { period: String(nextPeriod) })}
+              {t('+ Add an average ({period})', { period: String(nextPeriod) })}
             </button>
           )}
           {invalid.some(Boolean) && (
             <p className="text-2xs text-critical-ink">
-              {t('Valeur hors limites : {which}.', { which: specs.map((s, i) => (invalid[i] ? t('{label} de {min} à {max}', { label: t(s.label), min: s.min, max: s.max }) : null)).filter(Boolean).join(', ') })}
+              {t('Value out of range: {which}.', { which: specs.map((s, i) => (invalid[i] ? t('{label} from {min} to {max}', { label: s.label, min: s.min, max: s.max }) : null)).filter(Boolean).join(', ') })}
             </p>
           )}
         </fieldset>
@@ -264,7 +264,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
 
       {entry.benchmark && (
         <label className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <span className="text-ink-2">{t('Comparé à')}</span>
+          <span className="text-ink-2">Compared with</span>
           <select value={setting.benchmark ?? DEFAULT_BENCHMARK} onChange={(event) => onChange({ ...setting, benchmark: event.target.value })} className="field max-w-60 px-2 py-1">
             {[...benchmarks.filter((b) => b.symbol === DEFAULT_BENCHMARK), ...benchmarks.filter((b) => b.symbol !== DEFAULT_BENCHMARK).sort((a, b) => a.symbol.localeCompare(b.symbol))].map((b) => (
               <option key={b.symbol} value={b.symbol}>
@@ -278,7 +278,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
 
       {periods === null && labels.length > 0 && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-2xs text-muted">{t('Couleurs')}</legend>
+          <legend className="mb-1.5 text-2xs text-muted">Colours</legend>
           {labels.map((label, i) => (
             <div key={label} className="flex items-center justify-between gap-3">
               <label className="flex items-center gap-2 text-ink-2">
@@ -293,7 +293,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
               </label>
               <span className="flex items-center gap-1">
                 <DashButton of={label} dash={setting.dashes?.[i] ?? 'solid'} onChange={(dash) => setDash(i, dash)} />
-                <ColorPicker label={t('Couleur de {line}', { line: label })} value={setting.colors[i]} onChange={(c) => setColor(i, c)} />
+                <ColorPicker label={t('Colour of {line}', { line: label })} value={setting.colors[i]} onChange={(c) => setColor(i, c)} />
               </span>
             </div>
           ))}
@@ -302,9 +302,9 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
 
       {levelSpec && entry.levels && setting.levels && (
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-2xs text-muted">{t('Niveaux, de {min} à {max}', { min: entry.levels.min, max: entry.levels.max })}</legend>
+          <legend className="mb-1.5 text-2xs text-muted">{t('Levels, from {min} to {max}', { min: entry.levels.min, max: entry.levels.max })}</legend>
           {setting.levels.map((level, i) => {
-            const label = entry.levels!.labels[i] ?? t('Niveau {n}', { n: i + 1 });
+            const label = entry.levels!.labels[i] ?? t('Level {n}', { n: i + 1 });
             return (
               <div key={label} className="grid grid-cols-[minmax(0,1fr)_5.5rem_auto] items-center gap-3">
                 <label className="flex items-center gap-2 text-ink-2">
@@ -312,7 +312,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
                   {label}
                 </label>
                 <input
-                  aria-label={t('Valeur du niveau {level}', { level: label })}
+                  aria-label={t('Value of level {level}', { level: label })}
                   inputMode="decimal"
                   value={levelTexts[i] ?? ''}
                   disabled={!level.visible}
@@ -322,7 +322,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
                     levelInvalid[i] ? 'border-critical' : 'border-rule focus:border-set'
                   }`}
                 />
-                <ColorPicker label={t('Couleur du niveau {level}', { level: label })} value={level.color} onChange={(color) => editLevel(i, { color })} />
+                <ColorPicker label={t('Colour of level {level}', { level: label })} value={level.color} onChange={(color) => editLevel(i, { color })} />
               </div>
             );
           })}
@@ -331,9 +331,9 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
 
       {labels.length > 0 && !entry.dots && !entry.bars && (
         <div className="flex items-center justify-between gap-3">
-          <span className="text-ink-2">{t('Épaisseur des lignes')}</span>
+          <span className="text-ink-2">Line width</span>
           <Segmented
-            label={t('Épaisseur des lignes')}
+            label="Line width"
             size="sm"
             options={LINE_WIDTHS.map((width) => ({ value: width, label: formatFixed(width, width % 1 ? 1 : 0) }))}
             value={setting.width}
@@ -345,18 +345,18 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
       {!actions && (
         <label className="flex items-center gap-2 text-ink-2">
           <input type="checkbox" checked={setting.visible} onChange={(event) => onChange({ ...setting, visible: event.target.checked })} className="accent-[var(--color-set)]" />
-          {t('Afficher sur le graphique')}
+          Show on the chart
         </label>
       )}
 
       <footer className="flex items-center gap-2 border-t border-rule pt-3">
-        {/* TradingView's « Defaults » button: the settings on screen kept as the indicator's own, or the desk's put back. */}
+        {/* TradingView's "Defaults" button: the settings on screen kept as the indicator's own, or the desk's put back. */}
         <Menu
           id={defaultsMenu}
-          label={t('Réglages par défaut')}
+          label="Default settings"
           button={
             <>
-              {t('Défauts')}
+              Defaults
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4">
                 <path d="M2 4l3 3 3-3" />
               </svg>
@@ -372,28 +372,28 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
                 onSaveDefault(setting);
                 setSavedDefault(JSON.stringify(setting));
               }}
-              title={t('L’indicateur prendra ces réglages à chaque ajout.')}
+              title="These settings will apply each time you add this indicator."
               className={MENU_ITEM}
             >
-              {t('Enregistrer par défaut')}
+              Save as default
             </button>
             <button type="button" popoverTarget={defaultsMenu} popoverTargetAction="hide" onClick={reset} className={MENU_ITEM}>
-              {t('Valeurs par défaut')}
+              Defaults
             </button>
           </div>
         </Menu>
         <span role="status" className="mr-auto text-2xs text-ink-2">
-          {savedDefault === JSON.stringify(setting) && t('Défaut enregistré.')}
+          {savedDefault === JSON.stringify(setting) && 'Default saved.'}
         </span>
         <button
           type="button"
           onClick={onCancel}
           className="btn btn-secondary"
         >
-          {t('Annuler')}
+          Cancel
         </button>
         <button type="submit" className="btn btn-primary">
-          {t('Valider')}
+          OK
         </button>
       </footer>
     </form>

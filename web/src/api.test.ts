@@ -42,7 +42,7 @@ describe('API client', () => {
     const answers = [
       new Response(JSON.stringify([1, 2])),
       new Response(null, { status: 204 }),
-      new Response(JSON.stringify({ error: 'Liste introuvable.' }), { status: 404 }),
+      new Response(JSON.stringify({ error: 'List not found.' }), { status: 404 }),
       new Response('<html>', { status: 502 }),
     ];
     const fetch = vi.fn(async () => answers.shift()!);
@@ -52,16 +52,16 @@ describe('API client', () => {
     expect(fetch.mock.calls[1]).toEqual(['/api/x', expect.objectContaining({ method: 'POST', body: '{"a":1}', headers: { 'content-type': 'application/json' } })]);
     const missing = await putJson('/api/x', {}).catch((e: unknown) => e);
     expect(missing).toBeInstanceOf(ApiError);
-    expect(missing).toMatchObject({ status: 404, message: 'Liste introuvable.' });
-    expect(errorText(missing)).toBe('Liste introuvable.');
-    await expect(patchJson('/api/x', {})).rejects.toThrow('Le moteur a répondu 502.');
+    expect(missing).toMatchObject({ status: 404, message: 'List not found.' });
+    expect(errorText(missing)).toBe('List not found.');
+    await expect(patchJson('/api/x', {})).rejects.toThrow('The engine answered 502.');
     expect(errorText(new TypeError('fetch failed'))).toBe(ENGINE_DOWN);
   });
 
   it('says the session is lost on a 401 from any route but the session’s own, and says when it closes it', async () => {
-    const unauthorized = (url: string) => Object.defineProperty(new Response(JSON.stringify({ error: 'Connecte-toi.' }), { status: 401 }), 'url', { value: url });
+    const unauthorized = (url: string) => Object.defineProperty(new Response(JSON.stringify({ error: 'Sign in.' }), { status: 401 }), 'url', { value: url });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => unauthorized(url)));
-    await expect(getJson(API.trades)).rejects.toThrow('Connecte-toi.');
+    await expect(getJson(API.trades)).rejects.toThrow('Sign in.');
     await expect(deleteJson(API.session)).rejects.toThrow();
     expect(events).toEqual([SESSION_LOST]);
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));

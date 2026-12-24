@@ -7,7 +7,6 @@ import type { createDrawingStore } from '../drawings/drawing-store.ts';
 import { askHermes } from './ask-hermes.ts';
 import type { AnalysisStore } from './analysis-store.ts';
 import type { WrittenReply } from './written-reply.ts';
-import { t } from '../../../shared/i18n.ts';
 import type { RouteTarget } from '../settings/hermes-settings.ts';
 import { RECENT_SCORED } from '../../../shared/analysis-record.ts';
 
@@ -43,11 +42,11 @@ export function registerAnalysisRoutes(app: FastifyInstance, { analyses, drawing
     const posted = parsed(AnalysisPost, request.body, reply);
     if (!posted) return reply;
     const { page, ...body } = posted;
-    if (body.kind === 'chat' && body.question.trim() === '') return reply.code(400).send({ error: t('Écris un message avant de l’envoyer.') });
+    if (body.kind === 'chat' && body.question.trim() === '') return reply.code(400).send({ error: 'Write a message before sending it.' });
     // A message is answered by the Hermes of the desk's conversation, once his API is set; else by the analyst.
     if (body.kind === 'chat' && writtenReply) {
       const analysis = analyses.create(body, now());
-      writtenReply(analysis, page).catch((failure: unknown) => request.log.error(failure, 'Réponse de Hermes non enregistrée'));
+      writtenReply(analysis, page).catch((failure: unknown) => request.log.error(failure, 'Answer from Hermes not saved'));
       return reply.code(201).send(analysis);
     }
     const asked = await askHermes({ analyses, hermes, now, fundamentalsReady }, body);

@@ -18,7 +18,7 @@ vi.mock('../api.ts', async (importOriginal) => ({
 vi.mock('../chime.ts', () => ({ chime: (count: number) => streamed.chimes.push(count) }));
 const emit = (event: string, data: unknown) => act(() => streamed.handlers.get(event)?.(data));
 
-const MARGIN: DeskAlert = { key: 'margin-low', message: '**Réserve de marge basse**\n12 %, sous ton minimum de 20 %.', at: 1 };
+const MARGIN: DeskAlert = { key: 'margin-low', message: '**Low margin cushion**\n12%, under your minimum of 20%.', at: 1 };
 const PRICE = { id: 'p1', symbol: 'AIR', currency: 'EUR', price: 155, triggeredPrice: 155.25, triggeredAt: 2, note: null } as unknown as PriceAlert;
 
 afterEach(() => {
@@ -35,14 +35,14 @@ describe('the alerts on screen', () => {
     emit(STREAM_EVENT.alert, MARGIN);
     emit(STREAM_EVENT.priceAlert, PRICE);
     const cards = screen.getAllByRole('alert');
-    expect(cards.map((card) => card.querySelector('h3')?.textContent)).toEqual(['Alerte de prix : AIR', 'Réserve de marge basse']);
-    expect(cards[1]!.textContent).toContain('12 %, sous ton minimum de 20 %.');
+    expect(cards.map((card) => card.querySelector('h3')?.textContent)).toEqual(['Price alert: AIR', 'Low margin cushion']);
+    expect(cards[1]!.textContent).toContain('12%, under your minimum of 20%.');
     expect(cards[1]!.className).toContain('border-critical');
     expect(streamed.chimes).toEqual([2, 2]);
     // The same alert again (a reminder a day later is another): one card.
     emit(STREAM_EVENT.alert, MARGIN);
     expect(screen.getAllByRole('alert')).toHaveLength(2);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Fermer l’alerte' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Close the alert' })[0]!);
     expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
@@ -59,12 +59,12 @@ describe('the alerts on screen', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })));
     const onNote = vi.fn();
     render(<AlertStack onNote={onNote} />);
-    const note: CoachingNote = { id: 9, kind: 'signal', body: '## **Signal du jour, 21 décembre 2026**\nSYM : un rapport battu.', writtenAt: 3, symbol: 'SYM' };
+    const note: CoachingNote = { id: 9, kind: 'signal', body: '## **Daily signal, December 21, 2026**\nSYM: an earnings beat.', writtenAt: 3, symbol: 'SYM' };
     emit(STREAM_EVENT.note, note);
-    emit(STREAM_EVENT.note, { id: 10, kind: 'weekly', body: 'Semaine propre.', writtenAt: 4, symbol: null } satisfies CoachingNote);
-    expect(screen.getAllByRole('status').map((card) => card.textContent)).toEqual(['Hermes : Revue de la semaineSemaine propre.×', 'Hermes : Signal du jour sur SYMSignal du jour, 21 décembre 2026×']);
+    emit(STREAM_EVENT.note, { id: 10, kind: 'weekly', body: 'A clean week.', writtenAt: 4, symbol: null } satisfies CoachingNote);
+    expect(screen.getAllByRole('status').map((card) => card.textContent)).toEqual(['Hermes: Weekly reviewA clean week.×', 'Hermes: Daily signal on SYMDaily signal, December 21, 2026×']);
     expect(streamed.chimes).toEqual([]);
-    fireEvent.click(screen.getByRole('button', { name: /^Hermes : Signal du jour sur SYM/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hermes: Daily signal on SYM/ }));
     expect(onNote).toHaveBeenCalledWith(note);
     expect(screen.getAllByRole('status')).toHaveLength(1);
   });

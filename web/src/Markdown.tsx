@@ -1,18 +1,18 @@
 import type { ReactNode } from 'react';
 import { DETAIL_HEADING, HEADING_LINE } from '../../shared/analysis-record.ts';
 import type { AnalysisBias } from '../../shared/schemas.ts';
-import { t } from '../../shared/i18n.ts';
+import { t } from '../../shared/text.ts';
 
 export const BIAS_CLASS: Record<AnalysisBias, string> = { haussier: 'text-good', baissier: 'text-critical', neutre: 'text-ink-2' };
 
 // Hermes writes Markdown: its headings, lists, paragraphs and bold, nothing else. The desk reads it the way the analyst
-// skill shapes it: the verdict first, in ink; a « Niveaux » list as a column of prices with what each one is; the
-// scenarios in the colour of their side; and all the technical reading under a « Détail » heading, folded until the
+// skill shapes it: the verdict first, in ink; a "Levels" list as a column of prices with what each one is; the
+// scenarios in the colour of their side; and all the technical reading under a "Detail" heading, folded until the
 // trader wants it.
 const inline = (text: string) =>
   text.split(/(\*\*[^*]+\*\*)/g).map((part, i) => (part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={i}>{part.slice(2, -2)}</strong> : part));
 
-// « 112,93 — creux de C » or « 152,2–162,8 — cible » : a price or a range, a dash, what it is.
+// "112.93 — low of C" or "152.2–162.8 — target" : a price or a range, a dash, what it is.
 const LEVEL_ITEM = /^(\d[\d\s .,]*(?:\s?[–-]\s?\d[\d\s .,]*)?)\s+[—–:-]\s+(.+)$/u;
 const SCENARIO_ITEM = /^\*{0,2}(Haussier|Baissier|Bullish|Bearish)\*{0,2}\s*:\s*(.+)$/u;
 const SCENARIO_BIAS: Record<string, AnalysisBias> = { Haussier: 'haussier', Baissier: 'baissier', Bullish: 'haussier', Bearish: 'baissier' };
@@ -39,7 +39,7 @@ function List({ items }: { items: string[] }) {
           <li key={i}>
             {scenario ? (
               <>
-                <span className={`font-bold ${BIAS_CLASS[SCENARIO_BIAS[scenario[1]!]!]}`}>{t('{label} :', { label: scenario[1]! })}</span> {inline(scenario[2]!)}
+                <span className={`font-bold ${BIAS_CLASS[SCENARIO_BIAS[scenario[1]!]!]}`}>{t('{label}:', { label: scenario[1]! })}</span> {inline(scenario[2]!)}
               </>
             ) : (
               inline(item)

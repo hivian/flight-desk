@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
-import { setLanguage } from '../../shared/i18n.ts';
 import type { Bar, Company, Instrument, Period, ScanRow, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
 import { IbkrDouble } from './testing/ibkr-double.ts';
 import { barsLiveFeed } from './broker/market-routes.ts';
@@ -81,14 +80,14 @@ describe('fundamentals and company of the chart', () => {
     expect(asked).toEqual(['US0378331005']);
     const missing = await app.inject(`${API.company}?symbol=XYZW`);
     expect(missing.statusCode).toBe(404);
-    expect(missing.json<{ error: string }>().error).toMatch(/^Pas de fondamentaux pour XYZW en Simulation/);
+    expect(missing.json<{ error: string }>().error).toMatch(/^No fundamentals for XYZW in the Simulation/);
     await app.close();
     broker.close();
   });
 
   it('refuse a stock without ISIN, a bad query, and say why when Eulerpool fails', async () => {
     const failing = async () => {
-      throw new Error('Eulerpool a répondu 500.');
+      throw new Error('Eulerpool answered 500.');
     };
     const app = serve({
       fundamentals: createFundamentalsStore(tempDir('fundamentals-'), 'k', { fetch: failing, now: () => SIMULATED_NOW }),
@@ -109,12 +108,12 @@ describe('bars', () => {
   it('say why the broker gave none', async () => {
     const broken = new (class extends IbkrDouble {
       override async bars(): Promise<Bar[]> {
-        throw new Error('IBKR ne répond pas');
+        throw new Error('IBKR does not answer');
       }
     })({ now: () => SIMULATED_NOW, tickMs: 0 });
     const answer = await serve({}, broken).inject(`${API.bars}?symbol=AIR&period=5m`);
     expect(answer.statusCode).toBe(503);
-    expect(answer.json().error).toMatch(/IBKR ne répond pas/);
+    expect(answer.json().error).toMatch(/IBKR does not answer/);
   });
 
   it('feed the live stream only when its address names a symbol and a period', () => {
@@ -155,11 +154,11 @@ describe("Hermes' test alert", () => {
     });
     expect(saved.statusCode).toBe(200);
     expect((await app.inject({ method: 'POST', url: API.testAlert })).statusCode).toBe(204);
-    expect(JSON.parse(received[0]!.body).message).toMatch(/Alerte d’essai/);
+    expect(JSON.parse(received[0]!.body).message).toMatch(/Test alert/);
     status = 500;
     const refused = await app.inject({ method: 'POST', url: API.testAlert });
     expect(refused.statusCode).toBe(503);
-    expect(refused.json().error).toMatch(/Hermes n’a pas reçu l’alerte/);
+    expect(refused.json().error).toMatch(/Hermes did not receive the alert: .*\./);
   });
 });
 
@@ -229,7 +228,7 @@ describe('rules of process and notes', () => {
     const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
-    const written = await app.inject({ method: 'POST', url: API.rules, payload: { text: 'Pas plus de trois trades par jour' } });
+    const written = await app.inject({ method: 'POST', url: API.rules, payload: { text: 'No more than three trades a day' } });
     expect(written.statusCode).toBe(201);
     const [rule] = written.json<{ id: string; status: string }[]>();
     expect(rule).toMatchObject({ status: 'adopted' });
@@ -238,16 +237,16 @@ describe('rules of process and notes', () => {
     expect((await app.inject({ method: 'PATCH', url: `${API.rules}/${rule!.id}`, payload: { status: 'adopted' } })).statusCode).toBe(409);
     expect((await app.inject({ method: 'PATCH', url: `${API.rules}/${rule!.id}`, payload: { status: 'retired' } })).json()).toMatchObject([{ status: 'retired' }]);
 
-    desk.coaching.recordNote('weekly', 'Semaine calme.', SIMULATED_NOW);
-    expect((await app.inject(API.coaching)).json()).toMatchObject([{ kind: 'weekly', body: 'Semaine calme.' }]);
+    desk.coaching.recordNote('weekly', 'A quiet week.', SIMULATED_NOW);
+    expect((await app.inject(API.coaching)).json()).toMatchObject([{ kind: 'weekly', body: 'A quiet week.' }]);
   });
 
   it('keeps how far the journal is read, never back, and tells every page', async () => {
     const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW);
     const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
     closers.push(() => app.close());
-    const first = desk.coaching.recordNote('signal', 'Signal du jour : SYM.', SIMULATED_NOW, 'SYM');
-    const second = desk.coaching.recordNote('weekly', 'Semaine calme.', SIMULATED_NOW + 1);
+    const first = desk.coaching.recordNote('signal', 'Daily signal: SYM.', SIMULATED_NOW, 'SYM');
+    const second = desk.coaching.recordNote('weekly', 'A quiet week.', SIMULATED_NOW + 1);
     expect((await app.inject(API.journalRead)).json()).toEqual({ seen: 0, unread: 2 });
     await app.listen({ host: '127.0.0.1', port: 0 });
     const { port } = app.server.address() as { port: number };
@@ -283,15 +282,15 @@ describe('account switch and logout', () => {
     expect((await serve().inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'paper' } })).statusCode).toBe(400);
     expect((await serve().inject({ method: 'POST', url: API.accountLogout })).statusCode).toBe(409);
 
-    const switchTo = vi.fn(async (mode: string) => (mode === 'sim' ? { error: 'Simulation indisponible.' } : { mode }));
+    const switchTo = vi.fn(async (mode: string) => (mode === 'sim' ? { error: 'Simulation unavailable.' } : { mode }));
     const logout = vi.fn(async () => ({ state: 'logged-out' }));
     const app = serve({ accountSwitch: { switchTo, logout } as unknown as ServeOptions['accountSwitch'] });
-    expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'live' } })).json().error).toMatch(/confirmation explicite/);
+    expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'live' } })).json().error).toMatch(/The live account needs an explicit confirmation\./);
     expect(switchTo).not.toHaveBeenCalled();
     expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'live', confirmLive: true } })).statusCode).toBe(202);
     expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'sim' } })).statusCode).toBe(409);
     expect((await app.inject({ method: 'POST', url: API.accountLogout })).statusCode).toBe(202);
-    logout.mockResolvedValueOnce({ error: 'Aucune session.' } as never);
+    logout.mockResolvedValueOnce({ error: 'No session.' } as never);
     expect((await app.inject({ method: 'POST', url: API.accountLogout })).statusCode).toBe(409);
   });
 });
@@ -306,7 +305,7 @@ describe('the page and the errors', () => {
     expect(page.statusCode).toBe(200);
     expect(page.body).toMatch(/Flight Desk/);
     expect(page.headers['x-frame-options']).toBe('DENY');
-    expect((await app.inject('/api/nope')).json()).toEqual({ error: 'Route inconnue.' });
+    expect((await app.inject('/api/nope')).json()).toEqual({ error: 'Unknown route.' });
     const malformed = await app.inject({ method: 'POST', url: API.orders, headers: { 'content-type': 'application/json' }, payload: '{not json' });
     expect(malformed.statusCode).toBe(400);
     expect(Object.keys(malformed.json())).toEqual(['error']);
@@ -332,21 +331,21 @@ describe('the desk with no account open', () => {
 describe('what the market data source refuses', () => {
   class Down extends IbkrDouble {
     override async scan(): Promise<ScanRow[]> {
-      throw new Error('scanner coupé');
+      throw new Error('scanner cut');
     }
     marketContext = async (): Promise<never> => {
-      throw new Error('IBKR ne répond pas');
+      throw new Error('IBKR does not answer');
     };
   }
   it('is said by the scanner, the market context and the Fear & Greed Index, which is absent without its source', async () => {
-    const app = serve({ fearGreed: () => Promise.reject(new Error('alternative.me répond 503.')) }, new Down({ now: () => SIMULATED_NOW, tickMs: 0 }));
+    const app = serve({ fearGreed: () => Promise.reject(new Error('alternative.me answers 503.')) }, new Down({ now: () => SIMULATED_NOW, tickMs: 0 }));
     const said = async (url: string) => {
       const answer = await app.inject(url);
       return [answer.statusCode, answer.json().error];
     };
-    expect(await said(`${API.scanner}?scan=TOP_PERC_GAIN&market=US`)).toEqual([503, 'scanner coupé']);
-    expect(await said(`${API.marketContext}?symbol=AIR`)).toEqual([503, 'IBKR ne répond pas']);
-    expect(await said(API.fearGreed)).toEqual([503, 'alternative.me répond 503.']);
+    expect(await said(`${API.scanner}?scan=TOP_PERC_GAIN&market=US`)).toEqual([503, 'scanner cut']);
+    expect(await said(`${API.marketContext}?symbol=AIR`)).toEqual([503, 'IBKR does not answer']);
+    expect(await said(API.fearGreed)).toEqual([503, 'alternative.me answers 503.']);
     expect((await serve().inject(API.fearGreed)).statusCode).toBe(404);
     const points = [{ time: 0, value: 30 }];
     expect((await serve({ fearGreed: async () => points }).inject(API.fearGreed)).json()).toEqual(points);
@@ -356,16 +355,16 @@ describe('what the market data source refuses', () => {
 describe('watchlists, when something is missing or fails', () => {
   class Unreliable extends IbkrDouble {
     override async searchSymbols(): Promise<SymbolMatch[]> {
-      throw new Error('IBKR ne répond pas');
+      throw new Error('IBKR does not answer');
     }
     override async follow(item: WatchItem): Promise<Instrument> {
-      if (item.symbol === 'MC') throw new Error('Contrat introuvable');
+      if (item.symbol === 'MC') throw new Error('Contract not found');
       return super.follow(item);
     }
   }
   const setUp = async () => {
     const app = serve({}, new Unreliable({ now: () => SIMULATED_NOW, tickMs: 0 }));
-    await app.inject({ method: 'POST', url: API.watchlists, payload: { name: 'Première' } });
+    await app.inject({ method: 'POST', url: API.watchlists, payload: { name: 'First' } });
     const state = (await app.inject(API.watchlists)).json<WatchlistsState>();
     return { app, id: state.watchlists[0]!.id };
   };
@@ -374,7 +373,7 @@ describe('watchlists, when something is missing or fails', () => {
     const { app, id } = await setUp();
     const search = await app.inject(`${API.symbols}?q=AIR`);
     expect(search.statusCode).toBe(503);
-    expect(search.json().error).toMatch(/Recherche impossible : IBKR ne répond pas/);
+    expect(search.json().error).toMatch(/Search failed: IBKR does not answer/);
     expect((await app.inject(API.symbols)).statusCode).toBe(400);
     const missing = `${API.watchlists}/nope`;
     expect((await app.inject({ method: 'PATCH', url: missing, payload: { name: 'X' } })).statusCode).toBe(404);
@@ -393,16 +392,16 @@ describe('watchlists, when something is missing or fails', () => {
     const { app, id } = await setUp();
     const refused = await app.inject({ method: 'POST', url: `${API.watchlists}/${id}/items`, payload: { symbol: 'MC', currency: 'EUR', exchange: 'Euronext' } });
     expect(refused.statusCode).toBe(503);
-    expect(refused.json().error).toBe('Contrat introuvable');
+    expect(refused.json().error).toBe('Contract not found');
     const followed = await app.inject({ method: 'POST', url: `${API.watchlists}/${id}/items`, payload: { symbol: 'TTE', currency: 'EUR', exchange: 'Euronext' } });
     expect(followed.statusCode).toBe(201);
     const other = await app.inject({ method: 'POST', url: `${API.watchlists}/${id}/items`, payload: { symbol: 'TTE', currency: 'EUR', exchange: 'IBIS' } });
     expect(other.statusCode).toBe(409);
-    expect(other.json().error).toMatch(/déjà suivie sur Euronext/);
+    expect(other.json().error).toMatch(/already followed on Euronext/);
 
-    await app.inject({ method: 'POST', url: API.watchlists, payload: { name: 'Seconde' } });
+    await app.inject({ method: 'POST', url: API.watchlists, payload: { name: 'Second' } });
     const deleted = (await app.inject({ method: 'DELETE', url: `${API.watchlists}/${id}` })).json<WatchlistsState>();
-    expect(deleted.watchlists.map((l) => l.name)).toEqual(['Seconde']);
+    expect(deleted.watchlists.map((l) => l.name)).toEqual(['Second']);
     // TTE in no list any more, nor held: no longer followed.
     expect(deleted.instruments.some((i) => i.symbol === 'TTE')).toBe(false);
   });
@@ -419,21 +418,16 @@ describe('watchlists, when something is missing or fails', () => {
     const followed = await follow('TTE');
     expect(followed.json<WatchlistsState>().instruments.map((i) => i.symbol)).toContain('TTE');
     const refused = await follow('MC');
-    expect([refused.statusCode, refused.json().error]).toEqual([503, 'Contrat introuvable']);
+    expect([refused.statusCode, refused.json().error]).toEqual([503, 'Contract not found']);
     expect((await follow('ZZZ')).statusCode).toBe(404);
     expect((await app.inject({ method: 'POST', url: `${API.scanner}/follow`, payload: {} })).statusCode).toBe(400);
   });
 
-  it('refuses in the language the desk is set to', async () => {
+  it('says in English why it refuses', async () => {
     const { app } = await setUp();
-    setLanguage('en');
-    try {
-      const said = async (url: string, method: 'GET' | 'DELETE') => (await app.inject({ method, url })).json().error;
-      expect(await said(`${API.symbols}?q=AIR`, 'GET')).toBe('Search failed: IBKR ne répond pas');
-      expect(await said(`${API.watchlists}/nope`, 'DELETE')).toBe('List not found.');
-      expect(await said(`${API.watchlists}/nope/sections/nope`, 'DELETE')).toBe('Section not found.');
-    } finally {
-      setLanguage('fr');
-    }
+    const said = async (url: string, method: 'GET' | 'DELETE') => (await app.inject({ method, url })).json().error;
+    expect(await said(`${API.symbols}?q=AIR`, 'GET')).toBe('Search failed: IBKR does not answer');
+    expect(await said(`${API.watchlists}/nope`, 'DELETE')).toBe('List not found.');
+    expect(await said(`${API.watchlists}/nope/sections/nope`, 'DELETE')).toBe('Section not found.');
   });
 });

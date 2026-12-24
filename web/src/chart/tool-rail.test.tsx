@@ -29,17 +29,17 @@ describe('ToolRail', () => {
         onFull={onFull}
       />,
     );
-    expect(screen.getByRole('button', { name: 'Style du graphique : Bougies pleines' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Chart style: Solid candles' })).toBeTruthy();
     // The flyout's items wait in a popover, out of the accessibility tree until it opens.
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Ligne', hidden: true }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Line', hidden: true }));
     expect(onCandleStyle).toHaveBeenCalledWith('area');
-    const log = screen.getByRole('button', { name: 'Échelle logarithmique' });
+    const log = screen.getByRole('button', { name: 'Logarithmic scale' });
     expect(log.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(log);
     expect(onPriceScale).toHaveBeenCalledWith('logarithm');
-    fireEvent.click(screen.getByRole('button', { name: 'Réinitialiser la vue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset view' }));
     expect(onReset).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole('button', { name: 'Plein écran' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
     expect(onFull).toHaveBeenCalledWith(true);
   });
 });

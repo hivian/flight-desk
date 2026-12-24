@@ -7,7 +7,7 @@ import { Cross, Dialog, Menu, WarningIcon } from '../ui.tsx';
 import { DATE_TIME } from '../format.ts';
 import { formatPct, formatQuote } from '../../../shared/format.ts';
 import { periodTitle } from '../topbar/periods.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import { API } from '../../../shared/api.ts';
 import { moveOf, SCORE_SESSIONS, type AnalysisRecord } from '../../../shared/analysis-record.ts';
 import { getJson } from '../api.ts';
@@ -32,8 +32,8 @@ function useAnalysisRecord(exchanges: number): AnalysisRecord | null {
   return record;
 }
 
-export const BIAS_LABEL: Record<AnalysisBias, string> = translated({ haussier: msg('haussier'), baissier: msg('baissier'), neutre: msg('neutre') });
-const PLAN_HIT_LABEL: Record<PlanHit, string> = translated({ target: msg('objectif d’abord'), stop: msg('stop d’abord'), neither: msg('ni l’un ni l’autre') });
+export const BIAS_LABEL: Record<AnalysisBias, string> = { haussier: 'bullish', baissier: 'bearish', neutre: 'neutral' };
+const PLAN_HIT_LABEL: Record<PlanHit, string> = { target: 'target first', stop: 'stop first', neither: 'neither' };
 const PLAN_HIT_CLASS: Record<PlanHit, string> = { target: 'text-good-ink', stop: 'text-critical-ink', neither: '' };
 
 // Hermes' record in a line: each figure with its count, a count alone under the threshold.
@@ -42,18 +42,18 @@ function recordLine({ minCalls, horizons, plans }: AnalysisRecord): string | nul
     .filter((h) => h.calls > 0)
     .map((h) =>
       h.right === null
-        ? t('{count} appel après {sessions} séances', { count: h.calls, sessions: h.sessions })
-        : t('{right}/{calls} justes après {sessions} séances ({move} en moyenne)', { right: h.right, calls: h.calls, sessions: h.sessions, move: movePercent(h.averageMovePct!) }),
+        ? t('{count} calls after {sessions} sessions', { count: h.calls, sessions: h.sessions })
+        : t('{right}/{calls} right after {sessions} sessions ({move} on average)', { right: h.right, calls: h.calls, sessions: h.sessions, move: movePercent(h.averageMovePct!) }),
     );
   if (plans.calls > 0)
     parts.push(
       plans.hits === null
-        ? t('{count} plan noté', { count: plans.calls })
-        : t('plans sur {calls} : objectif d’abord {target}, stop d’abord {stop}, ni l’un ni l’autre {neither}', { calls: plans.calls, ...plans.hits }),
+        ? t('{count} plans scored', { count: plans.calls })
+        : t('plans out of {calls}: target first {target}, stop first {stop}, neither {neither}', { calls: plans.calls, ...plans.hits }),
     );
   if (parts.length === 0) return null;
   const few = horizons.some((h) => h.calls > 0 && h.right === null) || (plans.calls > 0 && plans.hits === null);
-  return `${t('Bilan de Hermes : {record}', { record: parts.join(' · ') })}${few ? ` (${t('aucun taux sous {min} appels', { min: minCalls })})` : ''}`;
+  return `${t('Hermes’ record: {record}', { record: parts.join(' · ') })}${few ? ` (${t('no rate under {min} calls', { min: minCalls })})` : ''}`;
 }
 
 // Hermes' mark, the caduceus: the herald's winged staff, two serpents about it. His bubble's sign, the head of his
@@ -72,18 +72,18 @@ export const Caduceus = ({ size }: { size: number }) => (
 // (`hermes-bubble`), its glow wider once pointed at or while his window is open. His mark breathes while he is on the
 // chart; the answers come in while the window was closed are counted on it. A click opens or closes the window.
 export function HermesBubble({ open, pending, unread, onToggle, ref }: { open: boolean; pending: boolean; unread: number; onToggle: () => void; ref?: Ref<HTMLButtonElement> }) {
-  const status = pending ? t('Hermes analyse le graphique…') : unread > 0 ? t('{count} réponse de Hermes à lire', { count: unread }) : null;
+  const status = pending ? 'Hermes is analysing the chart…' : unread > 0 ? t('{count} answers from Hermes to read', { count: unread }) : null;
   return (
     <button
       ref={ref}
       type="button"
       aria-expanded={open}
-      title={status ?? t('Demander à Hermes')}
+      title={status ?? 'Ask Hermes'}
       onClick={onToggle}
       className="hermes-bubble fixed right-4 bottom-4 z-40 grid size-12 place-items-center rounded-full border hover:-translate-y-px motion-reduce:transition-none"
     >
       <span className="sr-only">
-        {t('Demander à Hermes')}
+        Ask Hermes
         {status && `, ${status}`}
       </span>
       <span aria-hidden="true" className={`hermes-bubble-mark ${pending ? 'motion-safe:animate-pulse' : ''}`}>
@@ -108,18 +108,18 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
       role="status"
       className={`fixed top-14 max-desk:top-[calc(env(safe-area-inset-top,0px)+8px)] left-1/2 z-50 flex w-[min(640px,calc(100vw-32px))] -translate-x-1/2 items-center gap-2 rounded-window border bg-panel py-2 pr-1.5 pl-3 text-ink shadow-dialog ${failed ? 'border-critical' : 'border-hermes/60'}`}
     >
-      <button type="button" onClick={onOpen} aria-label={t('Ouvrir l’analyse de {symbol} sur le graphique', { symbol: analysis.symbol })} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left hover:bg-raised">
+      <button type="button" onClick={onOpen} aria-label={t('Open the analysis of {symbol} on the chart', { symbol: analysis.symbol })} className="flex min-w-0 flex-1 items-center gap-3 rounded-control text-left hover:bg-raised">
         <span className={`shrink-0 ${failed ? 'text-critical-ink' : 'text-hermes'}`}>{failed ? <WarningIcon size={16} /> : <Caduceus size={18} />}</span>
         <span className="grid min-w-0">
           <span className="font-bold">
             {failed
-              ? t('Pas de réponse de Hermes sur {symbol}', { symbol: analysis.symbol })
-              : t('Analyse de {symbol} en {period} : {bias}', { symbol: analysis.symbol, period: periodTitle(analysis.period), bias: analysis.bias ? BIAS_LABEL[analysis.bias] : t('sans biais') })}
+              ? t('No answer from Hermes on {symbol}', { symbol: analysis.symbol })
+              : t('Analysis of {symbol} on {period}: {bias}', { symbol: analysis.symbol, period: periodTitle(analysis.period), bias: analysis.bias ? BIAS_LABEL[analysis.bias] : 'no bias' })}
           </span>
           <span className="truncate text-2xs text-ink-2">{failed ? analysis.answer : verdictOf(analysis.answer)}</span>
         </span>
       </button>
-      <button type="button" onClick={onClose} aria-label={t('Fermer le bandeau')} className="grid size-7 shrink-0 place-items-center rounded-control text-muted hover:text-ink">
+      <button type="button" onClick={onClose} aria-label="Close the banner" className="grid size-7 shrink-0 place-items-center rounded-control text-muted hover:text-ink">
         <Cross />
       </button>
     </div>
@@ -141,13 +141,13 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
   const size = WINDOW_SIZE[large ? 'large' : 'normal'];
   if (usePhone()) {
     return (
-      <section aria-label={t('Hermes')} className={`col-start-1 row-start-2 min-h-0 min-w-0 flex-col bg-panel ${open ? 'flex' : 'hidden'}`}>
+      <section aria-label="Hermes" className={`col-start-1 row-start-2 min-h-0 min-w-0 flex-col bg-panel ${open ? 'flex' : 'hidden'}`}>
         {children}
       </section>
     );
   }
   return (
-    <Dialog open={open} modal={false} keepMounted movable label={t('Hermes')} onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[76px]! left-auto! z-40 mx-0! ${size.width}`}>
+    <Dialog open={open} modal={false} keepMounted movable label="Hermes" onClose={onClose} className={`hermes-window top-auto! right-4! bottom-[76px]! left-auto! z-40 mx-0! ${size.width}`}>
       <div
         onKeyDown={(event) => {
           if (event.key !== 'Escape') return;
@@ -160,14 +160,14 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
         <div data-handle className="flex shrink-0 items-center justify-between border-b border-rule py-1 pr-1.5 pl-3">
           <h2 className="flex items-center gap-2 text-2xs text-hermes">
             <Caduceus size={14} />
-            {t('Hermes')}
+            Hermes
           </h2>
           <div className="flex items-center">
             <button
               type="button"
               aria-pressed={large}
-              aria-label={large ? t('Réduire la fenêtre de Hermes') : t('Agrandir la fenêtre de Hermes')}
-              title={large ? t('Réduire la fenêtre de Hermes') : t('Agrandir la fenêtre de Hermes')}
+              aria-label={large ? 'Shrink Hermes’ window' : 'Enlarge Hermes’ window'}
+              title={large ? 'Shrink Hermes’ window' : 'Enlarge Hermes’ window'}
               onClick={() => setLarge(!large)}
               className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink"
             >
@@ -175,7 +175,7 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
                 {large ? <path d="M1.5 12.5l4-4M5.5 12V8.5H2M12.5 1.5l-4 4M8.5 2v3.5H12" /> : <path d="M8.5 1.5h4v4M12.5 1.5l-4 4M5.5 12.5h-4v-4M1.5 12.5l4-4" />}
               </svg>
             </button>
-            <button type="button" aria-label={t('Fermer la fenêtre de Hermes')} onClick={onClose} className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink">
+            <button type="button" aria-label="Close Hermes’ window" onClick={onClose} className="touch grid size-7 place-items-center rounded-control text-muted hover:text-ink">
               <Cross />
             </button>
           </div>
@@ -189,8 +189,8 @@ export function HermesWindow({ open, onClose, children }: { open: boolean; onClo
 // What showing an analysis puts on the chart, and whether its drawings are there now.
 const showsWhat = ({ chosenIndicators, drawingIds }: ChartAnalysis, onChart: boolean) => {
   const parts = [
-    chosenIndicators.length > 0 ? t('{names} à la place des indicateurs', { names: chosenIndicators.map((i) => i.name).join(', ') }) : null,
-    drawingIds.length > 0 ? (onChart ? t('{count} tracé affiché', { count: drawingIds.length }) : t('{count} tracé masqué', { count: drawingIds.length })) : null,
+    chosenIndicators.length > 0 ? t('{names} in place of the indicators', { names: chosenIndicators.map((i) => i.name).join(', ') }) : null,
+    drawingIds.length > 0 ? (onChart ? t('{count} drawings shown', { count: drawingIds.length }) : t('{count} drawings hidden', { count: drawingIds.length })) : null,
   ];
   return parts.filter(Boolean).join(', ');
 };
@@ -239,9 +239,9 @@ function AnalysisChoice({ menu, name, hint, picked, locked = false, onPick }: { 
 const SLOW_AFTER_MIN = 8;
 const waitedFor = (ms: number) => {
   const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return t('Hermes analyse le graphique…');
-  if (minutes < SLOW_AFTER_MIN) return t('Hermes analyse le graphique depuis {count} minute…', { count: minutes });
-  return t('Hermes analyse depuis {count} minute : plus long que d’habitude. Annule et relance si rien ne vient.', { count: minutes });
+  if (minutes < 1) return 'Hermes is analysing the chart…';
+  if (minutes < SLOW_AFTER_MIN) return t('Hermes has been on the chart for {count} minutes…', { count: minutes });
+  return t('Hermes has been at it for {count} minutes: longer than usual. Cancel and ask again if nothing comes.', { count: minutes });
 };
 
 // Hermes' notes about the stock on the chart (a conversation at the desk on it, its line of the weekly dossier), folded
@@ -251,7 +251,7 @@ function StockNotes({ symbol }: { symbol: string }) {
   if (notes.length === 0) return null;
   return (
     <details className="border-b border-rule px-3 py-1.5 text-2xs">
-      <summary className="cursor-pointer text-ink-2 hover:text-ink">{t('Notes de Hermes sur {symbol} ({count})', { symbol, count: notes.length })}</summary>
+      <summary className="cursor-pointer text-ink-2 hover:text-ink">{t('Hermes’ notes on {symbol} ({count})', { symbol, count: notes.length })}</summary>
       <ol className="mt-2 grid max-h-56 gap-4 overflow-y-auto pb-2">
         {notes.map((note) => (
           <NoteEntry key={note.id} note={note} />
@@ -276,13 +276,13 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
   const [kind, setKind] = useState<AnalysisKind>('chat');
   // Unknown yet, taken as given: the engine refuses the analysis anyway without the key.
   const fundamentalsReady = useDataSources()?.fundamentals.configured ?? true;
-  const KIND_NAME: Record<AnalysisKind, string> = { chat: t('Message'), standard: t('Analyse standard'), elliott: t('Analyse Elliott'), fundamental: t('Analyse fondamentale') };
+  const KIND_NAME: Record<AnalysisKind, string> = { chat: 'Message', standard: 'Standard analysis', elliott: 'Elliott analysis', fundamental: 'Fundamental analysis' };
   const [clearing, setClearing] = useState(false);
   // A message, or one of the framed analyses with the text typed as its focus.
   const launch = (what: AnalysisKind, extra: string) => {
     if (what === 'chat' || what === 'standard') onAsk(extra, what);
-    else if (what === 'elliott') onAsk(`${t('Analyse Elliott complète : comptage des vagues au complet, les indicateurs du gabarit Elliott Wave, les deux scénarios haussier et baissier en jeux de tracés.')}${extra ? ` ${extra}` : ''}`, 'elliott');
-    else onAsk(`${t('Analyse fondamentale complète : valorisation, croissance, rentabilité, résultats et risques, avec les indicateurs du modèle Fonda.')}${extra ? ` ${extra}` : ''}`, 'fundamental');
+    else if (what === 'elliott') onAsk(`Full Elliott analysis: the whole wave count, the Elliott Wave template’s indicators, the two bullish and bearish scenarios as drawing sets.${extra ? ` ${extra}` : ''}`, 'elliott');
+    else onAsk(`Full fundamental analysis: valuation, growth, profitability, results and risks, with the Fonda template’s indicators.${extra ? ` ${extra}` : ''}`, 'fundamental');
   };
   const analysisMenu = `${useId()}-analysis`;
   const thread = useRef<HTMLDivElement>(null);
@@ -308,18 +308,18 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
     return () => cancelAnimationFrame(frame);
   }, [hidden]);
   const recordRead = recordText && (
-    <p className="text-2xs text-muted" title={t('Les analyses en journalier et au-delà. Un biais est juste quand le cours est allé dans son sens ; un plan se juge au premier niveau touché en 20 séances.')}>
+    <p className="text-2xs text-muted" title="Analyses on daily charts and longer. A bias is right when the price went its way; a plan is judged on the first level hit within 20 sessions.">
       {recordText}
     </p>
   );
   // What goes with the next question.
   const context = (
     <span className="text-2xs text-muted">
-      {t('{symbol}, {period}, {indicators} et la plage affichée, {context}', {
+      {t('{symbol}, {period}, {indicators} and the visible range, {context}', {
         symbol,
         period: periodTitle(period),
-        indicators: t('{count} indicateur', { count: shownIndicators }),
-        context: exchanges > 0 ? t('avec {count} échange précédent', { count: exchanges }) : t('conversation neuve'),
+        indicators: t('{count} indicators', { count: shownIndicators }),
+        context: exchanges > 0 ? t('with the {count} previous exchanges', { count: exchanges }) : 'new conversation',
       })}
     </span>
   );
@@ -329,7 +329,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
         <div className="flex min-h-9 flex-wrap items-center gap-2 border-b border-rule px-3 py-1.5 text-2xs text-ink-2">
           {clearing ? (
             <>
-              <span>{t('Effacer la conversation sur {symbol} et les tracés de Hermes ? Les tiens restent.', { symbol })}</span>
+              <span>{t('Clear the conversation on {symbol} and Hermes’ drawings? Yours stay.', { symbol })}</span>
               <button
                 type="button"
                 onClick={() => {
@@ -338,16 +338,16 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                 }}
                 className="btn btn-secondary btn-sm"
               >
-                {t('Effacer')}
+                Clear
               </button>
               <button type="button" onClick={() => setClearing(false)} className="btn btn-secondary btn-sm">
-                {t('Garder')}
+                Keep
               </button>
             </>
           ) : (
             <>
               <button type="button" onClick={() => setClearing(true)} className="touch ml-auto hover:text-ink">
-                {t('Effacer la conversation')}
+                Clear the conversation
               </button>
             </>
           )}
@@ -356,7 +356,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
       {/* Mounted with the window: the notes read again each time it opens. */}
       {!hidden && <StockNotes symbol={symbol} />}
       {/* Laid out from its foot: what loads after (the notes above, the record under the question) takes its room from the
-          top, and the end of the answer, « Faire un plan » with it, stays in view. */}
+          top, and the end of the answer, "Make a plan" with it, stays in view. */}
       <div ref={thread} className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
       {/* On a phone they go with the conversation: the foot is the thumb's. */}
       {phone && (
@@ -365,23 +365,23 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           {context}
         </div>
       )}
-      <ol aria-label={t('Analyses de {symbol}', { symbol })} className="shrink-0 grow">
+      <ol aria-label={t('Analyses of {symbol}', { symbol })} className="shrink-0 grow">
         {list?.length === 0 && (
           <li className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-2xs text-muted">
             <span className="text-hermes/60">
               <Caduceus size={40} />
             </span>
-            {t('Pas encore d’analyse de {symbol}. Pose une question, ou choisis une analyse.', { symbol })}
+            {t('No analysis of {symbol} yet. Ask a question, or pick an analysis.', { symbol })}
             {/* The empty window as an invitation: the analyses one click away. */}
             <span className="flex flex-wrap justify-center gap-2">
               <button type="button" disabled={asking} onClick={() => launch('standard', '')} className="btn btn-secondary btn-sm">
-                {t('Analyse standard')}
+                Standard analysis
               </button>
               <button type="button" disabled={asking} onClick={() => launch('elliott', '')} className="btn btn-secondary btn-sm">
-                {t('Analyse Elliott')}
+                Elliott analysis
               </button>
               <button type="button" disabled={asking} onClick={() => (fundamentalsReady ? launch('fundamental', '') : openSettings(DATA_SETTINGS_BLOCK))} className="btn btn-secondary btn-sm">
-                {t('Analyse fondamentale')}
+                Fundamental analysis
               </button>
             </span>
           </li>
@@ -399,28 +399,28 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                   <span
                     key={sessions}
                     className={`tabular-nums ${move > 0 ? 'text-good-ink' : 'text-critical-ink'}`}
-                    title={t('Variation du cours {sessions} séances après l’analyse, positive s’il a suivi le biais', { sessions })}
+                    title={t('Price change {sessions} sessions after the analysis, positive if it followed the bias', { sessions })}
                   >
-                    {movePercent(move)} · {t('{sessions} séances', { sessions })}
+                    {movePercent(move)} · {t('{sessions} sessions', { sessions })}
                   </span>
                 );
               })}
               {analysis.outcome.planHit && (
-                <span className={PLAN_HIT_CLASS[analysis.outcome.planHit]} title={t('Premier niveau du plan touché en 20 séances ; un jour qui touche les deux compte pour le stop')}>
+                <span className={PLAN_HIT_CLASS[analysis.outcome.planHit]} title="First plan level hit within 20 sessions; a day that hits both counts as the stop">
                   {PLAN_HIT_LABEL[analysis.outcome.planHit]}
                 </span>
               )}
               <button
                 type="button"
-                aria-label={t('Supprimer l’analyse et ses tracés')}
-                title={t('Supprimer l’analyse et ses tracés')}
+                aria-label="Delete the analysis and its drawings"
+                title="Delete the analysis and its drawings"
                 onClick={() => onRemove(analysis)}
                 className="touch ml-auto grid size-6 place-items-center rounded-control hover:bg-raised hover:text-ink"
               >
                 <Cross />
               </button>
             </div>
-            <p className="justify-self-end rounded-control bg-raised px-2.5 py-1.5 text-ink">{analysis.question || t('Analyse complète du graphique')}</p>
+            <p className="justify-self-end rounded-control bg-raised px-2.5 py-1.5 text-ink">{analysis.question || 'Full chart analysis'}</p>
             {analysis.status === 'pending' ? (
               <div role="status" className="flex items-center gap-2 text-ink-2">
                 {/* Hermes on his way: his mark breathes, still when the system asks for less motion. */}
@@ -430,7 +430,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                 <span className="min-w-0 flex-1">{waitedFor(now - analysis.requestedAt)}</span>
                 {/* Cancelled in the desk: Hermes is refused when it comes to write, and stops there. */}
                 <button type="button" onClick={() => onRemove(analysis)} className="btn btn-secondary btn-sm shrink-0">
-                  {t('Annuler')}
+                  Cancel
                 </button>
               </div>
             ) : analysis.status === 'failed' ? (
@@ -443,7 +443,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               <div className="grid gap-1.5">
                 <div className="flex items-center gap-1.5 text-2xs text-hermes">
                   <Caduceus size={12} />
-                  {t('Hermes')}
+                  Hermes
                 </div>
                 <div className="border-l-2 border-hermes/40 pl-2.5">
                   <Markdown text={analysis.answer ?? ''} />
@@ -453,7 +453,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
             {analysis.status === 'done' && (analysis.chosenIndicators.length > 0 || analysis.drawingIds.length > 0) && (
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => onShow(analysis)} className="btn btn-secondary btn-sm">
-                  {t('Afficher sur le graphique')}
+                  Show on the chart
                 </button>
                 <span className="text-2xs text-muted">{showsWhat(analysis, analysis.id === shownId)}</span>
               </div>
@@ -461,10 +461,10 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
             {analysis.status === 'done' && analysis.plan && analysis.bias !== 'neutre' && (
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => onPlan(analysis)} className="btn btn-primary btn-sm">
-                  {t('Faire un plan')}
+                  Make a plan
                 </button>
                 <span className="text-2xs text-muted">
-                  {t('Entrée {entry}, stop {stop}, objectif {target}', { entry: formatQuote(analysis.plan.entry), stop: formatQuote(analysis.plan.stop), target: formatQuote(analysis.plan.target) })}
+                  {t('Entry {entry}, stop {stop}, target {target}', { entry: formatQuote(analysis.plan.entry), stop: formatQuote(analysis.plan.stop), target: formatQuote(analysis.plan.target) })}
                 </span>
               </div>
             )}
@@ -492,7 +492,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
         )}
         <textarea
           ref={field}
-          aria-label={t('Question à Hermes')}
+          aria-label="Question to Hermes"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={(event) => {
@@ -507,7 +507,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           // goes without a text.
           required={kind === 'chat'}
           maxLength={QUESTION_MAX}
-          placeholder={kind === 'chat' ? t('Écris à Hermes…') : t('{kind} : une précision ?', { kind: KIND_NAME[kind] })}
+          placeholder={kind === 'chat' ? 'Write to Hermes…' : t('{kind}: anything to focus on?', { kind: KIND_NAME[kind] })}
           className="field resize-y px-2 py-1.5"
         />
         {!phone && recordRead}
@@ -516,28 +516,28 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           {/* The button is the call to action, primary and the form's only submit (Enter); the menu beside it only
               chooses what it sends. */}
           <div className="flex items-center gap-2 max-desk:w-full max-desk:justify-between">
-            <Menu id={analysisMenu} label={t('Choisir ce que le bouton envoie')} className="btn btn-secondary btn-sm" button={<>{kind === 'chat' ? t('Analyse') : KIND_NAME[kind]} ▾</>}>
-              <div role="menu" aria-label={t('Choisir ce que le bouton envoie')} className="grid">
-                <AnalysisChoice menu={analysisMenu} name={t('Message')} hint={t('Une réponse en quelques lignes')} picked={kind === 'chat'} onPick={() => setKind('chat')} />
+            <Menu id={analysisMenu} label="Choose what the button sends" className="btn btn-secondary btn-sm" button={<>{kind === 'chat' ? 'Analysis' : KIND_NAME[kind]} ▾</>}>
+              <div role="menu" aria-label="Choose what the button sends" className="grid">
+                <AnalysisChoice menu={analysisMenu} name="Message" hint="An answer in a few lines" picked={kind === 'chat'} onPick={() => setKind('chat')} />
                 <AnalysisChoice
                   menu={analysisMenu}
-                  name={t('Analyse standard')}
-                  hint={t('Le graphique à l’écran : structure, niveaux, scénarios')}
+                  name="Standard analysis"
+                  hint="The chart on screen: structure, levels, scenarios"
                   picked={kind === 'standard'}
                   onPick={() => setKind('standard')}
                 />
                 <AnalysisChoice
                   menu={analysisMenu}
-                  name={t('Analyse Elliott')}
-                  hint={t('Comptage des vagues, deux scénarios tracés')}
+                  name="Elliott analysis"
+                  hint="Wave count, two scenarios drawn"
                   picked={kind === 'elliott'}
                   onPick={() => setKind('elliott')}
                 />
                 {/* Without Eulerpool's key, still in the menu: it says what it needs and leads to where it is given. */}
                 <AnalysisChoice
                   menu={analysisMenu}
-                  name={t('Analyse fondamentale')}
-                  hint={fundamentalsReady ? t('Valorisation, croissance, marges, risques') : t('Demande la clé gratuite d’Eulerpool : Réglages › Données')}
+                  name="Fundamental analysis"
+                  hint={fundamentalsReady ? 'Valuation, growth, margins, risks' : 'Needs the free Eulerpool key: Settings › Data'}
                   picked={kind === 'fundamental'}
                   locked={!fundamentalsReady}
                   onPick={() => (fundamentalsReady ? setKind('fundamental') : openSettings(DATA_SETTINGS_BLOCK))}
@@ -545,7 +545,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               </div>
             </Menu>
             <button type="submit" disabled={asking} className="btn btn-primary btn-sm">
-              {asking ? t('Envoi…') : kind === 'chat' ? t('Envoyer') : t('Lancer l’analyse')}
+              {asking ? 'Sending…' : kind === 'chat' ? 'Send' : 'Launch the analysis'}
             </button>
           </div>
           {voice}

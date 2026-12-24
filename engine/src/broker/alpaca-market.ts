@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
-import { msg, t, translated } from '../../../shared/i18n.ts';
+import { t } from '../../../shared/text.ts';
 import type { Bar, ChartSession, Instrument, MarketFeed, Period, Preset, Quote, QuoteSession, ScanCode, ScanMarket, ScanRow, SymbolMatch, WatchItem } from '../../../shared/schemas.ts';
 import { addDays, deskTimeZone, MINUTE_MS, pad, zonedParts, zonedTime } from '../../../shared/time.ts';
 import { foldedPage, foldOf, onFoldedBar, type MarketDay } from './folded-bars.ts';
@@ -75,13 +75,13 @@ const isServed = (period: Period): period is keyof typeof TIMEFRAME => period in
 const NYSE_DAY: MarketDay = { zone: ZONE, open: OPEN_MINUTE };
 const STEP_MINUTES: Partial<Record<Period, number>> = { '1m': 1, '2m': 2, '3m': 3, '5m': 5, '10m': 10, '15m': 15, '30m': 30, '1h': 60, '2h': 120, '3h': 180, '4h': 240 };
 
-const PROBLEMS = translated<Record<number, string>>({
-  402: msg('Clés Alpaca refusées : vérifie-les dans Réglages › Données.'),
-  405: msg('Alpaca ne suit que 30 valeurs en continu : les autres sont mises à jour chaque minute.'),
-  406: msg('Une autre application utilise déjà ces clés Alpaca, qui n’ouvrent qu’un flux de cotations. Ferme-la.'),
-  409: msg('Ces clés Alpaca ne donnent pas accès aux cotations différées (flux SIP).'),
-});
-const NOT_COVERED = msg('Alpaca ne couvre que les actions américaines : aucun prix pour {symbol} dans la Simulation.');
+const PROBLEMS: Record<number, string> = {
+  402: 'Alpaca keys refused: check them in Settings › Data.',
+  405: 'Alpaca streams 30 symbols at most: the others update every minute.',
+  406: 'Another app is already using these Alpaca keys, which open only one quote stream. Close it.',
+  409: 'These Alpaca keys do not give access to delayed quotes (SIP feed).',
+};
+const NOT_COVERED = 'Alpaca covers US stocks only: no price for {symbol} in the Simulation.';
 
 const RawBar = z.object({ t: z.string(), o: z.number(), h: z.number(), l: z.number(), c: z.number(), v: z.number() });
 type RawBar = z.infer<typeof RawBar>;
@@ -115,21 +115,21 @@ async function getJson(keys: AlpacaKeys, path: string, params: Record<string, st
   const response = await fetcher(url, { headers: { 'APCA-API-KEY-ID': keys.key, 'APCA-API-SECRET-KEY': keys.secret }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   if (!response.ok) {
     const said = await response.text().catch(() => '');
-    throw new Error(t('Alpaca a répondu {status} : {message}', { status: response.status, message: said.slice(0, 200).trim() }));
+    throw new Error(t('Alpaca answered {status}: {message}', { status: response.status, message: said.slice(0, 200).trim() }));
   }
   return response.json();
 }
 
-const KEYS_REFUSED = msg('Alpaca refuse ces clés : vérifie l’identifiant (Key ID) et la clé secrète.');
+const KEYS_REFUSED = 'Alpaca refuses these keys: check the Key ID and the Secret Key.';
 
 // Keys tried before the desk keeps them: one snapshot of the market data, read-only.
 export async function checkAlpacaKeys(keys: AlpacaKeys, fetcher: Fetch = fetch): Promise<void> {
   const url = new URL('/v2/stocks/snapshots?symbols=SPY&feed=delayed_sip', DATA_URL);
   const response = await fetcher(url, { headers: { 'APCA-API-KEY-ID': keys.key, 'APCA-API-SECRET-KEY': keys.secret }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }).catch((failure: unknown) => {
-    throw new Error(t('Alpaca injoignable, clés non vérifiées : {error}', { error: messageOf(failure) }));
+    throw new Error(t('Alpaca unreachable, keys not checked: {error}', { error: messageOf(failure) }));
   });
-  if (response.status === 401 || response.status === 403) throw new Error(t(KEYS_REFUSED));
-  if (!response.ok) throw new Error(t('Alpaca a répondu {status} : clés non vérifiées, réessaie.', { status: response.status }));
+  if (response.status === 401 || response.status === 403) throw new Error(KEYS_REFUSED);
+  if (!response.ok) throw new Error(t('Alpaca answered {status}: keys not checked, try again.', { status: response.status }));
 }
 
 // The New York calendar day of an instant, stamped at its midnight UTC: a daily bar's time, as IBKR's and the lab's.
@@ -155,7 +155,7 @@ export function sessionOf(at: number): QuoteSession {
   const { minute, close } = nyClock(at);
   return close === null || minute >= close ? 'post' : minute < OPEN_MINUTE ? 'pre' : 'regular';
 }
-// The US market now and its next sessions, for Hermes: with no calendar given, a model made one up (« closed today » on an
+// The US market now and its next sessions, for Hermes: with no calendar given, a model made one up ("closed today" on an
 // open 24 Dec., 2026). Written in the desk's zone, the day named: he quotes them as they are.
 const SESSIONS_AHEAD = 4;
 export function usMarket(at: number) {
@@ -341,10 +341,10 @@ export function createAlpacaStream({ key, secret, log, connect = (url) => new We
       backoff = RECONNECT_MS.min;
       subscribed = [];
       sync();
-      log('flux de cotations ouvert');
+      log('quote stream open');
       onState(reconnected);
     } else if (T === 'error') {
-      problem = (code !== undefined && PROBLEMS[code]) || `Alpaca : ${said ?? 'erreur inconnue'}`;
+      problem = (code !== undefined && PROBLEMS[code]) || `Alpaca: ${said ?? 'unknown error'}`;
       log(`${problem} (code ${code ?? '?'})`);
       onState(false);
     }
@@ -359,13 +359,13 @@ export function createAlpacaStream({ key, secret, log, connect = (url) => new We
         const parsed: unknown = JSON.parse(String(event.data));
         for (const message of Array.isArray(parsed) ? parsed : [parsed]) receive(message);
       } catch (failure) {
-        log(`message d'Alpaca illisible : ${messageOf(failure)}`);
+        log(`Alpaca message unreadable: ${messageOf(failure)}`);
       }
     };
     ws.onclose = () => {
       if (socket !== ws) return;
       socket = null;
-      if (authenticated) log('flux de cotations coupé, reconnexion');
+      if (authenticated) log('quote stream cut, reconnecting');
       authenticated = false;
       subscribed = [];
       onState(false);
@@ -475,7 +475,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     onMinute,
     // Back after a cut: the live bars read again from REST, the minutes missed meanwhile with them.
     onState: (reconnected) => {
-      if (reconnected) for (const entry of series.values()) void seed(entry).catch((failure: unknown) => log(`bougie en direct de ${entry.symbol} non relue : ${messageOf(failure)}`));
+      if (reconnected) for (const entry of series.values()) void seed(entry).catch((failure: unknown) => log(`live candle of ${entry.symbol} not read again: ${messageOf(failure)}`));
       tellState();
     },
   });
@@ -538,7 +538,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
       },
       (failure: unknown) => {
         pollProblem = messageOf(failure);
-        log(`cotations non relues : ${pollProblem}`);
+        log(`quotes not read again: ${pollProblem}`);
         tellState();
       },
     );
@@ -577,7 +577,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
           if (usTicker(item.symbol, item.currency)) unresolved.set(item.symbol, item);
         }
         pollProblem = messageOf(failure);
-        log(`cotations non lues : ${pollProblem}`);
+        log(`quotes not read: ${pollProblem}`);
         tellState();
       }
     },
@@ -590,7 +590,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
       unresolved.delete(symbol);
       resubscribe();
     },
-    // A ticker typed, whole: Alpaca's market data has no search by name. Listed on « SMART », IBKR's routing, for the
+    // A ticker typed, whole: Alpaca's market data has no search by name. Listed on "SMART", IBKR's routing, for the
     // other accounts to find it by its symbol and currency.
     async search(query: string, known: readonly SymbolMatch[]): Promise<SymbolMatch[]> {
       const wanted = query.trim().toUpperCase();
@@ -626,7 +626,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
         const fresh: Series = { symbol, period, session, bar: null, from: Number.POSITIVE_INFINITY, listeners: new Set(), dirty: false };
         entry = fresh;
         series.set(id, fresh);
-        if (priced(symbol)) void seed(fresh).catch((failure: unknown) => log(`bougie en direct de ${symbol} non lue : ${messageOf(failure)}`));
+        if (priced(symbol)) void seed(fresh).catch((failure: unknown) => log(`live candle of ${symbol} not read: ${messageOf(failure)}`));
       }
       const kept = entry;
       kept.listeners.add(listener);

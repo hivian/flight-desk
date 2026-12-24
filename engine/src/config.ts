@@ -18,7 +18,7 @@ const address = (fallback: string) =>
       .transform((value, context) => {
         const [, host, at] = /^(.+):(\d+)$/.exec(value.trim()) ?? [];
         if (host && Number(at) >= 1 && Number(at) <= MAX_PORT) return { host, port: Number(at) };
-        context.addIssue({ code: 'custom', message: `hôte:port attendu, reçu « ${value} »` });
+        context.addIssue({ code: 'custom', message: `expected host:port, got "${value}"` });
         return z.NEVER;
       }),
   );
@@ -61,7 +61,7 @@ const EngineEnv = z.object({
   ALPACA_MARKET_URL: z.preprocess(unsetWhenEmpty, z.url().optional()),
   // Eulerpool's key, for the chart's fundamentals; without it the three indicators draw nothing.
   EULERPOOL_API_KEY: z.preprocess(unsetWhenEmpty, z.string().optional()),
-  // The spoken conversation with Hermes (Cmd+E): the house's speech servers (Wyoming, host:port) and Hermes' desk
+  // The spoken conversation with Hermes (Cmd+E): the two speech servers (Wyoming, host:port) and Hermes' desk
   // profile (Sonnet), with the key of its OpenAI-format API (HERMES_API_KEY of hermes/.env); without the key the voice is off.
   VOICE_STT: address('127.0.0.1:10300'),
   VOICE_TTS: address('127.0.0.1:10200'),
@@ -83,7 +83,7 @@ const EngineEnv = z.object({
 
 export function readEngineConfig(env: Record<string, string | undefined>) {
   const parsed = EngineEnv.safeParse(env);
-  if (!parsed.success) throw new Error(`Configuration invalide : ${z.prettifyError(parsed.error)}`);
+  if (!parsed.success) throw new Error(`Invalid configuration: ${z.prettifyError(parsed.error)}`);
   const e = parsed.data;
   return {
     host: e.ENGINE_HOST,
@@ -104,12 +104,11 @@ export function readEngineConfig(env: Record<string, string | undefined>) {
     // The live gateway's window; its password made by the desk when Docker Compose runs it all.
     gatewayScreen: { host: e.IBKR_LIVE_HOST ?? e.IBKR_HOST, port: e.IBKR_VNC_PORT, passwordFile: e.IBKR_VNC_PASSWORD_FILE ?? (e.DESK_SECRETS_DIR ? join(e.DESK_SECRETS_DIR, 'vnc_password') : null) },
     liveContainer: e.IBKR_LIVE_CONTAINER,
-    // Read once, into the Réglages view, when the desk has no alert route yet; the view holds it from then on.
+    // Read once, into the Settings view, when the desk has no alert route yet; the view holds it from then on.
     alpaca: e.ALPACA_API_KEY_ID && e.ALPACA_API_SECRET_KEY ? { key: e.ALPACA_API_KEY_ID, secret: e.ALPACA_API_SECRET_KEY } : null,
     alpacaMarketUrl: e.ALPACA_MARKET_URL ?? null,
     eulerpoolKey: e.EULERPOOL_API_KEY ?? null,
     alertRouteToImport: e.HERMES_WEBHOOK_URL && e.HERMES_WEBHOOK_SECRET ? { url: e.HERMES_WEBHOOK_URL, secret: e.HERMES_WEBHOOK_SECRET } : null,
-    // Charles: an English voice of Pocket TTS's catalogue, speaking French; the one Home Assistant's assistant uses.
     voice: { stt: e.VOICE_STT, tts: e.VOICE_TTS, hermes: e.HERMES_API_KEY ? { url: e.VOICE_HERMES_URL.replace(/\/$/, ''), key: e.HERMES_API_KEY } : null, voice: e.VOICE_NAME },
     voiceHermesUrl: e.VOICE_HERMES_URL.replace(/\/$/, ''),
     dockerUrl: e.DESK_DOCKER_URL ?? null,

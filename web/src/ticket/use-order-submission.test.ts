@@ -7,16 +7,16 @@ const request = { clientOrderId: '7c9e6679-7425-40de-944b-e07fc1f90ae7' } as Ord
 
 describe('failureStatus', () => {
   it('treats a 4xx as a known refusal, so the next send may use a new key', () => {
-    expect(failureStatus(new ApiError(409, { error: 'Limite enfreinte' }), request)).toEqual({
+    expect(failureStatus(new ApiError(409, { error: 'Limit broken' }), request)).toEqual({
       kind: 'rejected',
-      message: 'Limite enfreinte',
+      message: 'Limit broken',
     });
   });
 
   it('keeps the exact request when the outcome is unknown', () => {
-    expect(failureStatus(new ApiError(502, { error: "Le courtier n'a pas confirmé" }), request)).toEqual({
+    expect(failureStatus(new ApiError(502, { error: "The broker did not confirm" }), request)).toEqual({
       kind: 'unknown',
-      message: "Le courtier n'a pas confirmé",
+      message: "The broker did not confirm",
       request,
     });
     expect(failureStatus(new TypeError('Failed to fetch'), request)).toMatchObject({ kind: 'unknown', request });
