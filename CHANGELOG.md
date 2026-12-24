@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.6.2](https://github.com/hivian/flight-desk/compare/v0.6.1...v0.6.2) (2026-12-24)
+
+
+### Features
+
+* chart any interval, not only the desk's ([#156](https://github.com/hivian/flight-desk/issues/156)) ([b524c56](https://github.com/hivian/flight-desk/commit/b524c565d612eb9c00e3e730e6d409a98c7888dd))
+* clearer texts across the desk ([#174](https://github.com/hivian/flight-desk/issues/174)) ([95c655e](https://github.com/hivian/flight-desk/commit/95c655e98723aa7b0b8a427f91d6690a37e7ba2b))
+* **hermes:** draw on the chart what an answer names ([#163](https://github.com/hivian/flight-desk/issues/163)) ([cef29cc](https://github.com/hivian/flight-desk/commit/cef29cc0beac300cba220a24ab49380dc80ad703))
+* **hermes:** give each analysis the instructions it needs, read as a view to test ([#157](https://github.com/hivian/flight-desk/issues/157)) ([9a0d8ca](https://github.com/hivian/flight-desk/commit/9a0d8ca3ca15352005d5b95d3fd2cd1c89527a2d))
+* **hermes:** object from the trader's own record, and answer typed messages as spoken ones ([#155](https://github.com/hivian/flight-desk/issues/155)) ([8053e3f](https://github.com/hivian/flight-desk/commit/8053e3f9d1a52db5d102c053cb740b04af75985e))
+* **hermes:** run on the model provider of your choice ([#170](https://github.com/hivian/flight-desk/issues/170)) ([ded97af](https://github.com/hivian/flight-desk/commit/ded97af4febfc94d368ffa2f4f4d22502e85c8c5))
+* **notifications:** choose what goes to the phone, to Discord and by mail ([#169](https://github.com/hivian/flight-desk/issues/169)) ([939d829](https://github.com/hivian/flight-desk/commit/939d8298b47095adece1cebcb7b828d40874f073))
+* **phone:** next report and earnings in the top bar, settings on every screen ([#164](https://github.com/hivian/flight-desk/issues/164)) ([e4b2a5a](https://github.com/hivian/flight-desk/commit/e4b2a5ad7600bec2570f46e82005a0fecf755e47))
+* **phone:** prepare a stop with its price, its kind and its shares alone ([#165](https://github.com/hivian/flight-desk/issues/165)) ([af82874](https://github.com/hivian/flight-desk/commit/af82874a240418aff044a416651b90fce6e35536))
+* **phone:** say what a stop costs over its send button ([#167](https://github.com/hivian/flight-desk/issues/167)) ([9e3814a](https://github.com/hivian/flight-desk/commit/9e3814aaa9637239d1ba34413f339fcfb97709f5))
+* **web:** ask any timeframe in one small window, and remove your own from the list ([#172](https://github.com/hivian/flight-desk/issues/172)) ([792a729](https://github.com/hivian/flight-desk/commit/792a729347517c3a2a378302bdccb21e6e292b68))
+* **web:** give each indicator one button on the phone, its window does the rest ([#150](https://github.com/hivian/flight-desk/issues/150)) ([e66f8c8](https://github.com/hivian/flight-desk/commit/e66f8c8d7a52eaf270ef6d314eea0fcad5335575))
+* **web:** keep half of a phone for the candles, a double tap for the whole screen ([#152](https://github.com/hivian/flight-desk/issues/152)) ([26b855a](https://github.com/hivian/flight-desk/commit/26b855a11fb845fb5c21d5f77193f07b9c40abc6))
+* **web:** set a trade's risk on a bar, with a warning past 2 % ([#154](https://github.com/hivian/flight-desk/issues/154)) ([d1bcadb](https://github.com/hivian/flight-desk/commit/d1bcadb3cbb35e24dd93deca26d9d64d74be49d6))
+* **web:** set an order on the phone with the chart in view ([#149](https://github.com/hivian/flight-desk/issues/149)) ([99695fd](https://github.com/hivian/flight-desk/commit/99695fdb050ffc17d741d39d26b65bcc44cf749c))
+* **web:** show the day's loss limit as one bar on the phone ([#151](https://github.com/hivian/flight-desk/issues/151)) ([22d96e5](https://github.com/hivian/flight-desk/commit/22d96e59da196eb2e283ba38b2604d0e17d67b03))
+* **web:** size a new order by half a percent of the capital from the start ([#160](https://github.com/hivian/flight-desk/issues/160)) ([7fe6f1c](https://github.com/hivian/flight-desk/commit/7fe6f1c8e71a38b044ba722c9eb9462059b3ea39))
+* **web:** start a new order blank and at the market, seen whole before it leaves ([#153](https://github.com/hivian/flight-desk/issues/153)) ([499a580](https://github.com/hivian/flight-desk/commit/499a580e5f7e23f9193a699b4ebd4d52038f3a84))
+
+
+### Bug fixes
+
+* **account:** ask IBKR for the report once a day, never again on a refused token ([#166](https://github.com/hivian/flight-desk/issues/166)) ([af2d4d0](https://github.com/hivian/flight-desk/commit/af2d4d0dba7b376ed4b6c1d71388ec9a9d0ebe6d))
+* **engine:** close a position whose stop left with its target when the desk is in English ([#146](https://github.com/hivian/flight-desk/issues/146)) ([63a3a46](https://github.com/hivian/flight-desk/commit/63a3a46ba13a124713c48736cde39690f0fb7f31))
+* **hermes:** no reasoning for the voice, as its route says ([#168](https://github.com/hivian/flight-desk/issues/168)) ([70aeaee](https://github.com/hivian/flight-desk/commit/70aeaeeb2f9de0524c0b1bc8c9bbd36b5dab8363))
+* **hermes:** write the daily signal and the reviews in the desk's language ([#175](https://github.com/hivian/flight-desk/issues/175)) ([348f615](https://github.com/hivian/flight-desk/commit/348f615ef5f9b51c40c9c5f965ee2397d6ecd6ad))
+* the development page server hands out only the page's own files ([#141](https://github.com/hivian/flight-desk/issues/141)) ([c8e9108](https://github.com/hivian/flight-desk/commit/c8e9108c8d4056d66b9564929c38055db6b95576))
+* **web:** hold the phone's top bar in place, so iOS 26 no longer blurs it ([#145](https://github.com/hivian/flight-desk/issues/145)) ([08cf526](https://github.com/hivian/flight-desk/commit/08cf5260f54a46dacc5ca6ced01c8fe85205aed0))
+* **web:** keep the desk still behind the phone's order window ([#161](https://github.com/hivian/flight-desk/issues/161)) ([1393ab0](https://github.com/hivian/flight-desk/commit/1393ab05031d5e19d0caee8d56a5b6dc3be73db1))
+* **web:** keep the stock on screen in a saved layout ([#147](https://github.com/hivian/flight-desk/issues/147)) ([7007423](https://github.com/hivian/flight-desk/commit/7007423119cbdbc6252a945d9efc3a8bd0a3dc9c))
+* **web:** let the risk bar follow the hand, by quarter percents, and add a setup from the ticket ([#158](https://github.com/hivian/flight-desk/issues/158)) ([dda6204](https://github.com/hivian/flight-desk/commit/dda620486e436e86da3f2c84a6c127ad0954ad0f))
+* **web:** let the trader see he is heard again after Hermes fails, and read why ([#159](https://github.com/hivian/flight-desk/issues/159)) ([21dd339](https://github.com/hivian/flight-desk/commit/21dd33950d81f55887dd31620364b319b07233ca))
+
 ## [0.6.1](https://github.com/hivian/flight-desk/compare/v0.6.0...v0.6.1) (2026-12-23)
 
 
