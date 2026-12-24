@@ -230,6 +230,8 @@ ensure_profile() {
     in_hermes -c 'f=/opt/data/profiles/$1/SOUL.md; o=$(stat -c %u:%g "$(dirname "$f")"); cat > "$f.next"; mv "$f.next" "$f"; chown "$o" "$f"' sh "$name" < "$soul"
     hermes -p "$name" config unset agent.system_prompt >/dev/null 2>&1 || true
   fi
+  # Its hooks: prompts/hooks, Hermes' own code run at the end of each of the profile's runs.
+  tar -C prompts/hooks -cf - . | in_hermes -c 'd=/opt/data/profiles/$1/hooks; o=$(stat -c %u:%g "$(dirname "$d")"); mkdir -p "$d" && tar -C "$d" --no-same-owner -xf - && { [ "$(id -u)" != 0 ] || chown -R "$o" "$d"; }' sh "$name"
   # The route file's `api_key_env`: the profile answers OpenAI-format chats too, at /p/<name>/v1/chat/completions on the
   # default profile's api_server listener (port 8642, published on the host's loopback alone), which checks the default
   # profile's key: that variable's value in .env, set on the default profile here (its config wins over its own .env).

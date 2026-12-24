@@ -325,7 +325,7 @@ describe('chart analyses', () => {
       req.on('data', (chunk) => (body += chunk));
       req.on('end', () => {
         received.push({ headers: req.headers, body });
-        res.writeHead(req.url === '/down' ? 500 : 202).end();
+        res.writeHead(req.url === '/down' ? 500 : 202).end(JSON.stringify({ status: 'accepted', delivery_id: 'sha256:0a1b' }));
       });
     });
     await new Promise<void>((done) => hermes.listen(0, HOST, done));
@@ -342,6 +342,7 @@ describe('chart analyses', () => {
       const analysis = sent.json<ChartAnalysis>();
       expect(JSON.parse(received[0]!.body).message).toContain(`id ${analysis.id}`);
       expect(received[0]!.headers['x-webhook-signature-v2']).toMatch(/^[0-9a-f]{64}$/);
+      expect(desk.analyses.delivered('sha256:0a1b')).toBe(analysis.id);
 
       target = { ...target, url: `http://${HOST}:${port}/down` };
       expect((await app.inject({ method: 'POST', url: API.analyses, payload: request })).statusCode).toBe(503);

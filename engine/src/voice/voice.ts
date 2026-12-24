@@ -66,30 +66,57 @@ async function hear(stt: WyomingAddress, pcm: Buffer, signal: AbortSignal): Prom
   }
 }
 
+// Why Hermes gave up, in the desk's words: his provider out of credit, the one cause the trader settles himself; else his
+// own words cut short, or his provider's alone when he quotes them (his advice before them is for a terminal).
+const NO_CREDIT = /\b402\b|billing|insufficient (?:credit|balance|quota|funds)|credits? (?:balance|exhaust)/i;
+export const gaveUp = (said: string) => (NO_CREDIT.test(said) ? t('plus de crédit chez ton fournisseur d’IA. Recharge-le, ou change de modèle dans Réglages › Hermes.') : said.split('Provider said:').at(-1)!.trim().slice(0, 300));
+
+type Streamed = { choices?: { delta?: { content?: string }; finish_reason?: string | null }[]; error?: { message?: string } };
 // Hermes' answer as it is written: the content of an OpenAI-format stream; his tool progress, sent as events of their
-// own, carries no content and is skipped.
+// own, carries no content and is skipped. A run that failed ends on `error`, its cause written just before as if he had
+// answered it: each piece waits for the next one, so that this one is thrown and never shown nor said.
 export async function* ask({ url, key }: HermesVoice, messages: readonly ChatMessage[], signal: AbortSignal): AsyncGenerator<string> {
-  const response = await fetch(`${url}/chat/completions`, {
+  const response = await reached(fetch(`${url}/chat/completions`, {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
     // The profile in the URL picks the model; the name sent is not read.
     body: JSON.stringify({ model: 'hermes', stream: true, messages }),
     signal,
-  });
+  }));
   if (!response.ok || !response.body) throw new Error(t('Hermes a répondu {status}.', { status: response.status }));
   const decoder = new TextDecoder();
   let pending = '';
-  for await (const chunk of response.body) {
-    pending += decoder.decode(chunk as Uint8Array, { stream: true });
-    const lines = pending.split('\n');
-    pending = lines.pop()!;
-    for (const line of lines) {
-      if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
-      const content = (JSON.parse(line.slice(5)) as { choices?: { delta?: { content?: string } }[] }).choices?.[0]?.delta?.content;
-      if (content) yield content;
+  let held = '';
+  const body = response.body.getReader();
+  try {
+    for (;;) {
+      const { done, value } = await reached(body.read());
+      if (done) break;
+      pending += decoder.decode(value, { stream: true });
+      const lines = pending.split('\n');
+      pending = lines.pop()!;
+      for (const line of lines) {
+        if (!line.startsWith('data:') || line.includes('[DONE]')) continue;
+        const { choices, error } = JSON.parse(line.slice(5)) as Streamed;
+        if (choices?.[0]?.finish_reason === 'error') throw new Error(gaveUp(NO_CREDIT.test(held) ? held : (error?.message ?? held)));
+        const content = choices?.[0]?.delta?.content;
+        if (!content) continue;
+        if (held) yield held;
+        held = content;
+      }
     }
+  } finally {
+    // The trader talking over him stops the reading midway: Hermes is hung up on, his run ends there.
+    void body.cancel().catch(() => undefined);
   }
+  if (held) yield held;
 }
+
+// Hermes stopped, or stopping midway (his setup restarts him): said as such, not in the network's words.
+const reached = <T>(call: Promise<T>): Promise<T> =>
+  call.catch((failure: unknown) => {
+    throw failure instanceof TypeError ? new Error(t('il est arrêté ou il redémarre. Réessaie dans quelques minutes.')) : failure;
+  });
 
 // The text spoken as it comes: Pocket TTS says each sentence once it is complete. `onAudio` gets the voice's PCM
 // (16 bits, mono) at its rate. Cut short (the trader talking over it, the bar closed), it gives what was sent to be said

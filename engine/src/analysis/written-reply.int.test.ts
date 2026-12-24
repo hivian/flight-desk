@@ -1,5 +1,5 @@
 import Fastify from 'fastify';
-import { createServer, type Server } from 'node:http';
+import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
@@ -18,7 +18,7 @@ afterEach(async () => {
 type Asked = { messages: { role: string; content: string }[] };
 
 // The desk with Hermes' API answering from this machine: `meanwhile` runs while he answers.
-async function deskWith({ words = ['Le support ', 'tient.'], status = 200, meanwhile = () => undefined as void, api = true }: { words?: string[]; status?: number; meanwhile?: () => void; api?: boolean } = {}) {
+async function deskWith({ words = ['Le support ', 'tient.'], status = 200, meanwhile = () => undefined as void, api = true, end = (response) => response.end() }: { words?: string[]; status?: number; meanwhile?: () => void; api?: boolean; end?: (response: ServerResponse) => void } = {}) {
   const asked: Asked[] = [];
   const server: Server = createServer((request, response) => {
     let body = '';
@@ -27,7 +27,8 @@ async function deskWith({ words = ['Le support ', 'tient.'], status = 200, meanw
       asked.push(JSON.parse(body) as Asked);
       meanwhile();
       response.writeHead(status, { 'content-type': 'text/event-stream' });
-      response.end(words.map((content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`).join(''));
+      response.write(words.map((content) => `data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`).join(''));
+      end(response);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -105,6 +106,19 @@ describe('a message typed to Hermes', () => {
     await vi.waitFor(() => expect(gone.asked).toHaveLength(1));
     await vi.waitFor(() => expect(gone.voice.talking()).toBe(false));
     expect(gone.told).toEqual([]);
+  });
+
+  it('says in plain words that the provider is out of credit or that Hermes restarts, never what he wrote instead of an answer', async () => {
+    // As Hermes sends it: the provider's refusal as his answer, then the end of a run that failed.
+    const refusal = 'Billing or credits exhausted: HTTP 402: This request requires more credits.';
+    const broke = await deskWith({ words: [refusal], end: (response) => response.end(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'error' }], error: { message: 'HTTP 402' } })}\n\ndata: [DONE]\n\n`) });
+    await broke.type('Tu es là ?');
+    await vi.waitFor(() => expect(broke.told).toHaveLength(1));
+    expect(broke.told[0]).toMatchObject({ status: 'failed', answer: 'Hermes n’a pas répondu : plus de crédit chez ton fournisseur d’IA. Recharge-le, ou change de modèle dans Réglages › Hermes.' });
+    const cut = await deskWith({ words: ['Le sup'], end: (response) => setTimeout(() => response.destroy(), 20) });
+    await cut.type('Tu es là ?');
+    await vi.waitFor(() => expect(cut.told).toHaveLength(1));
+    expect(cut.told[0]).toMatchObject({ status: 'failed', answer: 'Hermes n’a pas répondu : il est arrêté ou il redémarre. Réessaie dans quelques minutes.' });
   });
 
   it('goes to the analyst as before on a desk without his API', async () => {

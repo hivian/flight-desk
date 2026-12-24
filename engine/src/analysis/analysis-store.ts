@@ -77,7 +77,13 @@ export function createAnalysisStore(db: Db) {
     return row ? analysisOf(row) : null;
   };
 
+  // ponytail: in memory, so a run ending after a restart of the desk is not matched; `stalePending` gives that one up.
+  const deliveries = new Map<string, string>();
+
   return {
+    // Hermes' id for the delivery that asked for an analysis: all he can name once his run on it is over.
+    sent: (id: string, delivery: string | null) => void (delivery && deliveries.set(delivery, id)),
+    delivered: (delivery: string) => deliveries.get(delivery) ?? null,
     // The analyses Hermes has in hand: what it may read is bounded by them.
     pending: (): ChartAnalysis[] => pendingOnes.all().map(analysisOf),
     // Those in hand since before `before`: given up with `fail`, the reason where the answer would be; a late answer

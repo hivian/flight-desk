@@ -29,7 +29,7 @@ export async function askHermes({ analyses, hermes, now, fundamentalsReady = () 
   if (!target) return { error: t(ANALYSIS_ROUTE_MISSING), status: 409 };
   const analysis = analyses.create(request, now());
   try {
-    await hermesNotifier(target, now)({ key: `analysis:${analysis.id}`, message: analysisMessage(analysis) });
+    analyses.sent(analysis.id, await hermesNotifier(target, now)({ key: `analysis:${analysis.id}`, message: analysisMessage(analysis) }));
   } catch (failure) {
     analyses.remove(analysis.id);
     return { error: t('Hermes n’a pas reçu la demande : {error}', { error: failure instanceof Error ? failure.message : String(failure) }), status: BEHIND_FAILED };

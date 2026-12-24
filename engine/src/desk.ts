@@ -1,5 +1,5 @@
 import type { DeskVoice } from './voice/desk-voice.ts';
-import type { HermesVoice } from './voice/voice.ts';
+import { gaveUp, type HermesVoice } from './voice/voice.ts';
 import { createWrittenReply } from './analysis/written-reply.ts';
 import { traderRecord } from './coaching/trader-record.ts';
 import { createAccountHistory, type FetchText } from './account-history/account-history.ts';
@@ -266,6 +266,11 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       now,
     },
     ...(voice ? { voice: { voice, instruments: () => gateway.instruments(), account, watchlists: () => watchlists.all(), lastPrice } } : {}),
+    onRunEnded: (delivery, said) => {
+      const id = analyses.delivered(delivery);
+      const failed = id && analyses.fail(id, t('Hermes s’est arrêté sans analyse : {error}', { error: gaveUp(said) || t('réponse vide') }), now());
+      if (failed) onAnalysis?.(failed);
+    },
     tokenMatches: hermes.tokenMatches,
     tokenSet: hermes.tokenSet,
     now,
