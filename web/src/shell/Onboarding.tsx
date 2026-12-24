@@ -131,7 +131,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
       </header>
       <Plate
         title="Welcome"
-        lead="Your trading desk for Interactive Brokers, with the risk checked before every order. Setup takes two minutes."
+        lead="Your trading desk for Interactive Brokers. Setup takes two minutes."
         footer={
           <button type="button" autoFocus className="btn btn-primary px-6 py-2.5" onClick={onNext}>
             Get started
