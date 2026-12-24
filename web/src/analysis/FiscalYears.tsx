@@ -17,7 +17,7 @@ export function FiscalYears({ years, currency }: { years: YearReturn[]; currency
   const span = (y: YearReturn) =>
     y.start === 0 ? t('ouvert le {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.from)) }) : y.year === thisYear ? t('au {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.to)) }) : null;
   return (
-    <Block id="fiscal-years" title={t('Année par année')} lead={t('Chaque année fiscale, du 1er janvier au 31 décembre, d’après l’historique Flex d’IBKR.')}>
+    <Block id="fiscal-years" title={t('Année par année')} lead={t('D’après l’historique Flex d’IBKR.')}>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse whitespace-nowrap">
           <thead className="text-2xs text-muted">
@@ -29,7 +29,7 @@ export function FiscalYears({ years, currency }: { years: YearReturn[]; currency
                           <th className={`${yearCell} font-normal`}>{t('Fin')}</th>
                           <th className={`${yearCell} font-normal`}>{t('Gain')}</th>
                           <th className={`${yearCell} font-normal`}>{t('Hors trading')}</th>
-                          <th className={`${yearCell} font-normal`}>{t('Brute')}</th>
+                          <th className={`${yearCell} font-normal`}>{t('Gain %')}</th>
               <th className={`${yearCell} font-normal`}>TWR</th>
               <th className={`${yearCell} pr-0 font-normal`}>IRR</th>
             </tr>
@@ -58,12 +58,12 @@ export function FiscalYears({ years, currency }: { years: YearReturn[]; currency
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-2xs">
         <dt className="font-bold text-ink">{t('Hors trading')}</dt>
         <dd className="text-ink-2">{t('Ce que le compte a gagné ou payé sans trade : intérêts de l’emprunt sur marge, dividendes, frais IBKR. Compris dans le gain.')}</dd>
-        <dt className="font-bold text-ink">{t('Brute')}</dt>
-        <dd className="text-ink-2">{t('Le gain, dépôts et retraits retirés, sur le capital engagé : valeur de début, plus les dépôts, moins les retraits.')}</dd>
+        <dt className="font-bold text-ink">{t('Gain %')}</dt>
+        <dd className="text-ink-2">{t('Le gain rapporté à ce que tu as engagé : la valeur de début, plus les dépôts, moins les retraits.')}</dd>
         <dt className="font-bold text-ink">TWR</dt>
-        <dd className="text-ink-2">{t('Les rendements de chaque jour enchaînés, sans effet des dépôts : ce que le trading a fait d’un euro.')}</dd>
+        <dd className="text-ink-2">{t('Les rendements de chaque jour mis bout à bout, sans l’effet des dépôts : le résultat de ton trading.')}</dd>
         <dt className="font-bold text-ink">IRR</dt>
-        <dd className="text-ink-2">{t('Chaque euro pesé par son temps dans le compte, sur la période de l’année, non annualisé.')}</dd>
+        <dd className="text-ink-2">{t('Tient compte de la date des dépôts et des retraits : le résultat de ton argent. Sur l’année, sans annualiser.')}</dd>
       </dl>
     </Block>
   );

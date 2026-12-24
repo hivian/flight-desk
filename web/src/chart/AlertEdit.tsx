@@ -76,7 +76,7 @@ function AlertForm({ alert, tickOf, onSave, onRemove, onClose }: Omit<Props, 'al
             {option.label}
           </label>
         ))}
-        {repeat && closeUnit === null && <p className="text-2xs text-muted">{t('Intervalle minimal : 15 min.')}</p>}
+        {repeat && closeUnit === null && <p className="text-2xs text-muted">{t('Au plus une fois toutes les 15 min.')}</p>}
       </fieldset>
       <div className="flex justify-end gap-2">
         <button

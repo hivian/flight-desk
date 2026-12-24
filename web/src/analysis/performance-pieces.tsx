@@ -20,9 +20,9 @@ export const Tile = ({ delta, ...figure }: { label: string; value: ReactNode; hi
   </Figure>
 );
 
-// One of the page's three parts: what it is, what it is for in a line, and its controls on its right, so that they
+// One of the page's three parts: what it is, what it is for in a line when the title does not say it, and its controls on its right, so that they
 // show what they act on.
-export function Block({ id, title, lead, controls, children }: { id: string; title: string; lead: string; controls?: ReactNode; children: ReactNode }) {
+export function Block({ id, title, lead, controls, children }: { id: string; title: string; lead?: string; controls?: ReactNode; children: ReactNode }) {
   return (
     // Reached from the page's row of anchors: it stops under that sticky row, not behind it.
     <section aria-labelledby={id} className="grid scroll-mt-12 grid-cols-1 gap-5 py-8 first:pt-4">
@@ -31,7 +31,7 @@ export function Block({ id, title, lead, controls, children }: { id: string; tit
           <h2 id={id} className="text-base font-bold text-ink">
             {title}
           </h2>
-          <p className="max-w-prose text-2xs text-ink-2">{lead}</p>
+          {lead && <p className="max-w-prose text-2xs text-ink-2">{lead}</p>}
         </div>
         {controls}
       </header>

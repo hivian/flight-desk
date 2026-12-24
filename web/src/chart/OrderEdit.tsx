@@ -39,9 +39,9 @@ function OrderForm({ order, account, tickOf, onDone, onCancelOrder, onClose, ext
     order.outsideRth
       ? null
       : order.orderType === 'LMT' || order.orderType === 'STPLMT'
-        ? t('IBKR ne change pas cet attribut sur un ordre en cours : pour l’exécuter hors séance, supprime-le et repose-le depuis l’ordre simple, case Hors séance cochée.')
+        ? t('Pour l’exécuter aussi hors séance, supprime-le et repasse-le en ordre simple, case Hors séance cochée : IBKR ne permet pas de le changer sur un ordre en cours.')
         : order.orderType === 'STP'
-          ? t('Un stop simple déclenché hors séance devient un ordre au marché, qu’IBKR garde jusqu’à l’ouverture : il ne protège pas hors séance. Pour un stop hors séance, repose-le en stop limite (ordre simple, case Hors séance).')
+          ? t('Ce stop ne protège pas hors séance : déclenché, il attend l’ouverture pour partir au marché. Pour être protégé hors séance, remplace-le par un stop limite (ordre simple, case Hors séance).')
           : null;
   const typed = parseDecimal(priceText);
   const price = typed === null ? null : snapToTick(typed, tickOf);

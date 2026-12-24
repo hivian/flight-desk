@@ -8,7 +8,7 @@ import { LANGUAGE_PREF, type PrefStore } from './pref-store.ts';
 // A preference's JSON at most: the chart's settings with their templates stay far under.
 const BODY_LIMIT = 512 * 1024;
 const NONE = msg('Aucune préférence sous ce nom.');
-const STALE = msg('Préférence modifiée depuis ta lecture : la page la relit.');
+const STALE = msg('Réglage changé entre-temps sur un autre appareil : la page se met à jour.');
 // The copy's tag, from when it was written: the page reads it with the copy and sends it back with its write.
 const tagOf = (at: number | undefined) => `"${at ?? 0}"`;
 

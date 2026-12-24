@@ -25,7 +25,7 @@ describe('order dialogs', () => {
     render(<CancelOrderDialog order={stop} account={account([stop, target])} tickOf={tickOf} onConfirm={onConfirm} onClose={() => undefined} />);
     expect(screen.getByRole('heading').textContent).toBe('Supprimer le stop AIR ?');
     expect(screen.getByText(/Stop de 30 actions à 149,00\. Compte démo\./)).toBeTruthy();
-    expect(screen.getByText(/L'objectif lié de 30 part avec lui/)).toBeTruthy();
+    expect(screen.getByText(/L'objectif lié de 30 est annulé aussi/)).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toBe('30 actions AIR resteront sans stop.');
     fireEvent.click(screen.getByRole('button', { name: /Supprimer/ }));
     expect(onConfirm).toHaveBeenCalledWith(stop);
@@ -39,8 +39,8 @@ describe('order dialogs', () => {
     const onConfirm = vi.fn();
     render(<MergeOrdersDialog merge={{ from, into }} account={account([from, into, fromTarget, intoTarget])} tickOf={tickOf} onConfirm={onConfirm} onClose={() => undefined} />);
     expect(screen.getByRole('heading').textContent).toBe('Fusionner en un stop de 30 ?');
-    expect(screen.getByText(/L'objectif lié à celui de 10 est annulé avec lui/)).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toMatch(/L'objectif lié de 20, exécuté, annulera cet ordre/);
+    expect(screen.getByText(/L'objectif lié à l’ordre de 10 actions est annulé avec lui/)).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toMatch(/L'objectif de 20 actions, en s’exécutant, annulera cet ordre/);
     fireEvent.click(screen.getByRole('button', { name: /^Fusionner/ }));
     expect(onConfirm).toHaveBeenCalledWith({ from, into });
   });
@@ -83,11 +83,11 @@ describe('order dialogs', () => {
   it('says whether an order fills outside regular hours, and how to get it otherwise, without a switch IBKR would drop', () => {
     render(<OrderEdit order={order({ id: 't1', role: 'target', price: 160, orderType: 'LMT' })} account={account([], 40)} tickOf={tickOf} onDone={() => undefined} onCancelOrder={() => undefined} onClose={() => undefined} extendedHours />);
     expect(screen.getByText(/en séance seulement/)).toBeTruthy();
-    expect(screen.getByText(/supprime-le et repose-le depuis l’ordre simple/)).toBeTruthy();
+    expect(screen.getByText(/supprime-le et repasse-le en ordre simple/)).toBeTruthy();
     expect(screen.queryByLabelText('Hors séance')).toBeNull();
     cleanup();
     render(<OrderEdit order={order({ orderType: 'STP' })} account={account([], 40)} tickOf={tickOf} onDone={() => undefined} onCancelOrder={() => undefined} onClose={() => undefined} extendedHours />);
-    expect(screen.getByText(/repose-le en stop limite/)).toBeTruthy();
+    expect(screen.getByText(/ne protège pas hors séance.*remplace-le par un stop limite/)).toBeTruthy();
     cleanup();
     render(<OrderEdit order={order({ orderType: 'STPLMT', limitPrice: 147.5, outsideRth: true })} account={account([], 40)} tickOf={tickOf} onDone={() => undefined} onCancelOrder={() => undefined} onClose={() => undefined} extendedHours />);
     expect(screen.getByText(/Stop limite · limite 147,50 · exécutable aussi hors séance/)).toBeTruthy();

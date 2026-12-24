@@ -66,9 +66,9 @@ const FR_PLURALS: Record<string, Plural> = {
   '{count} tracé affiché': { one: '{count} tracé affiché', other: '{count} tracés affichés' },
   '{count} tracé masqué': { one: '{count} tracé masqué', other: '{count} tracés masqués' },
   'avec {count} échange précédent': { one: 'avec {count} échange précédent', other: 'avec les {count} échanges précédents' },
-  '{count} appel à {sessions} séances': { one: '{count} appel à {sessions} séances', other: '{count} appels à {sessions} séances' },
+  '{count} appel après {sessions} séances': { one: '{count} appel après {sessions} séances', other: '{count} appels après {sessions} séances' },
   '{count} plan noté': { one: '{count} plan noté', other: '{count} plans notés' },
-  '{count} trades par jour en médiane, {max} au plus.': { one: '{count} trade par jour en médiane, {max} au plus.', other: '{count} trades par jour en médiane, {max} au plus.' },
+  '{count} trades un jour ordinaire, {max} au plus.': { one: '{count} trade un jour ordinaire, {max} au plus.', other: '{count} trades un jour ordinaire, {max} au plus.' },
   '{count} note de Hermes à lire': { one: '{count} note de Hermes à lire', other: '{count} notes de Hermes à lire' },
   'Journal, {count} note non lue': { one: 'Journal, {count} note non lue', other: 'Journal, {count} notes non lues' },
 };

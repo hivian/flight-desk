@@ -46,7 +46,7 @@ export function FlexSettingsForm() {
     >
       <div>
         <h3 className="font-bold text-ink">{t('Historique du compte (IBKR Flex)')}</h3>
-        <p className="mt-1 max-w-prose text-2xs text-muted">{t('La valeur du compte jour par jour, pour le rendement réel et le Sharpe de Performance. Relevée chaque matin.')}</p>
+        <p className="mt-1 max-w-prose text-2xs text-muted">{t('La valeur du compte chaque jour, dont Performance tire le rendement réel et le Sharpe. Relevée chaque matin.')}</p>
       </div>
       <FlexHelp open={status?.configured === false} />
       <div className="flex flex-wrap gap-3">
@@ -77,13 +77,13 @@ export function FlexSettingsForm() {
           type="button"
           disabled={busy || !status?.configured}
           onClick={() => run(postJson<FlexStatus>(API.flexBackfill, {}))}
-          title={t('Un rapport par an, 365 jours au plus chacun, jusqu’à l’ouverture du compte')}
+          title={t('Remonte jusqu’à l’ouverture du compte, un an à la fois')}
           className="btn btn-secondary"
         >
           {t('Récupérer les années d’avant')}
         </button>
         {busy ? (
-          <span className="text-2xs text-muted">{t('Relevé en cours, IBKR prépare le rapport (une minute par année d’historique)…')}</span>
+          <span className="text-2xs text-muted">{t('IBKR prépare le rapport : environ une minute par année d’historique…')}</span>
         ) : (
           status?.lastSync && (
             <span className="text-2xs text-ink-2">
@@ -117,7 +117,7 @@ function FlexHelp({ open }: { open: boolean }) {
           </dl>
         </li>
         <li>{t('Règle le reste ainsi : Format XML, Period Last 365 Calendar Days, Date Format yyyyMMdd, Time Format HHmmss, Date/Time Separator semi-colon (;). Puis Continue et Create.')}</li>
-        <li>{t('Note l’identifiant de la requête : il est à côté de son nom, sous l’icône d’information.')}</li>
+        <li>{t('Note l’identifiant de la requête : l’icône d’information, à côté de son nom, l’affiche.')}</li>
         <li>{t('Sur la même page, ouvre Flex Web Service Configuration, active le service et génère un jeton. Choisis la durée la plus longue, un an, et laisse l’adresse IP vide.')}</li>
         <li>{t('Colle les deux ci-dessous. Ensuite, seul le jeton est à refaire, une fois par an.')}</li>
       </ol>

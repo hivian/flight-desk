@@ -50,8 +50,8 @@ import type { TradeSummary } from '../../shared/schemas.ts';
 import type { JournalReader } from './trades/journal-reader.ts';
 
 const TRADER_ROUTE_MISSING = msg('Hermes n’a pas de route pour le labo : règle-la dans Réglages, Hermes.');
-const UNKNOWN_CONTRACT = msg('Le poste ne connaît pas le contrat de {symbol} (ni suivi, ni trouvé par un scan) : ses news ne sont pas lues.');
-const US_NEWS_ONLY = msg('Les news d’Alpaca sont celles des actions américaines : aucune pour {symbol}, qui n’est pas cotée en dollars.');
+const UNKNOWN_CONTRACT = msg('Pas de news pour {symbol} : ajoute-la d’abord à une watchlist.');
+const US_NEWS_ONLY = msg('Alpaca ne donne que les news des actions américaines : aucune pour {symbol}.');
 
 export type Desk = ReturnType<typeof createDesk>;
 

@@ -70,8 +70,8 @@ function Report({ report, currency }: { report: ObservationReport; currency: Lis
           {report.limitChanges.map((change) => (
             <li key={change.at} className="flex items-baseline justify-between gap-4">
               <span className="text-ink-2">
-                {LIMIT_COPY[change.kind]} {change.kind === DAY_LOCK ? '' : 'à '}{LIMIT_FORMAT[change.kind](change.value)}
-                <span className="text-muted"> le {DAY_MONTH.format(change.at)}</span>
+                {LIMIT_COPY[change.kind]} {change.kind === DAY_LOCK ? '' : '→ '}{LIMIT_FORMAT[change.kind](change.value)}
+                <span className="text-muted"> · {DAY_MONTH.format(change.at)}</span>
               </span>
               <span className="truncate text-2xs text-muted" title={change.reason}>
                 {change.reason}
@@ -147,8 +147,8 @@ export function ObservationSection({ observation, currency }: { observation: Obs
       title={active && report ? t("Mois d'observation, jour {day} sur {days}", { day: report.day, days: report.days }) : t("Mois d'observation")}
       lead={
         !active && last
-          ? t("Observation du {since} au {until}. Hermes reçoit la demande de bilan par la route « Bilan d'observation » (Réglages) et l'écrit dans son journal, avec les limites et les règles qu'il fixerait.", { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
-          : t("Un temps où les limites ne bloquent rien : chaque ordre est mesuré et noté. À la fin, Hermes en tire un bilan psychologique et technique, et les limites et règles qu'il fixerait.")
+          ? t('Observation du {since} au {until}. Hermes écrit son bilan dans son journal, avec les limites et les règles qu’il te conseille, si « Bilan d’observation » est activé dans Réglages.', { since: DAY_MONTH.format(last.since), until: DAY_MONTH.format(last.until) })
+          : t('Pendant ce temps, aucune limite ne bloque : chaque ordre est seulement mesuré. À la fin, Hermes en fait le bilan et te conseille des limites et des règles.')
       }
       controls={start || undefined}
     >

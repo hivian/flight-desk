@@ -29,7 +29,7 @@ export function ProcessRules() {
     <Block
       id="rules-process"
       title={t('Règles de process')}
-      lead={t('Hermes en propose quand il voit une erreur revenir dans tes trades ; tu les adoptes ou non. Les règles adoptées s’affichent dans le ticket et Hermes vérifie à chaque verdict si le trade les a tenues.')}
+      lead={t('Écris les tiennes, ou adopte celles que Hermes propose quand une erreur revient. Elles s’affichent dans le ticket, et Hermes vérifie si chaque trade les a tenues.')}
     >
 
         {proposed.length > 0 && (
@@ -57,7 +57,7 @@ export function ProcessRules() {
         <section className="grid gap-3">
           <h3 className="font-bold text-ink">{t('Adoptées')}</h3>
           {adopted.length === 0 ? (
-            <p className="text-ink-2">{t('Aucune règle adoptée. Écris la tienne ci-dessous, ou attends les propositions de Hermes.')}</p>
+            <p className="text-ink-2">{t('Aucune pour l’instant.')}</p>
           ) : (
             <ul className="grid divide-y divide-rule border-y border-rule">
               {adopted.map((rule) => (

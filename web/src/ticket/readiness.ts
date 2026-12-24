@@ -17,7 +17,7 @@ const NO_QTY = msg("Entre le nombre d'actions.");
 const NO_LAST: Record<OrderType, string | null> = {
   STP: msg('Pas encore de cours : un stop se place par rapport à lui.'),
   STPLMT: msg('Pas encore de cours : un stop limite se place par rapport à lui.'),
-  MKT: msg('Pas encore de cours : un ordre au marché part à lui.'),
+  MKT: msg('Pas encore de cours : un ordre au marché partirait à l’aveugle.'),
   LMT: null,
 };
 
@@ -97,12 +97,12 @@ type SimpleReadiness = {
 // An exit past the shares held, with the exits already working: what IBKR would do with it named on its accounts.
 const OVER_HELD = {
   SELL: {
-    ibkr: msg('Le stop ou l’objectif vend déjà {working} actions : cette vente de {qty} dépasserait les {held} détenues, IBKR la refuserait comme vente à découvert. Solde la position, ou annule-les d’abord.'),
-    sim: msg('Le stop ou l’objectif vend déjà {working} actions : cette vente de {qty} dépasserait les {held} détenues. Solde la position, ou annule-les d’abord.'),
+    ibkr: msg('Ton stop ou ton objectif vend déjà {working} actions : en vendre {qty} de plus dépasserait les {held} détenues, et IBKR refuserait cette vente à découvert. Solde la position, ou annule d’abord ces ordres.'),
+    sim: msg('Ton stop ou ton objectif vend déjà {working} actions : en vendre {qty} de plus dépasserait les {held} détenues. Solde la position, ou annule d’abord ces ordres.'),
   },
   BUY: {
-    ibkr: msg('Le stop ou l’objectif rachète déjà {working} actions : ce rachat de {qty} dépasserait les {held} à découvert, IBKR le refuserait. Solde la position, ou annule-les d’abord.'),
-    sim: msg('Le stop ou l’objectif rachète déjà {working} actions : ce rachat de {qty} dépasserait les {held} à découvert. Solde la position, ou annule-les d’abord.'),
+    ibkr: msg('Ton stop ou ton objectif rachète déjà {working} actions : en racheter {qty} de plus dépasserait les {held} vendues à découvert, et IBKR le refuserait. Solde la position, ou annule d’abord ces ordres.'),
+    sim: msg('Ton stop ou ton objectif rachète déjà {working} actions : en racheter {qty} de plus dépasserait les {held} vendues à découvert. Solde la position, ou annule d’abord ces ordres.'),
   },
 } as const;
 
@@ -147,7 +147,7 @@ export function simpleOrderReadiness({ symbol, account, action, orderType, price
       crypto && (legs.stop !== null || legs.target !== null) ? CRYPTO_RULES.legs : null,
       !market && price === null ? t(NO_PRICE) : null,
       orderType === 'STPLMT' && limitPrice === null ? t('Entre la limite du stop limite.') : null,
-      orderType === 'STPLMT' && price !== null && limitPrice !== null && (action === 'SELL' ? limitPrice > price : limitPrice < price) ? t('La limite d’un stop limite se place du côté de l’exécution : sous le stop pour une vente, au-dessus pour un achat.') : null,
+      orderType === 'STPLMT' && price !== null && limitPrice !== null && (action === 'SELL' ? limitPrice > price : limitPrice < price) ? t('La limite d’un stop limite va sous le stop pour une vente, au-dessus pour un achat.') : null,
       crypto && action === 'BUY' && market && cashQty === null ? CRYPTO_RULES.amount : null,
       qty === null ? t(NO_QTY) : null,
       lot > 1 && qty !== null && qty % lot !== 0 ? lotMessage(symbol, lot) : null,

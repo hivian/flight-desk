@@ -45,8 +45,8 @@ describe('the settings', () => {
     const flip = (name: RegExp) => fireEvent.click(screen.getByRole('checkbox', { name }));
     flip(/jamais de montants/);
     flip(/^Parler à Hermes avec/);
-    fireEvent.click(screen.getByRole('radio', { name: 'Au silence' }));
-    expect(screen.getByText('Une pause d’une seconde envoie ta phrase, et ta voix coupe Hermes.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: 'Après un silence' }));
+    expect(screen.getByText('Une seconde de silence envoie ta phrase. Parler coupe Hermes.')).toBeTruthy();
     flip(/^Sonner à chaque alerte/);
     await waitFor(() => {
       expect(saved.hermes).toEqual({ ...HERMES, discreet: !HERMES.discreet, voice: !HERMES.voice, voiceEnd: 'silence' });

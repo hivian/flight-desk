@@ -59,7 +59,7 @@ export const CLOSE_UNIT_COPY = translated<Record<CloseUnit, string>>({
 export const QUOTES_COPY = translated<Record<Quotes, string | null>>({
   realtime: null,
   delayed: msg('Cotations différées de 15 min'),
-  alpaca: msg('Prix réels d’Alpaca (toutes les places US), différés de 15 min : la Simulation exécute tes ordres sur eux'),
+  alpaca: msg('Prix réels d’Alpaca, toutes places américaines, différés de 15 min. La Simulation exécute tes ordres à ces prix.'),
   unavailable: msg('Alpaca ne couvre que les actions américaines : aucun prix pour cette valeur dans la Simulation'),
 });
 
@@ -68,7 +68,7 @@ export const LIMIT_COPY = translated<Record<LimitChangeKind, string>>({
   POSITION_PCT: msg('Taille de la position'),
   DAY_LOSS_PCT: msg('Perte du jour au stop'),
   TRADES_PER_DAY: msg('Trades du jour'),
-  MARGIN_CUSHION_PCT: msg('Réserve de marge actuelle'),
+  MARGIN_CUSHION_PCT: msg('Réserve de marge'),
   DAY_LOCK: msg('Verrou du jour'),
 });
 
@@ -124,10 +124,10 @@ export const againstPositionMessage = (symbol: string, held: number) =>
 
 export const chartOnlyMessage = (symbol: string) => {
   const foreign = foreignListing(symbol);
-  if (indexTicker(symbol)) return t('{symbol} est un indice : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol });
-  if (isMetal(symbol)) return t('{symbol} est un métal au comptant : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol });
-  if (foreign) return t('{symbol} est coté en {currency}, une devise que le poste ne trade pas : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol, currency: foreign.currency });
-  return t('{symbol} est un future continu : il se suit sur le graphique, aucun ordre ne part dessus.', { symbol });
+  if (indexTicker(symbol)) return t('{symbol} est un indice : graphique seulement, aucun ordre possible.', { symbol });
+  if (isMetal(symbol)) return t('{symbol} est un métal au comptant : graphique seulement, aucun ordre possible.', { symbol });
+  if (foreign) return t('{symbol} est coté en {currency}, une devise que le poste ne trade pas : graphique seulement, aucun ordre possible.', { symbol, currency: foreign.currency });
+  return t('{symbol} est un future continu : graphique seulement, aucun ordre possible.', { symbol });
 };
 // What IBKR refuses on a cryptocurrency (its contract lists no STP, no OCA): the desk says it before sending.
 export const CRYPTO_RULES = translated({

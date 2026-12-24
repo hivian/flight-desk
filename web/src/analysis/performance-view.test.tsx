@@ -80,7 +80,7 @@ describe('the performance of the trades', () => {
     const opened = vi.fn();
     window.addEventListener(OPEN_SETTINGS, opened);
     await open();
-    expect(text(await screen.findByRole('status'))).toMatch(/^Le relevé du compte s’arrête au 18 décembre\. Ton jeton Flex a expiré\./);
+    expect(text(await screen.findByRole('status'))).toMatch(/^L’historique du compte s’arrête au 18 décembre\. Ton jeton Flex a expiré\./);
     fireEvent.click(screen.getByRole('button', { name: 'Ouvrir les réglages' }));
     expect((opened.mock.calls[0]![0] as CustomEvent).detail).toBe(IBKR_SETTINGS_BLOCK);
     window.removeEventListener(OPEN_SETTINGS, opened);

@@ -99,7 +99,7 @@ describe('views', () => {
     expect(withSurprise.querySelector('.text-good-ink')?.textContent).toBe('BPA +25 %');
     fireEvent.click(withSurprise);
     expect(screen.getByText(/BPA 1,50 contre 1,20 attendu/)).toBeTruthy();
-    expect(screen.getByText(/poursuivre à la hausse une soixantaine de séances.*contraire pour une vente à découvert/)).toBeTruthy();
+    expect(screen.getByText(/monter encore pendant une soixantaine de séances.*gêne une vente à découvert/)).toBeTruthy();
     cleanup();
     render(<CompanyMenu company={{ ...company, earnings: company.earnings.slice(0, 1) }} today="2026-08-12" />);
     expect(screen.getByRole('button', { name: 'Derniers résultats : le détail' }).textContent).toBe('BPA +25 %');
@@ -123,7 +123,7 @@ describe('views', () => {
     // The open trades on top, even with a trade closed since they opened; the closed one below them.
     expect(rows.map((row) => row.className.includes('bg-set/10'))).toEqual([true, true, false]);
     expect(rows[2]!.textContent).toContain('TTE');
-    expect(screen.getByText('avant relevé')).toBeTruthy();
+    expect(screen.getByText('avant l’historique')).toBeTruthy();
     // One stock alone, then by result: the open trades (no P&L yet) still on top.
     fireEvent.change(screen.getByRole('combobox', { name: 'Valeur' }), { target: { value: 'AIR' } });
     expect(screen.getAllByRole('row').slice(1).map((row) => row.textContent)).toEqual([expect.stringContaining('AIR')]);
@@ -139,7 +139,7 @@ describe('views', () => {
     cleanup();
     vi.stubGlobal('fetch', vi.fn(async () => json([])));
     render(<TradesView baseCurrency="EUR" account={null} instruments={[]} quotes={{}} />);
-    await screen.findByText(/Aucun trade relevé/);
+    await screen.findByText(/Aucun trade pour l’instant/);
   });
 
   it('shows an open trade’s P&L at the last price, long and short, in the account’s currency, and nothing it cannot know', async () => {
@@ -233,7 +233,7 @@ describe('views', () => {
     const inside = (symbol: string) => within(screen.getByText(symbol, { selector: 'b' }).closest('details')!);
     expect([...inside('TWS').getByText('Ouverture').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Ouverture', 'Entrée', 'Sortie', 'Frais', 'Setup', 'Erreurs']);
     expect([...inside('HELD').getByText('Ouverture').closest('dl')!.querySelectorAll('dt')].map((each) => each.textContent)).toEqual(['Ouverture', 'Entrée', 'Frais', 'Setup']);
-    inside('HELD').getByText('avant relevé');
+    inside('HELD').getByText('avant l’historique');
     fireEvent.click(inside('TWS').getByRole('button', { name: 'Partager le trade en image', hidden: true }));
     await screen.findByRole('dialog', { name: 'Image du trade' });
     fireEvent.click(inside('SPCX').getByRole('button', { name: 'Annuler l’entrée SPCX', hidden: true }));

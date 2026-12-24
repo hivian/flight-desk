@@ -81,7 +81,7 @@ describe('fundamentals and company of the chart', () => {
     expect(asked).toEqual(['US0378331005']);
     const missing = await app.inject(`${API.company}?symbol=XYZW`);
     expect(missing.statusCode).toBe(404);
-    expect(missing.json<{ error: string }>().error).toMatch(/^Non disponible en Simulation pour XYZW/);
+    expect(missing.json<{ error: string }>().error).toMatch(/^Pas de fondamentaux pour XYZW en Simulation/);
     await app.close();
     broker.close();
   });
@@ -159,7 +159,7 @@ describe("Hermes' test alert", () => {
     status = 500;
     const refused = await app.inject({ method: 'POST', url: API.testAlert });
     expect(refused.statusCode).toBe(503);
-    expect(refused.json().error).toMatch(/Hermes n’a pas pris l’alerte/);
+    expect(refused.json().error).toMatch(/Hermes n’a pas reçu l’alerte/);
   });
 });
 

@@ -44,7 +44,7 @@ export function IndicatorTemplates({ templates, hasIndicators, onSave, onApply, 
       >
         <div className="grid w-64 gap-0.5">
           <p className="px-2 pt-1 pb-1.5 text-2xs text-muted max-desk:hidden">{t("Modèles d'indicateurs")}</p>
-          {sorted.length === 0 && <p className="px-2 pb-2 text-2xs text-ink-2">{t("Aucun modèle. Enregistre tes indicateurs pour les réappliquer d'un clic.")}</p>}
+          {sorted.length === 0 && <p className="px-2 pb-2 text-2xs text-ink-2">{t('Aucun modèle. Enregistre tes indicateurs pour les retrouver d’un clic.')}</p>}
           {sorted.map((template) => (
             <div key={template.id} className="group flex items-center gap-1 rounded-control hover:bg-raised">
               <button

@@ -49,7 +49,7 @@ export function ContextMenu({ symbol }: { symbol: string }) {
           <div>
             <p className="text-muted">{t('Volatilité implicite')}</p>
             <p className="text-ink">
-              {formatPct(iv.currentPct, 0)} · {t('rang {rank} %, percentile {percentile} % sur {days} jours ({low}–{high} %)', { rank: plain(iv.rankPct), percentile: plain(iv.percentilePct), days: iv.days, low: plain(iv.lowPct), high: plain(iv.highPct) })}
+              {formatPct(iv.currentPct, 0)} · {t('de {low} à {high} % sur {days} jours : rang {rank} %, plus haute que {percentile} % du temps', { rank: plain(iv.rankPct), percentile: plain(iv.percentilePct), days: iv.days, low: plain(iv.lowPct), high: plain(iv.highPct) })}
             </p>
           </div>
         )}
@@ -74,17 +74,17 @@ export function ContextMenu({ symbol }: { symbol: string }) {
         )}
         {impliedMove.length > 0 && (
           <div>
-            <p className="text-muted">{t('Mouvement implicite (straddle à la monnaie)')}</p>
+            <p className="text-muted">{t('Mouvement attendu par les options')}</p>
             {impliedMove.map((move) => (
               <p key={move.expiry} className="text-ink">
-                {move.kind === 'earnings' ? t('après les résultats') : t('prochaine échéance')} {expiryOf(move.expiry)} · ±{pct(move.movePct).replace('+', '')} · {formatQuote(move.straddle)} {t('sur')} {formatQuote(move.spot)}
+                {move.kind === 'earnings' ? t('après les résultats') : t('prochaine échéance')} {expiryOf(move.expiry)} · ±{pct(move.movePct).replace('+', '')} · {t('straddle {straddle}, cours {spot}', { straddle: formatQuote(move.straddle), spot: formatQuote(move.spot) })}
               </p>
             ))}
           </div>
         )}
         {(regime.vix !== null || regime.spx) && (
           <div>
-            <p className="text-muted">{t('Régime')}</p>
+            <p className="text-muted">{t('État du marché')}</p>
             <p className="text-ink">
               {regime.vix !== null && `VIX ${plain(regime.vix, 1)}`}
               {regime.spx && ` · SPX ${plain(regime.spx.last)}${regime.spx.ma50 !== null ? ` · ${t('MM50')} ${plain(regime.spx.ma50)}` : ''}${regime.spx.ma200 !== null ? ` · ${t('MM200')} ${plain(regime.spx.ma200)}` : ''}`}

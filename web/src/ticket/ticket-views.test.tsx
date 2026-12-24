@@ -106,7 +106,7 @@ describe('ticket views', () => {
 
   it('sends a stop against the position held at the click, without summary, its whole quantity by default', async () => {
     const { submission: sent, onConfirmed } = simple({});
-    expect(screen.getByText('Ferme 30 des 30 actions de ta position.')).toBeTruthy();
+    expect(screen.getByText(/^Ferme 30 de tes 30 actions\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 AIR/ }));
     await waitFor(() => expect(sent.send).toHaveBeenCalledTimes(1));
     expect(vi.mocked(sent.send).mock.calls[0]![0]).toMatchObject({ kind: 'simple', mode: 'paper', symbol: 'AIR', action: 'SELL', orderType: 'STP', price: 149, qty: 30, stop: null, target: null });
@@ -179,7 +179,7 @@ describe('ticket views', () => {
   it('asks for the summary before an order that opens a position, and shows what its stop and target commit', async () => {
     const { submission: sent } = simple({ account: account(0), side: 'LONG', orderType: 'LMT', price: 150, legs: { stop: 147, target: 160 } });
     fireEvent.change(screen.getByLabelText('Actions'), { target: { value: '20' } });
-    expect(screen.getByText('Ouvre une position, stop à 147,00, objectif à 160,00.')).toBeTruthy();
+    expect(screen.getByText(/^Ouvre une position, stop à 147,00, objectif à 160,00\./)).toBeTruthy();
     expect(screen.getByText('Risque au stop').nextSibling!.textContent!.replace(/\s/g, ' ')).toMatch(/60 €/);
     fireEvent.click(screen.getByRole('button', { name: /^Acheter 20 AIR/ }));
     expect(sent.send).not.toHaveBeenCalled();
@@ -265,7 +265,7 @@ describe('ticket views', () => {
     const held = { ...account(0), positions: [{ symbol: 'BTC.USD', currency: 'USD', qty: 0.0025, avgCost: 90_000, marketPrice: 95_000, tracked: true }] } as unknown as Account;
     const { submission: sale } = simple({ instrument: BTC, account: held, lastPrice: 95_000, side: 'SHORT', orderType: 'LMT', price: 100_000, tickOf: tickRule({ minTick: 0.25, tickBands: [] } as never) });
     expect(screen.getByLabelText<HTMLInputElement>('Quantité').value).toBe('0,0025');
-    expect(screen.getByText('Ferme 0,0025 des 0,0025 BTC de ta position.')).toBeTruthy();
+    expect(screen.getByText(/^Ferme 0,0025 de tes 0,0025 BTC\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Vendre 0,0025 BTC.USD/ }));
     await waitFor(() => expect(sale.send).toHaveBeenCalledTimes(1));
     expect(vi.mocked(sale.send).mock.calls[0]![0]).toMatchObject({ kind: 'simple', symbol: 'BTC.USD', action: 'SELL', orderType: 'LMT', price: 100_000, qty: 0.0025, cashQty: null, stop: null, target: null });
@@ -323,7 +323,7 @@ describe('ticket views', () => {
   });
 
   it('holds every order, an exit too, while the page is cut from its engine, and says why', () => {
-    const { submission: sent } = simple({ frozen: 'Moteur injoignable : les cours sont figés, rien ne part avant son retour.' });
+    const { submission: sent } = simple({ frozen: 'Moteur injoignable : les cours sont figés et aucun ordre ne part avant son retour.' });
     expect(screen.getByText(/^Moteur injoignable/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Vendre 30 AIR/ }));
     expect(sent.send).not.toHaveBeenCalled();
@@ -406,7 +406,7 @@ describe('ticket views', () => {
     const onSimulation = { ...account(30, [stop]), simulated: true } as Account;
     const { rerender } = render(<PendingOrders orders={[stop]} account={onSimulation} drafts={{}} tickOf={tickOf} onDraft={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Annuler' }));
-    expect(screen.getByText('Annulé dans la Simulation, il ne revient pas.', { exact: false })).toBeTruthy();
+    expect(screen.getByText('L’annulation dans la Simulation est définitive.', { exact: false })).toBeTruthy();
     await act(async () => void fireEvent.click(screen.getAllByRole('button', { name: "Supprimer l'ordre" }).at(-1)!));
     // The engine's next account has no order left on the stock: the confirmation stays where the section was.
     rerender(<PendingOrders orders={[]} account={{ ...onSimulation, orders: [] } as Account} drafts={{}} tickOf={tickOf} onDraft={vi.fn()} />);

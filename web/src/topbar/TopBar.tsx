@@ -29,7 +29,7 @@ function IncognitoToggle() {
       type="button"
       aria-pressed={hidden}
       aria-label={hidden ? t('Afficher les montants') : t('Masquer les montants')}
-      title={hidden ? t('Montants masqués : clique pour les afficher') : t('Masquer tous les montants du poste')}
+      title={hidden ? t('Montants masqués : clique pour les afficher') : t('Masquer les montants à l’écran')}
       onClick={() => setIncognito(!hidden)}
       className={`${toolClass} ${hidden ? 'bg-raised text-set hover:text-set' : ''}`}
     >
@@ -166,7 +166,7 @@ export function TopBar(props: Props) {
           type="button"
           aria-label={t('Réglages')}
           aria-pressed={view === 'settings'}
-          title={t('Réglages : connexion de Hermes')}
+          title={t('Réglages')}
           // A second click goes back to the chart.
           onClick={() => props.onView(view === 'settings' ? 'chart' : 'settings')}
           className={`flex h-7 w-7 items-center justify-center rounded-control hover:bg-raised max-desk:hidden ${view === 'settings' ? 'bg-raised text-set' : 'text-ink-2 hover:text-ink'}`}

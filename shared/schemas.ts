@@ -425,8 +425,8 @@ const Price = z.number({ error: () => t('Prix invalide.') }).positive({ error: (
 // A trailing stop: it starts at its stop price, then follows the price at this distance as it goes the position's way,
 // and never goes back. IBKR's TRAIL, the distance in its auxPrice or its trailingPercent.
 export const Trail = z
-  .object({ unit: TrailUnit, value: z.number().positive({ error: () => t('La distance d’un stop suiveur est positive.') }) })
-  .refine((trail) => trail.unit === 'amount' || trail.value < 100, { error: () => t('Un stop suiveur en % reste sous 100 %.') });
+  .object({ unit: TrailUnit, value: z.number().positive({ error: () => t('La distance d’un stop suiveur doit être positive.') }) })
+  .refine((trail) => trail.unit === 'amount' || trail.value < 100, { error: () => t('Un stop suiveur en % doit rester sous 100 %.') });
 export type Trail = z.infer<typeof Trail>;
 // tooShort and label in French (msg), said in the desk's language when the text is refused.
 const text = (tooShort: string, label: string) =>
@@ -538,7 +538,7 @@ export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 const PUSH_SERVICE = /^https:\/\/(fcm\.googleapis\.com|jmt17\.google\.com|[a-z0-9-]+\.(push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com))\/\S+$/;
 const Base64Url = (bytes: number) => z.base64url().refine((value) => Math.floor((value.length * 3) / 4) === bytes);
 export const DeviceInput = z.object({
-  endpoint: z.string().max(1000).regex(PUSH_SERVICE, { error: () => t('Service de notifications inconnu : le poste n’écrit qu’à ceux d’Apple, Google, Mozilla et Microsoft.') }),
+  endpoint: z.string().max(1000).regex(PUSH_SERVICE, { error: () => t('Ce navigateur passe par un service de notifications inconnu : le poste n’accepte que ceux d’Apple, Google, Mozilla et Microsoft.') }),
   keys: z.object({ p256dh: Base64Url(65), auth: Base64Url(16) }),
 });
 export type DeviceInput = z.infer<typeof DeviceInput>;
@@ -831,10 +831,10 @@ export const SimpleOrderRequest = z.object({
 })
   .refine((order) => (order.orderType === 'MKT') === (order.price === null), { error: () => t(MARKET_PRICE_RULE) })
   .refine((order) => order.orderType !== 'MKT' || order.tif !== 'GTC', { error: () => t(MARKET_DAY_RULE) })
-  .refine((order) => order.trail === undefined || order.orderType === 'STP', { error: () => t('Seul un stop se fait suiveur.') })
+  .refine((order) => order.trail === undefined || order.orderType === 'STP', { error: () => t('Seul un stop peut être suiveur.') })
   .refine((order) => (order.orderType === 'STPLMT') === (order.limitPrice !== null), { error: () => t('Un stop limite a une limite, les autres ordres n’en ont pas.') })
   .refine((order) => order.orderType !== 'STPLMT' || order.price === null || order.limitPrice === null || (order.action === 'SELL' ? order.limitPrice <= order.price : order.limitPrice >= order.price), {
-    error: () => t('La limite d’un stop limite se place du côté de l’exécution : sous le stop pour une vente, au-dessus pour un achat.'),
+    error: () => t('La limite d’un stop limite va sous le stop pour une vente, au-dessus pour un achat.'),
   })
   .refine((order) => isCryptoSymbol(order.symbol) || Number.isInteger(order.qty), { error: () => t('Il faut au moins une action.') });
 export type SimpleOrderRequest = z.infer<typeof SimpleOrderRequest>;
@@ -993,9 +993,9 @@ const ALL_INTERFACES = '0.0.0.0';
 export const DOCKER_HOST_IP = '172.30.0.1';
 const RouteChange = z.object({
   enabled: z.boolean(),
-  url: z.url({ error: () => t('Adresse de la route Hermes invalide.') }).nullable(),
+  url: z.url({ error: () => t('Adresse du webhook invalide.') }).nullable(),
   // Left out to keep the stored one.
-  secret: z.string().trim().min(16, { error: () => t('Le secret de la route fait au moins 16 caractères.') }).optional(),
+  secret: z.string().trim().min(16, { error: () => t('Le secret du webhook fait au moins 16 caractères.') }).optional(),
 });
 export type RouteChange = z.infer<typeof RouteChange>;
 export const HermesSettingsChange = z.object({
@@ -1004,7 +1004,7 @@ export const HermesSettingsChange = z.object({
     .string()
     .trim()
     .refine((host) => z.ipv4().safeParse(host).success || host === 'localhost', { error: () => t('Adresse IPv4 attendue, par exemple {ip}.', { ip: DOCKER_HOST_IP }) })
-    .refine((host) => host !== ALL_INTERFACES, { error: () => t('Choisis une adresse précise : toutes les interfaces exposeraient le poste au réseau.') }),
+    .refine((host) => host !== ALL_INTERFACES, { error: () => t('Choisis une adresse précise : 0.0.0.0 ouvrirait le poste à tout le réseau.') }),
   mcpPort: z.number({ error: () => t('Port invalide.') }).int().min(1024, { error: () => t('Port entre 1024 et 65535.') }).max(65_535, { error: () => t('Port entre 1024 et 65535.') }),
   alerts: RouteChange,
   reviews: RouteChange,

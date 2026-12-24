@@ -220,7 +220,7 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
       <div className="flex items-center gap-2 border-b border-rule px-3 py-2">
         {feed?.state === 'live' && <Annunciator lamp="green">{t('En direct')}</Annunciator>}
         {feed?.state === 'offline' && (
-          <Annunciator lamp="amber" title={feed.problem ?? t('Flux Alpaca coupé : le moteur se reconnecte.')}>
+          <Annunciator lamp="amber" title={feed.problem ?? t('Flux Alpaca coupé, reconnexion en cours.')}>
             {t('Hors ligne')}
           </Annunciator>
         )}
@@ -243,7 +243,7 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
             title={onlyMine ? t('Afficher toutes les news') : t('N’afficher que les news de tes positions en cours')}
             className={chip(onlyMine)}
           >
-            <FilterIcon on={onlyMine} /> {t('Mes valeurs')}
+            <FilterIcon on={onlyMine} /> {t('Mes positions')}
           </button>
         )}
         {feed && feed.state !== 'off' && (

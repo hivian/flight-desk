@@ -9,7 +9,7 @@ import { ENGINE_RETRY_MS, engineRetrying, useRetryCountdown } from '../use-engin
 import { msg, t } from '../../../shared/i18n.ts';
 import { setDeskTimeZone } from '../../../shared/time.ts';
 
-const SESSION_EXPIRED = msg('Session expirée : saisissez à nouveau le mot de passe.');
+const SESSION_EXPIRED = msg('Session expirée : entre à nouveau le mot de passe.');
 const CAPS_LOCK = msg('Verrouillage des majuscules activé.');
 const CHECKING = msg('Vérification…');
 

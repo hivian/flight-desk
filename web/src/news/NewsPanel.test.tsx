@@ -91,7 +91,7 @@ describe('the news tab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Macro' }));
     expect(headlines()).toEqual(['Oil Falls As Supply Grows']);
-    fireEvent.click(screen.getByRole('button', { name: 'Mes valeurs' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mes positions' }));
     expect(screen.getByText('Aucune news sur tes positions en cours.')).toBeTruthy();
     fireEvent.click(screen.getByTitle('Retirer le filtre'));
     expect(headlines()).toEqual(['Nvidia Raises Its Quarterly Dividend Sharply']);

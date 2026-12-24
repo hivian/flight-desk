@@ -485,7 +485,7 @@ export class IbkrGateway implements BrokerGateway {
       if (!accountId) throw new Error(t('Aucun compte IBKR sur cette session.'));
       // Its orders would go to IBKR's default account, and another account's stops would seem to guard this one's shares.
       if (accounts.length > 1) {
-        throw new Error(t("Cette session IBKR gère {count} comptes : le poste n'en trade qu'un, ouvre-le avec un identifiant qui ne gère que lui.", { count: accounts.length }));
+        throw new Error(t('Cette session IBKR gère {count} comptes, et le poste n’en trade qu’un : connecte-toi avec un identifiant qui ne gère que celui-là.', { count: accounts.length }));
       }
       // TRACKED_AT_ONCE at a time: each one waits up to QUOTE_PROBE_MS for a live quote, which never comes while IBKR
       // refuses the data.
@@ -1076,7 +1076,7 @@ export class IbkrGateway implements BrokerGateway {
     const open = legs.find((o) => !isDead(o));
     if (open) {
       const dead = legs.find(isDead);
-      if (dead) this.#notice(t("Ordre {ref} à moitié refusé par IBKR ({status}) : vérifie qu'il garde son stop.", { ref: ref.slice(0, REF_SHOWN), status: String(dead.orderState.status) }));
+      if (dead) this.#notice(t('IBKR a refusé une partie de l’ordre {ref} ({status}) : vérifie que son stop est bien en place.', { ref: ref.slice(0, REF_SHOWN), status: String(dead.orderState.status) }));
       return { brokerOrderId: String(open.order.parentId || open.orderId) };
     }
     const executed = (await this.#ib.getExecutionDetails({ acctCode: this.#accountId })).find((e) => e.execution.orderRef === ref);
@@ -1150,7 +1150,7 @@ export class IbkrGateway implements BrokerGateway {
     // The shares still held, after a fill during the cancels has reached the position stream.
     if (filledMeanwhile) await sleep(POSITION_SETTLE_MS);
     const qty = held();
-    if (qty === 0) throw new OrderRefused(t('{symbol} soldée par son stop pendant la clôture : rien à vendre.', { symbol }));
+    if (qty === 0) throw new OrderRefused(t('{symbol} déjà soldée par son stop : rien à vendre.', { symbol }));
     const orderId = await this.#nextOrderId();
     this.#lastOrderId = orderId;
     // Taken once its own fills cover the shares, or IBKR lists it filled: the position stream alone may lag, and a
@@ -1369,7 +1369,7 @@ export class IbkrGateway implements BrokerGateway {
         if (this.#noticed.has(key)) continue;
         this.#noticed.add(key);
         if (held === 0) {
-          this.#notice(t('{what} de {symbol} attend sans position : touché, il en ouvrirait une. Annule-le.', { what: LEVEL_COPY[leg.role].subject, symbol }));
+          this.#notice(t('{what} de {symbol} n’a plus de position à couvrir : en s’exécutant, il en ouvrirait une. Annule-le.', { what: LEVEL_COPY[leg.role].subject, symbol }));
           continue;
         }
         // With several stops, the largest is cut to what the others leave; the rest stay as they are.

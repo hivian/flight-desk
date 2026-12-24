@@ -357,7 +357,7 @@ export function registerCustomIndicators(t: Tokens): void {
   // The business itself, not its price: the quarter's figure, held until the next report.
   registerFundamental(t, 'REVG', i18n('CA %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.revenueGrowthPct);
   registerFundamental(t, 'REVQ', i18n('CA trim. %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.quarterGrowthPct);
-  registerFundamental(t, 'REVQQ', i18n('CA séq. %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.sequentialGrowthPct);
+  registerFundamental(t, 'REVQQ', i18n('CA trim./trim. %'), 1, { points: true, change: 'pts', zero: true }, (quarter) => quarter.sequentialGrowthPct);
   registerFundamental(t, 'PS', 'P/S', 1, { points: true }, (quarter, bar, all) => {
     const price = priceAt(all, bar);
     const cap = price !== null && quarter.shares ? price * quarter.shares : null;

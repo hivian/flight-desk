@@ -67,7 +67,7 @@ export function createDevices(file: string, { fetcher = fetch, now = Date.now, w
     async add(input: DeviceInput, label: string): Promise<{ id: string }> {
       const id = createHash('sha256').update(input.endpoint).digest('hex').slice(0, 16);
       const device: Device = { ...input, id, label, addedAt: now() };
-      await send(device, { title: t('Notifications activées'), body: t('Les nouvelles du poste arriveront ici, application fermée comprise.'), tag: 'hello', open: { page: 'now' } });
+      await send(device, { title: t('Notifications activées'), body: t('Le poste te préviendra ici, même application fermée.'), tag: 'hello', open: { page: 'now' } });
       keep([...kept().devices.filter((other) => other.id !== id), device]);
       return { id };
     },

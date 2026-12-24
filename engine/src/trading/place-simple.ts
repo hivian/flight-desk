@@ -86,7 +86,7 @@ export async function placeSimpleOrder(deps: TradingDeps, order: SimpleOrderRequ
   const earlier = closes && orderType !== 'MKT' && working > 0 ? await gateway.placedUnder(clientOrderId).catch(() => null) : null;
   if (earlier) return { kind: 'placed', brokerOrderId: earlier.brokerOrderId, checks: [], replayed: true };
   if (closes && orderType !== 'MKT' && (lone ? exposureWithPair(working, lone.qty, qty) : working + qty) > Math.abs(held)) {
-    return { kind: 'refused', reason: t('Le stop ou l’objectif vend déjà {working} actions : avec cette vente de {qty}, plus que les {held} détenues.', { working, qty, held: Math.abs(held) }), journalError: null };
+    return { kind: 'refused', reason: t('Ton stop ou ton objectif couvre déjà {working} actions : avec cet ordre de {qty}, ce serait plus que les {held} détenues. Annule d’abord le stop ou l’objectif.', { working, qty, held: Math.abs(held) }), journalError: null };
   }
   if (lone && price !== null) {
     const cancelled = await sendToBroker(async () => {

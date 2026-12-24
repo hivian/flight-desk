@@ -86,9 +86,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
   return (
     <div ref={scroller} className="relative min-h-0 overflow-auto px-4 pb-6 desk:px-8">
       <div className="mx-auto grid max-w-4xl grid-cols-1 pt-5">
-        <ViewHeader title={t('Performance')}>
-          {t('Ton compte, tes trades sur la période choisie, le calendrier et les années.')}
-        </ViewHeader>
+        <ViewHeader title={t('Performance')} />
 
         <AnchorNav anchors={ANCHORS.filter((a) => (a.id === 'account-now' ? account !== null : a.id === 'fiscal-years' ? years.length > 0 : true))} scroller={scroller} />
 
@@ -97,7 +95,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
           <Block
             id="period"
             title={t('Sur la période')}
-            lead={t('Tes trades clôturés, nets de commissions, et le compte sur la même période. Chaque chiffre se compare à la période d’avant de même durée, dès qu’elle compte {count} trades.', { count: MIN_BASELINE })}
+            lead={t('Trades clôturés, nets de commissions. Chaque chiffre se compare à la période d’avant, de même durée, dès qu’elle compte {count} trades.', { count: MIN_BASELINE })}
             controls={
               <div className="flex flex-wrap items-center gap-3">
                 <Segmented label={t('Période')} options={WINDOWS} value={period} onChange={setPeriod} size="sm" className="w-64" />
@@ -112,7 +110,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
           >
             {history?.flex.error && (
               <p role="status" className="text-2xs text-warning">
-                {history.days.length > 0 && t('Le relevé du compte s’arrête au {day}.', { day: DAY_MONTH.format(Date.parse(history.days.at(-1)!.day)) })} {history.flex.error}{' '}
+                {history.days.length > 0 && t('L’historique du compte s’arrête au {day}.', { day: DAY_MONTH.format(Date.parse(history.days.at(-1)!.day)) })} {history.flex.error}{' '}
                 <button type="button" className="text-set underline" onClick={() => openSettings(IBKR_SETTINGS_BLOCK)}>
                   {t('Ouvrir les réglages')}
                 </button>
@@ -185,7 +183,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                   <Tile
                     label={t('Profit factor')}
                     value={stats.profitFactor === null ? dash : formatFixed(stats.profitFactor, RATIO_DECIMALS)}
-                    hint={t('Gains bruts sur pertes brutes')}
+                    hint={t('Total des gains divisé par total des pertes')}
                     delta={<Delta now={stats.profitFactor} before={before?.profitFactor ?? null} render={(v) => formatFixed(v, RATIO_DECIMALS)} />}
                   />
                   <Tile
@@ -197,7 +195,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                   <Tile
                     label={t('Total R')}
                     value={stats.totalR === null ? dash : formatR(stats.totalR, true)}
-                    hint={t('Somme des résultats en R')}
+                    hint={t('R : ce que le trade risquait à son stop')}
                     delta={<Delta now={stats.totalR} before={before?.totalR ?? null} render={(v) => formatR(v, true)} />}
                   />
                   <Tile
@@ -250,7 +248,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                 {(setups.length > 0 || mistakes.length > 0) && (
                   <section className="grid gap-2">
                     <h2 className="font-bold text-ink">{t('Par setup')}</h2>
-                    <p className="text-2xs text-muted">{t('Tes setups sur la période, puis ce qu’a coûté chaque erreur notée dans Trades. Les R ne comptent que les trades avec un stop prévu.')}</p>
+                    <p className="text-2xs text-muted">{t('Les R ne comptent que les trades avec un stop prévu.')}</p>
                     <table className="w-full border-collapse text-2xs tabular-nums">
                       <thead className="text-muted">
                         <tr className="border-b border-rule">
@@ -298,7 +296,6 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
 
                 <section className="grid gap-2">
                   <h2 className="font-bold text-ink">{t('Comportement')}</h2>
-                  <p className="text-2xs text-muted">{t('Où tu gagnes et où tu perds : la durée, l’heure d’entrée, le rythme, les rentrées après une perte, le poids des extrêmes.')}</p>
                   <ul className="grid divide-y divide-rule border-y border-rule">
                     {behaviourRows(habits).map((row) => (
                       <li key={row.key} className="grid grid-cols-[1fr_5rem_4rem_6rem] items-baseline gap-3 py-1.5 tabular-nums max-desk:grid-cols-[1fr_auto_auto_auto] max-desk:gap-2">
@@ -310,9 +307,9 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                     ))}
                   </ul>
                   <p className="text-2xs text-ink-2">
-                    {t('Les {count} plus gros gains font {wins}, les {count} plus grosses pertes {losses} : sans elles, {without}.', { count: habits.tails.count, wins: moneyText(habits.tails.wins), losses: moneyText(habits.tails.losses), without: moneyText(habits.tails.without) })}
+                    {t('Tes {count} plus gros gains : {wins}. Tes {count} plus grosses pertes : {losses}. Sans ces pertes, ton résultat serait de {without}.', { count: habits.tails.count, wins: moneyText(habits.tails.wins), losses: moneyText(habits.tails.losses), without: moneyText(habits.tails.without) })}
                     {' '}
-                    {t('{count} trades par jour en médiane, {max} au plus.', { count: habits.days.median, max: habits.days.max })}
+                    {t('{count} trades un jour ordinaire, {max} au plus.', { count: habits.days.median, max: habits.days.max })}
                   </p>
                 </section>
               </>

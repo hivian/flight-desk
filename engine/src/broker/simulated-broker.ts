@@ -295,7 +295,7 @@ export class SimulatedBroker implements BrokerGateway {
     add(symbol, action, qty, price ?? this.lastPrice(symbol) ?? Number.NaN);
     const margin = INITIAL_MARGIN * [...holding.values()].reduce((sum, p) => sum + Math.abs(p.qty * p.price), 0);
     const { nav } = this.account();
-    if (!(margin <= nav)) throw new OrderRefused(t('la valeur nette de {nav} ne couvre pas la marge initiale de {margin} qu’il demanderait', { nav: formatMoney(nav, 'USD'), margin: formatMoney(margin, 'USD') }));
+    if (!(margin <= nav)) throw new OrderRefused(t('ton capital de {nav} ne couvre pas la marge de {margin} qu’il demande', { nav: formatMoney(nav, 'USD'), margin: formatMoney(margin, 'USD') }));
   }
 
   #ownOrder(id: string): WorkingOrder {

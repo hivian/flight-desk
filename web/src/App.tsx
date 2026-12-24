@@ -554,7 +554,7 @@ export function App() {
           // rather than the chart left on the stock before in silence.
           const stock = saved.page.symbol;
           if (stock && instruments.some((i) => i.symbol === stock)) pickSymbol(stock);
-          else if (stock) setFootNotice({ text: t('{symbol} n’est pas suivi par le moteur : « {layout} » appliquée sans changer de valeur.', { symbol: stock, layout: saved.name }), tone: 'critical' });
+          else if (stock) setFootNotice({ text: t('{symbol} n’est pas suivi par le poste : « {layout} » appliquée sans changer de valeur.', { symbol: stock, layout: saved.name }), tone: 'critical' });
         },
         onRemove: layouts.remove,
       }}
@@ -888,7 +888,7 @@ export function App() {
               company={company}
               lastPrice={lastPrice}
               account={account}
-              frozen={engineReachable ? null : t('Moteur injoignable : les cours sont figés, rien ne part avant son retour.')}
+              frozen={engineReachable ? null : t('Moteur injoignable : les cours sont figés et aucun ordre ne part avant son retour.')}
               sizing={sizing}
               limitConfig={limitConfig}
               plan={plan.plan}
@@ -961,7 +961,7 @@ function AsideHandle({ width, onWidth }: { width: number; onWidth: (width: numbe
       aria-valuemin={ASIDE_WIDTH.min}
       aria-valuemax={ASIDE_WIDTH.max}
       tabIndex={0}
-      title={t("Glisse pour élargir ou rétrécir la colonne ; double-clic pour revenir à la largeur d'origine")}
+      title={t('Glisse pour changer la largeur, double-clic pour revenir à celle d’origine')}
       onPointerDown={(event) => {
         const handle = event.currentTarget;
         handle.setPointerCapture(event.pointerId);

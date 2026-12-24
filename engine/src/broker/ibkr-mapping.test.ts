@@ -263,7 +263,7 @@ describe('IBKR data errors', () => {
   });
 
   it('says the login is in use elsewhere only when IBKR says so, and passes other errors on in its words', () => {
-    expect(describeIbkrFailure(failure(162, 'Historical Market Data Service error message:Trading TWS session is connected from a different IP address')).message).toMatch(/autre session ouverte/);
+    expect(describeIbkrFailure(failure(162, 'Historical Market Data Service error message:Trading TWS session is connected from a different IP address')).message).toMatch(/déjà connecté ailleurs/);
     expect(describeIbkrFailure(failure(10197, 'No market data during competing live session')).message).toMatch(/autre session/);
     expect(describeIbkrFailure(failure(162, 'Historical Market Data Service error message:API historical data query cancelled: 4')).message).toBe(
       'IBKR : API historical data query cancelled: 4',

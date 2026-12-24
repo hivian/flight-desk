@@ -37,7 +37,7 @@ describe('the settings of a drawing', () => {
     expect(onLook).toHaveBeenLastCalledWith({ text: 'Cassure', textAlign: 'right', textPosition: 'below' });
     press('Enregistrer par défaut');
     expect(on.onSaveDefault).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('status').textContent).toMatch(/Défaut des nouveaux tracés/);
+    expect(screen.getByRole('status').textContent).toMatch(/Style enregistré pour les prochains tracés/);
     press('Valider');
     expect([on.onDone.mock.calls.length, on.onCancel.mock.calls.length]).toEqual([1, 0]);
     press('Annuler');

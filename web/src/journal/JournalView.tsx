@@ -28,11 +28,11 @@ const TONE: Record<Section, { badge: string; rule: string; dot: string }> = {
 
 export type JournalFilter = 'all' | Section;
 const FILTERS: { value: JournalFilter; label: string; empty: string }[] = translated([
-  { value: 'all', label: msg('Tout'), empty: msg('Pas encore de note. Hermes écrit ici son signal du jour, une note par valeur de ton compte réel, ses revues et les notes de vos conversations.') },
-  { value: 'signal', label: msg('Signaux'), empty: msg('Pas encore de signal. Chaque matin de bourse, Hermes cherche l’irrégularité du jour parmi tes positions et tes listes, ou dit que rien ne passe son filtre : son signal arrive ici.') },
-  { value: 'stock', label: msg('Par valeur'), empty: msg('Pas encore de note par valeur. Chaque dimanche soir, Hermes écrit une note par valeur de ton compte réel, détenue ou tradée dans la semaine : elle arrive ici, et dans sa fenêtre sur cette valeur.') },
-  { value: 'review', label: msg('Revues'), empty: msg('Pas encore de revue. Hermes écrit ici sa revue de chaque semaine, le vendredi soir, et celle de ton mois d’observation quand il se termine (vue Règles).') },
-  { value: 'conversation', label: msg('Conversations'), empty: msg('Pas encore de note de conversation. Pendant une conversation au desk, demande à Hermes de la résumer ou d’en faire une note : elle arrive ici.') },
+  { value: 'all', label: msg('Tout'), empty: msg('Pas encore de note. Hermes écrit ici son signal du jour, ses notes par valeur, ses revues et les résumés de vos conversations.') },
+  { value: 'signal', label: msg('Signaux'), empty: msg('Pas encore de signal. Chaque matin de bourse, Hermes signale ce qui sort du lot parmi tes positions et tes listes, ou te dit qu’il n’y a rien.') },
+  { value: 'stock', label: msg('Par valeur'), empty: msg('Pas encore de note par valeur. Chaque dimanche soir, Hermes en écrit une sur chaque valeur détenue ou tradée dans la semaine sur ton compte réel.') },
+  { value: 'review', label: msg('Revues'), empty: msg('Pas encore de revue. Hermes en écrit une chaque vendredi soir, et une à la fin de ton mois d’observation.') },
+  { value: 'conversation', label: msg('Conversations'), empty: msg('Pas encore de note de conversation. Demande à Hermes de résumer une conversation : sa note arrive ici.') },
 ]);
 
 // One note of Hermes: its kind in its section's colour, when, the stock it is about (a click opens its chart), and its text.
@@ -95,9 +95,7 @@ export function JournalView({ onSymbol, read, onRead, filter, onFilter }: { onSy
   return (
     <div className="relative min-h-0 overflow-auto px-4 pt-5 pb-6 desk:px-8">
       <div className="mx-auto max-w-4xl">
-        <ViewHeader title={t('Journal de Hermes')}>
-          {t('Ce que Hermes écrit pour toi, les plus récentes d’abord ; une note sur un titre ouvre son graphique.')}
-        </ViewHeader>
+        <ViewHeader title={t('Journal de Hermes')} />
         <Segmented label={t('Notes montrées')} options={options} value={filter} onChange={onFilter} size="sm" className="mb-5 w-[40rem] max-desk:w-full" />
         {notes.length === 0 ? (
           <p className="max-w-prose text-ink-2">{FILTERS.find((option) => option.value === filter)!.empty}</p>

@@ -37,7 +37,7 @@ describe('what a trader away from the desk is told', () => {
       tag: 'analysis:a1',
       open: { page: 'hermes', analysis: { id: 'a1', symbol: 'NVDA', period: '1D' } },
     });
-    expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'failed', answer: 'Sans réponse.' })).toMatchObject({ title: 'Analyse de NVDA abandonnée', body: 'Sans réponse.' });
+    expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'failed', answer: 'Sans réponse.' })).toMatchObject({ title: 'Pas de réponse de Hermes sur NVDA', body: 'Sans réponse.' });
     // What the page follows without it being news.
     expect(noticeOf(STREAM_EVENT.analysis, { ...analysis, status: 'pending', answer: null })).toBeNull();
     for (const event of [STREAM_EVENT.quotes, STREAM_EVENT.account, STREAM_EVENT.drawings, STREAM_EVENT.voice]) expect(noticeOf(event, {})).toBeNull();

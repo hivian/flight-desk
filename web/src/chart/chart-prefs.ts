@@ -25,7 +25,7 @@ export const CANDLE_STYLES = translated({
 } as const);
 export type CandleStyle = keyof typeof CANDLE_STYLES;
 const CANDLE_STYLE_KEYS = Object.keys(CANDLE_STYLES) as [CandleStyle, ...CandleStyle[]];
-const PRICE_SCALES = translated({ normal: msg('Échelle régulière'), logarithm: msg('Échelle logarithmique') } as const);
+const PRICE_SCALES = translated({ normal: msg('Échelle linéaire'), logarithm: msg('Échelle logarithmique') } as const);
 export type PriceScale = keyof typeof PRICE_SCALES;
 const PRICE_SCALE_KEYS = Object.keys(PRICE_SCALES) as [PriceScale, ...PriceScale[]];
 

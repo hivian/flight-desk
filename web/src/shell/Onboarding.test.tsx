@@ -43,12 +43,12 @@ describe('the desk’s first opening', () => {
 
     type('Prénom', 'Ada');
     type(/^Mot de passe/, 'un mot de passe');
-    type('Encore une fois', 'un autre');
+    type('Confirme le mot de passe', 'un autre');
     fireEvent.submit(screen.getByRole('button', { name: 'Créer mon compte' }).closest('form')!);
     expect(screen.getByRole('alert').textContent).toBe('Les deux mots de passe diffèrent.');
     expect(calls).toEqual([]);
 
-    type('Encore une fois', 'un mot de passe');
+    type('Confirme le mot de passe', 'un mot de passe');
     fireEvent.submit(screen.getByRole('button', { name: 'Créer mon compte' }).closest('form')!);
     await settle();
     expect(calls.find((call) => call.url === API.setup)?.body).toEqual({ name: 'Ada', password: 'un mot de passe' });
@@ -64,7 +64,7 @@ describe('the desk’s first opening', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Commencer' }));
     type('Prénom', 'Eve');
     type(/^Mot de passe/, 'un mot de passe');
-    type('Encore une fois', 'un mot de passe');
+    type('Confirme le mot de passe', 'un mot de passe');
     fireEvent.submit(screen.getByRole('button', { name: 'Créer mon compte' }).closest('form')!);
     await settle();
     expect(screen.getByRole('alert').textContent).toContain('existe déjà');
@@ -113,7 +113,7 @@ describe('the optional data sources', () => {
     const step = screen.getByRole('region', { name: 'Clés Alpaca' });
     expect(step.textContent).toContain('Facultatif');
     expect(step.textContent).toContain('Réglages › Données');
-    expect(step.textContent).toContain('vrais cours des actions US, différés de 15 min');
+    expect(step.textContent).toContain('vrais cours des actions US (différés de 15 min)');
     expect(step.textContent).toContain('jamais dans le navigateur');
     fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }));
     await settle();
@@ -201,16 +201,16 @@ describe('the desk run whole by Docker Compose', () => {
     });
     render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
     await settle();
-    const paper = screen.getByRole('radio', { name: /papier/i }) as HTMLButtonElement;
+    const paper = screen.getByRole('radio', { name: /démo/i }) as HTMLButtonElement;
     expect(paper.disabled).toBe(true);
-    expect(paper.textContent).toContain('Ton identifiant papier ci-dessous d’abord.');
+    expect(paper.textContent).toContain('Donne d’abord ses identifiants, ci-dessous.');
     type('Identifiant', 'ada42');
     type('Mot de passe', ' pass word ');
-    fireEvent.submit(screen.getByRole('form', { name: 'Compte papier IBKR' }));
+    fireEvent.submit(screen.getByRole('form', { name: 'Compte démo IBKR (paper trading)' }));
     await settle();
     expect(calls.find((call) => call.url === API.stackIbkr)?.body).toEqual({ login: 'ada42', password: ' pass word ' });
     expect(paper.disabled).toBe(false);
-    expect(screen.getByRole('form', { name: 'Compte papier IBKR' }).textContent).toContain('Identifiant : ada42');
+    expect(screen.getByRole('form', { name: 'Compte démo IBKR (paper trading)' }).textContent).toContain('Identifiant : ada42');
     expect(screen.queryByLabelText('Mot de passe')).toBeNull();
     expect(document.body.innerHTML).not.toContain('pass word');
   });
@@ -243,7 +243,7 @@ describe('the desk run whole by Docker Compose', () => {
     fireEvent.submit(model);
     await settle();
     expect(calls.find((call) => call.url === API.stackHermes)?.body).toEqual({ model: { provider: 'openai-api', model: 'some-model', key: 'sk-proj-abcdefghij' } });
-    expect(model.textContent).toContain('Hermes les prend… quelques minutes');
+    expect(model.textContent).toContain('Hermes redémarre, quelques minutes…');
     // Discord stays optional: its card asks nothing until filled in, and offers nothing to take off.
     expect(screen.getByRole('form', { name: 'Discord (facultatif)' }).textContent).not.toContain('Retirer');
   });

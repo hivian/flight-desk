@@ -21,6 +21,6 @@ export function analysisBrief({ symbol, period, bias, answer }: ChartAnalysis): 
       body.push(`**${line.replace(/^##\s+/, '')}**`);
     } else if (sections > 0 && line !== '') body.push(line);
   }
-  const text = titled(t('Analyse de {symbol} en {period} : {bias}', { symbol, period, bias: bias ? BIAS[bias] : t('sans biais') }), verdict, ...body, t('La suite dans la bulle de Hermes, sur le poste.'));
+  const text = titled(t('Analyse de {symbol} en {period} : {bias}', { symbol, period, bias: bias ? BIAS[bias] : t('sans biais') }), verdict, ...body, t('La suite dans la fenêtre de Hermes, sur le poste.'));
   return text.length > BRIEF_MAX ? `${text.slice(0, BRIEF_MAX - 1)}…` : text;
 }

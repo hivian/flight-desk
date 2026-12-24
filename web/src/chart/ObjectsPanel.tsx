@@ -169,12 +169,12 @@ export function ObjectsPanel(props: Props) {
         {applying && (
           <div className="grid gap-3 p-4">
             <h2 className="font-bold">{t('Appliquer « {name} » sur {symbol}', { name: applying.name, symbol })}</h2>
-            <p className="text-2xs text-ink-2">{t('Le jeu vient de {from} : ses prix peuvent être gardés, ou mis à l’échelle du cours de {symbol}.', { from: applying.symbol, symbol })}</p>
+            <p className="text-2xs text-ink-2">{t('Ce jeu vient de {from}. Garde ses prix, ou adapte-les au cours de {symbol}.', { from: applying.symbol, symbol })}</p>
             <button type="button" onClick={() => void apply(applying, 1)} className="btn btn-secondary">
-              {t('Prix tels quels')}
+              {t('Garder les prix')}
             </button>
             <button type="button" onClick={() => void apply(applying, ratio)} className="btn btn-primary">
-              {t('À l’échelle de {symbol} (×{ratio})', { symbol, ratio: new Intl.NumberFormat(locale(), { maximumFractionDigits: 3 }).format(ratio) })}
+              {t('Adapter à {symbol} (×{ratio})', { symbol, ratio: new Intl.NumberFormat(locale(), { maximumFractionDigits: 3 }).format(ratio) })}
             </button>
           </div>
         )}

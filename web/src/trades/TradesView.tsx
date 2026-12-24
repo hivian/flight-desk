@@ -238,12 +238,12 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
       setOutcome({ ok: false, message: errorText(failure) });
     });
   };
-  const header = <ViewHeader title={t('Trades')}>{t('Tes trades relevés {where}, ceux qui attendent leur entrée compris.', { where: atBroker(account?.simulated) })}</ViewHeader>;
+  const header = <ViewHeader title={t('Trades')}>{t('Tes trades {where}, y compris ceux qui attendent leur entrée.', { where: atBroker(account?.simulated) })}</ViewHeader>;
   if (trades.length === 0 && pending.length === 0) {
     return (
       <div className="mx-auto w-full max-w-4xl px-4 py-6 desk:px-8">
         {header}
-        <p className="text-ink-2">{account?.simulated ? t("Aucun trade relevé pour l'instant. Les exécutions de la Simulation arrivent ici seules.") : t("Aucun trade relevé pour l'instant. Les exécutions IBKR arrivent ici seules, y compris celles passées hors du poste.")}</p>
+        <p className="text-ink-2">{account?.simulated ? t('Aucun trade pour l’instant. Ceux de la Simulation arrivent ici tout seuls.') : t('Aucun trade pour l’instant. Ceux d’IBKR arrivent ici tout seuls, même passés hors du poste.')}</p>
       </div>
     );
   }
@@ -288,7 +288,7 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
           >
             <dl className="grid gap-1.5 tabular-nums">
               <Figure label={t('Ouverture')}>{DATE_TIME.format(trade.openedAt)}</Figure>
-              <Figure label={t('Entrée')}>{trade.entryPrice === null ? <span className={quiet}>{t('avant relevé')}</span> : formatQuote(trade.entryPrice)}</Figure>
+              <Figure label={t('Entrée')}>{trade.entryPrice === null ? <span className={quiet}>{t('avant l’historique')}</span> : formatQuote(trade.entryPrice)}</Figure>
               {!open && <Figure label={t('Sortie')}>{trade.exitPrice === null ? <span className={quiet}>—</span> : formatQuote(trade.exitPrice)}</Figure>}
               <Figure label={t('Frais')}>
                 <Money value={trade.commissions} currency={baseCurrency} />
@@ -385,8 +385,8 @@ export function TradesView({ baseCurrency, account, instruments, quotes, opened 
                   <td className={cell}>{formatQty(trade.qty)}</td>
                   <td className={cell}>
                     {trade.entryPrice === null ? (
-                      <span className={quiet} title={t('Position ouverte avant le relevé des exécutions')}>
-                        {t('avant relevé')}
+                      <span className={quiet} title={t('Position ouverte avant le début de l’historique du poste')}>
+                        {t('avant l’historique')}
                       </span>
                     ) : (
                       formatQuote(trade.entryPrice)

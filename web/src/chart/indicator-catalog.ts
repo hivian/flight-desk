@@ -92,7 +92,7 @@ export const CATALOG = translated({
   MA: {
     label: msg('Moyennes mobiles'),
     short: msg('MM'),
-    description: msg('Moyenne des clôtures sur N bougies : la tendance et ses supports dynamiques.'),
+    description: msg('La clôture moyenne des N dernières bougies. Un prix au-dessus d’une moyenne qui monte : la tendance est haussière.'),
     category: 'trend',
     pane: 'price',
     params: { periods: 5 },
@@ -104,7 +104,7 @@ export const CATALOG = translated({
   EMA: {
     label: msg('Moyennes mobiles exponentielles'),
     short: msg('MME'),
-    description: msg('Moyenne qui pèse davantage les dernières bougies : elle réagit plus vite que la simple.'),
+    description: msg('Une moyenne mobile où les dernières bougies comptent davantage : elle suit le prix de plus près.'),
     category: 'trend',
     pane: 'price',
     params: { periods: 5 },
@@ -116,7 +116,7 @@ export const CATALOG = translated({
   VWAP: {
     label: msg('VWAP de séance'),
     short: 'VWAP',
-    description: msg('Prix moyen pondéré par les volumes depuis l’ouverture du jour : la référence des intervenants en intraday.'),
+    description: msg('Le prix moyen payé depuis le début de la journée, chaque échange compté selon son volume. Au-dessus, les acheteurs du jour gagnent en moyenne ; en dessous, ils perdent.'),
     category: 'trend',
     pane: 'price',
     params: [],
@@ -127,7 +127,7 @@ export const CATALOG = translated({
   DWMYO: {
     label: msg('Ouvertures jour, semaine, mois, année'),
     short: 'DO WO MO YO',
-    description: msg("Le prix d'ouverture du jour, de la semaine, du mois et de l'année, et celui du jour, de la semaine, du mois et de l'année d'avant (PDO, PWO, PMO, PYO, en pointillé, à cocher dans les réglages) : les niveaux que le marché vient retester."),
+    description: msg('Une ligne au premier prix du jour, de la semaine, du mois et de l’année : des niveaux où le prix revient souvent. Ceux de la période d’avant (PDO, PWO, PMO, PYO), en pointillé, se cochent dans les réglages.'),
     category: 'trend',
     pane: 'price',
     params: [],
@@ -139,7 +139,7 @@ export const CATALOG = translated({
   FRACTALS: {
     label: msg('Fractales de Williams'),
     short: msg('Fractales'),
-    description: msg('Un losange au-dessus de chaque plus haut qui dépasse les bougies de part et d’autre, un sous chaque plus bas : les retournements de court terme.'),
+    description: msg('Un losange marque un plus haut qui dépasse les bougies de chaque côté, ou un plus bas : là où le prix s’est retourné. Il n’apparaît qu’une fois les bougies de droite passées.'),
     category: 'trend',
     pane: 'price',
     params: [{ label: msg('Bougies de chaque côté'), min: 1, max: 10, step: 1 }],
@@ -151,7 +151,7 @@ export const CATALOG = translated({
   SAR: {
     label: msg('SAR parabolique'),
     short: 'SAR',
-    description: msg('Points qui suivent la tendance en se rapprochant du prix : un stop suiveur tout fait.'),
+    description: msg('Des points qui se rapprochent du prix tant que la tendance dure, et passent de l’autre côté quand elle casse. Ils peuvent servir de stop suiveur.'),
     category: 'trend',
     pane: 'price',
     params: [
@@ -167,7 +167,7 @@ export const CATALOG = translated({
   BOLL: {
     label: msg('Bandes de Bollinger'),
     short: 'BB',
-    description: msg('Une moyenne entourée de deux écarts-types : les bandes se resserrent avant les grands mouvements.'),
+    description: msg('Une moyenne mobile entre deux bandes, placées selon l’ampleur des variations du prix. Elles s’écartent quand il s’agite et se resserrent quand il se calme, souvent avant un grand mouvement.'),
     category: 'volatility',
     pane: 'price',
     params: [period(), { label: msg('Écarts-types'), min: 0.5, max: 5, step: 0.1 }],
@@ -179,7 +179,7 @@ export const CATALOG = translated({
   VOLSTOP: {
     label: msg('Stop ATR / ADR'),
     short: msg('Stop'),
-    description: msg('Les lignes de stop à un multiple de la volatilité : sous le plus bas de chaque bougie pour un achat, au-dessus du plus haut pour une vente. La mesure au choix : l’ATR de l’unité affichée, ou l’ADR, l’amplitude journalière moyenne.'),
+    description: msg('Où placer un stop hors des mouvements ordinaires : à un multiple de l’ATR (l’amplitude moyenne d’une bougie) ou de l’ADR (celle d’une journée), sous le plus bas pour un achat, au-dessus du plus haut pour une vente à découvert.'),
     category: 'volatility',
     pane: 'price',
     params: [{ label: msg('Mesure'), min: 0, max: 1, step: 1, choices: ['ATR', 'ADR'] }, period(), { label: msg('Multiple'), min: 0.1, max: 10, step: 0.1 }],
@@ -190,7 +190,7 @@ export const CATALOG = translated({
   ADR: {
     label: msg('ADR %, amplitude journalière moyenne'),
     short: 'ADR %',
-    description: msg('Ce que le titre parcourt en moyenne dans une journée, en % : de quoi juger si un stop ou un objectif est réaliste.'),
+    description: msg('L’écart moyen entre le plus bas et le plus haut d’une journée, en %. Il dit si un stop est trop serré, ou un objectif trop loin, pour une seule journée.'),
     category: 'volatility',
     pane: 'own',
     params: [period(msg('Jours'))],
@@ -201,7 +201,7 @@ export const CATALOG = translated({
   PE: {
     label: msg('P/E, cours sur bénéfice'),
     short: 'P/E',
-    description: msg('Le cours du jour divisé par le bénéfice par action des douze derniers mois ; aucun sur une perte.'),
+    description: msg('Le prix divisé par le bénéfice par action des douze derniers mois. Plus il est haut, plus le marché paie cher les bénéfices ; vide sur une perte.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -213,7 +213,7 @@ export const CATALOG = translated({
   FCFY: {
     label: msg('FCF Yield %, rendement du cash-flow libre'),
     short: 'FCF %',
-    description: msg('Le cash-flow libre des douze derniers mois rapporté à la capitalisation du jour, en %.'),
+    description: msg('L’argent que la société dégage en douze mois, investissements payés, en % de sa capitalisation. Plus il est haut, moins l’action est chère.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -225,7 +225,7 @@ export const CATALOG = translated({
   REVG: {
     label: msg('Croissance du CA, sur douze mois'),
     short: msg('CA %'),
-    description: msg('Le chiffre d’affaires des douze derniers mois comparé aux douze mois d’un an plus tôt, en %, à chaque trimestre publié : l’activité qui grandit ou qui fond.'),
+    description: msg('Le chiffre d’affaires des douze derniers mois comparé aux douze mois d’avant, en %. Au-dessus de zéro, l’activité grandit.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -237,7 +237,7 @@ export const CATALOG = translated({
   REVQ: {
     label: msg('Croissance du CA du trimestre, sur un an'),
     short: msg('CA trim. %'),
-    description: msg('Le chiffre d’affaires du trimestre comparé au même trimestre un an plus tôt, en % : la croissance du moment, plus prompte à tourner que celle des douze mois. L’écart d’un trimestre à l’autre, en points, dit si elle accélère ou ralentit.'),
+    description: msg('Le chiffre d’affaires du trimestre comparé au même trimestre de l’an dernier, en %. L’écart en points affiché à chaque trimestre dit si la croissance accélère ou ralentit.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -248,20 +248,20 @@ export const CATALOG = translated({
   },
   REVQQ: {
     label: msg('Croissance du CA, d’un trimestre à l’autre'),
-    short: msg('CA séq. %'),
-    description: msg('Le chiffre d’affaires du trimestre comparé au trimestre précédent, en % : la pente la plus récente, saisonnière pour certaines activités.'),
+    short: msg('CA trim./trim. %'),
+    description: msg('Le chiffre d’affaires du trimestre comparé au trimestre précédent, en %. Attention aux activités saisonnières : après un gros trimestre de fêtes, le suivant paraît toujours faible.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
     defaults: [],
-    lines: [msg('CA séq. %')],
+    lines: [msg('CA trim./trim. %')],
     colors: ['series-3'],
     precision: 1,
   },
   PS: {
     label: msg('P/S, capitalisation sur chiffre d’affaires'),
     short: 'P/S',
-    description: msg('La capitalisation du jour divisée par le chiffre d’affaires des douze derniers mois : ce que le marché paie chaque dollar de ventes. Le ratio d’une valeur en forte croissance, dont les bénéfices sont trop jeunes pour un P/E parlant ; à lire avec la croissance.'),
+    description: msg('La capitalisation divisée par le chiffre d’affaires des douze derniers mois. Utile quand les bénéfices sont encore trop faibles pour un P/E ; à lire avec la croissance.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -273,7 +273,7 @@ export const CATALOG = translated({
   GM: {
     label: msg('Marge brute du trimestre'),
     short: msg('Marge brute %'),
-    description: msg('Le bénéfice brut du trimestre sur son chiffre d’affaires, en % : ce que laisse une vente une fois fabriquée, avant la recherche et la vente. La première marge à céder quand le mélange des produits change ou que les prix baissent.'),
+    description: msg('Ce qui reste du chiffre d’affaires du trimestre une fois payé le coût de ce qui est vendu, en %. Souvent la première marge à baisser quand les prix cèdent.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -285,7 +285,7 @@ export const CATALOG = translated({
   FCFM: {
     label: msg('Marge de cash-flow libre, sur douze mois'),
     short: msg('Marge FCF %'),
-    description: msg('Le cash-flow libre des douze derniers mois sur leur chiffre d’affaires, en % : ce qu’il reste vraiment en caisse de chaque vente.'),
+    description: msg('La part du chiffre d’affaires des douze derniers mois qui reste en caisse après les dépenses courantes et les investissements, en %.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -297,7 +297,7 @@ export const CATALOG = translated({
   R40: {
     label: msg('Règle de 40'),
     short: msg('Règle de 40'),
-    description: msg('La croissance du chiffre d’affaires sur douze mois plus la marge de cash-flow libre, en points : 40 et plus, la marque d’une société de croissance qui paie son chemin ; la ligne pointillée est à 40.'),
+    description: msg('La croissance du chiffre d’affaires plus la marge de cash-flow libre. À 40 ou plus (la ligne pointillée), une société de croissance est jugée saine.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -309,7 +309,7 @@ export const CATALOG = translated({
   OPM: {
     label: msg('Marge d’exploitation, sur douze mois'),
     short: msg('Marge op. %'),
-    description: msg('Le résultat d’exploitation des douze derniers mois rapporté au chiffre d’affaires, en % : ce que l’entreprise garde de chaque vente avant intérêts et impôts. Une marge qui s’érode annonce souvent la baisse des bénéfices.'),
+    description: msg('La part du chiffre d’affaires des douze derniers mois qui reste avant intérêts et impôts, en %. Quand elle baisse, les bénéfices suivent souvent.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -321,7 +321,7 @@ export const CATALOG = translated({
   SHARES: {
     label: msg('Actions en circulation'),
     short: msg('Actions (M)'),
-    description: msg('Les actions en circulation à chaque trimestre publié, en millions : en baisse, l’entreprise rachète ses actions ; en hausse, elle en émet ou en distribue à ses salariés.'),
+    description: msg('Le nombre d’actions de la société, en millions. Il baisse quand elle en rachète, et monte quand elle en émet, ce qui dilue ta part.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -333,7 +333,7 @@ export const CATALOG = translated({
   EVEBITDA: {
     label: msg('VE/EBITDA, valeur d’entreprise sur EBITDA'),
     short: msg('VE/EBITDA'),
-    description: msg('Capitalisation du jour plus dette nette, sur l’EBITDA des douze derniers mois ; aucun sur un EBITDA négatif.'),
+    description: msg('La capitalisation plus la dette nette, divisées par le bénéfice des douze derniers mois avant intérêts, impôts et amortissements. Plus il est bas, moins la société est chère ; vide quand ce bénéfice est négatif.'),
     category: 'fundamentals',
     pane: 'own',
     params: [],
@@ -346,7 +346,7 @@ export const CATALOG = translated({
     label: msg('Force relative face à un indice'),
     short: 'RS',
     description:
-      msg("Le cours divisé par celui d'un indice ou d'un secteur (SPY, SMH…) : la courbe monte quand le titre fait mieux que lui, même s'ils baissent tous les deux."),
+      msg('Le prix du titre divisé par celui d’un indice ou d’un secteur (SPY, SMH…). La courbe monte quand le titre fait mieux, même si les deux baissent.'),
     category: 'trend',
     pane: 'own',
     params: [period(msg('Moyenne'))],
@@ -359,7 +359,7 @@ export const CATALOG = translated({
   ATR: {
     label: msg('ATR, amplitude moyenne'),
     short: 'ATR',
-    description: msg('Ce que couvre une bougie en moyenne, gaps compris : la mesure pour poser un stop hors du bruit.'),
+    description: msg('L’amplitude moyenne d’une bougie, gaps compris. Un stop plus proche qu’un ATR saute souvent sur un mouvement ordinaire.'),
     category: 'volatility',
     pane: 'own',
     params: [period()],
@@ -371,7 +371,7 @@ export const CATALOG = translated({
     label: msg('Crypto Fear & Greed Index'),
     short: msg('F&G crypto'),
     description: msg(
-      'L’humeur du marché crypto, de 0 (peur extrême, 25 et moins) à 100 (cupidité extrême, 76 et plus), publiée chaque jour depuis 2018 par alternative.me : volatilité et volume du bitcoin, réseaux sociaux, dominance, recherches. Chaque bougie porte la valeur du jour à sa clôture. À lire sur une valeur liée à la crypto (MSTR, COIN, IBIT, les mineurs) : une peur extrême accompagne souvent les creux, une cupidité extrême les excès.',
+      'L’humeur du marché crypto, de 0 (peur extrême) à 100 (cupidité extrême), publiée chaque jour depuis 2018 par alternative.me. Utile sur une valeur liée aux cryptos (MSTR, COIN, IBIT) : la peur extrême accompagne souvent les creux, la cupidité extrême les sommets.',
     ),
     category: 'sentiment',
     pane: 'own',
@@ -383,9 +383,9 @@ export const CATALOG = translated({
     levels: { labels: [msg('Cupidité extrême'), msg('Neutre'), msg('Peur extrême')], defaults: [75, 50, 25], min: 0, max: 100 },
   },
   RSI: {
-    label: msg('RSI, force relative'),
+    label: msg('RSI, indice de force relative'),
     short: 'RSI',
-    description: msg('De 0 à 100, avec sa moyenne : au-dessus du seuil de surachat le titre est tendu, sous celui de survente il est lessivé.'),
+    description: msg('Compare les hausses récentes aux baisses, de 0 à 100. Par défaut, au-dessus de 70 le titre a monté vite (surachat), en dessous de 30 il a chuté vite (survente).'),
     category: 'momentum',
     pane: 'own',
     params: [period(msg('Longueur')), period(msg('Moyenne du RSI'))],
@@ -399,7 +399,7 @@ export const CATALOG = translated({
   MFI: {
     label: msg('MFI, flux monétaire'),
     short: 'MFI',
-    description: msg('Un RSI pondéré par le volume, de 0 à 100 : au-dessus du seuil l’argent est entré trop vite, en dessous il est sorti trop vite.'),
+    description: msg('Comme le RSI, mais chaque bougie compte selon son volume. Par défaut, au-dessus de 80 les achats s’emballent, en dessous de 20 ce sont les ventes.'),
     category: 'volume',
     pane: 'own',
     params: [period(msg('Longueur'))],
@@ -412,7 +412,7 @@ export const CATALOG = translated({
   MACD: {
     label: msg('MACD'),
     short: 'MACD',
-    description: msg("Écart entre deux moyennes exponentielles et sa ligne de signal : les croisements marquent un changement d'élan."),
+    description: msg('L’écart entre une moyenne rapide et une moyenne lente du prix, comparé à sa propre moyenne, le signal. Au-dessus du signal, l’élan est à la hausse ; en dessous, à la baisse.'),
     category: 'momentum',
     pane: 'own',
     params: [period(msg('Rapide')), period(msg('Lente')), period(msg('Signal'))],
@@ -427,7 +427,7 @@ export const CATALOG = translated({
   KDJ: {
     label: msg('Stochastique KDJ'),
     short: 'KDJ',
-    description: msg('Place de la clôture dans le range des N dernières bougies, de 0 à 100, et ses lissages.'),
+    description: msg('Où se trouve la clôture entre le plus bas (0) et le plus haut (100) des N dernières bougies. K en est la version lissée, D la moyenne de K, et J grossit l’écart entre les deux.'),
     category: 'momentum',
     pane: 'own',
     params: [period(), period(msg('Lissage K')), period(msg('Lissage D'))],
@@ -441,7 +441,7 @@ export const CATALOG = translated({
   CCI: {
     label: msg('CCI'),
     short: 'CCI',
-    description: msg('Écart du prix typique à sa moyenne : au-delà de ±100, le mouvement sort de l’ordinaire.'),
+    description: msg('De combien le prix s’éloigne de sa moyenne, comparé à ses écarts habituels. Au-delà de +100 ou de −100 par défaut, le mouvement sort de l’ordinaire.'),
     category: 'momentum',
     pane: 'own',
     params: [period()],
@@ -455,7 +455,7 @@ export const CATALOG = translated({
   WR: {
     label: msg('Williams %R'),
     short: '%R',
-    description: msg('Comme la stochastique, de 0 à −100 : près de 0 le titre est suracheté.'),
+    description: msg('Où se trouve la clôture entre le plus haut (0) et le plus bas (−100) des N dernières bougies. Par défaut, au-dessus de −20 le titre est en surachat, en dessous de −80 en survente.'),
     category: 'momentum',
     pane: 'own',
     params: { periods: 3 },
@@ -469,7 +469,7 @@ export const CATALOG = translated({
   ROC: {
     label: msg('Taux de variation'),
     short: 'ROC',
-    description: msg('Variation en % sur N bougies, avec sa moyenne.'),
+    description: msg('De combien le prix a changé en N bougies, en %. Plus la courbe est loin de zéro, plus le mouvement est rapide.'),
     category: 'momentum',
     pane: 'own',
     params: [period(), period(msg('Moyenne'))],
@@ -483,7 +483,7 @@ export const CATALOG = translated({
   AO: {
     label: msg('Awesome Oscillator'),
     short: 'AO',
-    description: msg('Écart entre les moyennes rapide et lente du point médian, en histogramme.'),
+    description: msg('L’écart entre une moyenne rapide et une moyenne lente du milieu des bougies. Au-dessus de zéro, l’élan est à la hausse ; en dessous, à la baisse.'),
     category: 'momentum',
     pane: 'own',
     params: [period(msg('Rapide')), period(msg('Lente'))],
@@ -497,7 +497,7 @@ export const CATALOG = translated({
   EWO: {
     label: msg('Elliott Wave Oscillator'),
     short: 'EWO',
-    description: msg('Moyenne rapide moins moyenne lente de la clôture (5 et 35), en histogramme, avec ses bandes à 60 % de l’extrême des 100 dernières barres : une barre au-delà de la bande signe la vague 3, le retour vers zéro la vague 4, un nouveau plus haut du prix sur une barre plus basse la divergence de la vague 5.'),
+    description: msg('Aide à compter les vagues d’Elliott : l’écart entre une moyenne rapide et une moyenne lente des clôtures. Une barre au-delà de la bande accompagne d’ordinaire la vague 3, le retour vers zéro la vague 4, et un nouveau plus haut du prix sur une barre plus basse la fin de la vague 5.'),
     category: 'momentum',
     pane: 'own',
     params: [period(msg('Rapide')), period(msg('Lente')), period(msg('Fenêtre des bandes'), 1000), { label: msg('Bandes, % de l’extrême'), min: 10, max: 100, step: 5 }],
@@ -512,7 +512,7 @@ export const CATALOG = translated({
   DONCH: {
     label: msg('Canal de Donchian'),
     short: 'Donchian',
-    description: msg('Le plus haut et le plus bas des N dernières barres : les niveaux d’une cassure, et la sortie suiveuse d’une tendance.'),
+    description: msg('Le plus haut et le plus bas des N dernières bougies. Quand le prix repousse la ligne du haut, c’est une cassure ; celle du bas peut servir de stop suiveur.'),
     category: 'trend',
     pane: 'price',
     params: [period()],
@@ -523,10 +523,10 @@ export const CATALOG = translated({
   DISTHIGH: {
     label: msg('Distance au plus haut'),
     short: 'D·PH',
-    description: msg('Où la clôture se tient sous le plus haut des N dernières barres (252 : un an), en % : 0 sur un nouveau plus haut.'),
+    description: msg('De combien le prix est sous son plus haut des N dernières bougies, en %. En journalier, 252 bougies font un an.'),
     category: 'trend',
     pane: 'own',
-    params: [period(msg('Barres du plus haut'), 2000)],
+    params: [period(msg('Nombre de bougies'), 2000)],
     defaults: [252],
     lines: ['%'],
     colors: [ROLE.main],
@@ -536,7 +536,7 @@ export const CATALOG = translated({
   DMI: {
     label: msg('DMI et ADX'),
     short: 'DMI',
-    description: msg('Direction (+DI, −DI) et force de la tendance (ADX) : au-dessus de 25, la tendance est établie.'),
+    description: msg('+DI au-dessus de −DI : les acheteurs mènent ; l’inverse, les vendeurs. L’ADX mesure la force de la tendance, à la hausse comme à la baisse : au-dessus de 25 par défaut, elle est établie.'),
     category: 'momentum',
     pane: 'own',
     // The ADX smoothed over the DI's own period, as TradingView's default; the ADXR averages it with its value N bars ago.
@@ -551,7 +551,7 @@ export const CATALOG = translated({
   VOL: {
     label: msg('Volume'),
     short: msg('Vol.'),
-    description: msg('Volume échangé par bougie, avec ses moyennes.'),
+    description: msg('Le volume échangé pendant chaque bougie, avec ses moyennes. Un mouvement sur un volume au-dessus de la moyenne pèse davantage.'),
     category: 'volume',
     pane: 'own',
     params: { periods: 3 },
@@ -563,7 +563,7 @@ export const CATALOG = translated({
     label: msg('Volume profile (plage visible)'),
     short: msg('Volume profile'),
     description:
-      msg("Le volume échangé à chaque niveau de prix sur les bougies à l'écran : la zone de valeur, où s'est fait 70 % du volume, et le POC, le prix le plus échangé."),
+      msg('Le volume échangé à chaque prix, sur les bougies à l’écran. Le prix s’arrête souvent sur le POC, le prix le plus échangé, et aux bords de la zone de valeur, qui réunit 70 % du volume par défaut.'),
     category: 'volume',
     pane: 'price',
     params: [
@@ -581,7 +581,7 @@ export const CATALOG = translated({
   VOLB: {
     label: msg('Barres de volume'),
     short: msg('Barres de volume'),
-    description: msg('Volume coloré selon sa force : fort, faible, ou churn quand beaucoup de volume bouge peu le prix. Colore aussi les bougies.'),
+    description: msg('Colore le volume, et les bougies qui sortent du lot, selon son rapport à sa moyenne. « Churn » : beaucoup de volume pour un prix qui bouge à peine, acheteurs et vendeurs se neutralisent.'),
     category: 'volume',
     pane: 'own',
     params: [
@@ -602,7 +602,7 @@ export const CATALOG = translated({
     label: msg('Volume relatif'),
     short: 'RVOL',
     description:
-      msg('Le volume de la bougie face au volume habituel : à la même heure des séances précédentes en intraday, aux bougies précédentes sinon. Au-dessus de 1, plus que d’habitude.'),
+      msg('Le volume de la bougie divisé par le volume habituel : à 2, il s’échange deux fois plus de titres que d’ordinaire. En intraday, la comparaison se fait à la même heure des séances d’avant.'),
     category: 'volume',
     pane: 'own',
     params: [period(msg('Séances'))],
@@ -616,7 +616,7 @@ export const CATALOG = translated({
   CMF: {
     label: msg('Chaikin Money Flow'),
     short: 'CMF',
-    description: msg('La clôture placée dans la barre, pondérée par le volume, sur N barres : l’argent des acheteurs au-dessus de zéro, celui des vendeurs en dessous.'),
+    description: msg('Dit si les bougies clôturent plutôt près de leur plus haut ou de leur plus bas, celles à gros volume comptant davantage. Au-dessus de zéro, les acheteurs dominent ; en dessous, les vendeurs.'),
     category: 'volume',
     pane: 'own',
     params: [period()],
@@ -629,7 +629,7 @@ export const CATALOG = translated({
   OBV: {
     label: msg('On-Balance Volume'),
     short: 'OBV',
-    description: msg('Cumul du volume, ajouté quand le titre monte, retranché quand il baisse : confirme ou contredit la tendance.'),
+    description: msg('Un total qui ajoute le volume quand la bougie clôture en hausse et le retire quand elle clôture en baisse. S’il monte avec le prix, il confirme la tendance ; s’il part dans l’autre sens, il la met en doute.'),
     category: 'volume',
     pane: 'own',
     params: [period(msg('Moyenne'))],

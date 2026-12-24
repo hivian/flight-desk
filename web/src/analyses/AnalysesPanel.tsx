@@ -42,8 +42,8 @@ function recordLine({ minCalls, horizons, plans }: AnalysisRecord): string | nul
     .filter((h) => h.calls > 0)
     .map((h) =>
       h.right === null
-        ? t('{count} appel à {sessions} séances', { count: h.calls, sessions: h.sessions })
-        : t('{right}/{calls} justes à {sessions} séances ({move} en moyenne)', { right: h.right, calls: h.calls, sessions: h.sessions, move: movePercent(h.averageMovePct!) }),
+        ? t('{count} appel après {sessions} séances', { count: h.calls, sessions: h.sessions })
+        : t('{right}/{calls} justes après {sessions} séances ({move} en moyenne)', { right: h.right, calls: h.calls, sessions: h.sessions, move: movePercent(h.averageMovePct!) }),
     );
   if (plans.calls > 0)
     parts.push(
@@ -113,7 +113,7 @@ export function AnalysisBanner({ analysis, onOpen, onClose }: { analysis: ChartA
         <span className="grid min-w-0">
           <span className="font-bold">
             {failed
-              ? t('Analyse de {symbol} abandonnée', { symbol: analysis.symbol })
+              ? t('Pas de réponse de Hermes sur {symbol}', { symbol: analysis.symbol })
               : t('Analyse de {symbol} en {period} : {bias}', { symbol: analysis.symbol, period: periodTitle(analysis.period), bias: analysis.bias ? BIAS_LABEL[analysis.bias] : t('sans biais') })}
           </span>
           <span className="truncate text-2xs text-ink-2">{failed ? analysis.answer : verdictOf(analysis.answer)}</span>
@@ -220,9 +220,9 @@ type Props = {
 
 // One choice of the menu, the message or a framed analysis: its name, what it reads in a few words, the whole in its
 // tooltip. Picking it only chooses what the button sends.
-function AnalysisChoice({ menu, name, hint, title, picked, locked = false, onPick }: { menu: string; name: string; hint: string; title: string; picked: boolean; locked?: boolean; onPick: () => void }) {
+function AnalysisChoice({ menu, name, hint, picked, locked = false, onPick }: { menu: string; name: string; hint: string; picked: boolean; locked?: boolean; onPick: () => void }) {
   return (
-    <button type="button" role="menuitemradio" aria-checked={picked} popoverTarget={menu} popoverTargetAction="hide" onClick={onPick} title={title} className={`grid rounded-control px-2 py-1.5 text-left hover:bg-raised ${picked ? 'bg-raised' : ''}`}>
+    <button type="button" role="menuitemradio" aria-checked={picked} popoverTarget={menu} popoverTargetAction="hide" onClick={onPick} className={`grid rounded-control px-2 py-1.5 text-left hover:bg-raised ${picked ? 'bg-raised' : ''}`}>
       <span className={locked ? 'text-muted' : 'text-ink'}>
         {picked ? '✓ ' : ''}
         {name}
@@ -308,7 +308,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
     return () => cancelAnimationFrame(frame);
   }, [hidden]);
   const recordRead = recordText && (
-    <p className="text-2xs text-muted" title={t('Analyses sur un jour et plus, le biais juste quand le cours est allé dans son sens, plan sur le niveau touché en premier en 20 séances')}>
+    <p className="text-2xs text-muted" title={t('Les analyses en journalier et au-delà. Un biais est juste quand le cours est allé dans son sens ; un plan se juge au premier niveau touché en 20 séances.')}>
       {recordText}
     </p>
   );
@@ -346,7 +346,6 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
             </>
           ) : (
             <>
-              <span className="text-muted">{t('Conversation sur {symbol}', { symbol })}</span>
               <button type="button" onClick={() => setClearing(true)} className="touch ml-auto hover:text-ink">
                 {t('Effacer la conversation')}
               </button>
@@ -372,7 +371,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
             <span className="text-hermes/60">
               <Caduceus size={40} />
             </span>
-            {t('Aucune analyse de {symbol}. Pose une question, ou lance une analyse complète du graphique affiché.', { symbol })}
+            {t('Pas encore d’analyse de {symbol}. Pose une question, ou choisis une analyse.', { symbol })}
             {/* The empty window as an invitation: the analyses one click away. */}
             <span className="flex flex-wrap justify-center gap-2">
               <button type="button" disabled={asking} onClick={() => launch('standard', '')} className="btn btn-secondary btn-sm">
@@ -400,14 +399,14 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                   <span
                     key={sessions}
                     className={`tabular-nums ${move > 0 ? 'text-good-ink' : 'text-critical-ink'}`}
-                    title={t('Cours {sessions} séances après, par rapport à la clôture du jour de l’analyse, dans le sens du biais', { sessions })}
+                    title={t('Variation du cours {sessions} séances après l’analyse, positive s’il a suivi le biais', { sessions })}
                   >
                     {movePercent(move)} · {t('{sessions} séances', { sessions })}
                   </span>
                 );
               })}
               {analysis.outcome.planHit && (
-                <span className={PLAN_HIT_CLASS[analysis.outcome.planHit]} title={t('Le niveau du plan touché en premier dans les 20 séances : un jour qui touche les deux compte pour le stop')}>
+                <span className={PLAN_HIT_CLASS[analysis.outcome.planHit]} title={t('Premier niveau du plan touché en 20 séances ; un jour qui touche les deux compte pour le stop')}>
                   {PLAN_HIT_LABEL[analysis.outcome.planHit]}
                 </span>
               )}
@@ -519,20 +518,18 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
           <div className="flex items-center gap-2 max-desk:w-full max-desk:justify-between">
             <Menu id={analysisMenu} label={t('Choisir ce que le bouton envoie')} className="btn btn-secondary btn-sm" button={<>{kind === 'chat' ? t('Analyse') : KIND_NAME[kind]} ▾</>}>
               <div role="menu" aria-label={t('Choisir ce que le bouton envoie')} className="grid">
-                <AnalysisChoice menu={analysisMenu} name={t('Message')} hint={t('Une réponse courte dans la conversation')} title={t('Un message dans la conversation : Hermes répond en quelques lignes, sans refaire l’analyse.')} picked={kind === 'chat'} onPick={() => setKind('chat')} />
+                <AnalysisChoice menu={analysisMenu} name={t('Message')} hint={t('Une réponse en quelques lignes')} picked={kind === 'chat'} onPick={() => setKind('chat')} />
                 <AnalysisChoice
                   menu={analysisMenu}
                   name={t('Analyse standard')}
-                  hint={t('Le graphique tel qu’affiché')}
-                  title={t('Lecture du graphique tel qu’affiché : son unité, la plage en vue, tes indicateurs et tes tracés ; structure, momentum, participation, niveaux, scénarios.')}
+                  hint={t('Le graphique à l’écran : structure, niveaux, scénarios')}
                   picked={kind === 'standard'}
                   onPick={() => setKind('standard')}
                 />
                 <AnalysisChoice
                   menu={analysisMenu}
                   name={t('Analyse Elliott')}
-                  hint={t('Comptage des vagues, deux scénarios')}
-                  title={t('Comptage complet sur l’unité du graphique et celle du dessous, les indicateurs du gabarit Elliott Wave, les deux scénarios en jeux de tracés dans l’arbre des objets.')}
+                  hint={t('Comptage des vagues, deux scénarios tracés')}
                   picked={kind === 'elliott'}
                   onPick={() => setKind('elliott')}
                 />
@@ -540,19 +537,14 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
                 <AnalysisChoice
                   menu={analysisMenu}
                   name={t('Analyse fondamentale')}
-                  hint={fundamentalsReady ? t('Valorisation, croissance, rentabilité') : t('Demande la clé Eulerpool : Réglages › Données')}
-                  title={
-                    fundamentalsReady
-                      ? t('L’entreprise et son prix, lus avec les indicateurs du modèle Fonda : valorisation au cours du jour, croissance et son accélération, marges, résultats et surprises, risques, et ce qu’il faut surveiller au prochain rapport.')
-                      : t('Les chiffres de l’entreprise viennent d’Eulerpool : ajoute sa clé, gratuite, dans Réglages › Données.')
-                  }
+                  hint={fundamentalsReady ? t('Valorisation, croissance, marges, risques') : t('Demande la clé gratuite d’Eulerpool : Réglages › Données')}
                   picked={kind === 'fundamental'}
                   locked={!fundamentalsReady}
                   onPick={() => (fundamentalsReady ? setKind('fundamental') : openSettings(DATA_SETTINGS_BLOCK))}
                 />
               </div>
             </Menu>
-            <button type="submit" disabled={asking} title={kind === 'chat' ? t('Un message dans la conversation : Hermes répond en quelques lignes, sans refaire l’analyse.') : KIND_NAME[kind]} className="btn btn-primary btn-sm">
+            <button type="submit" disabled={asking} className="btn btn-primary btn-sm">
               {asking ? t('Envoi…') : kind === 'chat' ? t('Envoyer') : t('Lancer l’analyse')}
             </button>
           </div>

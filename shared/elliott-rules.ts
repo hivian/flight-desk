@@ -29,7 +29,7 @@ const TEXT = {
   alternate: msg('les vagues doivent alterner de sens, d’un sommet à un creux'),
   wave3Shortest: msg('la vague 3 est la plus courte des vagues 1, 3 et 5'),
   wave4Overlap: msg('la vague 4 entre dans le territoire de la vague 1'),
-  diagonalOverlap: msg('les vagues 2 et 4 ne se chevauchent pas, ni ne s’en approchent à 10 % de la vague 3 près'),
+  diagonalOverlap: msg('les vagues 2 et 4 ne se chevauchent pas : l’écart dépasse 10 % de la vague 3'),
   diagonalLines: msg('les lignes 1-3 et 2-4 ne convergent pas, ou pas dans le même sens'),
   expandingLines: msg('les lignes 1-3 et 2-4 ne s’écartent pas, ou pas dans le même sens'),
   flatTerritory: msg('la vague C ne revient pas dans le territoire de la vague A'),

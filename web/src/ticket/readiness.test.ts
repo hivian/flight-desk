@@ -120,7 +120,7 @@ describe('simpleOrderReadiness', () => {
     const leg = (id: string, role: 'stop' | 'target', qty: number, bracket: string | null) => ({ id, symbol: 'AIR', action: 'SELL' as const, role, price: 100, qty, ownedByDesk: true, bracket });
     // A bracket's stop and target count once: 20 on the way out already, a limit sale of 10 makes 30 for 20 held.
     const bracketed = { ...holding, orders: [leg('s', 'stop', 20, 'b'), leg('t', 'target', 20, 'b')] };
-    expect(simple({ account: bracketed, orderType: 'LMT', price: 110, qty: 10 }).blocker).toMatch(/vend déjà 20 actions : cette vente de 10 dépasserait les 20 détenues/);
+    expect(simple({ account: bracketed, orderType: 'LMT', price: 110, qty: 10 }).blocker).toMatch(/vend déjà 20 actions : en vendre 10 de plus dépasserait les 20 détenues/);
     // A lone stop on part of the position leaves room for the rest.
     expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 5, null)] }, orderType: 'MKT', price: null, qty: 15 }).blocker).toBeNull();
     // The engine's own cases pass: a market order for the whole position (the exits cancelled first), a target added to
@@ -136,7 +136,7 @@ describe('simpleOrderReadiness', () => {
     expect(simple({ orderType: 'STPLMT', price: 99, limitPrice: 98.5, qty: 20 }).blocker).toBeNull();
     const tranches = { ...holding, orders: [leg('s1', 'stop', 10, 'p'), leg('t1', 'target', 10, 'p'), leg('s2', 'stop', 10, null)] };
     expect(simple({ account: tranches, orderType: 'LMT', price: 110, qty: 10 }).blocker).toBeNull();
-    expect(simple({ account: tranches, orderType: 'LMT', price: 110, qty: 15 }).blocker).toMatch(/vend déjà 20 actions : cette vente de 15 dépasserait les 20 détenues/);
+    expect(simple({ account: tranches, orderType: 'LMT', price: 110, qty: 15 }).blocker).toMatch(/vend déjà 20 actions : en vendre 15 de plus dépasserait les 20 détenues/);
     // A stop left alone by its bracket (its target cancelled) is a lone exit too.
     expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 20, 'b')] }, orderType: 'LMT', price: 110 }).blocker).toBeNull();
     expect(simple({ account: { ...holding, orders: [leg('s', 'stop', 20, null)] }, orderType: 'STP', price: 99 }).blocker).toMatch(/vente à découvert/);
@@ -156,7 +156,7 @@ describe('simpleOrderReadiness', () => {
     expect(simple()).toMatchObject({ closes: true, blocker: null });
     expect(simple({ price: null }).blocker).toBe("Pas encore de cours : entre le prix de l'ordre.");
     expect(simple({ qty: null }).blocker).toBe("Entre le nombre d'actions.");
-    expect(simple({ orderType: 'MKT', price: null, lastPrice: null }).blocker).toBe('Pas encore de cours : un ordre au marché part à lui.');
+    expect(simple({ orderType: 'MKT', price: null, lastPrice: null }).blocker).toBe('Pas encore de cours : un ordre au marché partirait à l’aveugle.');
     expect(simple({ account: { ...holding, connected: false } }).blocker).toMatch(/déconnecté/);
   });
 

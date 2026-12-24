@@ -10,7 +10,7 @@ import type { Watchlists } from './use-watchlists.ts';
 import { msg, t, translated } from '../../../shared/i18n.ts';
 import { QUOTES_COPY } from '../../../shared/copy.ts';
 
-const POLLED = msg('Relu chaque minute : au-delà des 30 valeurs du flux d’Alpaca, que le graphique, les positions et les ordres passent avant.');
+const POLLED = msg('Cours relu chaque minute : Alpaca ne suit que 30 valeurs en continu, celles du graphique, des positions et des ordres d’abord.');
 
 const LIST_MENU = 'watchlist-menu';
 const columns = 'grid grid-cols-[minmax(0,1fr)_4.75rem_4rem_4rem] items-baseline gap-x-2';

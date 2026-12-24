@@ -20,8 +20,8 @@ export type VoiceCard = { id: number; text: string; tone: 'done' | 'prepared'; o
 
 const MIC_REFUSED = msg('Micro refusé : autorise-le pour le poste dans le navigateur.');
 const NO_DEVICE = msg('Aucun micro trouvé : branches-en un, ou choisis-le dans le navigateur.');
-const MIC_BUSY = msg('Le micro est pris par une autre application.');
-const NOT_SECURE = msg('Pas de micro sur une page en HTTP : le navigateur ne l’ouvre qu’en HTTPS, ou sur localhost.');
+const MIC_BUSY = msg('Une autre application utilise le micro : ferme-la, puis recommence.');
+const NOT_SECURE = msg('Pas de micro en HTTP : ouvre le poste en HTTPS, ou sur localhost.');
 const NO_MIC = msg('Pas de micro utilisable : {error}');
 // Why the browser gave no microphone, said to the trader.
 export function micFailure(failure: unknown): string {

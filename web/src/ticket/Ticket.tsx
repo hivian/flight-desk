@@ -185,9 +185,7 @@ export function Ticket(props: Props) {
       {!crypto && !stopAlone && (
         <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
           <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
-          <span>
-            {t('Ordre avec stop et objectif')} <span className="max-desk:hidden">{t('(outil sur le graphique)')}</span>
-          </span>
+          {t('Ordre avec stop et objectif')}
         </label>
       )}
 

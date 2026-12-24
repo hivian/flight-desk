@@ -112,7 +112,7 @@ describe('the optional data sources given in the page', () => {
     expect(refused.json().error).toMatch(/clé Eulerpool.*Réglages › Données/);
     await app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: EULERPOOL } });
     // Past the key, the next step's own refusal: no route to Hermes in this test.
-    expect((await app.inject({ method: 'POST', url: API.analyses, payload: ask })).json().error).toMatch(/route d’analyse/);
+    expect((await app.inject({ method: 'POST', url: API.analyses, payload: ask })).json().error).toMatch(/webhook des analyses/);
     await app.close();
   });
 });

@@ -19,7 +19,7 @@ const LOGIN_POLL_MS = 3000;
 const BACK_TO_PAPER_TRIES = 30;
 const BACK_TO_PAPER_FAILED = msg('Le poste est passé sur le compte réel : repasse en démo depuis ce menu.');
 // IBKR's daily reset of its European servers: a login during it fails, and a gateway restarted then stays stuck.
-const IBKR_RESET_NOTE = msg('IBKR réinitialise ses serveurs chaque jour de 06:25 à 07:45 : une connexion pendant ce temps échoue, attends la fin.');
+const IBKR_RESET_NOTE = msg('IBKR réinitialise ses serveurs chaque jour de 06:25 à 07:45. Aucune connexion ne passe pendant ce temps : attends la fin.');
 const option = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised';
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
@@ -34,7 +34,7 @@ type SwitchState = { kind: 'idle' } | { kind: 'switching' } | { kind: 'waiting';
 
 // The Simulation beside its lamp: its source and delay, or why its stream is cut.
 function feedTitle(feed: MarketFeed): string {
-  const held = t('Flux Alpaca (SIP différé de 15 min) : {streamed} valeurs en direct sur {limit}, {polled} relues chaque minute.', { streamed: feed.streamed, limit: feed.limit, polled: feed.polled });
+  const held = t('Flux Alpaca (SIP, différé de 15 min) : {streamed} valeurs sur {limit} en continu, {polled} relues chaque minute.', { streamed: feed.streamed, limit: feed.limit, polled: feed.polled });
   return feed.problem ? `${held}\n${feed.problem}` : held;
 }
 

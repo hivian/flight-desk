@@ -51,12 +51,12 @@ describe('« Maintenant »', () => {
   it('warns only when the stops, all hit, would go past what is left', () => {
     show(account({ dayPnl: -600, positions: [position('AAPL')], orders: [order('1', 'AAPL')] }));
     // 20 × (110 − 95), against 750 − 600.
-    expect(text()).toMatch(/Tes stops peuvent dépasser ta limite du jourS’ils sautent tous : 300 .* de plus, il te reste 150/);
+    expect(text()).toMatch(/Tes stops peuvent dépasser ta limite du jourS’ils sautent tous, tu perds encore 300 .* ; il te reste 150/);
   });
 
   it('shows missing what is not known: no day P&L yet, no price, positions not listed', () => {
     show(account({ dayPnl: Number.NaN, positions: [position('AAPL', { marketPrice: Number.NaN })], orders: [order('1', 'AAPL')] }));
-    expect(text()).toContain('Le P&L du jour n’est pas encore reçu');
+    expect(text()).toContain('P&L du jour pas encore reçu');
     expect(within(screen.getByRole('button', { name: /AAPL/ })).getAllByText(/—/).length).toBeGreaterThan(1);
     cleanup();
     show(account({ positionsKnown: false }));

@@ -34,7 +34,7 @@ describe('the market context of a stock', () => {
     expect(button.textContent!.replace(/\s/g, ' ')).toMatch(/^IV 42 % · RS \+6 %$/);
     const said = container.textContent!.replace(/\s/g, ' ');
     expect(said).toMatch(/difficile · 1 200 actions/);
-    expect(said).toMatch(/rang 62 %, percentile 70 % sur 250 jours/);
+    expect(said).toMatch(/de 30 à 58 % sur 250 jours : rang 62 %, plus haute que 70 % du temps/);
     expect(said).toMatch(/SMH · 20 séances\+8 %\+11 %-3 %/);
     expect(said).toMatch(/prochaine échéance 24 déc\. · ±4 %/);
     expect(said).toMatch(/après les résultats 26 févr\. · ±12 %/);

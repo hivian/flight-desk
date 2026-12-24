@@ -35,8 +35,8 @@ export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
   return (
     <Source
-      title={t('Compte papier IBKR')}
-      adds={t('L’identifiant et le mot de passe de ton compte papier, pas ceux du compte réel : IB Gateway s’y connecte seul, en une minute ou deux, puis chaque jour. Le compte réel s’ouvre depuis le menu du compte, dans la fenêtre d’IB Gateway.')}
+      title={t('Compte démo IBKR (paper trading)')}
+      adds={t('Les identifiants de ton compte démo, jamais ceux du compte réel. IB Gateway s’y connecte seul, en une minute ou deux, puis chaque jour. Au compte réel, tu te connectes toi-même dans la fenêtre d’IB Gateway, depuis le menu du compte.')}
       free={status.ibkr.login ? t('Identifiant : {login}', { login: status.ibkr.login }) : undefined}
       configured={status.ibkr.configured}
       state={null}
@@ -80,14 +80,14 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
   const { hermes } = status;
   const using = hermes.provider === null ? undefined : modelProvider(hermes.provider);
   let state: string | null = null;
-  if (hermes.state === 'applying') state = t('Hermes les prend… quelques minutes');
+  if (hermes.state === 'applying') state = t('Hermes redémarre, quelques minutes…');
   else if (hermes.state === 'failed') state = t('Échec');
   return (
     <div className="grid gap-3">
       <div className="grid gap-4 desk:grid-cols-2">
         <Source
           title={t('Modèle de Hermes')}
-          adds={t('L’IA derrière Hermes, payée à l’usage chez le fournisseur de ton choix. Hermes est réglé et essayé sur Claude, le choix par défaut. Le changement prend quelques minutes : sa configuration tourne à nouveau, puis il redémarre.')}
+          adds={t('L’IA derrière Hermes, payée à l’usage chez le fournisseur de ton choix. Il est réglé pour Claude, le choix par défaut. Après un changement, il redémarre en quelques minutes.')}
           free={using && [using.name, hermes.model].filter(Boolean).join(' · ')}
           configured={hermes.configured}
           state={state}
@@ -98,7 +98,7 @@ export function HermesKeysCards({ stack: { status, send } }: { stack: Stack }) {
         />
         <Source
           title={t('Discord (facultatif)')}
-          adds={t('Hermes sur ton téléphone : ses analyses et ses propositions dans un salon, et tu lui écris là-bas. Les alertes y vont aussi, une fois allumées dans Réglages › Notifications.')}
+          adds={t('Hermes poste ses analyses et ses propositions dans un salon Discord, et tu peux lui écrire là-bas. Les alertes se règlent dans Notifications.')}
           where={`${HERMES_GUIDE}#discord`}
           whereLabel={t('Créer le bot')}
           configured={hermes.discord}

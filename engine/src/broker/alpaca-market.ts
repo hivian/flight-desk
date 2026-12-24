@@ -77,11 +77,11 @@ const STEP_MINUTES: Partial<Record<Period, number>> = { '1m': 1, '2m': 2, '3m': 
 
 const PROBLEMS = translated<Record<number, string>>({
   402: msg('Clés Alpaca refusées : vérifie-les dans Réglages › Données.'),
-  405: msg('Limite de 30 valeurs du flux Alpaca atteinte : les suivantes sont relues chaque minute.'),
-  406: msg('Une autre connexion (un autre moteur ?) tient le seul flux de cotations de ces clés Alpaca.'),
-  409: msg('Ces clés Alpaca n’ont pas droit au flux SIP différé.'),
+  405: msg('Alpaca ne suit que 30 valeurs en continu : les autres sont mises à jour chaque minute.'),
+  406: msg('Une autre application utilise déjà ces clés Alpaca, qui n’ouvrent qu’un flux de cotations. Ferme-la.'),
+  409: msg('Ces clés Alpaca ne donnent pas accès aux cotations différées (flux SIP).'),
 });
-const NOT_COVERED = msg('{symbol} : Alpaca ne couvre que les actions américaines, pas de prix réel pour elle dans la Simulation.');
+const NOT_COVERED = msg('Alpaca ne couvre que les actions américaines : aucun prix pour {symbol} dans la Simulation.');
 
 const RawBar = z.object({ t: z.string(), o: z.number(), h: z.number(), l: z.number(), c: z.number(), v: z.number() });
 type RawBar = z.infer<typeof RawBar>;

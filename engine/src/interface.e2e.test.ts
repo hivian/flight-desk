@@ -72,7 +72,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   // The chart's buy or sell button, then the trade with its tool: the plan on the chart, sized, decided.
   async function trade(side: 'Achat' | 'Vente' = 'Achat') {
     await page.getByRole('button', { name: side, exact: true }).click();
-    await page.getByLabel("Ordre avec stop et objectif (outil sur le graphique)").check();
+    await page.getByLabel("Ordre avec stop et objectif").check();
   }
 
   async function open(indicators: Setting[] = [], extra: Record<string, unknown> = {}) {
@@ -320,7 +320,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await open();
     const posed = page.getByRole('button', { name: 'Retirer la position longue' });
     const free = page.getByRole('button', { name: 'Poser une position longue', exact: true });
-    const box = page.getByLabel('Ordre avec stop et objectif (outil sur le graphique)');
+    const box = page.getByLabel('Ordre avec stop et objectif');
     const closeTicket = () => page.getByRole('button', { name: "Fermer l'ordre" }).click();
     // Ticked in the ticket, then the ticket closed without sending: the plan its box drew goes with it.
     await trade();
@@ -750,7 +750,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Taken off the list, the screen as it is.
     await layouts.click();
     await page.getByRole('button', { name: 'Supprimer la mise en page Swing' }).click();
-    await page.getByText(/^Aucune\. Enregistre l'écran tel quel/).waitFor();
+    await page.getByText(/^Aucune pour l’instant\. Une mise en page garde/).waitFor();
     expect(await shownSymbol()).toBe(symbol);
   });
 
@@ -1031,7 +1031,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('radio', { name: 'Règles' }).click();
     // The rule's own button: each setup and mistake below has one named after it.
     await page.getByRole('button', { name: 'Retirer', exact: true }).click();
-    await page.getByText('Aucune règle adoptée.').waitFor();
+    await page.getByText('Aucune pour l’instant.', { exact: true }).waitFor();
   });
 
   it('shows the selected option of a selector on a page as well as on a panel', async () => {
@@ -1180,7 +1180,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // Hermes on a page of his own, about the stock on screen, his keyboard left down; another tab brings the chart back.
     await tab('Hermes').tap();
     const hermes = phone.getByRole('region', { name: 'Hermes' });
-    await hermes.getByText('Aucune analyse de MSFT.', { exact: false }).waitFor();
+    await hermes.getByText('Pas encore d’analyse de MSFT.', { exact: false }).waitFor();
     await hermes.getByRole('button', { name: 'Parler à Hermes' }).waitFor();
     expect(await hermes.getByLabel('Question à Hermes').evaluate((field) => field === document.activeElement)).toBe(false);
     expect(await tab('Hermes').getAttribute('aria-checked')).toBe('true');
@@ -1255,10 +1255,10 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     };
     // The whole height of a finger answers, not the glyph alone.
     const x = await openAt(first! + 18);
-    await panel.getByRole('heading', { name: 'RSI, force relative' }).waitFor();
+    await panel.getByRole('heading', { name: 'RSI, indice de force relative' }).waitFor();
     await panel.getByRole('button', { name: 'Annuler' }).tap();
     await phone.touchscreen.tap(x, first! + 36);
-    await panel.getByRole('heading', { name: 'RSI, force relative' }).waitFor();
+    await panel.getByRole('heading', { name: 'RSI, indice de force relative' }).waitFor();
     const actions = panel.getByRole('group', { name: 'Sur le graphique' });
     const boxes = await actions.getByRole('button').evaluateAll((all) => all.map((each) => { const { left, right, height } = each.getBoundingClientRect(); return { left, right, height, cut: each.scrollWidth > each.clientWidth }; }));
     expect(boxes).toHaveLength(5);
@@ -1317,7 +1317,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await twice(300, atRest[0]!.top + 22);
     await fullScreen(true);
     await expect.poll(async () => (await shown()).length).toBe(2);
-    expect(await phone.getByRole('status', { name: 'Bougie lue' }).count()).toBe(0);
+    expect(await phone.getByRole('status', { name: 'Bougie choisie' }).count()).toBe(0);
     await twice(200, 300);
     await fullScreen(false);
     await expect.poll(shown).toEqual(atRest);
@@ -1394,7 +1394,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect((await phone.locator('main canvas').first().boundingBox())!).toEqual(chart);
 
     // A finger laid on the chart reads the candle under it; another touch lets it go.
-    const reading = phone.getByRole('status', { name: 'Bougie lue' });
+    const reading = phone.getByRole('status', { name: 'Bougie choisie' });
     await touch('touchStart', chart.x + 120, chart.y + 180);
     await reading.waitFor();
     await touch('touchEnd');
@@ -1687,7 +1687,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // « Stop » alone: « Stop limite » is a radio of its own.
     await order.getByRole('radio', { name: 'Stop', exact: true }).click();
 
-    const tool = order.getByLabel("Ordre avec stop et objectif (outil sur le graphique)");
+    const tool = order.getByLabel("Ordre avec stop et objectif");
     await tool.check();
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-trade.png') });
     // The tool on the chart is selected by a click anywhere in its box, its figures included; a click beside lets it go.
@@ -1894,7 +1894,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.mouse.move(5, 5);
     const shown = await pixels(prices!, 'critical');
     await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Plan de trade' });
-    for (const figure of ['Prix', 'Montants projetés', 'R', '% depuis l’entrée', 'Écart en ATR', 'Écart en ADR', 'Nombre d’actions']) await settings.getByLabel(figure, { exact: true }).uncheck();
+    for (const figure of ['Prix', 'Gain et perte prévus', 'R', '% depuis l’entrée', 'Écart en ATR', 'Écart en ADR', 'Nombre d’actions']) await settings.getByLabel(figure, { exact: true }).uncheck();
     await settings.getByRole('button', { name: 'Valider' }).click();
     await page.mouse.move(5, 5);
     await expect.poll(() => pixels(prices!, 'critical')).toBeLessThan(shown / 2);
@@ -1979,11 +1979,11 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await tabs.getByRole('radio', { name: 'News', exact: true }).click();
     expect(await panel.locator('.news-fresh').count()).toBe(0);
     // Mes valeurs: AAPL is held; NVDA is in the lists only, BTCUSD in none.
-    await panel.getByRole('button', { name: 'Mes valeurs' }).click();
+    await panel.getByRole('button', { name: 'Mes positions' }).click();
     await expect.poll(() => panel.getByText('Bitcoin slides after CPI').count()).toBe(0);
     expect(await panel.getByText('CPI rises 0.3% in October').count()).toBe(0);
     await panel.getByText('Nasdaq closes at a record high').waitFor();
-    await panel.getByRole('button', { name: 'Mes valeurs' }).click();
+    await panel.getByRole('button', { name: 'Mes positions' }).click();
     await panel.getByText('Bitcoin slides after CPI').waitFor();
     feed.close();
     rmSync(dir, { recursive: true, force: true });
@@ -2236,8 +2236,8 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     // In Notifications, its own form: the other routes stay folded in Hermes.
     const discord = page.getByRole('form', { name: 'Alertes sur Discord' });
     await discord.getByLabel('Envoyer les alertes').check();
-    await discord.getByLabel('Adresse de la route').fill('http://127.0.0.1:8644/webhooks/flight-desk');
-    await discord.getByLabel('Secret de la route').fill('un-secret-de-route-16');
+    await discord.getByLabel('Adresse du webhook').fill('http://127.0.0.1:8644/webhooks/flight-desk');
+    await discord.getByLabel('Secret du webhook').fill('un-secret-de-route-16');
     await discord.getByRole('button', { name: 'Enregistrer', exact: true }).click();
     await discord.getByText('Enregistré.', { exact: true }).waitFor();
     const saved = JSON.parse((db.prepare("SELECT value_json AS v FROM desk_setting WHERE key = 'hermes'").get() as { v: string }).v);
@@ -2332,12 +2332,15 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   });
 
   it('glides to the calendar from the row of anchors of the performance page', async () => {
+    // The page's last part here: on a screen shorter than what is under its heading, the row can bring it up.
+    const height = 700;
+    await page.setViewportSize({ ...VIEWPORT, height });
     await open();
     await page.getByRole('radio', { name: 'Performance' }).click();
     await page.getByRole('navigation', { name: 'Parties de la page' }).getByRole('link', { name: 'Calendrier' }).click();
     const heading = page.getByRole('heading', { name: 'Calendrier', exact: true });
     await heading.waitFor();
-    await expect.poll(async () => (await heading.boundingBox())?.y ?? 9999).toBeLessThan(VIEWPORT.height / 2);
+    await expect.poll(async () => (await heading.boundingBox())?.y ?? 9999).toBeLessThan(height / 2);
   });
 
   // What only an IBKR account has, on the IBKR double (an account in euros): positions and orders placed outside the

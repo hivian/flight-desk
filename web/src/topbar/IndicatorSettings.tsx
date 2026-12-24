@@ -264,7 +264,7 @@ function SettingsPanel({ actions, setting, benchmarks, onChange, onSaveDefault, 
 
       {entry.benchmark && (
         <label className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-          <span className="text-ink-2">{t('Face à')}</span>
+          <span className="text-ink-2">{t('Comparé à')}</span>
           <select value={setting.benchmark ?? DEFAULT_BENCHMARK} onChange={(event) => onChange({ ...setting, benchmark: event.target.value })} className="field max-w-60 px-2 py-1">
             {[...benchmarks.filter((b) => b.symbol === DEFAULT_BENCHMARK), ...benchmarks.filter((b) => b.symbol !== DEFAULT_BENCHMARK).sort((a, b) => a.symbol.localeCompare(b.symbol))].map((b) => (
               <option key={b.symbol} value={b.symbol}>

@@ -80,7 +80,7 @@ export function CalendarBlock({ baseCurrency }: { baseCurrency: ListingCurrency 
     <Block
       id="calendar"
       title={t('Calendrier')}
-      lead={t('Ton résultat net de chaque jour de bourse, par jour de clôture des trades. Clique sur un jour pour voir ses trades.')}
+      lead={t('Le résultat net des trades clôturés chaque jour. Clique sur un jour pour les voir.')}
       controls={
         <div className="flex flex-wrap items-center gap-4">
           <p className="flex items-baseline gap-3">

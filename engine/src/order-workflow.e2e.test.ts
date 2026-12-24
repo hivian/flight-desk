@@ -58,7 +58,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.getByRole('combobox', { name: 'Ticker, nom ou ISIN de la valeur' }).fill('NVDA');
     await page.getByRole('option', { name: /^NVDA\b/ }).click();
     await page.getByRole('button', { name: 'Achat', exact: true }).click();
-    await page.getByLabel("Ordre avec stop et objectif (outil sur le graphique)").check();
+    await page.getByLabel("Ordre avec stop et objectif").check();
   }
 
   beforeAll(async () => {
@@ -137,7 +137,7 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await pendingOrders().getByRole('listitem').filter({ hasText: 'Achat' }).getByRole('button', { name: 'Annuler' }).click();
     // Asked first: the entry, its account, and its stop and target going with it.
     const asked = page.getByRole('dialog', { name: "Supprimer l'ordre" });
-    await asked.getByText('Son stop et son objectif partent avec elle.').waitFor();
+    await asked.getByText('Son stop et son objectif sont annulés aussi.').waitFor();
     await asked.getByRole('button', { name: "Supprimer l'ordre" }).click();
     // The stock's last order gone, its confirmation stays where the section was.
     await pendingOrders().getByText('Ordre annulé.').waitFor();
