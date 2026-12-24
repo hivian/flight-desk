@@ -6,7 +6,7 @@ import { messageOf } from '../../shared/errors.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { DAY_MS, HOUR_MS, MINUTE_MS } from '../../shared/time.ts';
 import { STREAM_EVENT } from '../../shared/api.ts';
-import { ACCOUNT_CHOICES, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace } from '../../shared/schemas.ts';
+import { ACCOUNT_CHOICES, LanguageSchema, type AccountChoice, type DeskAlert, type NoticeKind, type NoticePlace } from '../../shared/schemas.ts';
 import { alertKind, wants } from '../../shared/notices.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
@@ -52,9 +52,9 @@ import { controlAddress, createDockerStack, ownAddress } from './settings/docker
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
-import { msg, t } from '../../shared/i18n.ts';
+import { msg, setLanguage, t } from '../../shared/i18n.ts';
 import { createJournalReader, LIVE_SNAPSHOT_KEY, type AccountSnapshot } from './trades/journal-reader.ts';
-import { createPrefStore } from './settings/pref-store.ts';
+import { createPrefStore, LANGUAGE_PREF } from './settings/pref-store.ts';
 
 const EXECUTIONS_POLL_MS = 15_000;
 const MONITOR_MS = 30_000;
@@ -109,6 +109,10 @@ const listsDb = openDatabase(config.listsPath);
 // The lab's bars and runs, apart from every account.
 const labDb = openDatabase(config.labPath);
 gatherLists(listsDb, [config.dbPath, config.liveDbPath]);
+// The desk's language, kept with the page's preferences: read before anything here writes a text, the news feed and the
+// accounts' failures included, whether an account opens or not. A change goes through the preferences' route.
+const language = LanguageSchema.safeParse(createPrefStore(listsDb).get(LANGUAGE_PREF));
+if (language.success) setLanguage(language.data);
 // The stocks of the open account, its positions and lists, whose headlines all pass; none between two accounts.
 const NO_STOCKS: ReadonlySet<string> = new Set();
 let followedStocks = (): ReadonlySet<string> => NO_STOCKS;

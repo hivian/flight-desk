@@ -120,7 +120,7 @@ describe('the optional data sources', () => {
     expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'broker' });
     expect(screen.getByRole('heading', { name: 'Ton courtier' })).toBeTruthy();
     expect(simCard().disabled).toBe(true);
-    expect(simCard().textContent).toContain('Demande les clés gratuites d’Alpaca : Réglages › Données.');
+    expect(simCard().textContent).toContain('Demande les clés gratuites d’Alpaca, à l’étape d’avant.');
   });
 
   it('takes Alpaca\'s keys at their step, then opens the Simulation to a pick', async () => {
@@ -173,6 +173,27 @@ describe('the optional data sources', () => {
 });
 
 describe('the desk with no account open', () => {
+  it('walks a desk just set up through Alpaca’s keys then the broker, its language told to the engine; the next step waits for an account', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'alpaca' }));
+    const calls = engine({
+      [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
+      [`GET ${API.session}`]: () => json({ authenticated: true, mode: null }),
+      [`PUT ${API.prefs}/onboarding`]: noContent,
+      [`PUT ${API.prefs}/language`]: noContent,
+    });
+    render(<NoAccount failure="IB Gateway injoignable" />);
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Clés Alpaca' })).toBeTruthy();
+    expect(calls.filter((call) => call.url === `${API.prefs}/language`).map((call) => call.method)).toEqual(['GET', 'PUT']);
+    fireEvent.click(screen.getByRole('button', { name: 'Plus tard' }));
+    await settle();
+    const broker = screen.getByRole('region', { name: 'Ton courtier' });
+    expect(broker.textContent).toContain('Ouvre un compte pour continuer.');
+    expect((screen.getByRole('button', { name: 'Continuer' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Retour' }));
+    expect(screen.getByRole('heading', { name: 'Clés Alpaca' })).toBeTruthy();
+  });
+
   it('says why, and points to the keys right below rather than to the settings', async () => {
     engine({
       [`GET ${API.dataSettings}`]: () => json({ news: { configured: false, state: 'off', problem: null }, fundamentals: { configured: false } }),
@@ -213,6 +234,20 @@ describe('the desk run whole by Docker Compose', () => {
     expect(screen.getByRole('form', { name: 'Compte démo IBKR (paper trading)' }).textContent).toContain('Identifiant : ada42');
     expect(screen.queryByLabelText('Mot de passe')).toBeNull();
     expect(document.body.innerHTML).not.toContain('pass word');
+  });
+
+  it.each([
+    ['no key given', {}, null, 'Sans clé'],
+    ['a key given a moment ago', { configured: true, state: 'applying' }, 1, 'Il démarre, quelques minutes…'],
+    ['a key given, Hermes not heard yet', { configured: true }, null, 'Il démarre, quelques minutes…'],
+    ['Hermes there', { configured: true }, 1, 'Relié'],
+    ['his setup failed', { configured: true, state: 'failed', error: 'no' }, 1, 'En échec : Réglages › Hermes'],
+  ])('says where Hermes stands on the summary: %s', async (_, hermes, lastCallAt, said) => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'ready' }));
+    engine({ [`GET ${API.session}`]: () => json({ ...session, name: 'Ada' }), [`GET ${API.stackSettings}`]: () => json(stack({}, hermes)), [`GET ${API.hermesSettings}`]: () => json({ mcp: { status: { lastCallAt } } }) });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    expect(screen.getByText('Hermes', { selector: 'dt' }).nextSibling!.textContent).toBe(said);
   });
 
   it('gives Hermes his model and, if wanted, Discord, and says while he takes them', async () => {

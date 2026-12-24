@@ -3,10 +3,10 @@ import { API } from '../../../shared/api.ts';
 import { LIMIT_COPY, MODE_COPY } from '../../../shared/copy.ts';
 import { LANGUAGES, msg, t, translated, type Language } from '../../../shared/i18n.ts';
 import { z } from 'zod';
-import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState } from '../../../shared/schemas.ts';
+import { FLOOR_LIMITS, LIMIT_KINDS, type AccountChoice, type DataSourcesStatus, type HermesSettings, type LimitConfig, type LimitKind, type SessionState, type StackStatus } from '../../../shared/schemas.ts';
 import { errorText, getJson, postJson, putJson } from '../api.ts';
 import { formatNumberText, formatPct, parseDecimal } from '../format.ts';
-import { previewLanguage, useLanguage } from '../language.ts';
+import { previewLanguage, syncLanguageWithEngine, useLanguage } from '../language.ts';
 import { DataSourcesForm, useDataSources } from '../settings/DataSourcesForm.tsx';
 import { HermesKeysCards, IbkrLoginCard, useStack } from '../settings/StackForms.tsx';
 import { THEME_CHOICES, setThemeChoice, useThemeChoice, type ThemeChoice } from '../theme.ts';
@@ -51,12 +51,20 @@ const useOnboarding = () => useRemotePrefs<Onboarding>('onboarding', STORAGE_KEY
 
 const LANGUAGE_NAMES: Record<Language, string> = { fr: 'Français', en: 'English' };
 
+// The account menu on the pages with no account open: the only way to the real one. The page below leaves its height free.
+const AccountMenu = () => (
+  <div className="absolute top-3 right-4 z-10">
+    <AccountSwitcher mode={null} connected={false} />
+  </div>
+);
+
 // The panel every step stands on: the night sky, the steps on top, the step's plate.
-function Panel({ step, children }: { step: Step; children: ReactNode }) {
+function Panel({ step, menu = false, children }: { step: Step; menu?: boolean; children: ReactNode }) {
   const at = ONBOARDING_STEPS.indexOf(step);
   return (
-    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 py-10">
+    <main className={`cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 pb-10 ${menu ? 'pt-20' : 'pt-10'}`}>
       <Backdrop />
+      {menu && <AccountMenu />}
       <div className="relative grid w-full max-w-2xl gap-6">
         <ol aria-label={t('Étapes de la mise en route')} className="flex flex-wrap justify-center gap-x-1 gap-y-2 text-2xs">
           {ONBOARDING_STEPS.map((each, index) => (
@@ -215,10 +223,10 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
 }
 
 // Alpaca's keys, which open the Simulation: optional, plainly skipped, given later in Réglages › Données as well.
-function AlpacaStep({ onNext }: { onNext: () => void }) {
+function AlpacaStep({ menu, onNext }: { menu?: boolean; onNext: () => void }) {
   const configured = useDataSources()?.news.configured ?? false;
   return (
-    <Panel step="alpaca">
+    <Panel step="alpaca" menu={menu}>
       <Plate
         title={t('Clés Alpaca')}
         lead={t('Facultatif : sans elles, le poste trade sur IBKR seul. Tu pourras les ajouter plus tard dans Réglages › Données.')}
@@ -247,18 +255,19 @@ const BROKER_LEAD = translated<Record<AccountChoice, string>>({
   live: msg('L’argent réel. Il s’ouvre depuis le menu du compte, en te connectant à IBKR dans la fenêtre d’IB Gateway.'),
 });
 
-function BrokerStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
+// `opened` false: no account is open yet, and one has to be for the steps after this one.
+function BrokerStep({ opened = true, onBack, onNext }: { opened?: boolean; onBack: () => void; onNext: () => void }) {
   return (
-    <Panel step="broker">
+    <Panel step="broker" menu={!opened}>
       <Plate
         title={t('Ton courtier')}
-        lead={t('Tu peux en changer à tout moment depuis le menu du compte, en haut à droite.')}
+        lead={opened ? t('Tu peux en changer à tout moment depuis le menu du compte, en haut à droite.') : t('Ouvre un compte pour continuer. Tu pourras en changer à tout moment depuis le menu en haut à droite.')}
         footer={
           <>
             <button type="button" className="btn btn-secondary" onClick={onBack}>
               {t('Retour')}
             </button>
-            <button type="button" className="btn btn-primary px-6 py-2.5" onClick={onNext}>
+            <button type="button" disabled={!opened} className="btn btn-primary px-6 py-2.5" onClick={onNext}>
               {t('Continuer')}
             </button>
           </>
@@ -301,8 +310,8 @@ function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
   // Run by Docker Compose: the paper account opens once its login is given below.
   const waitsForLogin = stack.status !== null && !stack.status.ibkr.configured;
   const cards: { mode: AccountChoice; available: boolean; note: string | null }[] = [
-    { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? t('Demande les clés gratuites d’Alpaca, ci-dessous.') : t('Demande les clés gratuites d’Alpaca : Réglages › Données.') },
-    { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? t('Donne d’abord ses identifiants, ci-dessous.') : session?.mode === 'paper' ? null : t('Demande IB Gateway sur la machine du poste (./setup.sh).') },
+    { mode: 'sim', available: alpacaKeys, note: alpacaKeys ? null : keysBelow ? t('Demande les clés gratuites d’Alpaca, ci-dessous.') : t('Demande les clés gratuites d’Alpaca, à l’étape d’avant.') },
+    { mode: 'paper', available: !waitsForLogin, note: waitsForLogin ? t('Donne d’abord ses identifiants, ci-dessous.') : session?.mode === 'paper' ? null : t('Demande IB Gateway sur la machine du poste, installé avec Docker Compose ou ./setup.sh.') },
     { mode: 'live', available: false, note: t('Ensuite, depuis le menu du compte.') },
   ];
   return (
@@ -342,8 +351,12 @@ function BrokerChoice({ keysBelow = false }: { keysBelow?: boolean }) {
 }
 
 // The desk with no account open: no IBKR gateway answered and the Simulation has no Alpaca keys. The page says so and
-// offers what opens one: the accounts, and Alpaca's keys right here; the account menu stays on top, for the real one.
+// offers what opens one: the accounts, and Alpaca's keys right here; the account menu stays on top, for the real one. A
+// desk just set up is walked through its steps instead, up to the broker's: the others come once an account is open.
 export function NoAccount({ failure }: { failure: string | null }) {
+  const [{ step }, setOnboarding] = useOnboarding();
+  // The language picked at the welcome, for the engine's own texts: App tells it otherwise, once an account is open.
+  useEffect(() => void syncLanguageWithEngine(), []);
   const keys = useRef<HTMLDivElement>(null);
   // The Simulation picked in the account menu without its keys: they are here.
   useEffect(() => {
@@ -351,12 +364,12 @@ export function NoAccount({ failure }: { failure: string | null }) {
     window.addEventListener(OPEN_SETTINGS, show);
     return () => window.removeEventListener(OPEN_SETTINGS, show);
   }, []);
+  if (step === 'alpaca') return <AlpacaStep menu onNext={() => setOnboarding({ step: 'broker' })} />;
+  if (step === 'broker') return <BrokerStep opened={false} onBack={() => setOnboarding({ step: 'alpaca' })} onNext={() => undefined} />;
   return (
-    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 py-10">
+    <main className="cockpit login-panel relative grid h-full place-items-center-safe overflow-auto px-4 pt-20 pb-10">
       <Backdrop />
-      <div className="absolute top-3 right-4 z-10">
-        <AccountSwitcher mode={null} connected={false} />
-      </div>
+      <AccountMenu />
       <div className="relative grid w-full max-w-2xl gap-6">
         <Plate title={t('Aucun compte ouvert')} lead={t('Ouvre la Simulation avec les clés gratuites d’Alpaca ci-dessous, ou démarre IB Gateway pour ton compte démo.')}>
           {failure && <p className="text-2xs whitespace-pre-line text-muted">{failure}</p>}
@@ -481,13 +494,22 @@ function DataStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }
   );
 }
 
+const isLinked = (hermes: HermesSettings | null) => hermes?.mcp.status.lastCallAt != null;
+// Hermes on the summary: what Docker Compose says of him where it runs him, else whether he has ever called the desk.
+function hermesRow(stack: StackStatus | null, hermes: HermesSettings | null): { value: string; on: boolean } {
+  if (stack && !stack.hermes.configured) return { value: t('Sans clé'), on: false };
+  if (stack?.hermes.state === 'failed') return { value: t('En échec : Réglages › Hermes'), on: false };
+  if (isLinked(hermes) && stack?.hermes.state !== 'applying') return { value: t('Relié'), on: true };
+  return stack ? { value: t('Il démarre, quelques minutes…'), on: false } : { value: t('Pas encore relié'), on: false };
+}
+
 // Hermes, the AI assistant: its own container on the machine, with the model provider the trader chose; the desk says whether he
 // is there and where to start, or takes his keys when Docker Compose runs it all.
 function HermesCard() {
   const stack = useStack();
   const [hermes, setHermes] = useState<HermesSettings | null>(null);
   useEffect(() => void getJson<HermesSettings>(API.hermesSettings).then(setHermes, () => undefined), []);
-  const linked = hermes?.mcp.status.lastCallAt != null;
+  const linked = isLinked(hermes);
   return (
     <section aria-label={t('Hermes')} className="grid content-start gap-2 rounded-control border border-rule p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -498,7 +520,7 @@ function HermesCard() {
       {stack.status && <HermesKeysCards stack={stack} />}
       {!linked && !stack.status && (
         <p className="text-2xs text-muted">
-          {t('Pour le relier, lance ./setup.sh sur la machine du poste, la clé de ton fournisseur d’IA sous la main.')}{' '}
+          {t('Il s’installe avec le poste, par Docker Compose ou par ./setup.sh.')}{' '}
           <a href="https://github.com/hivian/flight-desk/blob/main/docs/HERMES.md" target="_blank" rel="noreferrer" className="text-set underline">
             {t('Le guide de Hermes')}
           </a>
@@ -511,7 +533,10 @@ function HermesCard() {
 function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig | null; onBack: () => void; onDone: () => void }) {
   const [session, setSession] = useState<SessionState | null>(null);
   const [data, setData] = useState<DataSourcesStatus | null>(null);
+  const [hermes, setHermes] = useState<HermesSettings | null>(null);
+  const stack = useStack().status;
   useEffect(() => {
+    void getJson<HermesSettings>(API.hermesSettings).then(setHermes, () => undefined);
     void getJson<SessionState>(API.session).then(setSession, () => undefined);
     void getJson<DataSourcesStatus>(API.dataSettings).then(setData, () => undefined);
   }, []);
@@ -521,6 +546,7 @@ function ReadyStep({ limitConfig, onBack, onDone }: { limitConfig: LimitConfig |
     { label: t('Risque par trade'), value: limitConfig ? formatPct(limitConfig.limits.TRADE_RISK_PCT, 2) : '…', on: true },
     { label: t('Clés Alpaca'), value: data?.news.configured ? t('Actives') : t('Désactivées'), on: data?.news.configured ?? false },
     { label: t('Fondamentaux'), value: data?.fundamentals.configured ? t('Actifs') : t('Désactivés'), on: data?.fundamentals.configured ?? false },
+    { label: t('Hermes'), ...hermesRow(stack, hermes) },
   ];
   return (
     <Panel step="ready">

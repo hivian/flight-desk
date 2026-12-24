@@ -19,10 +19,10 @@ import { ChartSession, type ChartAnalysis, type ChartView, type CoachingNote, ty
 import { createDrawingSetStore } from './drawings/drawing-set-store.ts';
 import { createDrawingStore } from './drawings/drawing-store.ts';
 import { createFortuneoStore } from './fortuneo/fortuneo-store.ts';
-import { createPrefStore, LANGUAGE_PREF } from './settings/pref-store.ts';
-import { msg, setLanguage, t } from '../../shared/i18n.ts';
+import { createPrefStore } from './settings/pref-store.ts';
+import { msg, t } from '../../shared/i18n.ts';
 
-import { LanguageSchema, HermesPrefs } from '../../shared/schemas.ts';
+import { HermesPrefs } from '../../shared/schemas.ts';
 import { createMcpListener } from './mcp/mcp-listener.ts';
 import { readScreen, type AnalysisDesk } from './mcp/analysis-tools.ts';
 import { createAlertLog } from './monitor/alert-log.ts';
@@ -108,9 +108,6 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   const fortuneo = createFortuneoStore(lists);
   // The page's preferences, the same from every browser.
   const prefs = createPrefStore(lists);
-  // The desk's language, kept with the page's preferences: the engine's texts follow it from the start.
-  const language = LanguageSchema.safeParse(prefs.get(LANGUAGE_PREF));
-  if (language.success) setLanguage(language.data);
   const store = createDecisionStore(db);
   const executions = createExecutionStore(db);
   const coaching = createCoachingStore(db);
