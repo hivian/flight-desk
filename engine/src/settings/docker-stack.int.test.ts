@@ -13,11 +13,17 @@ import { createHermesSettings } from './hermes-settings.ts';
 const ROUTES_DIR = join(import.meta.dirname, '..', '..', '..', 'hermes', 'prompts', 'routes');
 const CONTAINERS = { paperGateway: 'fd-ib-gateway-1', hermes: 'fd-hermes-1', hermesSetup: 'fd-hermes-setup-1' };
 
+const LOGGED_IN = '2026-12-24 18:00:40:120 IBC: Login has completed';
+const LOGIN = { login: 'trader42', password: ' pass word ' };
+
 function stack(options: Partial<StackOptions> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'stack-'));
   const calls: string[] = [];
   const states: { status: string; exitCode: number }[] = [];
+  // What the gateway's log says, read after read.
+  const logs: string[] = [];
   const docker = {
+    logs: async () => logs.shift() ?? LOGGED_IN,
     restart: async (name: string) => void calls.push(`restart ${name}`),
     state: async (name: string) => {
       calls.push(`state ${name}`);
@@ -25,7 +31,7 @@ function stack(options: Partial<StackOptions> = {}) {
     },
   };
   const made = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644/', mcpPort: 8652, log: () => undefined, sleep: async () => undefined, ...options });
-  return { dir, calls, states, stack: made };
+  return { dir, calls, states, logs, stack: made };
 }
 
 describe('the desk run by Docker Compose', () => {
@@ -62,13 +68,57 @@ describe('the desk run by Docker Compose', () => {
     expect(settings.current().mcp.host).toBe('172.20.0.4');
   });
 
-  it('logs the paper gateway in with the login given, restarting it', async () => {
-    const { dir, calls, stack: made } = stack();
-    expect(made.status().ibkr).toEqual({ configured: false, login: null });
-    await made.setIbkr({ login: 'trader42', password: ' pass word ' });
+  it('logs the paper gateway in with the login given, restarting it, and says once IBKR took it', async () => {
+    const { dir, calls, logs, stack: made } = stack();
+    expect(made.status().ibkr).toEqual({ configured: false, login: null, state: 'ready', error: null });
+    logs.push('', '2026-12-24 18:00:20:001 IBC: Login attempt: 1');
+    made.setIbkr(LOGIN);
     expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe(' pass word \n');
-    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42' });
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'applying', error: null });
+    await made.settled();
+    expect(logs).toEqual([]);
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'ready', error: null });
     expect(calls).toEqual(['restart fd-ib-gateway-1']);
+  });
+
+  it('takes off a login IBKR refuses, so that the gateway does not try it again, and says so', async () => {
+    const { dir, calls, logs, stack: made } = stack();
+    logs.push('', '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Login failed; event=Opened');
+    made.setIbkr(LOGIN);
+    await made.settled();
+    expect(made.status().ibkr).toEqual({ configured: false, login: null, state: 'failed', error: expect.stringContaining('IBKR refuses this login') });
+    expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe('');
+    // Restarted once more: back to waiting for a login.
+    expect(calls).toEqual(['restart fd-ib-gateway-1', 'restart fd-ib-gateway-1']);
+  });
+
+  it('keeps a login IBKR does not answer, and says so after five minutes', async () => {
+    let clock = 0;
+    const { logs, stack: made } = stack({ now: () => clock, sleep: async () => void (clock += 100_000) });
+    logs.push(...Array<string>(5).fill(''));
+    made.setIbkr(LOGIN);
+    await made.settled();
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'failed', error: expect.stringContaining('after five minutes') });
+  });
+
+  it('follows the last login given alone: one refused late does not take its successor off', async () => {
+    let reads = 0;
+    const { stack: made } = stack({
+      docker: {
+        restart: async () => undefined,
+        state: async () => ({ status: 'exited', exitCode: 0 }),
+        // The right login given while the wrong one's refusal is being read.
+        logs: async () => {
+          if (reads++ > 0) return LOGGED_IN;
+          made.setIbkr(LOGIN);
+          return '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Login failed; event=Opened';
+        },
+      },
+    });
+    made.setIbkr({ login: 'mistyped', password: 'x' });
+    await made.settled();
+    await made.settled();
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'ready', error: null });
   });
 
   it('applies Hermes’ keys: its setup run again to its end, then Hermes restarted', async () => {
@@ -138,7 +188,7 @@ describe('the desk run by Docker Compose', () => {
     expect((await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'two words', password: 'x' } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'line\nbreak' } })).statusCode).toBe(400);
     const given = await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'secret pass' } });
-    expect(given.json().ibkr).toEqual({ configured: true, login: 'ada42' });
+    expect(given.json().ibkr).toEqual({ configured: true, login: 'ada42', state: 'applying', error: null });
     expect(calls).toEqual(['restart fd-ib-gateway-1']);
     expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { discord: { token: 'short', users: '1', channel: '2' } } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'two words' } })).statusCode).toBe(400);

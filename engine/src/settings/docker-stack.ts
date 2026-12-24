@@ -6,8 +6,10 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
 import { t } from '../../../shared/text.ts';
+import { SECOND_MS } from '../../../shared/time.ts';
 import type { HermesKeysChange, IbkrLoginChange, StackStatus } from '../../../shared/schemas.ts';
 import type { DockerApi } from '../broker/docker-api.ts';
+import { loginAnswer } from '../broker/gateway-watchdog.ts';
 import type { createHermesSettings } from './hermes-settings.ts';
 
 // The desk run whole by Docker Compose (docker-compose.yml at the project's root): its secrets live in a folder shared
@@ -49,6 +51,10 @@ const OWNER_ONLY = 0o600;
 // Hermes' setup creates its profiles and routes, a minute or two; past this it is taken for stuck.
 const SETUP_WAIT_MS = 10 * 60_000;
 const SETUP_POLL_MS = 3_000;
+// IB Gateway starts, then logs in, in a minute or two; past this IBKR does not answer.
+const LOGIN_WAIT_MS = 5 * 60_000;
+const LOGIN_REFUSED = 'IBKR refuses this login: check the username and the password. They are the paper account’s own, not the live one’s.';
+const LOGIN_SILENT = 'IB Gateway has not logged in after five minutes. IBKR may be down for maintenance: docker compose logs ib-gateway';
 
 function read(dir: string, name: string): string | null {
   const path = join(dir, name);
@@ -84,7 +90,7 @@ export function ownAddress(control: string | null, interfaces: NetworkInterfaceI
 type HermesSettings = ReturnType<typeof createHermesSettings>;
 export type StackOptions = {
   dir: string;
-  docker: Pick<DockerApi, 'restart' | 'state'> | null;
+  docker: Pick<DockerApi, 'restart' | 'state' | 'logs'> | null;
   containers: { paperGateway: string; hermes: string; hermesSetup: string };
   // Hermes' webhook listener as the desk reaches it (http://hermes:8644), and the desk's MCP listener.
   hermesWebhooks: string;
@@ -106,6 +112,31 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
   ) as Record<RouteName, { url: string; secret: string }>;
   let hermes: { state: StackStatus['hermes']['state']; error: string | null } = { state: 'ready', error: null };
   let applying: Promise<void> = Promise.resolve();
+  // ponytail: the login's state is forgotten when the engine restarts, a login kept being taken for good then.
+  let ibkr: { state: StackStatus['ibkr']['state']; error: string | null } = { state: 'ready', error: null };
+  let loginTry = 0;
+  let loggingIn: Promise<void> = Promise.resolve();
+
+  // The paper gateway restarted on the login just given, then its log followed to IBKR's answer. Refused, the login is
+  // taken off and the gateway left waiting for another: tried again on its own, a wrong one locks the IBKR account.
+  // Another login given meanwhile takes this one's place.
+  async function logIn(current: () => boolean): Promise<void> {
+    if (!docker) return;
+    await docker.restart(containers.paperGateway);
+    const started = now();
+    while (current()) {
+      const answer = loginAnswer(await docker.logs(containers.paperGateway, `${Math.ceil((now() - started) / SECOND_MS)}s`));
+      if (answer === 'taken' || !current()) return;
+      if (answer === 'refused') {
+        write(dir, FILE.ibkrLogin, '');
+        write(dir, FILE.ibkrPassword, '');
+        await docker.restart(containers.paperGateway);
+        throw new Error(LOGIN_REFUSED);
+      }
+      if (now() - started > LOGIN_WAIT_MS) throw new Error(LOGIN_SILENT);
+      await sleep(SETUP_POLL_MS);
+    }
+  }
 
   // Hermes' setup run again (it writes the keys into Hermes' data), then Hermes restarted on them.
   async function applyHermes(): Promise<void> {
@@ -146,15 +177,27 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
       const provider = read(dir, FILE.modelProvider);
       const otherModel = provider && [provider, read(dir, FILE.modelName)].filter(Boolean).join(' · ');
       return {
-        ibkr: { configured: read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null, login: read(dir, FILE.ibkrLogin) },
+        ibkr: { configured: read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null, login: read(dir, FILE.ibkrLogin), ...ibkr },
         hermes: { configured: otherModel !== null || read(dir, FILE.anthropicKey) !== null, otherModel, discord: read(dir, FILE.discordToken) !== null, ...hermes },
       };
     },
     // The paper gateway waits for its login, then logs in with it: restarted, it takes a new one.
-    async setIbkr({ login, password }: IbkrLoginChange): Promise<void> {
+    // Followed in the background: the page reads the state again.
+    setIbkr({ login, password }: IbkrLoginChange): void {
       write(dir, FILE.ibkrLogin, login);
       write(dir, FILE.ibkrPassword, password);
-      await docker?.restart(containers.paperGateway).catch((failure: unknown) => log(`Paper gateway not restarted: ${messageOf(failure)}`));
+      const mine = ++loginTry;
+      const current = () => mine === loginTry;
+      ibkr = { state: 'applying', error: null };
+      loggingIn = logIn(current).then(
+        () => {
+          if (current()) ibkr = { state: 'ready', error: null };
+        },
+        (failure: unknown) => {
+          if (current()) ibkr = { state: 'failed', error: messageOf(failure) };
+          log(`Paper account not logged in: ${messageOf(failure)}`);
+        },
+      );
     },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {
@@ -180,19 +223,19 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
         ),
       );
     },
-    settled: () => applying,
+    settled: () => Promise.all([applying, loggingIn]),
   };
 }
 export type DockerStack = ReturnType<typeof createDockerStack>;
 
 const ANTHROPIC_MODELS = 'https://api.anthropic.com/v1/models?limit=1';
 const ANTHROPIC_VERSION = '2026-10-21';
-const ANTHROPIC_TIMEOUT_MS = 10_000;
+const CHECK_TIMEOUT_MS = 10_000;
 const AnthropicError = z.object({ error: z.object({ message: z.string() }) });
 // The Claude key tried before the desk keeps it: the list of models, not a token spent. It does not say whether the
 // account has credits: only a paid call would.
 export async function checkAnthropicKey(key: string, fetcher: typeof fetch = fetch): Promise<void> {
-  const response = await fetcher(ANTHROPIC_MODELS, { headers: { authorization: `Bearer ${key}`, 'anthropic-version': ANTHROPIC_VERSION }, signal: AbortSignal.timeout(ANTHROPIC_TIMEOUT_MS) }).catch((failure: unknown) => {
+  const response = await fetcher(ANTHROPIC_MODELS, { headers: { authorization: `Bearer ${key}`, 'anthropic-version': ANTHROPIC_VERSION }, signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) }).catch((failure: unknown) => {
     throw new Error(t('Anthropic unreachable, key not checked: {error}', { error: messageOf(failure) }));
   });
   if (response.ok) return;

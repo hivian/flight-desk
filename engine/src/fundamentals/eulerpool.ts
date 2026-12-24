@@ -1,3 +1,4 @@
+import { messageOf } from '../../../shared/errors.ts';
 import { t } from '../../../shared/text.ts';
 import type { FundamentalQuarter, Fundamentals } from '../../../shared/schemas.ts';
 
@@ -53,6 +54,15 @@ export async function fetchJson(url: string, key: string, retryAfterMs = RETRY_A
   }
   if (!response.ok) throw new Error(t('Eulerpool answered {status}.', { status: response.status }));
   return response.json();
+}
+
+// A key tried before the desk keeps it: one company's profile, a request of the month's thousand.
+export async function checkEulerpoolKey(key: string, fetcher: typeof fetch = fetch): Promise<void> {
+  const response = await fetcher(`${BASE}/profile/US0378331005`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch((failure: unknown) => {
+    throw new Error(t('Eulerpool unreachable, key not checked: {error}', { error: messageOf(failure) }));
+  });
+  if (response.status === 401 || response.status === 403) throw new Error('Eulerpool refuses this key: check that it is copied whole.');
+  if (!response.ok) throw new Error(t('Eulerpool answered {status}: key not checked, try again.', { status: response.status }));
 }
 
 export async function fetchStatements(key: string, isin: string, get: FetchJson = fetchJson): Promise<Statements> {

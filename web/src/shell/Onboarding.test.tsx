@@ -29,6 +29,7 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
 });
@@ -104,7 +105,7 @@ describe('the optional data sources', () => {
   const on = { news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: false } };
   const simCard = () => screen.getByRole('radio', { name: /^Simulation/ }) as HTMLButtonElement;
 
-  it('lets Alpaca\'s keys wait, saying where they go later; the Simulation then waits for them', async () => {
+  it('lets Alpaca\'s keys wait when left empty, saying where they go later; the Simulation then waits for them', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'alpaca' }));
     engine({ [`GET ${API.dataSettings}`]: () => json(off), [`GET ${API.session}`]: () => json({ authenticated: true, mode: 'paper' }), [`PUT ${API.prefs}/onboarding`]: noContent });
     render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
@@ -115,7 +116,9 @@ describe('the optional data sources', () => {
     expect(step.textContent).toContain('Settings › Data');
     expect(step.textContent).toContain('The Simulation, a practice account on real US stock prices (15 minutes delayed), and the News tab, with Benzinga headlines on your positions and lists.');
     expect(step.textContent).toContain('The keys never reach the browser.');
-    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    // One button on the step: Continue saves.
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await settle();
     expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'broker' });
     expect(screen.getByRole('heading', { name: 'Your broker' })).toBeTruthy();
@@ -123,28 +126,35 @@ describe('the optional data sources', () => {
     expect(simCard().textContent).toContain('Needs Alpaca’s free keys, one step back.');
   });
 
-  it('takes Alpaca\'s keys at their step, then opens the Simulation to a pick', async () => {
+  it('takes Alpaca\'s keys with Continue, stays while one is missing or they are refused, then opens the Simulation to a pick', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'alpaca' }));
     let keys = off;
+    let refused = true;
     const calls = engine({
       [`GET ${API.dataSettings}`]: () => json(keys),
-      [`PUT ${API.dataSettings}`]: () => json((keys = on)),
+      [`PUT ${API.dataSettings}`]: () => (refused ? json({ error: 'Alpaca refuses these keys.' }, 422) : json((keys = on))),
       [`GET ${API.session}`]: () => json({ authenticated: true, mode: 'paper' }),
       [`PUT ${API.prefs}/onboarding`]: noContent,
     });
     render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
     await settle();
     expect(screen.queryByRole('form', { name: 'Fundamentals (Eulerpool)' })).toBeNull();
+    const goOn = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      await settle();
+    };
     type('Key ID', 'PKTESTKEY0001');
+    await goOn();
+    expect(screen.getByRole('heading', { name: 'Alpaca keys' })).toBeTruthy();
+    expect(calls.some((call) => call.url === API.dataSettings && call.method === 'PUT')).toBe(false);
     type('Secret Key', 'secretsecret0001');
-    fireEvent.submit(screen.getByRole('form', { name: 'Alpaca: US prices and news' }));
-    await settle();
+    await goOn();
+    expect(screen.getByRole('alert').textContent).toBe('Alpaca refuses these keys.');
+    expect(screen.getByRole('heading', { name: 'Alpaca keys' })).toBeTruthy();
+    refused = false;
+    await goOn();
     expect(calls.find((call) => call.url === API.dataSettings && call.method === 'PUT')?.body).toEqual({ alpaca: { key: 'PKTESTKEY0001', secret: 'secretsecret0001' } });
     expect(document.body.innerHTML).not.toContain('secretsecret0001');
-    // Given: nothing left to skip.
-    expect(screen.queryByRole('button', { name: 'Later' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    await settle();
     expect(screen.getByRole('heading', { name: 'Your broker' })).toBeTruthy();
     expect(simCard().disabled).toBe(false);
   });
@@ -183,13 +193,24 @@ describe('the desk with no account open', () => {
     render(<NoAccount failure="IB Gateway unreachable" />);
     await settle();
     expect(screen.getByRole('heading', { name: 'Alpaca keys' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    // The step asks for the account itself: no account menu above it.
+    expect(screen.queryByText('No account')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await settle();
     const broker = screen.getByRole('region', { name: 'Your broker' });
+    expect(screen.queryByText('No account')).toBeNull();
     expect(broker.textContent).toContain('Open an account to go on.');
     expect((screen.getByRole('button', { name: 'Continue' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('heading', { name: 'Alpaca keys' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+    // A trader with a real account alone: on to the page whose menu opens it, the steps going on from there.
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }));
+    await settle();
+    expect(screen.getByRole('heading', { name: 'No account open' })).toBeTruthy();
+    expect(screen.getByText('No account')).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem('flight-desk:onboarding')!)).toEqual({ step: 'limits' });
   });
 
   it('says why, and points to the keys right below rather than to the settings', async () => {
@@ -208,30 +229,56 @@ describe('the desk with no account open', () => {
 });
 
 describe('the desk run whole by Docker Compose', () => {
-  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, ...ibkr }, hermes: { configured: false, otherModel: null, discord: false, state: 'ready', error: null, ...hermes } });
+  const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, state: 'ready', error: null, ...ibkr }, hermes: { configured: false, otherModel: null, discord: false, state: 'ready', error: null, ...hermes } });
   const session = { authenticated: true, mode: 'sim' };
 
-  it('opens the paper account once its IBKR login is given, the password kept as typed and never shown again', async () => {
+  it('opens the paper account once IBKR has taken its login, the password kept as typed and never shown again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    let asked = stack({});
     const calls = engine({
       [`GET ${API.session}`]: () => json(session),
-      [`GET ${API.stackSettings}`]: () => json(stack({})),
-      [`PUT ${API.stackIbkr}`]: () => json(stack({ configured: true, login: 'ada42' })),
+      [`GET ${API.stackSettings}`]: () => json(asked),
+      [`PUT ${API.stackIbkr}`]: () => json((asked = stack({ configured: true, login: 'ada42', state: 'applying' }))),
     });
     render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
     await settle();
     const paper = screen.getByRole('radio', { name: /paper/i }) as HTMLButtonElement;
     expect(paper.disabled).toBe(true);
-    expect(paper.textContent).toContain('Enter its login below first.');
+    expect(paper.textContent).toContain('Log in to it below first.');
     type('Username', 'ada42');
     type('Password', ' pass word ');
-    fireEvent.submit(screen.getByRole('form', { name: 'IBKR paper account' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Log in' }));
     await settle();
     expect(calls.find((call) => call.url === API.stackIbkr)?.body).toEqual({ login: 'ada42', password: ' pass word ' });
+    // Followed until IBKR answers.
+    expect(paper.disabled).toBe(true);
+    expect(screen.getByRole('form', { name: 'IBKR paper account' }).textContent).toContain('Logging in, a minute or two…');
+    asked = stack({ configured: true, login: 'ada42' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
     expect(paper.disabled).toBe(false);
     expect(screen.getByRole('form', { name: 'IBKR paper account' }).textContent).toContain('Username: ada42');
     expect(screen.queryByLabelText('Password')).toBeNull();
     expect(document.body.innerHTML).not.toContain('pass word');
+  });
+
+  it('asks the login again when IBKR refuses it, and says why; Continue stays on one typed and not sent', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    const calls = engine({
+      [`GET ${API.session}`]: () => json(session),
+      [`GET ${API.stackSettings}`]: () => json(stack({ state: 'failed', error: 'IBKR refuses this login.' })),
+      [`PUT ${API.stackIbkr}`]: () => json(stack({ configured: true, login: 'ada42', state: 'applying' })),
+    });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    expect(screen.getByRole('alert').textContent).toBe('IBKR refuses this login.');
+    type('Username', 'ada42');
+    type('Password', 'another');
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+    expect(calls.some((call) => call.url === API.stackIbkr)).toBe(true);
+    expect(screen.getByRole('heading', { name: 'Your broker' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it.each([

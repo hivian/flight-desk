@@ -53,7 +53,7 @@ type ShellOptions = {
   auth?: DeskAuth;
   // The optional data sources' keys given in the page, and the news feed made again when Alpaca's change; absent in
   // the tests of the other routes. checkAlpaca: Alpaca's keys tried on its market data before they are kept.
-  dataSources?: { keys: DataKeys; remakeNews: () => void; checkAlpaca?: (keys: { key: string; secret: string }) => Promise<void> } | null;
+  dataSources?: { keys: DataKeys; remakeNews: () => void; checkAlpaca?: (keys: { key: string; secret: string }) => Promise<void>; checkEulerpool?: (key: string) => Promise<void> } | null;
   // The SMTP account the alerts are mailed with, given in the page, and how a mail is sent; absent in the tests of the
   // other routes.
   mail?: { settings: MailSettings; notifier: (account: MailSettingsChange) => Notify } | null;
@@ -171,13 +171,12 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.put(API.dataSettings, async (request, reply) => {
       const body = DataKeysChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
-      // Alpaca's keys tried first, read-only: a key refused is never kept.
-      if (body.data.alpaca && dataSources.checkAlpaca) {
-        try {
-          await dataSources.checkAlpaca(body.data.alpaca);
-        } catch (failure) {
-          return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
-        }
+      // The keys tried first, read-only: one refused is never kept.
+      try {
+        if (body.data.alpaca) await dataSources.checkAlpaca?.(body.data.alpaca);
+        if (body.data.eulerpool) await dataSources.checkEulerpool?.(body.data.eulerpool);
+      } catch (failure) {
+        return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
       }
       if (dataSources.keys.change(body.data).news) dataSources.remakeNews();
       return status();
@@ -230,18 +229,16 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     app.put(API.stackIbkr, async (request, reply) => {
       const body = IbkrLoginChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
-      await stack.setIbkr(body.data);
+      stack.setIbkr(body.data);
       return stack.status();
     });
     app.put(API.stackHermes, async (request, reply) => {
       const body = HermesKeysChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });
-      if (body.data.anthropicKey !== undefined && checkAnthropic) {
-        try {
-          await checkAnthropic(body.data.anthropicKey);
-        } catch (failure) {
-          return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
-        }
+      try {
+        if (body.data.anthropicKey !== undefined) await checkAnthropic?.(body.data.anthropicKey);
+      } catch (failure) {
+        return reply.code(422).send({ error: messageOf(failure) } satisfies ApiErrorBody);
       }
       stack.setHermes(body.data);
       return stack.status();

@@ -117,6 +117,9 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
 
     // The account: refused while the two passwords differ, then created and signed in at once.
     const account = step('Your account');
+    // The browser's own check, in English in this French one.
+    await account.getByRole('button', { name: 'Create my account' }).click();
+    expect(await account.getByLabel('First name').evaluate((field: HTMLInputElement) => field.validationMessage)).toBe('Fill in this field.');
     await account.getByLabel('First name').fill('Ada');
     await account.getByLabel(/^Password/).fill('a password');
     await account.getByLabel('Confirm the password').fill('another one');
@@ -128,24 +131,25 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
 
     // Alpaca's keys, optional: tried before they are kept, a wrong one said as refused, never shown again.
     const alpaca = step('Alpaca keys');
-    await alpaca.getByRole('button', { name: 'Later' }).waitFor();
     const keysForm = alpaca.getByRole('form', { name: 'Alpaca: US prices and news' });
+    const goOn = alpaca.getByRole('button', { name: 'Continue' });
     await keysForm.getByLabel('Key ID').fill(ALPACA.key);
+    expect(await alpaca.getByRole('button', { name: 'Save' }).count()).toBe(0);
+    // One key of the two: pointed at, nothing sent.
+    await goOn.click();
+    expect(await keysForm.getByLabel('Secret Key').evaluate((field: HTMLInputElement) => [field === document.activeElement, field.validationMessage])).toEqual([true, 'Fill in this field.']);
+    await shot('03-alpaca-half');
     await keysForm.getByLabel('Secret Key').fill('wrongwrongwrong1');
-    await keysForm.getByRole('button', { name: 'Save' }).click();
+    await goOn.click();
     await keysForm.getByText('Alpaca refuses these keys').waitFor();
     await shot('03-alpaca');
     await keysForm.getByLabel('Secret Key').fill(ALPACA.secret);
-    await keysForm.getByRole('button', { name: 'Save' }).click();
-    await keysForm.getByText('On', { exact: true }).waitFor();
-    expect(await page.content()).not.toContain(ALPACA.secret);
-    // Given, nothing left to skip.
-    expect(await alpaca.getByRole('button', { name: 'Later' }).count()).toBe(0);
-    await alpaca.getByRole('button', { name: 'Continue' }).click();
+    await goOn.click();
 
     // The broker: the Simulation picked, open with the keys; the real account left to the account menu.
     const broker = step('Your broker');
     await broker.waitFor();
+    expect(await page.content()).not.toContain(ALPACA.secret);
     await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
     expect(await broker.getByRole('radio', { name: /^Live account/ }).isDisabled()).toBe(true);
     await broker.getByRole('radio', { name: /^Simulation/ }).click();

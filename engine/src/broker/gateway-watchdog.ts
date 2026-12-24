@@ -57,6 +57,11 @@ export function atLoginWindow(log: string): boolean {
   return atWindow;
 }
 
+// IBKR's answer to a login, once IBC gave it: taken, or refused in the window IB Gateway then opens. Null while neither
+// is in the log.
+const REFUSED = /IBC: detected (?:dialog|frame) entitled: .*(?:Login failed|Unrecognized Username or Password|Too many failed login attempts)/i;
+export const loginAnswer = (log: string): 'taken' | 'refused' | null => (LOGGED_IN.test(log) ? 'taken' : REFUSED.test(log) ? 'refused' : null);
+
 type Deps = {
   container: string;
   // Runs the docker command line, both outputs together.

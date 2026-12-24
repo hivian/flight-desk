@@ -11,11 +11,13 @@ import { LoginGate } from './shell/LoginGate.tsx';
 import { initTheme } from './theme.ts';
 import { initIncognito } from './incognito.ts';
 import { followKeyboard, followTouch } from './shell/keyboard.ts';
+import { wordValidation } from './shell/validation.ts';
 
 initTheme();
 initIncognito();
 followKeyboard();
 followTouch();
+wordValidation();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

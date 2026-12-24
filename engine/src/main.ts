@@ -30,6 +30,7 @@ import { createDesk } from './desk.ts';
 import { buildAccountlessServer, buildServer } from './server.ts';
 import { createDeskAuth } from './settings/desk-auth.ts';
 import { createLogoStore } from './watchlist/logos.ts';
+import { checkEulerpoolKey } from './fundamentals/eulerpool.ts';
 import { createFundamentalsStore } from './fundamentals/fundamentals-store.ts';
 import { createUsIsins } from './fundamentals/us-isins.ts';
 import { NO_KEY } from './fundamentals/isin-cache.ts';
@@ -182,8 +183,8 @@ const LIVE_STOP_SECONDS = 5;
 // What every server of the desk is given, an account open or none.
 const shellOptions = {
   auth,
-  // Alpaca's keys tried on its market data, read-only, before they are kept.
-  dataSources: { keys: dataKeys, remakeNews: news.remake, checkAlpaca: (keys: AlpacaKeys) => checkAlpacaKeys(keys, alpacaAt.fetcher) },
+  // Each key tried on its source, read-only, before it is kept.
+  dataSources: { keys: dataKeys, remakeNews: news.remake, checkAlpaca: (keys: AlpacaKeys) => checkAlpacaKeys(keys, alpacaAt.fetcher), checkEulerpool: checkEulerpoolKey },
   mail: { settings: mail, notifier: mailNotifier },
   devices,
   gatewayScreen: config.gatewayScreen,

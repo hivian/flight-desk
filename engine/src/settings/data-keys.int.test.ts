@@ -8,6 +8,7 @@ import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { createSwitchableNews, type NewsFeed } from '../news/news-feed.ts';
+import { checkEulerpoolKey } from '../fundamentals/eulerpool.ts';
 import { buildServer } from '../server.ts';
 import { SIMULATED_NOW } from '../test-fixtures.ts';
 import { createDataKeys } from './data-keys.ts';
@@ -19,7 +20,7 @@ const fileIn = () => join(mkdtempSync(join(tmpdir(), 'data-keys-')), 'data-keys.
 const feedOf = (key: string, closed: string[]) =>
   ({ state: () => ({ state: 'live', problem: null, items: [] }), refill: async () => undefined, watch: () => () => true, close: () => closed.push(key) }) as unknown as NewsFeed;
 
-function desk({ env = { alpaca: null, eulerpool: null }, alpacaAnswers }: { env?: Parameters<typeof createDataKeys>[1]; alpacaAnswers?: (url: string, headers: Record<string, string>) => Response } = {}) {
+function desk({ env = { alpaca: null, eulerpool: null }, alpacaAnswers, eulerpoolAnswers }: { env?: Parameters<typeof createDataKeys>[1]; alpacaAnswers?: (url: string, headers: Record<string, string>) => Response; eulerpoolAnswers?: () => Response } = {}) {
   const file = fileIn();
   const keys = createDataKeys(file, env);
   const closed: string[] = [];
@@ -36,6 +37,7 @@ function desk({ env = { alpaca: null, eulerpool: null }, alpacaAnswers }: { env?
     dataSources: {
       keys,
       remakeNews: news.remake,
+      ...(eulerpoolAnswers && { checkEulerpool: (key: string) => checkEulerpoolKey(key, async () => eulerpoolAnswers()) }),
       ...(alpacaAnswers && { checkAlpaca: (given: { key: string; secret: string }) => checkAlpacaKeys(given, async (url, init) => alpacaAnswers((url as URL).href, init?.headers as Record<string, string>)) }),
     },
   });
@@ -58,6 +60,20 @@ describe('the optional data sources given in the page', () => {
     // Kept for the next start, readable by the owner alone.
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ alpaca: ALPACA, eulerpool: EULERPOOL });
     expect(statSync(file).mode & 0o777).toBe(0o600);
+    await app.close();
+  });
+
+  it('tries Eulerpool\'s key on it before keeping it, and keeps none it refuses', async () => {
+    let status = 403;
+    const { app, keys } = desk({ eulerpoolAnswers: () => new Response('{}', { status }) });
+    const give = () => app.inject({ method: 'PUT', url: API.dataSettings, payload: { eulerpool: EULERPOOL } });
+    const refused = await give();
+    expect([refused.statusCode, refused.json().error, keys.eulerpool()]).toEqual([422, 'Eulerpool refuses this key: check that it is copied whole.', null]);
+    status = 429;
+    expect((await give()).json().error).toBe('Eulerpool answered 429: key not checked, try again.');
+    status = 200;
+    expect((await give()).statusCode).toBe(200);
+    expect(keys.eulerpool()).toBe(EULERPOOL);
     await app.close();
   });
 
