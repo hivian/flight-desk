@@ -34,16 +34,16 @@ const ignore = () => undefined;
 export function IbkrLoginCard({ stack: { status, send } }: { stack: Stack }) {
   if (!status) return null;
   const { ibkr } = status;
-  let state: string | null = null;
-  if (ibkr.state === 'applying') state = 'Logging in, a minute or two…';
-  else if (ibkr.state === 'failed') state = 'Failed';
+  // A login that failed is asked for again, even kept (its user logged in elsewhere).
+  const kept = ibkr.configured && ibkr.state !== 'failed';
   return (
     <Source
       title="IBKR paper account"
       adds="The login of your paper account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day."
-      free={ibkr.login ? t('Username: {login}', { login: ibkr.login }) : undefined}
-      configured={ibkr.configured}
-      state={state}
+      free={kept && ibkr.login ? t('Username: {login}', { login: ibkr.login }) : undefined}
+      configured={kept}
+      state={ibkr.state === 'applying' ? 'Logging in, a minute or two…' : null}
+      given="Saved"
       fields={[
         { name: 'login', label: 'Username', shown: true },
         { name: 'password', label: 'Password', asTyped: true },

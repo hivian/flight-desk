@@ -14,6 +14,8 @@ const ROUTES_DIR = join(import.meta.dirname, '..', '..', '..', 'hermes', 'prompt
 const CONTAINERS = { paperGateway: 'fd-ib-gateway-1', hermes: 'fd-hermes-1', hermesSetup: 'fd-hermes-setup-1' };
 
 const LOGGED_IN = '2026-12-24 18:00:40:120 IBC: Login has completed';
+const REFUSED = '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Login failed; event=Opened';
+const ELSEWHERE = '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Existing session detected; event=Opened';
 const LOGIN = { login: 'trader42', password: ' pass word ' };
 
 function stack(options: Partial<StackOptions> = {}) {
@@ -99,13 +101,43 @@ describe('the desk run by Docker Compose', () => {
     expect(calls).toEqual(['restart fd-ib-gateway-1', 'restart fd-ib-gateway-1']);
   });
 
-  it('says at once that the user is logged in elsewhere, and leaves the gateway waiting for another', async () => {
+  it('says at once that the user is logged in elsewhere, the login itself being right: kept', async () => {
     const { calls, logs, stack: made } = stack();
-    logs.push('', '2026-12-24 18:00:20:001 IBC: detected dialog entitled: Existing session detected; event=Opened');
+    logs.push('', ELSEWHERE);
     made.setIbkr(LOGIN);
     await made.settled();
-    expect(made.status().ibkr).toEqual({ configured: false, login: null, state: 'failed', error: expect.stringContaining('already logged in elsewhere') });
-    expect(calls).toEqual(['restart fd-ib-gateway-1', 'restart fd-ib-gateway-1']);
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'failed', error: expect.stringContaining('already logged in elsewhere') });
+    expect(calls).toEqual(['restart fd-ib-gateway-1']);
+  });
+
+  // The engine restarted (an update): the login it finds is not taken for good, its gateway's log says where it stands.
+  it.each([
+    ['taken', LOGGED_IN, { configured: true, login: 'trader42', state: 'ready', error: null }, []],
+    ['in use elsewhere', ELSEWHERE, { configured: true, login: 'trader42', state: 'failed', error: expect.stringContaining('already logged in elsewhere') }, []],
+    ['refused', REFUSED, { configured: false, login: null, state: 'failed', error: expect.stringContaining('IBKR refuses this login') }, ['restart fd-ib-gateway-1']],
+    // Nothing said for five minutes, nothing claimed: the account says why it does not open.
+    ['without an answer', '', { configured: true, login: 'trader42', state: 'ready', error: null }, []],
+  ])('finds again, once restarted, a login %s', async (_, said, expected, restarts) => {
+    const { dir, stack: before } = stack();
+    before.setIbkr(LOGIN);
+    await before.settled();
+    let clock = 0;
+    const calls: string[] = [];
+    let reads = 0;
+    const docker = {
+      restart: async (name: string) => void calls.push(`restart ${name}`),
+      state: async () => ({ status: 'exited', exitCode: 0 }),
+      // The Docker API may start after the desk.
+      logs: async () => {
+        if (reads++ === 0) throw new Error('fetch failed');
+        return said;
+      },
+    };
+    const again = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644', mcpPort: 8652, log: () => undefined, now: () => clock, sleep: async () => void (clock += 100_000) });
+    expect(again.status().ibkr.state).toBe('applying');
+    await again.settled();
+    expect(again.status().ibkr).toEqual(expected);
+    expect(calls).toEqual(restarts);
   });
 
   it('keeps a login IBKR does not answer, and says so after five minutes', async () => {

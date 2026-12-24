@@ -326,18 +326,22 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
   // picked meanwhile.
   const ibkr = stack.status?.ibkr;
   const paperLogin = ibkr?.state === 'applying';
-  const noLogin = ibkr !== undefined && !ibkr.configured;
+  const loginFailed = ibkr?.state === 'failed';
+  const noLogin = ibkr !== undefined && (!ibkr.configured || loginFailed);
+  // A login that failed, found by a page just loaded: picked, for its reason to show and another to be given.
+  useEffect(() => {
+    if (loginFailed) setAsked((now) => now ?? 'paper');
+  }, [loginFailed]);
   const awaited = useRef(false);
   useEffect(() => {
-    if (awaited.current && !paperLogin && ibkr?.configured && (asked ?? 'paper') === 'paper') open('paper');
+    if (awaited.current && !paperLogin && !noLogin && (asked ?? session?.mode ?? 'paper') === 'paper') open('paper');
     awaited.current = paperLogin;
   }, [paperLogin]);
   let paperNeeds: string | null = null;
   if (noLogin) paperNeeds = 'Needs your IBKR paper login.';
   else if (!ibkr && session && session.mode !== 'paper') paperNeeds = 'Needs IB Gateway on the desk’s machine, installed with Docker Compose or ./setup.sh.';
   const needs: Record<AccountChoice, string | null> = { paper: paperNeeds, live: null, sim: alpacaKeys ? null : 'Needs free Alpaca keys.' };
-  // A login under way or refused, found by a page just loaded: the paper account's.
-  const picked = asked ?? (ibkr && ibkr.state !== 'ready' ? 'paper' : session?.mode) ?? null;
+  const picked = asked ?? session?.mode ?? (paperLogin ? 'paper' : null);
   const already = picked !== null && picked === session?.mode;
   // What the account picked asks for comes under the cards, below the edge of a phone: brought into view.
   const asks = useRef<HTMLDivElement>(null);

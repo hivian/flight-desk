@@ -310,9 +310,39 @@ describe('the desk run whole by Docker Compose', () => {
     // Taken: the account opens by itself, no second click.
     expect(calls.find((call) => call.url === API.accountSwitch)?.body).toEqual({ mode: 'paper', confirmLive: false });
     expect(screen.getByRole('button', { name: 'Opening…' })).toBeTruthy();
-    expect(screen.getByRole('form', { name: 'IBKR paper account' }).textContent).toContain('Username: ada42');
+    // The login is kept, which does not say the account is open.
+    expect(screen.getByRole('form', { name: 'IBKR paper account' }).textContent).toMatch(/Saved.*Username: ada42/);
     expect(screen.queryByLabelText('Password')).toBeNull();
     expect(document.body.innerHTML).not.toContain('pass word');
+  });
+
+  it('asks again for a login kept but in use elsewhere, and says so', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    engine({
+      [`GET ${API.stackSettings}`]: () => json(stack({ configured: true, login: 'ada42', state: 'failed', error: 'Already logged in elsewhere.' })),
+      [`GET ${API.session}`]: () => json({ authenticated: true, mode: null, switching: null }),
+    });
+    render(<NoAccount failure="Paper account: IB Gateway unreachable." />);
+    await settle();
+    expect(screen.getByRole('radio', { name: /^Paper account/ }).getAttribute('aria-checked')).toBe('true');
+    const card = screen.getByRole('form', { name: 'IBKR paper account' });
+    expect(card.textContent).not.toMatch(/On|Saved/);
+    expect(screen.getByRole('alert').textContent).toBe('Already logged in elsewhere.');
+    expect(screen.getByLabelText('Password')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy();
+  });
+
+  it('leaves the account open alone when a login found under way is taken', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    let asked = stack({ configured: true, login: 'ada42', state: 'applying' });
+    const calls = engine({ [`GET ${API.session}`]: () => json(session), [`GET ${API.stackSettings}`]: () => json(asked) });
+    render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
+    await settle();
+    expect(screen.getByRole('radio', { name: /^Simulation/ }).getAttribute('aria-checked')).toBe('true');
+    asked = stack({ configured: true, login: 'ada42' });
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(calls.some((call) => call.url === API.accountSwitch)).toBe(false);
   });
 
   it('waits as long as the engine for an account slow to open, then says why it did not', async () => {

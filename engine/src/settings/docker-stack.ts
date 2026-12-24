@@ -113,32 +113,62 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
   ) as Record<RouteName, { url: string; secret: string }>;
   let hermes: { state: StackStatus['hermes']['state']; error: string | null } = { state: 'ready', error: null };
   let applying: Promise<void> = Promise.resolve();
-  // ponytail: the login's state is forgotten when the engine restarts, a login kept being taken for good then.
   let ibkr: { state: StackStatus['ibkr']['state']; error: string | null } = { state: 'ready', error: null };
   let loginTry = 0;
   let loggingIn: Promise<void> = Promise.resolve();
 
-  // The paper gateway restarted on the login just given, then its log followed to IBKR's answer. Refused or in use
-  // elsewhere, the login is taken off and the gateway left waiting for another: tried again on its own, a wrong one
-  // locks the IBKR account.
-  // Another login given meanwhile takes this one's place.
+  // IBKR's answer in the paper gateway's log, all of it or since `from`; null when none came in five minutes.
+  async function answered(current: () => boolean, from?: number): Promise<ReturnType<typeof loginAnswer>> {
+    const started = now();
+    while (current()) {
+      const since = from === undefined ? undefined : `${Math.ceil((now() - from) / SECOND_MS)}s`;
+      const answer = loginAnswer(await docker!.logs(containers.paperGateway, since).catch(() => ''));
+      if (answer || now() - started > LOGIN_WAIT_MS) return answer;
+      await sleep(SETUP_POLL_MS);
+    }
+    return null;
+  }
+  // Refused, the login is taken off and the gateway left waiting for another: tried again on its own, a wrong one locks
+  // the IBKR account. In use elsewhere, it is right, and kept.
+  async function settle(answer: ReturnType<typeof loginAnswer>): Promise<void> {
+    if (answer === null || answer === 'taken') return;
+    if (answer === 'refused') {
+      write(dir, FILE.ibkrLogin, '');
+      write(dir, FILE.ibkrPassword, '');
+      await docker!.restart(containers.paperGateway);
+    }
+    throw new Error(LOGIN_FAILED[answer]);
+  }
+  // The paper gateway restarted on the login just given.
   async function logIn(current: () => boolean): Promise<void> {
     if (!docker) return;
     await docker.restart(containers.paperGateway);
-    const started = now();
-    while (current()) {
-      const answer = loginAnswer(await docker.logs(containers.paperGateway, `${Math.ceil((now() - started) / SECOND_MS)}s`));
-      if (answer === 'taken' || !current()) return;
-      if (answer) {
-        write(dir, FILE.ibkrLogin, '');
-        write(dir, FILE.ibkrPassword, '');
-        await docker.restart(containers.paperGateway);
-        throw new Error(LOGIN_FAILED[answer]);
-      }
-      if (now() - started > LOGIN_WAIT_MS) throw new Error(LOGIN_SILENT);
-      await sleep(SETUP_POLL_MS);
-    }
+    const answer = await answered(current, now());
+    if (!current()) return;
+    if (answer === null) throw new Error(LOGIN_SILENT);
+    await settle(answer);
   }
+  // Followed in the background, the page reading the state again; another login given meanwhile takes this one's place.
+  function follow(login: (current: () => boolean) => Promise<void>): void {
+    const mine = ++loginTry;
+    const current = () => mine === loginTry;
+    ibkr = { state: 'applying', error: null };
+    loggingIn = login(current).then(
+      () => {
+        if (current()) ibkr = { state: 'ready', error: null };
+      },
+      (failure: unknown) => {
+        if (current()) ibkr = { state: 'failed', error: messageOf(failure) };
+        log(`Paper account not logged in: ${messageOf(failure)}`);
+      },
+    );
+  }
+  const loginKept = () => read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null;
+  // The engine restarted: where the login it keeps stands is in the gateway's log.
+  if (docker && loginKept()) follow(async (current) => {
+    const answer = await answered(current);
+    if (current()) await settle(answer);
+  });
 
   // Hermes' setup run again (it writes the keys into Hermes' data), then Hermes restarted on them.
   async function applyHermes(): Promise<void> {
@@ -177,27 +207,15 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
       const provider = read(dir, FILE.modelProvider);
       const otherModel = provider && [provider, read(dir, FILE.modelName)].filter(Boolean).join(' · ');
       return {
-        ibkr: { configured: read(dir, FILE.ibkrPassword) !== null && read(dir, FILE.ibkrLogin) !== null, login: read(dir, FILE.ibkrLogin), ...ibkr },
+        ibkr: { configured: loginKept(), login: read(dir, FILE.ibkrLogin), ...ibkr },
         hermes: { configured: otherModel !== null || read(dir, FILE.anthropicKey) !== null, otherModel, ...hermes },
       };
     },
     // The paper gateway waits for its login, then logs in with it: restarted, it takes a new one.
-    // Followed in the background: the page reads the state again.
     setIbkr({ login, password }: IbkrLoginChange): void {
       write(dir, FILE.ibkrLogin, login);
       write(dir, FILE.ibkrPassword, password);
-      const mine = ++loginTry;
-      const current = () => mine === loginTry;
-      ibkr = { state: 'applying', error: null };
-      loggingIn = logIn(current).then(
-        () => {
-          if (current()) ibkr = { state: 'ready', error: null };
-        },
-        (failure: unknown) => {
-          if (current()) ibkr = { state: 'failed', error: messageOf(failure) };
-          log(`Paper account not logged in: ${messageOf(failure)}`);
-        },
-      );
+      follow(logIn);
     },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {

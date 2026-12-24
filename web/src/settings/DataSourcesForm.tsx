@@ -106,6 +106,8 @@ type SourceProps = {
   // Shown as typed, not hidden (a login, a key's public half); kept as typed, not trimmed (a password).
   fields: { name: string; label: string; shown?: boolean; asTyped?: boolean }[];
   changeLabel?: string;
+  // What its lamp says once given: 'On' by default.
+  given?: string;
   // The card's own button, outside the setup.
   action?: string;
   // The setup's step cannot do without it: left empty, the browser points at it, and Enter presses the step's button.
@@ -120,7 +122,7 @@ type SourceProps = {
 };
 
 // One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
-export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, action, needed = false, failure = null, onSave, onRemove, onFail }: SourceProps) {
+export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, given = 'On', action, needed = false, failure = null, onSave, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -154,7 +156,7 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
     return () => void step.saves.delete(saveTyped);
   });
   let badge: ReactNode;
-  if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? 'On'}</Badge>;
+  if (configured) badge = <Badge tone={state ? 'warning' : 'good'}>{state ?? given}</Badge>;
   else badge = step ? null : <Badge tone="muted">Off</Badge>;
 
   return (

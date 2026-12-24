@@ -447,12 +447,18 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await logIn('the password');
     await login.getByRole('alert').getByText('already logged in elsewhere').waitFor();
     await fitsPhone('stack-06-login-in-use');
+    await page.reload();
+    await broker.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    expect(await broker.getByRole('button').allInnerTexts()).toEqual(['Back', 'Log in']);
     // Taken, the account is opened at once; the gateway silent, the page says why it did not open.
     outside.gatewayLog = 'IBC: Login has completed';
     await logIn('the password');
     await broker.getByRole('alert').getByText(NO_GATEWAY).waitFor();
     expect(await page.content()).not.toContain('the password');
     await shot('stack-07-gateway-silent');
+    // The login is kept, the account not open: never said "On".
+    expect(await login.getByText('Saved', { exact: true }).count()).toBe(1);
+    expect(await login.getByText('On', { exact: true }).count()).toBe(0);
     // Slow to open, past the engine's own wait: the page waits with it, reloaded too, then goes on by itself.
     let opened = () => undefined as void;
     outside.ibkr = () => new Promise((done) => (opened = done));
@@ -542,6 +548,18 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     expect(await page.content()).not.toMatch(new RegExp([EULERPOOL, CLAUDE, RIGHT_HOOK].join('|')));
     await ready.getByRole('button', { name: 'Open the desk' }).click();
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    // The same card in Settings: the login kept, then given again and found in use elsewhere.
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    const kept = page.getByRole('form', { name: 'IBKR paper account' });
+    await kept.getByText('Saved', { exact: true }).waitFor();
+    outside.gatewayLog = 'IBC: detected dialog entitled: Existing session detected; event=Opened';
+    await kept.getByRole('button', { name: 'Change' }).click();
+    await kept.getByLabel('Username').fill('ada42');
+    await kept.getByLabel('Password').fill('the password');
+    await kept.getByRole('button', { name: 'Log in' }).click();
+    await kept.getByRole('alert').getByText('already logged in elsewhere').waitFor();
+    expect(await kept.getByText(/^(On|Saved)$/).count()).toBe(0);
+    await shot('stack-12-settings-in-use');
     expect(crashes).toEqual([]);
   });
 
