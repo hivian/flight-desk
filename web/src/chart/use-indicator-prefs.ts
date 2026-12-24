@@ -3,6 +3,15 @@ import { withTemplateSaved, type ChartPrefs, type IndicatorTemplate } from './ch
 import { defaultSetting, isIndicatorName, movePane, sanitize, type IndicatorName, type IndicatorSetting } from './indicator-catalog.ts';
 import type { LegendAction } from './use-indicators.ts';
 
+type ChosenIndicator = { name: string; params: readonly number[]; benchmark?: string };
+// The settings an analysis' indicators take on the chart: seen, even one the trader had hidden or folded.
+const settingsOf = (chosen: readonly ChosenIndicator[], list: readonly IndicatorSetting[]) =>
+  chosen.flatMap(({ name, params, benchmark }) => {
+    if (!isIndicatorName(name)) return [];
+    const base = list.find((s) => s.name === name) ?? defaultSetting(name);
+    return [sanitize({ ...base, visible: true, collapsed: false, ...(params.length > 0 ? { params: [...params] } : {}), ...(benchmark ? { benchmark } : {}) })];
+  });
+
 // The chart's indicators and their templates, as the top bar, the legends and the settings window change them.
 export function useIndicatorPrefs(prefs: ChartPrefs, setPrefs: Dispatch<SetStateAction<ChartPrefs>>) {
   const [settingsFor, setSettingsFor] = useState<IndicatorName | null>(null);
@@ -66,15 +75,14 @@ export function useIndicatorPrefs(prefs: ChartPrefs, setPrefs: Dispatch<SetState
     clearIndicators: () => edit(() => []),
     // The indicators an analysis read the chart by, in place of the chart's: each with its settings, the look the trader
     // gave it kept. An analysis that named none leaves the chart as it is.
-    showIndicators: (chosen: readonly { name: string; params: readonly number[]; benchmark?: string }[]) =>
+    showIndicators: (chosen: readonly ChosenIndicator[]) =>
       edit((list) => {
-        const shown = chosen.flatMap(({ name, params, benchmark }) => {
-          if (!isIndicatorName(name)) return [];
-          const base = list.find((s) => s.name === name) ?? defaultSetting(name);
-          return [sanitize({ ...base, ...(params.length > 0 ? { params: [...params] } : {}), ...(benchmark ? { benchmark } : {}) })];
-        });
+        const shown = settingsOf(chosen, list);
         return shown.length > 0 ? shown : list;
       }),
+    // Whether the chart shows them all already, as `showIndicators` would leave them.
+    showsIndicators: (chosen: readonly ChosenIndicator[]) =>
+      settingsOf(chosen, indicators).every((wanted) => indicators.some((s) => s.name === wanted.name && s.visible && !s.collapsed && s.params.join() === wanted.params.join() && s.benchmark === wanted.benchmark)),
     // The settings window: the indicator it shows, and every change made in it.
     settings: { setting: indicators.find((s) => s.name === settingsFor) ?? null, panes: indicators, onAction: onLegendAction, onChange: (next: IndicatorSetting) => editOne(next.name, () => next), onSaveDefault: (setting: IndicatorSetting) => setPrefs((current) => ({ ...current, indicatorDefaults: { ...current.indicatorDefaults, [setting.name]: setting } })), onClose: () => setSettingsFor(null) },
   };

@@ -10,11 +10,11 @@ import { t } from '../../../shared/text.ts';
 
 const WRITTEN = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
-// The journal's sections besides Tout. A note about one stock (the Sunday notes on the account's stocks) is in Par
-// valeur; a note about none (an older one of those, a correction) shows under Tout only.
+// The journal's sections besides All. A note about one stock (the Sunday notes on the account's stocks) is in By stock;
+// a note about none (Hermes set up, a correction) in Conversations.
 type Section = 'signal' | 'stock' | 'review' | 'conversation';
-export const sectionOf = (note: Pick<CoachingNote, 'kind' | 'symbol'>): Section | null =>
-  note.kind === 'note' ? (note.symbol ? 'stock' : null) : note.kind === 'weekly' || note.kind === 'review' ? 'review' : note.kind;
+export const sectionOf = (note: Pick<CoachingNote, 'kind' | 'symbol'>): Section =>
+  note.kind === 'note' ? (note.symbol ? 'stock' : 'conversation') : note.kind === 'weekly' || note.kind === 'review' ? 'review' : note.kind;
 
 // An accent per section, from the desk's tokens and kept to their meaning: caution's amber for the signal, the day's
 // irregularity worth a look; the plan's cyan for the reviews, which judge whether it was kept. Hermes' gold is too close
@@ -38,8 +38,7 @@ const FILTERS: { value: JournalFilter; label: string; empty: string }[] = [
 // One note of Hermes: its kind in its section's colour, when, the stock it is about (a click opens its chart), and its text.
 // `fresh`: not read yet when the journal opened.
 export function NoteEntry({ note, onSymbol, fresh = false }: { note: CoachingNote; onSymbol?: (symbol: string) => void; fresh?: boolean }) {
-  // A note about no stock, in no section, is as quiet as one about a stock.
-  const tone = TONE[sectionOf(note) ?? 'stock'];
+  const tone = TONE[sectionOf(note)];
   return (
     <li className={`border-l-2 pl-4 ${tone.rule}`}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted">

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { THEME_STORAGE_KEY } from './theme.ts';
 
 // initTheme reads the stored choice and the system's scheme: each case loads the module afresh in a fake page.
 async function loadTheme({ stored, systemLight = false }: { stored: string | null; systemLight?: boolean }) {
-  const saved = new Map<string, string>(stored === null ? [] : [['flight-desk:theme', stored]]);
+  const saved = new Map<string, string>(stored === null ? [] : [[THEME_STORAGE_KEY, stored]]);
   const root = { dataset: {} as Record<string, string> };
   let systemChange: (() => void) | null = null;
   const media = { matches: systemLight, addEventListener: (_: string, listener: () => void) => (systemChange = listener) };
@@ -34,7 +35,7 @@ describe('theme', () => {
     expect(root.dataset.theme).toBe('light');
     // The phone's status bar goes with it.
     expect(statusBar.content).toBe('#ffffff');
-    expect(saved.get('flight-desk:theme')).toBe('light');
+    expect(saved.get(THEME_STORAGE_KEY)).toBe('light');
   });
 
   it('follows the system when asked, and when the system changes', async () => {

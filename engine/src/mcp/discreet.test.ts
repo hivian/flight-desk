@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Account, TradeSummary } from '../../../shared/schemas.ts';
-import { discreetAccount, discreetBehaviour, discreetReport, discreetTrade, maskAmounts } from './discreet.ts';
+import { discreetAccount, discreetBehaviour, discreetReport, discreetTrade, maskAmounts, maskHoldings } from './discreet.ts';
 
 const FX = { EUR: 1, USD: 0.9, HKD: 0.11 };
 const account = {
@@ -71,6 +71,16 @@ describe('discreetBehaviour and discreetReport', () => {
     expect(shown.days.busy.pnlPct).toBe(1.5);
     expect(shown.tails).toEqual({ count: 1, winsPct: 2.5, lossesPct: -4, withoutPct: 5 });
     expect(discreetReport({ trades: { closed: 3, wins: 2, losses: 1, pnl: -200, averageR: 0.5, worstR: -1 } }, 20_000).trades).toEqual({ closed: 3, wins: 2, losses: 1, averageR: 0.5, worstR: -1, pnlPct: -1 });
+  });
+});
+
+describe('maskHoldings', () => {
+  it('takes the shares held and the results out of an analysis, its prices and its indicators left', () => {
+    const chart = 'RSI 62 and EMA 20 hold; support at $178.50, range $170-$180, stop 1.5 ATR below, −2 ATR from the high, €12.40 a share.';
+    expect(maskHoldings(chart)).toBe(chart);
+    expect(maskHoldings('You hold 200 shares, +$1,234 (+2.3%), after -1 234 € in May and -CHF 1,234 or -900 SEK in June.')).toBe(
+      'You hold [quantity] shares, [amount] (+2.3%), after [amount] in May and [amount] or [amount] in June.',
+    );
   });
 });
 

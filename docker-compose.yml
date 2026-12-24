@@ -53,6 +53,9 @@ x-gateway: &gateway
     resources:
       limits:
         memory: 1536M
+  # With the desk alone: the API takes any order it is sent, and Hermes, who reads the web, must not reach it.
+  networks:
+    - brokers
   security_opt:
     - no-new-privileges:true
 
@@ -111,8 +114,12 @@ services:
       - desk-data:/app/data
       - secrets:/app/secrets
     networks:
-      - default
-      - control
+      # The name its MCP listener answers Hermes on, on the network they share alone.
+      default:
+        aliases:
+          - desk-mcp
+      control:
+      brokers:
     # Ready once it made the secrets Hermes' setup reads.
     healthcheck:
       test: ["CMD-SHELL", "test -s /app/secrets/mcp_token"]
@@ -224,6 +231,7 @@ services:
       - no-new-privileges:true
 
 networks:
+  brokers:
   control:
     internal: true
 

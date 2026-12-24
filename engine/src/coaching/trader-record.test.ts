@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Account, Check, CoachingKind, CoachingNote, Limits, TradeSummary, TradingRule } from '../../../shared/schemas.ts';
+import type { Account, ChartAnalysis, Check, CoachingKind, CoachingNote, Limits, TradeSummary, TradingRule } from '../../../shared/schemas.ts';
 import { DAY_MS, MINUTE_MS } from '../../../shared/time.ts';
-import { traderRecord, type RecordSources } from './trader-record.ts';
+import { analysisTold, traderRecord, type RecordSources } from './trader-record.ts';
 
 // 2 Nov 2026, 15:00 UTC: 16:00 in Paris.
 const NOW = Date.UTC(2026, 10, 2, 15);
@@ -78,5 +78,24 @@ describe("the trader's record given to Hermes", () => {
     expect(discreet).toContain('[amount] lost on [quantity] shares');
     expect(discreet).not.toContain('1,234');
     expect(Math.max(...discreet.split('\n').map((line) => line.length))).toBeLessThan(400);
+  });
+});
+
+describe('his last analysis, for him to sum up aloud', () => {
+  const analysis = (patch: Partial<ChartAnalysis>): ChartAnalysis => ({ id: 'a', symbol: 'NVDA', period: '1D', kind: 'standard', status: 'done', requestedAt: NOW - 10 * MINUTE_MS, answer: 'Bias: up.', plan: null, ...patch }) as ChartAnalysis;
+
+  it('is the newest one finished, without its detail nor a chat, and says when another is on its way', () => {
+    const told = analysisTold(
+      [analysis({ status: 'pending', answer: null, requestedAt: NOW - MINUTE_MS }), analysis({ kind: 'chat', answer: 'A chat.' }), analysis({ answer: 'Bias: up.\n\n## Detail\nLong reading.' }), analysis({ answer: 'An older one.' })],
+      'NVDA',
+      NOW,
+    );
+    expect(told).toContain('is on its way');
+    expect(told).toContain('Bias: up.');
+    expect(told).not.toMatch(/Long reading|A chat|An older one/);
+  });
+
+  it('is nothing without one', () => {
+    expect(analysisTold([analysis({ kind: 'chat' }), analysis({ status: 'failed' as ChartAnalysis['status'] })], 'NVDA', NOW)).toBe('');
   });
 });

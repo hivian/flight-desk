@@ -125,7 +125,7 @@ describe('a turn of the spoken conversation', () => {
   it('says which part failed: the ears, Hermes, or the voice not set; a view it cannot read is refused', async () => {
     const deaf = await (await desk({ ears: false })).turn();
     expect(deaf.statusCode).toBe(503);
-    expect(deaf.json().error).toMatch(/Speech recognition does not answer: .*closed the connection/);
+    expect(deaf.json().error).toBe('Hermes cannot hear you: the speech recognition server does not answer.');
     const down = await desk({ words: ['Where is the support?', 'Do you hear me?'], hermesStatus: 500 });
     const refused = await down.turn();
     expect(refused.statusCode).toBe(503);

@@ -116,13 +116,15 @@ type SourceProps = {
   failure?: string | null;
   // Resolved false: under way, a setup step stays on it.
   onSave: (values: Record<string, string>) => Promise<unknown>;
+  // Given while what is kept did not work: tried again as it is.
+  onRetry?: () => Promise<unknown>;
   // Absent: what is kept cannot be taken off, only changed.
   onRemove?: () => Promise<unknown>;
   onFail: (failure: unknown) => void;
 };
 
 // One set of credentials given in the page, never shown again: also the IBKR login and Hermes' keys of StackForms.
-export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, given = 'On', action, needed = false, failure = null, onSave, onRemove, onFail }: SourceProps) {
+export function Source({ title, adds, free, where, whereLabel, note, configured, state, fields, changeLabel, given = 'On', action, needed = false, failure = null, onSave, onRetry, onRemove, onFail }: SourceProps) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -218,18 +220,23 @@ export function Source({ title, adds, free, where, whereLabel, note, configured,
               {busy ? 'Saving…' : (action ?? 'Save')}
             </button>
             {configured && (
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(false)}>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => (setValues({}), setEditing(false))}>
                 Cancel
               </button>
             )}
           </>
         ) : (
           <>
+            {onRetry && (
+              <button type="button" disabled={busy} className="btn btn-primary btn-sm" onClick={() => void run(onRetry)}>
+                Try again
+              </button>
+            )}
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditing(true)}>
               {changeLabel ?? 'Change the key'}
             </button>
             {onRemove && (
-              <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => void run(onRemove)}>
+              <button type="button" disabled={busy} className="btn btn-secondary btn-sm" onClick={() => void run(onRemove).then((gone) => gone && setValues({}))}>
                 Remove
               </button>
             )}

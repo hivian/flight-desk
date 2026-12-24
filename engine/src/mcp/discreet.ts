@@ -26,6 +26,13 @@ const AMOUNT = new RegExp(`[-+−]?(?:${SYMBOL}\\s?|\\b[A-Z]{3}\\s)${NUMBER}|[-+
 const SHARES = new RegExp(`${NUMBER}\\s?(actions?|titres?|shares?|parts?)\\b`, 'gi');
 export const maskAmounts = (text: string) => text.replace(AMOUNT, '[amount]').replace(SHARES, '[quantity] $1');
 
+// An analysis speaks of the market, whose prices stay: what it may say of the account goes, a result (an amount with its
+// sign, which a price never has) and a count of shares.
+// The currencies by name: "−2 ATR" is a distance on the chart.
+const MONEY = `(?:${SYMBOL}|(?:${Intl.supportedValuesOf('currency').join('|')})\\b)`;
+const RESULT = new RegExp(`(?<!\\d)[-+−](?:${MONEY}\\s?${NUMBER}|${NUMBER}\\s?${MONEY})`, 'g');
+export const maskHoldings = (text: string) => text.replace(RESULT, '[amount]').replace(SHARES, '[quantity] $1');
+
 export function discreetAccount(account: Account) {
   const { nav, grossPositionValue, dayPnl, dayRealized, balances, cashByCurrency, positions, orders, notices, ...rest } = account;
   return {

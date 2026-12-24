@@ -20,6 +20,14 @@ export function registerDrawingRoutes(app: FastifyInstance, { drawings, now }: {
     return reply.code(204).send();
   });
 
+  // What Hermes drew of himself, waiting: shown.
+  app.post(API.drawingsShown, async (request, reply) => {
+    const body = parsed(DrawingsQuery, request.body, reply);
+    if (!body) return reply;
+    drawings.showWaiting(body.symbol);
+    return reply.code(204).send();
+  });
+
   app.delete<{ Params: { id: string } }>(`${API.drawings}/:id`, async (request, reply) => {
     drawings.remove(request.params.id);
     return reply.code(204).send();

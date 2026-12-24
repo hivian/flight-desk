@@ -9,7 +9,7 @@ import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
 import { openDatabase } from '../db/database.ts';
-import { checkAnthropicKey, createDockerStack, HERMES_ROUTES, journalHermesSetup, ownAddress, type StackOptions } from './docker-stack.ts';
+import { checkAnthropicKey, createDockerStack, HERMES_ROUTES, journalHermesSetup, type StackOptions } from './docker-stack.ts';
 import { createHermesSettings } from './hermes-settings.ts';
 
 const ROUTES_DIR = join(import.meta.dirname, '..', '..', '..', 'hermes', 'prompts', 'routes');
@@ -27,8 +27,9 @@ function stack(options: Partial<StackOptions> = {}) {
   const states: { status: string; exitCode: number }[] = [];
   // What the gateway's log says, read after read.
   const logs: string[] = [];
+  const spans: (string | undefined)[] = [];
   const docker = {
-    logs: async () => logs.shift() ?? LOGGED_IN,
+    logs: async (_: string, since?: string) => (spans.push(since), logs.shift() ?? LOGGED_IN),
     restart: async (name: string) => void calls.push(`restart ${name}`),
     state: async (name: string) => {
       calls.push(`state ${name}`);
@@ -36,7 +37,7 @@ function stack(options: Partial<StackOptions> = {}) {
     },
   };
   const made = createDockerStack({ dir, docker, containers: CONTAINERS, hermesWebhooks: 'http://hermes:8644/', mcpPort: 8652, log: () => undefined, sleep: async () => undefined, hermesAnswers: async () => true, ...options });
-  return { dir, calls, states, logs, stack: made };
+  return { dir, calls, states, logs, spans, stack: made };
 }
 
 describe('the desk run by Docker Compose', () => {
@@ -283,12 +284,84 @@ describe('the desk run by Docker Compose', () => {
     expect(coaching.read().unread).toBe(2);
   });
 
-  it('listens for Hermes on its own network, not the one it shares with the Docker API alone', () => {
-    const at = (address: string, netmask = '255.255.0.0', internal = false) => ({ address, netmask, family: 'IPv4' as const, internal, mac: '', cidr: null });
-    const interfaces = [at('127.0.0.1', '255.0.0.0', true), at('172.20.0.3'), at('172.21.0.2')];
-    expect(ownAddress('172.21.0.5', interfaces)).toBe('172.20.0.3');
-    expect(ownAddress(null, interfaces)).toBeNull();
-    expect(ownAddress(null, interfaces.slice(0, 2))).toBe('172.20.0.3');
+  // Hermes reads the web: he must not reach the API that takes orders (found open on 24 Dec. 2026).
+  it('leaves the gateways on a network Hermes is not on', () => {
+    const compose = readFileSync(join(ROUTES_DIR, '..', '..', '..', 'docker-compose.yml'), 'utf8');
+    const blockOf = (name: string) => new RegExp(`^( *)${name}:.*\\n(?:\\1 +.*\\n|\\n)*`, 'm').exec(compose)![0];
+    expect(blockOf('x-gateway')).toContain('  networks:\n    - brokers\n');
+    for (const gateway of ['ib-gateway', 'ib-gateway-live']) {
+      expect(blockOf(gateway)).toContain('<<: *gateway\n');
+      expect(blockOf(gateway)).not.toContain('networks:');
+    }
+    for (const his of ['x-hermes', 'hermes', 'hermes-setup']) expect(blockOf(his)).not.toMatch(/networks:|brokers/);
+    expect(blockOf('desk')).toContain('desk-mcp');
+  });
+
+  it('tries again a login kept, takes it off, or sees it taken since', async () => {
+    const { dir, calls, logs, spans, stack: made } = stack();
+    expect(made.retryIbkr()).toBe(false);
+    logs.push('', NOT_TAKEN);
+    made.setIbkr(LOGIN);
+    await made.settled();
+    logs.push(NOT_TAKEN);
+    await made.recheckIbkr();
+    expect(made.status().ibkr.state).toBe('failed');
+    // The gateway tried again by itself: seen as the page asks.
+    logs.push(LOGGED_IN);
+    await made.recheckIbkr();
+    // Its log since its restart alone: what comes before is another login's.
+    expect(spans.at(-1)).toMatch(/^\d+s$/);
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'trader42', state: 'ready', error: null });
+    // Taken, never tried again: that would log its gateway out.
+    expect(made.retryIbkr()).toBe(false);
+    logs.push('', NOT_TAKEN);
+    made.setIbkr(LOGIN);
+    await made.settled();
+    logs.push('', NOT_TAKEN);
+    expect(made.retryIbkr()).toBe(true);
+    expect(made.status().ibkr.state).toBe('applying');
+    // Once at a time: IBKR locks an account after a few refusals.
+    expect(made.retryIbkr()).toBe(false);
+    await made.settled();
+    expect(made.status().ibkr.state).toBe('failed');
+    await made.forgetIbkr();
+    expect(made.status().ibkr).toEqual({ configured: false, login: null, state: 'ready', error: null });
+    expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe('');
+    expect(calls).toEqual(Array(4).fill('restart fd-ib-gateway-1'));
+  });
+
+  // Docker away: the gateway stays on the login before.
+  it('takes no older login’s answer for one its gateway did not restart on, and keeps one it could not take off', async () => {
+    let away = false;
+    const spans: (string | undefined)[] = [];
+    const docker = {
+      restart: async () => {
+        if (away) throw new Error('fetch failed');
+      },
+      state: async () => ({ status: 'exited', exitCode: 0 }),
+      logs: async (_: string, since?: string) => (spans.push(since), LOGGED_IN),
+    };
+    const { dir, stack: made } = stack({ docker });
+    made.setIbkr(LOGIN);
+    await made.settled();
+    away = true;
+    made.setIbkr({ login: 'other', password: 'x' });
+    await made.settled();
+    await made.recheckIbkr();
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'other', state: 'failed', error: 'fetch failed' });
+    expect(spans).toEqual([expect.stringMatching(/^\d+s$/)]);
+
+    const app = buildServer({ ...createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => 1000, tickMs: 0 }), () => 1000), allowedHosts: new Set(['localhost']), logger: false, stack: made });
+    const refused = await app.inject({ method: 'DELETE', url: API.stackIbkr });
+    expect([refused.statusCode, refused.json().error]).toEqual([503, expect.stringContaining('Login not removed')]);
+    expect(made.status().ibkr).toEqual({ configured: true, login: 'other', state: 'failed', error: expect.stringContaining('Login not removed') });
+    expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe('x\n');
+    // Asked by two pages at once: one removal, the login still kept when it fails.
+    expect((await Promise.allSettled([made.forgetIbkr(), made.forgetIbkr()])).map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+    expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe('x\n');
+    away = false;
+    expect((await app.inject({ method: 'DELETE', url: API.stackIbkr })).json().ibkr).toEqual({ configured: false, login: null, state: 'ready', error: null });
+    expect(readFileSync(join(dir, 'tws_password'), 'utf8')).toBe('');
   });
 
   it('takes the credentials from the page, refuses them malformed, and never sends them back', async () => {
@@ -302,6 +375,9 @@ describe('the desk run by Docker Compose', () => {
     const given = await app.inject({ method: 'PUT', url: API.stackIbkr, payload: { login: 'ada42', password: 'secret pass' } });
     expect(given.json().ibkr).toEqual({ configured: true, login: 'ada42', state: 'applying', error: null });
     expect(calls).toEqual(['restart fd-ib-gateway-1']);
+    // Only a login that failed is tried again.
+    expect((await app.inject({ method: 'POST', url: API.stackIbkr, payload: {} })).statusCode).toBe(409);
+    expect((await app.inject({ method: 'DELETE', url: API.stackIbkr })).json().ibkr).toEqual({ configured: false, login: null, state: 'ready', error: null });
     expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: {} })).statusCode).toBe(400);
     expect((await app.inject({ method: 'PUT', url: API.stackHermes, payload: { anthropicKey: 'two words' } })).statusCode).toBe(400);
     // A key Anthropic refuses is never kept.

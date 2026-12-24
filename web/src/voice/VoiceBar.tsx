@@ -61,7 +61,8 @@ const Keyed = ({ word }: { word: string }) => (
 // prepared waits in the ticket, lit until it is surely seen; a note kept opens the journal. Nothing of it is kept.
 // On a phone it sits at the same place, under the thumb: over the chart's own rows or the ticket's send button
 // (--dock).
-export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void }) {
+// `waiting`: what he drew while he talked, kept off the chart until the trader shows it (Settings).
+export function VoiceBar({ voice, onOpen, waiting = 0, onShow }: { voice: ReturnType<typeof useVoice>; onOpen?: (page: 'journal') => void; waiting?: number; onShow?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { state, error, analyser, heard, cards } = voice;
 
@@ -138,8 +139,17 @@ export function VoiceBar({ voice, onOpen }: { voice: ReturnType<typeof useVoice>
           </p>
         )}
       </div>
-      {cards.length > 0 && (
+      {(cards.length > 0 || (waiting > 0 && state !== 'off')) && (
         <ul aria-label="What Hermes did" aria-live="polite" className="grid max-w-full justify-items-end gap-1">
+          {waiting > 0 && state !== 'off' && (
+            <li data-tone="prepared" className="hermes-voice-card pointer-events-auto flex max-w-full items-center gap-2 rounded-control border px-3 py-1 text-2xs">
+              <span aria-hidden="true">◆</span>
+              <span>{t('{count} drawings', { count: waiting })}</span>
+              <button type="button" onClick={onShow} className="touch font-bold whitespace-nowrap underline underline-offset-2 hover:no-underline">
+                Show on the chart
+              </button>
+            </li>
+          )}
           {cards.map((card) => (
             <li key={card.id} data-tone={card.tone} className="hermes-voice-card pointer-events-auto flex max-w-full items-center gap-2 rounded-control border px-3 py-1 text-2xs">
               <span aria-hidden="true">{card.tone === 'prepared' ? '◆' : '✓'}</span>

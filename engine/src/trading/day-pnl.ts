@@ -5,7 +5,7 @@ import type { Db } from '../db/database.ts';
 // each instrument on its clock (a US stock's near 6 a.m. in Paris), so it only carries the figure live between two
 // values of the account, which come with IBKR's summary every 3 minutes at most: each new value sets the figure back to
 // that value against the day's start. `offset` turns IBKR's daily into the desk's.
-export type DayReading = { day: string; nav: number; daily: number; unrealized: number };
+type DayReading = { day: string; nav: number; daily: number; unrealized: number };
 export type DayAnchor = DayReading & { start: number; offset: number };
 
 // The anchor after a reading whose value and daily are both known; `kept`, the day's start already stored. A day the

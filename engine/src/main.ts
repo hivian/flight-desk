@@ -53,7 +53,7 @@ import { createMailSettings } from './settings/mail-settings.ts';
 import { createWebhookSettings } from './settings/webhook-settings.ts';
 import { webhookNotifier } from './monitor/webhook.ts';
 import type { Alert } from './monitor/alerts.ts';
-import { checkAnthropicKey, controlAddress, createDockerStack, journalHermesSetup, ownAddress } from './settings/docker-stack.ts';
+import { checkAnthropicKey, createDockerStack, journalHermesSetup, mcpAddress } from './settings/docker-stack.ts';
 import { newsSymbols } from '../../shared/news-rules.ts';
 import { createWatchlistStore, FIRST_LIST, FIRST_WATCHLIST } from './watchlist/watchlists-store.ts';
 import { createRoleMemory, fillEvent, fillRole, FRESH_FILL_MS } from './trades/fill-events.ts';
@@ -391,7 +391,7 @@ async function start({ mode, db, gateway }: Prepared): Promise<Running> {
 
   // Run by Docker Compose: Hermes reaches the desk on its own network, with the token and routes the desk made.
   if (stack) {
-    const host = ownAddress(config.dockerUrl ? await controlAddress(new URL(config.dockerUrl).hostname) : null);
+    const host = await mcpAddress();
     if (!host) app.log.warn('No address of the desk found for Hermes: its MCP stays as the settings give it.');
     else if (stack.adopt(hermes, host)) app.log.info(`Hermes linked to the desk: MCP on ${host}:${MCP_PORT}, routes and token from Docker Compose.`);
     journalHermesSetup(stack, desk.coaching, onNote, Date.now);

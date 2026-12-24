@@ -1,7 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { messageOf } from '../../../shared/errors.ts';
@@ -80,18 +79,6 @@ function made(dir: string, name: string, bytes: number): string {
   return value;
 }
 
-// The container's own address on the network it shares with Hermes, for the MCP listener: not its loopback, not the
-// network it shares with the Docker API's proxy alone (`control`, an address on that network).
-export function ownAddress(control: string | null, interfaces: NetworkInterfaceInfo[] = Object.values(networkInterfaces()).flat().filter((i) => i !== undefined)): string | null {
-  const toNumber = (ip: string) => ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
-  const sameNetwork = (i: NetworkInterfaceInfo, ip: string) => {
-    const mask = toNumber(i.netmask);
-    return (toNumber(i.address) & mask) === (toNumber(ip) & mask);
-  };
-  const candidates = interfaces.filter((i) => i.family === 'IPv4' && !i.internal && !(control && sameNetwork(i, control)));
-  return candidates.length === 1 ? candidates[0]!.address : null;
-}
-
 type HermesSettings = ReturnType<typeof createHermesSettings>;
 export type StackOptions = {
   dir: string;
@@ -133,13 +120,19 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
   let ibkr: { state: StackStatus['ibkr']['state']; error: string | null } = { state: 'ready', error: null };
   let loginTry = 0;
   let loggingIn: Promise<void> = Promise.resolve();
+  // The removal under way, shared by the pages that ask for it.
+  let removing: { mine: number; done: Promise<void> } | undefined;
+  // Since when the gateway's log speaks of the login kept: its restart on it, all of the log when the desk found it so
+  // (undefined); null when it did not restart, still on the login before.
+  let restartedAt: number | null | undefined;
+  const answerSince = async (from?: number) =>
+    loginAnswer(await docker!.logs(containers.paperGateway, from === undefined ? undefined : `${Math.ceil((now() - from) / SECOND_MS)}s`).catch(() => ''));
 
   // IBKR's answer in the paper gateway's log, all of it or since `from`; null when none came in five minutes.
   async function answered(current: () => boolean, from?: number): Promise<ReturnType<typeof loginAnswer>> {
     const started = now();
     while (current()) {
-      const since = from === undefined ? undefined : `${Math.ceil((now() - from) / SECOND_MS)}s`;
-      const answer = loginAnswer(await docker!.logs(containers.paperGateway, since).catch(() => ''));
+      const answer = await answerSince(from);
       if (answer || now() - started > LOGIN_WAIT_MS) return answer;
       await sleep(SETUP_POLL_MS);
     }
@@ -156,11 +149,32 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
     }
     throw new Error(LOGIN_FAILED[answer]);
   }
+
+  async function forget(mine: number): Promise<void> {
+    const kept = [FILE.ibkrLogin, FILE.ibkrPassword].filter((name) => read(dir, name) !== null).map((name) => [name, readFileSync(join(dir, name), 'utf8').replace(/\n$/, '')] as const);
+    for (const [name] of kept) write(dir, name, '');
+    try {
+      await docker?.restart(containers.paperGateway);
+    } catch (failure) {
+      const error = t('Login not removed, IB Gateway did not restart ({error}). Try Remove again in a moment.', { error: messageOf(failure) });
+      if (mine === loginTry) {
+        for (const [name, value] of kept) write(dir, name, value);
+        restartedAt = null;
+        ibkr = { state: 'failed', error };
+      }
+      throw new Error(error, { cause: failure });
+    }
+    if (mine === loginTry) ibkr = { state: 'ready', error: null };
+  }
+
   // The paper gateway restarted on the login just given.
   async function logIn(current: () => boolean): Promise<void> {
     if (!docker) return;
+    restartedAt = null;
     await docker.restart(containers.paperGateway);
-    const answer = await answered(current, now());
+    if (!current()) return;
+    restartedAt = now();
+    const answer = await answered(current, restartedAt);
     if (!current()) return;
     if (answer === null) throw new Error(LOGIN_SILENT);
     await settle(answer);
@@ -259,6 +273,30 @@ export function createDockerStack({ dir, docker, containers, hermesWebhooks, mcp
       write(dir, FILE.ibkrPassword, password);
       follow(logIn);
     },
+    // The login kept, tried once more after a failure: never one IBKR took, whose gateway a restart would log out.
+    retryIbkr(): boolean {
+      if (!loginKept() || ibkr.state !== 'failed') return false;
+      follow(logIn);
+      return true;
+    },
+    // The login taken off: the gateway, restarted, waits for another. Not restarted, it is still on it: the login is
+    // put back, for the page to say so and to take it off again.
+    forgetIbkr(): Promise<void> {
+      if (removing?.mine === loginTry) return removing.done;
+      const mine = ++loginTry;
+      const done = forget(mine).finally(() => {
+        if (removing?.mine === mine) removing = undefined;
+      });
+      removing = { mine, done };
+      return done;
+    },
+    // Not taken when the desk last looked, it may have been since (the gateway tries again each day).
+    async recheckIbkr(): Promise<void> {
+      if (!docker || ibkr.state !== 'failed' || !loginKept() || restartedAt === null) return;
+      const mine = loginTry;
+      const answer = await answerSince(restartedAt);
+      if (answer === 'taken' && mine === loginTry) ibkr = { state: 'ready', error: null };
+    },
     // Applied in the background: the page reads the state again.
     setHermes(change: HermesKeysChange): void {
       write(dir, FILE.anthropicKey, change.anthropicKey);
@@ -306,5 +344,6 @@ export async function checkAnthropicKey(key: string, fetcher: typeof fetch = fet
   throw new Error(t('Anthropic answered {status}, key not checked: {message}', { status: response.status, message: said.slice(0, 200) }));
 }
 
-// The proxy's address, for the desk to tell its own networks apart; null when it is not resolved.
-export const controlAddress = (host: string) => lookup(host, { family: 4 }).then(({ address }) => address, () => null);
+// The desk's own address on the network it shares with Hermes, for its MCP listener to answer there alone: the name
+// docker-compose.yml gives it on that network. Null when it is not resolved.
+export const mcpAddress = () => lookup('desk-mcp', { family: 4 }).then(({ address }) => address, () => null);

@@ -15,6 +15,7 @@ import { createDesk } from './desk.ts';
 import { createDeskVoice } from './voice/desk-voice.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { createAnalysisStore } from './analysis/analysis-store.ts';
+import { createDrawingStore } from './drawings/drawing-store.ts';
 import { createRulesStore } from './coaching/rules-store.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createNewsFeed, PUSH_DELAY_MS } from './news/news-feed.ts';
@@ -313,6 +314,84 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await page.getByRole('button', { name: 'Remove the long position' }).waitFor();
       await page.getByRole('button', { name: "Close the order" }).click();
       await page.getByRole('button', { name: 'Place a long position', exact: true }).waitFor();
+    } finally {
+      analyses.remove(asked.id);
+    }
+  });
+
+  // 24 Dec. 2026: "Show on the chart" changed nothing on a chart that already held the analysis, nor on an indicator the
+  // trader had hidden, and on a phone the chart stayed under Hermes' page.
+  it("puts an analysis whole on the chart and takes its drawings off; drawn unasked, his lines wait when the trader chose so", async () => {
+    await page.goto(url);
+    const symbol = await shownSymbol();
+    const line = async (period: string, below: number) => {
+      const bars = (await (await fetch(`${url}/api/bars?symbol=${symbol}&period=${period}`)).json()) as { time: number; low: number }[];
+      return { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine' as const, points: [{ timestamp: bars.at(-1)!.time, value: Math.min(...bars.slice(-30).map((b) => b.low)) * below }], text: null };
+    };
+    const drawings = createDrawingStore(db);
+    const analyses = createAnalysisStore(db);
+    const drawn = await line('1h', 0.998);
+    drawings.save(drawn, Date.now());
+    const asked = analyses.create({ symbol, period: '1h', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, Date.now());
+    analyses.record(asked.id, { answer: 'Bias: up.', bias: 'haussier', chosenIndicators: [{ name: 'RSI', params: [14] }], drawingIds: [drawn.id], plan: null }, Date.now());
+    const lit = async () => {
+      const [prices] = await panes();
+      return (await rowOf(prices!, 'series-4', prices!.left + 60)) !== null;
+    };
+    const hermes = () => page.getByTitle(/^Ask Hermes|Hermes answered/).first();
+    try {
+      await open([{ ...RSI, visible: false }]);
+      await hermes().click();
+      await page.getByText('RSI in place of the indicators, 1 drawing').waitFor();
+      await page.getByRole('button', { name: 'Show on the chart' }).click();
+      await page.getByRole('button', { name: 'Hide from the chart' }).waitFor();
+      expect(await stored('period')).toBe('1h');
+      expect(await stored<Setting[]>('indicators')).toEqual([expect.objectContaining({ name: 'RSI', visible: true })]);
+      await expect.poll(() => lit()).toBe(true);
+      await page.getByRole('button', { name: 'Hide from the chart' }).click();
+      await page.getByRole('button', { name: 'Show on the chart' }).waitFor();
+      await expect.poll(() => lit()).toBe(false);
+
+      // Off in the settings: neither the last analysis nor what he draws as he talks lands by itself.
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
+      await page.getByRole('checkbox', { name: /^Hermes draws on the chart without asking/ }).uncheck();
+      await expect.poll(async () => ((await (await fetch(`${url}${API.prefs}/hermes`)).json()) as { draws: boolean }).draws).toBe(false);
+      // What he had drawn on the chart before stays there.
+      drawings.save(await line('1h', 0.997), Date.now(), 'shown');
+      await page.reload();
+      await expect.poll(() => lit()).toBe(true);
+      drawings.clearSpoken(symbol);
+      drawings.save(await line('1h', 0.997), Date.now(), 'waiting');
+      await page.reload();
+      await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+      await page.waitForTimeout(SETTLE_MS);
+      expect(await lit()).toBe(false);
+      await hermes().click();
+      const waiting = page.locator('form').filter({ hasText: '1 drawing by Hermes' });
+      await waiting.getByRole('button', { name: 'Show on the chart' }).click();
+      await waiting.waitFor({ state: 'detached' });
+      await expect.poll(() => lit()).toBe(true);
+      // Shown once, for good.
+      await page.reload();
+      await expect.poll(() => lit()).toBe(true);
+
+      const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
+      await mantraRead(context);
+      const phone = await context.newPage();
+      phone.setDefaultTimeout(STEP_TIMEOUT_MS);
+      try {
+        await phone.goto(url);
+        const tab = (name: RegExp) => phone.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name });
+        // Shown twice: under his page the chart is out of sight, the button always brings it back.
+        for (let i = 0; i < 2; i++) {
+          await tab(/^Hermes/).click();
+          await phone.getByRole('region', { name: 'Hermes' }).getByRole('button', { name: 'Show on the chart' }).last().click();
+          await phone.getByRole('region', { name: 'Hermes' }).waitFor({ state: 'hidden' });
+          await tab(/^Chart/).and(phone.locator(':checked, [aria-checked=true]')).waitFor();
+        }
+      } finally {
+        await context.close();
+      }
     } finally {
       analyses.remove(asked.id);
     }
@@ -1064,6 +1143,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await post(`/api/watchlists/${watchlists[0]!.id}/items`, { symbol: 'MSFT', currency: 'USD', exchange: 'NASDAQ' });
     const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
     await mantraRead(context);
+    await context.route(`**${API.voice}`, (route) => route.fulfill({ json: { installed: true } }));
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     await phone.goto(url);
@@ -1351,6 +1431,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
   it('works the chart and an order with a thumb: a candle read, an alert at the height lifted from, the ticket under the chart its stop moves on, sent by a slide', async () => {
     const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
     await mantraRead(context);
+    await context.route(`**${API.voice}`, (route) => route.fulfill({ json: { installed: true } }));
     const phone = await context.newPage();
     phone.setDefaultTimeout(STEP_TIMEOUT_MS);
     const fingers = await context.newCDPSession(phone);
@@ -1899,7 +1980,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     const ticketStop = page.getByRole('dialog', { name: 'Order' }).getByRole('textbox', { name: /^Stop/ });
     const before = await stopField.inputValue();
     // Lower by a couple of euros, typed as the trader would.
-    const lower = String(Number(before.replaceAll(',', '')) - 2);
+    const lower = (Number(before.replaceAll(',', '')) - 2).toFixed(2);
     await stopField.fill(lower);
     await stopField.press('Enter');
     await settings.getByRole('button', { name: 'Cancel' }).click();

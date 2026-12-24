@@ -27,6 +27,8 @@ export type ChartDesk = {
   // The pages told that the stock's drawings, or its alerts, changed.
   onDrawings: (symbol: string) => void;
   onPriceAlerts: (symbol: string) => void;
+  // Whether what he draws of himself lands on the chart at once, or waits for the trader to show it.
+  drawsAtOnce: () => boolean;
   // What was done, told to the page talking with Hermes, if one is.
   told?: (text: string) => void;
   now: () => number;
@@ -53,11 +55,13 @@ export function registerChartTools(server: McpServer, desk: ChartDesk): void {
       if ('error' in built) return refusal(built.error);
       const at = desk.now();
       if (illustrates) desk.drawings.clearSpoken(symbol);
-      for (const drawing of built.drawings) desk.drawings.save(drawing, at, illustrates);
+      const waits = illustrates && !desk.drawsAtOnce();
+      for (const drawing of built.drawings) desk.drawings.save(drawing, at, illustrates ? (waits ? 'waiting' : 'shown') : undefined);
       desk.onDrawings(symbol);
       const count = built.drawings.length;
-      desk.told?.(count === 1 ? t('A drawing on {symbol}.', { symbol }) : t('{count} drawings on {symbol}.', { count, symbol }));
-      return readable({ drawn: built.drawings.map(({ id, tool }) => ({ id, tool })) });
+      // Waiting, the page offers to show them.
+      if (!waits) desk.told?.(count === 1 ? t('A drawing on {symbol}.', { symbol }) : t('{count} drawings on {symbol}.', { count, symbol }));
+      return readable({ drawn: built.drawings.map(({ id, tool }) => ({ id, tool })), ...(waits ? { note: 'Not on his chart yet: he chose to show your drawings himself, with “Show on the chart”. Do not say that you have drawn them.' } : {}) });
     },
   );
 

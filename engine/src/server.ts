@@ -43,6 +43,7 @@ import { registerWatchlistRoutes } from './watchlist/watchlist-routes.ts';
 import { t } from '../../shared/text.ts';
 import { DAY_MS, deskTimeZone } from '../../shared/time.ts';
 // A stock's logo rarely changes: a week in the browser's cache.
+const NO_LOGIN_TO_TRY = 'No failed login to try again.';
 const LOGO_CACHE_S = (7 * DAY_MS) / 1000;
 
 // What the desk serves with an account open or none: who may call it, the session, the settings kept apart from any
@@ -248,7 +249,19 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
   }
   // Run by Docker Compose: the paper account's IBKR login and Hermes' keys, given or changed, never sent back.
   if (stack) {
-    app.get(API.stackSettings, async () => stack.status());
+    app.get(API.stackSettings, async () => {
+      await stack.recheckIbkr();
+      return stack.status();
+    });
+    app.post(API.stackIbkr, async (_request, reply) => (stack.retryIbkr() ? stack.status() : reply.code(409).send({ error: NO_LOGIN_TO_TRY } satisfies ApiErrorBody)));
+    app.delete(API.stackIbkr, async (_request, reply) => {
+      try {
+        await stack.forgetIbkr();
+      } catch (failure) {
+        return reply.code(BEHIND_FAILED).send({ error: messageOf(failure) } satisfies ApiErrorBody);
+      }
+      return stack.status();
+    });
     app.put(API.stackIbkr, async (request, reply) => {
       const body = IbkrLoginChange.safeParse(request.body);
       if (!body.success) return reply.code(400).send({ error: body.error.issues[0]?.message ?? INVALID_REQUEST });

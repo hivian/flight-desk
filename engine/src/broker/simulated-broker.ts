@@ -18,8 +18,8 @@ type SimOrder = WorkingOrder & { price: number };
 // The orders still working and what the fills need of them, kept across restarts and account switches: the positions
 // come back from the journal, the orders from here.
 export type SimBook = { orders: SimOrder[]; entryTypes: [string, OrderType][]; refs: [string, string][]; placed: [string, PlacedOrder][] };
-export type SimBookStore = { read: () => SimBook | null; write: (book: SimBook) => void };
-export type SimMarket = Pick<AlpacaMarket, 'instruments' | 'follow' | 'followAll' | 'unfollow' | 'search' | 'scan' | 'bars' | 'onBar' | 'quote' | 'onQuote' | 'onState' | 'quoteOnly' | 'state' | 'close'>;
+type SimBookStore = { read: () => SimBook | null; write: (book: SimBook) => void };
+type SimMarket = Pick<AlpacaMarket, 'instruments' | 'follow' | 'followAll' | 'unfollow' | 'search' | 'scan' | 'bars' | 'onBar' | 'quote' | 'onQuote' | 'onState' | 'quoteOnly' | 'state' | 'close'>;
 // journal: its fills kept from before, rebuilt on the account; book: its working orders; isins: the ISINs its stocks'
 // reports and statements are asked by, Alpaca naming none.
 type Options = { market: SimMarket; now?: () => number; journal?: readonly BrokerExecution[]; book?: SimBookStore; isins?: UsIsins };

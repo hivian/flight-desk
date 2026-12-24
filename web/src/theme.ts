@@ -4,8 +4,9 @@ export const THEME_CHOICES = { dark: 'Dark', light: 'Light', system: 'System' } 
 export type ThemeChoice = keyof typeof THEME_CHOICES;
 type Theme = Exclude<ThemeChoice, 'system'>;
 
-// Per viewer, kept in this browser like the chart settings.
-export const THEME_STORAGE_KEY = 'flight-desk:theme';
+// Per viewer, kept in this browser like the chart settings. Under a new name since 24 Dec. 2026: the setup asked for a
+// theme until then, and what it kept is no choice made in the settings.
+export const THEME_STORAGE_KEY = 'flight-desk:look';
 const listeners = new Set<() => void>();
 const systemLight = () => window.matchMedia('(prefers-color-scheme: light)');
 

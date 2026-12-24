@@ -1,7 +1,8 @@
 import type { DeskVoice } from './voice/desk-voice.ts';
 import { gaveUp, type HermesVoice } from './voice/voice.ts';
 import { createWrittenReply } from './analysis/written-reply.ts';
-import { traderRecord } from './coaching/trader-record.ts';
+import { analysisTold, traderRecord } from './coaching/trader-record.ts';
+import { maskHoldings } from './mcp/discreet.ts';
 import { createAccountHistory, type FetchText } from './account-history/account-history.ts';
 import { createAnalysisStore } from './analysis/analysis-store.ts';
 import { requiredIndicatorsOf } from './analysis/required-indicators.ts';
@@ -183,7 +184,8 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     await scanner.follow(symbol).catch(() => undefined);
     return gateway.bars(symbol, period, to, session);
   };
-  const discreet = () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data?.discreet ?? false;
+  const hermesPrefs = () => HermesPrefs.safeParse(prefs.get('hermes') ?? {}).data ?? HermesPrefs.parse({});
+  const discreet = () => hermesPrefs().discreet;
   const analysisDesk: AnalysisDesk = {
     analyses,
     drawings,
@@ -220,7 +222,9 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
   // The trader's record, given to Hermes with each exchange; the exchange goes on without it when it cannot be read.
   const record = (symbol: string): string => {
     try {
-      return traderRecord({ trades, account, limits: () => limits.current().limits, ordersSince: store.ordersSince, coaching, rules, mistakes: () => journalTags().mistakes, discreet, now }, symbol);
+      const told = traderRecord({ trades, account, limits: () => limits.current().limits, ordersSince: store.ordersSince, coaching, rules, mistakes: () => journalTags().mistakes, discreet, now }, symbol);
+      const analysis = analysisTold(analyses.forSymbol(symbol), symbol, now());
+      return [told, discreet() ? maskHoldings(analysis) : analysis].filter(Boolean).join('\n');
     } catch (failure) {
       warn(`Trader record unreadable: ${String(failure)}`);
       return 'His record: not available. Say so if it matters, never guess it.';
@@ -259,6 +263,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
       lastPrice,
       onDrawings,
       onPriceAlerts,
+      drawsAtOnce: () => hermesPrefs().draws,
       told: voice?.did,
       now,
     },

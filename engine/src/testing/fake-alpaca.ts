@@ -34,12 +34,13 @@ type Options = { now?: () => number };
 type Answer = { status: number; body: unknown };
 
 // The REST side: what Alpaca answers a GET of `url`. Each symbol's bars of a period are drawn once, at the first ask,
-// and every page reads them: the same bar for the same moment.
+// and every page reads them: the same bar for the same moment. They end where the plan's delay does, on the last trade's
+// price: drawn up to now, their last quarter of an hour never shows and the price has left the chart's.
 function restOf(now: () => number, lastOf: (symbol: string) => number) {
   const drawn = new Map<string, Bar[]>();
   const series = (symbol: string, period: Preset) => {
     const key = `${symbol}|${period}`;
-    if (!drawn.has(key)) drawn.set(key, generatedBars(symbol, period, now()));
+    if (!drawn.has(key)) drawn.set(key, generatedBars(symbol, period, now() - DELAY_MS));
     return drawn.get(key)!;
   };
   const listOf = (url: URL) => (url.searchParams.get('symbols') ?? '').split(',').filter(priced);
