@@ -73,6 +73,20 @@ describe('a message typed to Hermes', () => {
     ]);
   });
 
+  it('is answered with the drawings the trader has on his chart, those of the analysis shown, none once hidden', async () => {
+    const { desk, asked, told, type } = await deskWith();
+    const shown = desk.analyses.create({ symbol: 'AAPL', period: '1D', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, SIMULATED_NOW - 60_000);
+    desk.drawings.save({ id: 'line', symbol: 'AAPL', tool: 'horizontalRayLine', points: [{ timestamp: SIMULATED_NOW - 60_000, value: 185 }], text: null }, SIMULATED_NOW - 60_000);
+    desk.analyses.record(shown.id, { answer: 'Support at 185.', bias: 'haussier', chosenIndicators: [], drawingIds: ['line'], plan: null }, SIMULATED_NOW - 30_000);
+    await type('Does this line still hold?');
+    await vi.waitFor(() => expect(told).toHaveLength(1));
+    expect(asked[0]!.messages[0]!.content).toContain('- horizontalRayLine by you: 185 at');
+    desk.prefs.set('analyses-shown', { AAPL: { id: null, at: SIMULATED_NOW } }, SIMULATED_NOW);
+    await type('And now?');
+    await vi.waitFor(() => expect(told).toHaveLength(2));
+    expect(asked[1]!.messages[0]!.content).not.toContain('horizontalRayLine by you');
+  });
+
   it('lets him act on the page it was typed on while he answers, and no longer once he has', async () => {
     const acts: boolean[] = [];
     const show = () => voice.command({ kind: 'show', period: '1h' }, '1h');

@@ -4,6 +4,7 @@ import { join, resolve } from 'node:path';
 import type { Browser, Page } from 'playwright';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/text.ts';
+import { shownAnalysisOf } from '../../shared/shown-analysis.ts';
 import { THEME_STORAGE_KEY } from '../../web/src/theme.ts';
 import { mantraRead } from '../../engine/src/browser-fixtures.ts';
 import { fakeSimulation } from '../../engine/src/testing/fake-alpaca.ts';
@@ -148,6 +149,7 @@ export async function voiceFilm(
     requiredIndicators: () => [],
     waveReference: () => '',
     fundamentalGuide: () => '',
+    shownAnalysis: (symbol) => shownAnalysisOf(undefined, desk.analyses.forSymbol(symbol), true),
     bars: (symbol, period) => broker.bars(symbol, period),
     chartSession: () => 'regular',
     fundamentals: async () => null,

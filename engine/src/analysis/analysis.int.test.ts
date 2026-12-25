@@ -417,6 +417,46 @@ describe('the chart as the trader sees it', () => {
     await client.close();
   });
 
+  // 25 Dec. 2026: an analysis hidden was still told as on screen, one picked as hidden.
+  it('counts on screen the drawings the trader has on his chart: of the analysis he picked, of none once hidden, of the last drawn when they land by themselves', async () => {
+    desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, {});
+    desk.hermes.setToken(TOKEN);
+    await desk.mcp.apply({ enabled: true, host: HOST, port: PORT });
+    const client = await connected();
+    const answered = (minutesAgo: number, drawingIds: string[]) => {
+      const at = SIMULATED_NOW - minutesAgo * 60_000;
+      const analysis = desk.analyses.create({ ...request, question: '' }, at);
+      for (const id of drawingIds) desk.drawings.save({ id, symbol: 'AIR', tool: 'horizontalRayLine', points: [{ timestamp: at, value: 150 }], text: null }, at);
+      desk.analyses.record(analysis.id, { answer: 'Bias: up.', bias: 'haussier', chosenIndicators: [], drawingIds, plan: null }, at);
+      return analysis.id;
+    };
+    const older = answered(30, ['older-line']);
+    answered(20, ['last-line']);
+    // A plain reply since, which draws nothing.
+    answered(10, []);
+    const asked = desk.analyses.create({ ...request, question: '' }, SIMULATED_NOW);
+    type Drawn = { id: string; hidden?: boolean }[];
+    const seen = (drawings: Drawn) => drawings.filter((d) => !d.hidden).map((d) => d.id);
+    const onScreen = async () => {
+      const { screen } = json<{ screen: { drawings: { items: Drawn } } }>(await client.callTool({ name: 'get_analysis_request', arguments: { id: asked.id } }));
+      const pack = json<{ drawings: Drawn }>(await client.callTool({ name: 'get_analysis_pack', arguments: { id: asked.id } }));
+      const listed = json<Drawn>(await client.callTool({ name: 'get_drawings', arguments: { symbol: 'AIR' } }));
+      expect([seen(pack.drawings), seen(listed)]).toEqual([seen(screen.drawings.items), seen(screen.drawings.items)]);
+      return seen(screen.drawings.items);
+    };
+    const pick = (id: string | null) => desk.prefs.set('analyses-shown', { AIR: { id, at: SIMULATED_NOW } }, SIMULATED_NOW);
+    expect(await onScreen()).toEqual(['last-line']);
+    pick(null);
+    expect(await onScreen()).toEqual([]);
+    pick(older);
+    expect(await onScreen()).toEqual(['older-line']);
+    desk.prefs.set('hermes', { draws: false }, SIMULATED_NOW);
+    expect(await onScreen()).toEqual(['older-line']);
+    desk.prefs.set('analyses-shown', {}, SIMULATED_NOW);
+    expect(await onScreen()).toEqual([]);
+    await client.close();
+  });
+
   it('says a part the broker or the data provider fails is unavailable, with why, and gives the rest', async () => {
     const gateway = new HoursGateway();
     const down = (what: string) => async () => {

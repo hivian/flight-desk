@@ -204,8 +204,8 @@ type Props = {
   asking: boolean;
   // Standard: the chart as shown is the brief. Elliott: the template, the count, the two scenarios.
   onAsk: (question: string, kind: AnalysisKind) => void;
-  // Whether the chart shows an analysis whole: its unit, its indicators, its drawings.
-  onChart: (analysis: ChartAnalysis) => boolean;
+  // What the chart shows of an analysis: the whole of it (its unit, its indicators, its drawings), its drawings only, or nothing.
+  onChart: (analysis: ChartAnalysis) => 'whole' | 'drawings' | false;
   // What he drew as he answered, kept off the chart until shown.
   waiting: number;
   onShowWaiting: () => void;
@@ -234,19 +234,33 @@ function AnalysisChoice({ menu, name, hint, picked, locked = false, onPick }: { 
   );
 }
 
-// An analysis brought onto the chart, or its drawings taken off it: the button always does something the trader sees.
-// Under a phone's page the chart is out of sight: it is shown again, whatever is on it.
-function ShowOnChart({ analysis, shown, onShow, onHide }: { analysis: ChartAnalysis; shown: boolean; onShow: () => void; onHide: () => void }) {
-  const phone = usePhone();
-  const hides = shown && !phone;
+// An analysis brought onto the chart, its drawings taken off it as long as they are there: each button always does
+// something the trader sees. Under a phone's page the chart is out of sight: it is shown again, whatever is on it.
+function ShowOnChart({ analysis, onChart, onShow, onHide }: { analysis: ChartAnalysis; onChart: ReturnType<Props['onChart']>; onShow: () => void; onHide: () => void }) {
+  const shows = usePhone() || onChart !== 'whole';
+  const hides = onChart && analysis.drawingIds.length > 0;
+  // One button that changes its words, and keeps the focus: gone with a button, Escape would not reach the window.
+  const first = useRef<HTMLButtonElement>(null);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      {(!hides || analysis.drawingIds.length > 0) && (
-        <button type="button" onClick={hides ? onHide : onShow} className="btn btn-secondary btn-sm">
-          {hides ? 'Hide from the chart' : 'Show on the chart'}
+      {(shows || hides) && (
+        <button ref={first} type="button" onClick={shows ? onShow : onHide} className="btn btn-secondary btn-sm">
+          {shows ? 'Show on the chart' : 'Hide from the chart'}
         </button>
       )}
-      <span className="text-2xs text-muted">{showsWhat(analysis, shown)}</span>
+      {shows && hides && (
+        <button
+          type="button"
+          onClick={() => {
+            first.current?.focus();
+            onHide();
+          }}
+          className="btn btn-secondary btn-sm"
+        >
+          Hide from the chart
+        </button>
+      )}
+      <span className="text-2xs text-muted">{showsWhat(analysis, onChart === 'whole')}</span>
     </div>
   );
 }
@@ -470,7 +484,7 @@ export function AnalysesPanel({ hidden, symbol, period, shownIndicators, list, e
               </div>
             )}
             {analysis.status === 'done' && (analysis.chosenIndicators.length > 0 || analysis.drawingIds.length > 0) && (
-              <ShowOnChart analysis={analysis} shown={onChart(analysis)} onShow={() => onShow(analysis)} onHide={onHide} />
+              <ShowOnChart analysis={analysis} onChart={onChart(analysis)} onShow={() => onShow(analysis)} onHide={onHide} />
             )}
             {analysis.status === 'done' && analysis.plan && analysis.bias !== 'neutre' && (
               <div className="flex flex-wrap items-center gap-2">

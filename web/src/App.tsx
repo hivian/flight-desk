@@ -177,7 +177,7 @@ export function App() {
       setTicketOpen(true);
     }
   }, [submission.status]);
-  const { analyses, shownAnalysisId, setShownAnalysis, hermesOpen, openHermes, bubble, unread, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings(), hermesDraws);
+  const { analyses, shownAnalysisId, pickAnalysis, openAnalysis: showOpened, hermesOpen, openHermes, bubble, unread, answerElsewhere, banner, setBanner, hiddenDrawingIds, hermesDrawingIds, hermesPending } = useHermesDesk(shown, () => analysisBridge.current?.reloadDrawings(), hermesDraws);
   const hermesShown = view === 'chart' && hermesOpen;
   const shownFront: Front | null = nowOpen ? 'now' : listsOpen ? 'lists' : phone && hermesShown ? 'hermes' : null;
   const notesUnread = journalRead.read?.unread ?? 0;
@@ -388,10 +388,12 @@ export function App() {
   // An answer of Hermes on the chart: its stock, on its unit of time, his window open on it; a stock the engine no longer
   // follows leaves the chart where it is.
   const openAnalysis = (analysis: Pick<ChartAnalysis, 'id' | 'symbol' | 'period'>) => {
-    if (instruments.some((i) => i.symbol === analysis.symbol)) pickSymbol(analysis.symbol);
+    if (instruments.some((i) => i.symbol === analysis.symbol)) {
+      pickSymbol(analysis.symbol);
+      showOpened(analysis.symbol, analysis.id);
+    }
     setPrefs((current) => ({ ...current, period: analysis.period }));
     setView('chart');
-    setShownAnalysis(analysis.id);
     if (phone && unknown === null) setTicketOpen(false);
     openHermes(true);
   };
@@ -834,19 +836,19 @@ export function App() {
               session: prefs.session,
             })
           }
-          onChart={(analysis) => analysis.id === shownAnalysisId && analysis.period === prefs.period && indicatorPrefs.showsIndicators(analysis.chosenIndicators)}
+          onChart={(analysis) => analysis.id === shownAnalysisId && (analysis.period === prefs.period && indicatorPrefs.showsIndicators(analysis.chosenIndicators) ? 'whole' : 'drawings')}
           waiting={spokenWaiting.length}
           onShowWaiting={showSpoken}
           onClear={() => void analyses.clear((ids) => analysisBridge.current?.dropDrawings(ids))}
           onRemove={(analysis) => void analyses.remove(analysis, (ids) => analysisBridge.current?.dropDrawings(ids))}
           // Its unit, its indicators in place of the chart's, its drawings shown and the other analyses' hidden.
           onShow={(analysis) => {
-            setShownAnalysis(analysis.id);
+            pickAnalysis(analysis.id);
             if (analysis.period !== prefs.period) choosePeriod(analysis.period);
             indicatorPrefs.showIndicators(analysis.chosenIndicators);
             chartToFront();
           }}
-          onHide={() => setShownAnalysis(null)}
+          onHide={() => pickAnalysis(null)}
           // Its plan on the chart and in the ticket, its reading and its invalidation as the order's decision.
           onPlan={(analysis) => {
             if (!analysis.plan || !analysis.bias || analysis.bias === 'neutre') return;

@@ -41,6 +41,7 @@ import { createObservation, observationReport } from './trading/observation.ts';
 import { createWatchlistStore } from './watchlist/watchlists-store.ts';
 import type { FearGreedSource } from './sentiment/fear-greed.ts';
 import { LAB_ENABLED } from '../../shared/lab.ts';
+import { SHOWN_ANALYSES_PREF, shownAnalysesOf, shownAnalysisOf } from '../../shared/shown-analysis.ts';
 import { createHarvester, type AlpacaDaily } from './lab/harvest.ts';
 import { createLabStore } from './lab/lab-store.ts';
 import { createPlayer } from './lab/player.ts';
@@ -204,6 +205,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     bars: scannedBars,
     // The chart's hours as its toggle shows them, kept with its preferences.
     chartSession: () => ChartSession.catch('regular').parse((prefs.get('chart') as { session?: unknown } | null)?.session),
+    shownAnalysis: (symbol) => shownAnalysisOf(shownAnalysesOf(prefs.get(SHOWN_ANALYSES_PREF))[symbol], analyses.forSymbol(symbol), hermesPrefs().draws),
     account,
     discreet,
     priceAlerts: priceAlerts.waiting,
@@ -304,7 +306,7 @@ export function createDesk(db: Db, gateway: BrokerGateway, now: () => number, { 
     mcp,
     screen,
     record,
-    writtenReply: hermesDesk && createWrittenReply({ hermes: hermesDesk, analyses, screen, record, deskVoice: voice, onAnswer: onAnalysis, now }),
+    writtenReply: hermesDesk && createWrittenReply({ hermes: hermesDesk, analyses, shownAnalysis: analysisDesk.shownAnalysis, screen, record, deskVoice: voice, onAnswer: onAnalysis, now }),
     // The desk's listeners and clocks stopped: the MCP server, the lab's turns in flight.
     close: async () => {
       await mcp.close();

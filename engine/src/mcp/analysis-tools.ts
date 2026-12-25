@@ -173,6 +173,8 @@ export type AnalysisDesk = {
   bars: (symbol: string, period: Period, to?: number, session?: ChartSession) => Promise<Bar[]>;
   // The hours the chart shows now (its RTH / ETH toggle): what a bar tool reads when not told.
   chartSession: () => ChartSession;
+  // The analysis whose drawings a stock's chart shows, by the trader's pick and his settings; null, none.
+  shownAnalysis: (symbol: string) => string | null;
   fundamentals: (symbol: string) => Promise<Fundamentals | null>;
   // A company's dated events (its reports with their estimate and outcome), by symbol; null when the desk has none.
   company: (symbol: string) => Promise<Company | null>;
@@ -314,13 +316,11 @@ async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: P
 
 // The drawings on a stock's chart with their author: the trader's, or Hermes' in an analysis or as he spoke, and
 // the set of the object tree each came from. `hidden`: not on screen, hidden in the object tree, waiting to be shown, or left by an analysis
-// the page does not show (it shows one at a time: the one picked, `shownAnalysis`, else the last answered).
-function drawingsOf(desk: AnalysisDesk, symbol: string, shownAnalysis?: string | null) {
+// the page does not show (it shows one at a time, `shownAnalysis`: told by the page talking, else read from the desk).
+function drawingsOf(desk: AnalysisDesk, symbol: string, shownAnalysis = desk.shownAnalysis(symbol)) {
   const analyses = desk.analyses.forSymbol(symbol);
   const yours = new Set([...analyses.flatMap((a) => a.drawingIds), ...desk.drawings.spokenOn(symbol)]);
-  const answered = analyses.filter((a) => a.status === 'done');
-  const shown = shownAnalysis === undefined ? (answered[0]?.id ?? null) : shownAnalysis;
-  const offScreen = new Set(answered.filter((a) => a.id !== shown).flatMap((a) => a.drawingIds));
+  const offScreen = new Set(analyses.filter((a) => a.id !== shownAnalysis).flatMap((a) => a.drawingIds));
   const sets = new Map(desk.drawingSets.list().map((set) => [set.id, set.name]));
   return desk.drawings.forSymbol(symbol).map(({ id, tool, points, text, style, pane, name, hidden, set, waiting }) => ({
     id,

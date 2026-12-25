@@ -12,6 +12,8 @@ const REPLY_TIMEOUT_MS = 5 * 60_000;
 type Deps = {
   hermes: HermesVoice;
   analyses: AnalysisStore;
+  // The analysis whose drawings the stock's chart shows; null, none.
+  shownAnalysis: (symbol: string) => string | null;
   screen: (view: ChartView, maxRows?: number) => Promise<Screen>;
   record: (symbol: string) => string;
   deskVoice?: DeskVoice;
@@ -22,10 +24,10 @@ type Deps = {
 // A message typed to Hermes, answered by the one who talks at the desk (his desk profile), with what he has by voice: the
 // chart on screen, the trader's record and the exchanges on the stock. `page`: the page it was typed on, which carries
 // out what he does on the desk meanwhile, as by voice.
-export function createWrittenReply({ hermes, analyses, screen, record, deskVoice, onAnswer, now }: Deps) {
+export function createWrittenReply({ hermes, analyses, shownAnalysis, screen, record, deskVoice, onAnswer, now }: Deps) {
   return async (analysis: ChartAnalysis, page?: string): Promise<void> => {
     const { id, symbol, period, session, visible, indicators, question, requestedAt } = analysis;
-    const view: ChartView = { symbol, period, session, visible, indicators, shownAnalysis: null };
+    const view: ChartView = { symbol, period, session, visible, indicators, shownAnalysis: shownAnalysis(symbol) };
     // ponytail: one page at a time has Hermes' hands; a message typed while a voice turn runs leaves them to the voice.
     const acting = page !== undefined && deskVoice?.talking() === false;
     if (acting) deskVoice?.begin(page, question, view);
