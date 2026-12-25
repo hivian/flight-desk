@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { MODE_COPY } from '../../../shared/copy.ts';
 import { ACCOUNT_CHOICES, type AccountChoice, type MarketFeed, type SessionState } from '../../../shared/schemas.ts';
-import { ApiError, errorText, getJson, postJson } from '../api.ts';
+import { ApiError, deleteJson, errorText, getJson, postJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from './open-settings.ts';
 import { Annunciator } from './Brand.tsx';
@@ -13,11 +13,10 @@ import { t } from '../../../shared/text.ts';
 
 const MENU_ID = 'account-menu';
 const POLL_MS = 1000;
-// While the login window is up, the switch is tried again at this pace: it goes through once IBKR lets the trader in.
+// While the login window is up, the engine is asked at this pace whether IBKR let the trader in.
 const LOGIN_POLL_MS = 3000;
-// How long the desk keeps asking to go back to paper while the engine still swaps to the live account.
-const BACK_TO_PAPER_TRIES = 30;
-const BACK_TO_PAPER_FAILED = 'The desk switched to the live account: switch back to paper from this menu.';
+// The engine answers within 20 s: past this the question is lost (a phone changing networks), and asked again.
+const LOGIN_ANSWER_MS = 30_000;
 // IBKR's daily reset of its European servers: a login during it fails, and a gateway restarted then stays stuck.
 const IBKR_RESET_NOTE = 'IBKR resets its servers every day from 06:25 to 07:45. Logins fail during that time: wait until it is over.';
 const option = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised';
@@ -66,22 +65,6 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
       },
     );
   };
-
-  // A try sent before the trader chose to stay on paper went through: the desk goes back to paper, asking again while
-  // the engine still swaps to the live account (it refuses a second switch until then, and restarts its server).
-  async function backToPaper() {
-    setState({ kind: 'switching' });
-    for (let tries = 0; tries < BACK_TO_PAPER_TRIES; tries++) {
-      await pause();
-      const outcome = await postJson(API.accountSwitch, { mode: 'paper', confirmLive: false }).then(
-        () => 'switched' as const,
-        (failure: unknown) => (failure instanceof ApiError && !failure.body.busy ? failure : ('again' as const)),
-      );
-      if (outcome === 'switched') return setState({ kind: 'waiting', to: 'paper' });
-      if (outcome !== 'again') return fail(outcome);
-    }
-    setState({ kind: 'failed', message: BACK_TO_PAPER_FAILED });
-  }
 
   const live = mode === 'live';
   const changing = state.kind === 'switching' || state.kind === 'waiting';
@@ -185,12 +168,16 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
       )}
       {loggingIn && (
         <LiveLogin
-          opening={changing}
           error={state.kind === 'failed' ? state.message : null}
-          cancel="Stay on paper"
-          onClose={() => setLoggingIn(false)}
+          onClose={() => {
+            setLoggingIn(false);
+            setState({ kind: 'idle' });
+          }}
           onWaiting={() => setState({ kind: 'idle' })}
-          onOpened={(declined) => (declined ? void backToPaper() : setState({ kind: 'waiting', to: 'live' }))}
+          onReady={() => {
+            setLoggingIn(false);
+            switchTo('live');
+          }}
           onFailed={fail}
         />
       )}
@@ -199,40 +186,53 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
 }
 
 type LiveLoginProps = {
-  opening: boolean;
   error: string | null;
-  cancel: string;
   onClose: () => void;
-  // IBKR has not let the trader in yet.
+  // Nothing went wrong: IBKR has not let the trader in yet, or the account is opening.
   onWaiting: () => void;
-  // The live account opens; declined: the window was closed while the last try was under way.
-  onOpened: (declined: boolean) => void;
+  // The live account is ready: whoever shows this window takes it off the screen and opens the account, as on a pick.
+  onReady: () => void;
   onFailed: (failure: unknown) => void;
 };
-// The live gateway's own window, for its IBKR login: the switch is tried again until it goes through.
-export function LiveLogin({ opening, error, cancel, onClose, onWaiting, onOpened, onFailed }: LiveLoginProps) {
+// The live gateway's own window, for its IBKR login. The engine is asked whether the account is ready until it is, and
+// opens nothing by itself: this window closed before, or its page gone, the account never opens.
+export function LiveLogin({ error, onClose, onWaiting, onReady, onFailed }: LiveLoginProps) {
+  const [opening, setOpening] = useState(false);
   useEffect(() => {
+    // Named, for the engine to tell it from another page's: one closing leaves the other's login alone. Not randomUUID,
+    // which a page in plain HTTP does not have.
+    const asked = `${API.liveLogin}/${Date.now()}-${Math.random()}`;
     let busy = false;
-    let declined = false;
+    let over = false;
     const timer = setInterval(() => {
       if (busy) return;
       busy = true;
-      postJson(API.accountSwitch, { mode: 'live', confirmLive: true }).then(
-        () => {
+      postJson<{ ready: boolean }>(asked, {}, AbortSignal.timeout(LOGIN_ANSWER_MS)).then(
+        ({ ready }) => {
+          busy = false;
+          if (over) return;
+          if (!ready) {
+            setOpening(true);
+            return onWaiting();
+          }
+          over = true;
           clearInterval(timer);
-          onOpened(declined);
+          onReady();
         },
         (failure: unknown) => {
           busy = false;
-          if (declined) return;
+          if (over) return;
+          setOpening(false);
           if (failure instanceof ApiError && failure.body.needsLogin) return onWaiting();
           onFailed(failure);
         },
       );
     }, LOGIN_POLL_MS);
     return () => {
-      declined = true;
       clearInterval(timer);
+      // Unheard, the engine gives the account up by itself after a while.
+      if (!over) deleteJson(asked).catch(() => undefined);
+      over = true;
     };
   }, []);
   return (
@@ -251,7 +251,7 @@ export function LiveLogin({ opening, error, cancel, onClose, onWaiting, onOpened
               {error && <p className="text-2xs text-critical-ink">{error}</p>}
               <p className="text-2xs text-muted">{IBKR_RESET_NOTE}</p>
               <button type="button" onClick={onClose} className="justify-self-start btn btn-ghost">
-                {cancel}
+                Cancel
               </button>
             </>
           }

@@ -8,7 +8,7 @@ import { chromium, devices, type Browser, type BrowserContext, type BrowserConte
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { AccountChoice, LimitConfig } from '../../shared/schemas.ts';
-import { createAccountSession, NeedsLogin, type LogoutResult, type Running, type SwitchResult, type SwitchState } from './account-session.ts';
+import { createAccountSession, NeedsLogin, type LoginResult, type LogoutResult, type Running, type SwitchResult, type SwitchState } from './account-session.ts';
 import { checkAlpacaKeys } from './broker/alpaca-market.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
@@ -90,6 +90,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
           chosen = mode;
           return { switching: mode };
         },
+        askLive: async () => ({ ready: true }),
+        giveUpLive: () => undefined,
         logout: async () => ({ error: 'none' }),
         state: () => ({ switching: null, failure: null }),
       },
@@ -156,7 +158,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
 
   // The desk as Docker Compose runs it (main.ts): its page alone while no account is open, its server closed then started
   // again on the account picked. The desk's own code all along; what lies outside the machine is made up, to fail here.
-  const serveStack = async (gatewayPort = 9) => {
+  const serveStack = async (gatewayPort = 9, answerWithinMs = 300) => {
     dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
     const outside = {
       // The four sources tried before they are kept, by the only credentials they take; cut, none answers.
@@ -165,6 +167,12 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       hermesSetupCode: 0,
       ibkr: async (): Promise<void> => undefined,
       liveLoggedIn: false,
+      // The live account opening once IBKR let the trader in: at once, unless a test holds it.
+      live: async (): Promise<void> => undefined,
+      // Every account the desk opened, in turn.
+      opened: [] as AccountChoice[],
+      // Every IBKR session it closed: none at the live gateway's login window (main.ts).
+      closed: [] as AccountChoice[],
     };
     const fetcher = async (address: unknown, init?: RequestInit) => {
       if (outside.cut) throw new TypeError('fetch failed');
@@ -193,40 +201,50 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       // IB Gateway's window, out of reach unless a test draws it.
       gatewayScreen: { host: '127.0.0.1', port: gatewayPort, passwordFile: stack.vncPasswordFile },
       webhook: { settings: createWebhookSettings(join(dir, 'webhook.json')), notifier: (address: string) => webhookNotifier(address, fetcher) },
-      accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
+      accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), askLive: (window: string): Promise<LoginResult> => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
       allowedHosts: new Set(['127.0.0.1']),
       logger: false,
       webRoot: WEB_ROOT,
     };
     let port = 0;
     let build: () => typeof app;
-    const listen = async (mode: AccountChoice | null, make: typeof build): Promise<Running> => {
+    const listen = async (mode: AccountChoice | null, make: typeof build, dropBroker = () => undefined as void): Promise<Running> => {
       build = make;
       app = make();
       port = Number(new URL(await app.listen({ host: '127.0.0.1', port })).port);
-      return { mode, stop: () => app.close(), dropBroker: () => undefined, connected: () => mode !== null };
+      return { mode, stop: () => app.close(), dropBroker, connected: () => mode !== null };
     };
     const session = createAccountSession<{ mode: AccountChoice }>({
       prepare: async (mode) => {
         if (mode === 'sim' && !keys.alpaca()) throw new Error('The Simulation needs free Alpaca keys.');
         if (mode === 'paper') await outside.ibkr();
         if (mode === 'live' && !outside.liveLoggedIn) throw new NeedsLogin('Live account not connected: pick it to log in to IBKR.');
+        if (mode === 'live') await outside.live();
         return { mode };
       },
       start: ({ mode }) => {
+        outside.opened.push(mode);
         const broker = new ScriptedBroker({ now: Date.now });
         const account = broker.account.bind(broker);
-        broker.account = () => ({ ...account(), simulated: mode === 'sim', mode: mode === 'live' ? 'live' : 'paper' });
+        let connected = true;
+        broker.account = () => ({ ...account(), connected, simulated: mode === 'sim', mode: mode === 'live' ? 'live' : 'paper' });
         const desk = createDesk(openDatabase(':memory:'), broker, Date.now, { lists, fundamentalsReady: () => keys.eulerpool() !== null });
         journalHermesSetup(stack, desk.coaching, () => undefined, Date.now);
-        return listen(mode, () => buildServer({ ...desk, ...shell }));
+        return listen(mode, () => buildServer({ ...desk, ...shell }), () => {
+          connected = false;
+        });
       },
       idle: () => listen(null, () => buildAccountlessServer({ ...shell, prefs: createPrefStore(lists), now: Date.now })),
       discard: () => undefined,
-      closeSession: null,
+      connected: ({ mode }) => mode !== 'live' || outside.liveLoggedIn,
+      closeSession: async (mode) => {
+        if (mode === 'live' && !outside.liveLoggedIn) return;
+        outside.closed.push(mode);
+        if (mode === 'live') outside.liveLoggedIn = false;
+      },
       remember: () => undefined,
       swapDelayMs: 50,
-      answerWithinMs: 300,
+      answerWithinMs,
       chosenWithinMs: 300,
       log: () => undefined,
     });
@@ -733,6 +751,195 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       expect(button.bottom).toBeCloseTo(user.bottom);
       await shot(`login-computer-${width}`);
     }
+  });
+
+  // The live account's login window once IBKR let the trader in, the account still opening (tens of seconds with full
+  // lists): the page's question not answered yet, or answered that it opens.
+  const sheet = () => page.getByRole('dialog', { name: 'Live account login' });
+  const letIn = async (outside: Awaited<ReturnType<typeof serveStack>>['outside'], told: boolean) => {
+    let open = () => undefined as void;
+    let asked = false;
+    const opening = new Promise<void>((done) => (open = done));
+    outside.live = () => {
+      asked = true;
+      return opening;
+    };
+    outside.liveLoggedIn = true;
+    await expect.poll(() => asked, { timeout: STEP_TIMEOUT_MS }).toBe(true);
+    if (told) await sheet().getByText('Logged in: switching to live…').waitFor();
+    return open;
+  };
+  // Time for an account to open, and for a page to leave it: what must not happen.
+  const LATER_MS = 2500;
+  // The desk's account made, then the account open as the window comes up.
+  const onDesk = async (from: AccountChoice | null, { told = false, port = 9, device }: { told?: boolean; port?: number; device?: BrowserContextOptions } = {}) => {
+    const { url, outside } = await serveStack(port, told ? 300 : 10_000);
+    outside.ibkr = async () => undefined;
+    await open(url, device);
+    const post = ([address, body]: string[]) => fetch(address!, { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(({ status }) => status);
+    expect(await page.evaluate(post, [API.setup, JSON.stringify({ name: 'Ada', password: 'a password' })])).toBe(204);
+    if (from === 'sim') await page.evaluate(([address, body]) => fetch(address!, { method: 'PUT', headers: { 'content-type': 'application/json' }, body }), [API.dataSettings, JSON.stringify({ alpaca: ALPACA })]);
+    if (from) {
+      outside.liveLoggedIn = from === 'live';
+      expect(await page.evaluate(post, [API.accountSwitch, JSON.stringify({ mode: from, confirmLive: from === 'live' })])).toBe(202);
+      await expect.poll(() => outside.opened).toEqual([from]);
+      if (from === 'live') {
+        expect(await page.evaluate(post, [API.accountLogout, '{}'])).toBe(202);
+        expect(outside.closed.splice(0)).toEqual(['live']);
+      }
+    }
+    await page.reload();
+    if (!from) {
+      await step('No account open').getByRole('radio', { name: /^Live account/ }).click();
+      await step('No account open').getByRole('button', { name: 'Open the live account' }).click();
+      return outside;
+    }
+    const menu = page.getByRole('button', { name: 'Switch account' });
+    await menu.click();
+    await page.getByRole('menuitemradio', { name: /live account/i }).click();
+    await sheet().waitFor();
+    return outside;
+  };
+  const closings = {
+    button: () => sheet().getByRole('button', { name: 'Cancel' }).click(),
+    escape: () => page.keyboard.press('Escape'),
+    beside: () => page.mouse.click(8, 450),
+    // A phone's sheet, pulled down by its grip.
+    pulled: async () => {
+      const grip = (await sheet().locator('> .sheet-grip').boundingBox())!;
+      const [x, y] = [grip.x + grip.width / 2, grip.y + grip.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 160, { steps: 8 });
+      await page.mouse.up();
+    },
+  };
+  const PHONE = { ...devices['iPhone 14'], viewport: { width: 390, height: 844 } };
+  const LAMP: Record<AccountChoice, string> = { paper: 'Paper account', sim: 'Simulation', live: 'Disconnected' };
+
+  // Closed before the page knows IBKR said yes, then while it says it switches; by each of its ways out.
+  it.each([
+    { from: 'paper', told: false, close: 'escape' },
+    { from: 'paper', told: true, close: 'button' },
+    { from: 'sim', told: false, close: 'button' },
+    { from: 'sim', told: true, close: 'beside' },
+    { from: 'live', told: false, close: 'button' },
+    { from: 'live', told: true, close: 'escape' },
+  ] as const)('stays where it was when the live login is given up: $from, told $told, by $close', async ({ from, told, close }) => {
+    const outside = await onDesk(from, { told });
+    const release = await letIn(outside, told);
+    await shot(`given-up-${from}-${told ? 'told' : 'untold'}`);
+    await closings[close]();
+    await sheet().waitFor({ state: 'hidden' });
+    // The session IBKR let in, closed at once; nothing opened, then or once the account would have been ready.
+    await expect.poll(() => outside.closed).toEqual(['live']);
+    release();
+    await page.waitForTimeout(LATER_MS);
+    expect(outside.opened).toEqual([from]);
+    await page.getByRole('button', { name: 'Switch account' }).getByText(LAMP[from]).waitFor();
+    await page.reload();
+    await page.getByRole('button', { name: 'Switch account' }).getByText(LAMP[from]).waitFor();
+    await shot(`given-up-${from}-${told ? 'told' : 'untold'}-after`);
+    expect(outside.closed).toEqual(['live']);
+  });
+
+  it.each([false, true])('opens no account when the live login is given up in the setup, told %s, then opens the one picked', async (told) => {
+    const { url, outside } = await serveStack(9, told ? 300 : 10_000);
+    await open(url);
+    await step('Welcome').getByRole('button', { name: 'Get started' }).click();
+    const account = step('Your account');
+    await account.getByLabel('First name').fill('Ada');
+    await account.getByLabel(/^Password/).fill('a password');
+    await account.getByLabel('Confirm the password').fill('a password');
+    await account.getByRole('button', { name: 'Create my account' }).click();
+    const broker = step('Your broker');
+    await broker.getByRole('radio', { name: /^Live account/ }).click();
+    await broker.getByRole('button', { name: 'Open the live account' }).click();
+    const release = await letIn(outside, told);
+    await closings.button();
+    await expect.poll(() => outside.closed).toEqual(['live']);
+    release();
+    await page.waitForTimeout(LATER_MS);
+    expect(outside.opened).toEqual([]);
+    await shot(`given-up-setup-${told ? 'told' : 'untold'}-after`);
+    // The step is not left hanging: another account opens from there, and the steps go on.
+    await broker.getByRole('radio', { name: /^Simulation/ }).click();
+    const keys = broker.getByRole('form', { name: 'Alpaca keys' });
+    await keys.getByLabel('Key ID').fill(ALPACA.key);
+    await keys.getByLabel('Secret Key').fill(ALPACA.secret);
+    await broker.getByRole('button', { name: 'Open the Simulation' }).click();
+    await step('Your risk limits').waitFor();
+    expect(outside.opened).toEqual(['sim']);
+  });
+
+  it.each(['closed', 'reloaded', 'offline'] as const)('opens nothing once the page of the live login is %s', async (gone) => {
+    const outside = await onDesk(gone === 'reloaded' ? null : 'paper');
+    const before = [...outside.opened];
+    const release = await letIn(outside, false);
+    if (gone === 'closed') await page.close();
+    else if (gone === 'offline') await context.setOffline(true);
+    else await page.reload();
+    release();
+    await new Promise((done) => setTimeout(done, LATER_MS));
+    expect(outside.opened).toEqual(before);
+    if (gone === 'closed') return;
+    // Back, the account is asked again: the session IBKR let in is still good, no second login.
+    if (gone === 'offline') {
+      // Its yes never left: said, the desk where it was.
+      await page.getByRole('alert').getByText(ENGINE_DOWN).waitFor();
+      await shot('gone-offline');
+      await context.setOffline(false);
+      await page.getByRole('button', { name: 'Switch account' }).click();
+      await page.getByRole('menuitemradio', { name: /^Live account/ }).click();
+    } else {
+      await step('No account open').getByRole('radio', { name: /^Live account/ }).click();
+      await step('No account open').getByRole('button', { name: 'Open the live account' }).click();
+    }
+    await page.getByRole('button', { name: 'Switch account' }).getByText('Live account').waitFor();
+    expect(outside.opened).toEqual([...before, 'live']);
+    expect(outside.closed).toEqual([]);
+  });
+
+  it.each([
+    { on: 'a computer', device: undefined, lamp: 'Live account' },
+    { on: 'a phone', device: PHONE, lamp: 'Live' },
+  ])('opens the live account from the desk on $on, slow to open, its window closing by itself', async ({ on, device, lamp }) => {
+    const outside = await onDesk('sim', { told: true, port: await drawGateway(), device });
+    const name = on.split(' ')[1]!;
+    const phone = device !== undefined;
+    // Given up a first time, on a phone by pulling the sheet down: the login is asked again, from the start.
+    let release = await letIn(outside, true);
+    await sheet().getByRole('button', { name: 'Log in' }).waitFor();
+    await page.waitForTimeout(1200);
+    await shot(`slow-${name}-opening`);
+    await (phone ? closings.pulled() : closings.beside());
+    await sheet().waitFor({ state: 'hidden' });
+    await expect.poll(() => outside.closed).toEqual(['live']);
+    release();
+    await shot(`slow-${name}-given-up`);
+    const menu = page.getByRole('button', { name: 'Switch account' });
+    await menu.click();
+    await page.getByRole('menuitemradio', { name: /^Live account/ }).click();
+    await sheet().waitFor();
+    release = await letIn(outside, true);
+    // The page asleep behind IBKR Mobile as the account gets ready, none of its code running: it waits for the page to
+    // come back.
+    const chrome = await context.newCDPSession(page);
+    if (phone) {
+      await chrome.send('Debugger.enable');
+      await chrome.send('Debugger.pause');
+    }
+    release();
+    if (phone) {
+      await new Promise((done) => setTimeout(done, 4000));
+      expect(outside.opened).toEqual(['sim']);
+      await chrome.send('Debugger.disable');
+    }
+    await sheet().waitFor({ state: 'hidden' });
+    await menu.getByText(lamp, { exact: true }).waitFor();
+    await shot(`slow-${name}-open`);
+    expect(outside.opened).toEqual(['sim', 'live']);
+    expect(outside.closed).toEqual(['live']);
   });
 
   it('on a desk whose account was made at the terminal, with none open, says why and offers the same choice', async () => {

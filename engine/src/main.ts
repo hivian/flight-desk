@@ -24,7 +24,7 @@ import { localHostnames, readEngineConfig } from './config.ts';
 import { observationRequest } from './coaching/review-requests.ts';
 import { carrySetUp } from './db/carry-set-up.ts';
 import { openDatabase, type Db } from './db/database.ts';
-import { claimJournal } from './db/journal-owner.ts';
+import { claimJournal, journalRefusal } from './db/journal-owner.ts';
 import { gatherLists } from './db/gather-lists.ts';
 import { createDesk } from './desk.ts';
 import { buildAccountlessServer, buildServer } from './server.ts';
@@ -194,7 +194,7 @@ const shellOptions = {
   webhook: { settings: webhook, notifier: webhookNotifier },
   devices,
   gatewayScreen: config.gatewayScreen,
-  accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), logout: () => session.logout(), state: () => session.state() },
+  accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), askLive: (window: string) => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), logout: () => session.logout(), state: () => session.state() },
   news,
   logos,
   stack,
@@ -207,13 +207,13 @@ const LIVE_NOT_CONNECTED = 'Live account not connected: pick it to log in to IBK
 // Without a place: the page says where the keys go (under the account picked, Settings › Data elsewhere).
 const SIM_NEEDS_KEYS = 'The Simulation needs free Alpaca keys.';
 
-type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway };
+type Prepared = { mode: AccountChoice; db: Db; gateway: BrokerGateway; claim?: () => void };
 const SIM_BOOK_KEY = 'sim-alpaca-book';
 
 // Opens the account's database and its broker connection, and checks that IBKR names the account as asked: a desk
 // believing it trades paper while connected to the live account is the one mistake this guards against. The Simulation
 // opens SimulatedBroker on Alpaca's market, whose orders fill as its prices reach them, on its own journal.
-async function prepare(mode: AccountChoice): Promise<Prepared> {
+async function prepare(mode: AccountChoice, signal: AbortSignal): Promise<Prepared> {
   if (mode === 'live' && !auth.required()) {
     throw new Error('Set the desk’s password first (npm run set-password): the live account does not open without it.');
   }
@@ -248,8 +248,8 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
     const port = mode === 'live' ? config.ibkr.livePort : config.ibkr.port;
     // Quoted from the start: nothing, until the desk says what it uses (`createQuoteInterest`).
     const host = mode === 'live' ? config.ibkr.liveHost : config.ibkr.host;
-    const gateway = await IbkrGateway.connect({ ...config.ibkr, host, port, watchlist: followed, quoted: new Set(), failFast: mode === 'live' }).catch(async (failure: unknown) => {
-      if (mode !== 'live') throw failure;
+    const gateway = await IbkrGateway.connect({ ...config.ibkr, host, port, watchlist: followed, quoted: new Set(), failFast: mode === 'live', signal }).catch(async (failure: unknown) => {
+      if (mode !== 'live' || signal.aborted) throw failure;
       // Hung on its way out (a STOP sent while it was cut from IBKR, a daily restart gone wrong): restarted now, the
       // window the page opens is its login window, not "Shutdown progress" until the watchdog's turn.
       const log = await docker('logs', '--since', LOG_SPAN, config.liveContainer).catch(() => '');
@@ -261,12 +261,13 @@ async function prepare(mode: AccountChoice): Promise<Prepared> {
       gateway.close();
       throw new Error(t('IBKR reports a {announced} on the {wanted}’s port: for safety, nothing is opened.', { announced: MODE_COPY[announced].account.toLowerCase(), wanted: MODE_COPY[mode].account.toLowerCase() }));
     }
-    const refusal = claimJournal(db, mode, gateway.accountId());
+    const accountId = gateway.accountId();
+    const refusal = journalRefusal(db, mode, accountId);
     if (refusal) {
       gateway.close();
       throw new Error(refusal);
     }
-    return { mode, db, gateway };
+    return { mode, db, gateway, claim: () => claimJournal(db, mode, accountId) };
   } catch (failure) {
     db.close();
     throw failure;
@@ -278,7 +279,8 @@ const discard = ({ db, gateway }: Prepared) => {
   db.close();
 };
 
-async function start({ mode, db, gateway }: Prepared): Promise<Running> {
+async function start({ mode, db, gateway, claim }: Prepared): Promise<Running> {
+  claim?.();
   // The passes that need the broker stop with it on a logout; the others (Flex, Hermes' requests) run until the desk
   // closes. A closing desk waits for the passes under way before its database closes.
   const timers = { broker: [] as NodeJS.Timeout[], desk: [] as NodeJS.Timeout[] };
@@ -563,12 +565,13 @@ const session = createAccountSession<Prepared>({
   start,
   idle,
   discard,
-  closeSession: async (mode) => {
+  connected: ({ gateway }) => gateway.account().connected,
+  closeSession: async (mode, signal) => {
     if (mode === 'sim') throw new Error('The Simulation has no IBKR session.');
     if (mode === 'live') {
       // At its login window it has no session to close: closed, it would only restart, under the window the page
       // opens on it, which comes up black. Its log, as IBC writes it, tells.
-      if (atLoginWindow(await docker('logs', config.liveContainer).catch(() => ''))) return;
+      if (atLoginWindow(await docker('logs', config.liveContainer).catch(() => '')) || signal?.aborted) return;
       // Restarted, never told to stop: cut from IBKR's servers (every morning from 06:26, their maintenance), the
       // gateway cannot close its API and IBC's STOP leaves it on "Shutdown progress" for good. A restart cannot
       // hang: the container is back at its login window within seconds, as after a STOP.

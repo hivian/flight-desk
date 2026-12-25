@@ -946,6 +946,8 @@ export type McpStatus = { state: 'off' | 'listening' | 'error'; error: string | 
 export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boolean };
 // Switching the account the desk trades: the live one asks for an explicit yes.
 export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional() });
+// One opening of the live account's login window, named by its page.
+export const LoginWindow = z.object({ window: z.string().regex(/^[\w.-]{1,64}$/) });
 // The account a desk is on, as the trader picks it.
 export const accountChoice = (account: Pick<BrokerAccount, 'mode' | 'simulated'>): AccountChoice => (account.simulated ? 'sim' : account.mode);
 export type AccountSwitch = z.infer<typeof AccountSwitch>;
@@ -1148,8 +1150,6 @@ export type ApiErrorBody = {
   notPlaced?: boolean;
   // The live account asked for while its gateway waits for the IBKR login.
   needsLogin?: boolean;
-  // Refused for now only: another switch of account is under way.
-  busy?: boolean;
 };
 
 export const firstIssueMessage = (error: z.ZodError, fallback: string) => error.issues[0]?.message ?? fallback;

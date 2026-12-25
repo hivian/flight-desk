@@ -45,16 +45,21 @@ export function stuckRestart(log: string, now: number, after = STUCK_AFTER_MS): 
 // IBC's login states in the log: its login window opened with nobody logged in, a login completed.
 const LOGIN_WINDOW = /IBC: Login dialog WINDOW_OPENED: LoginState is LOGGED_OUT/;
 const LOGGED_IN = /IBC: Login has completed/;
+// A login sent to IBKR, then waiting for IBKR Mobile: approved, it completes by itself some seconds later.
+const LOGGING_IN = /IBC: detected (?:frame|dialog) entitled: (?:.*Authenticating\.\.\.|Second Factor Authentication); event=Opened/;
 
-// Whether the gateway stands at its login window, nobody logged in: the last login state its log tells. A gateway there
-// has no session to close, and closed it would only restart. No state in the log: taken as logged in.
+// Whether the gateway stands at its login window, nobody logged in nor logging in: the last login state its log tells, a
+// login IBKR did not take leaving that window up. A gateway there has no session to close, and closed it would only
+// restart. No state in the log: taken as logged in.
 export function atLoginWindow(log: string): boolean {
-  let atWindow = false;
+  let state: 'window' | 'sent' | 'in' = 'in';
   for (const line of log.split('\n')) {
-    if (LOGIN_WINDOW.test(line)) atWindow = true;
-    else if (LOGGED_IN.test(line)) atWindow = false;
+    if (LOGIN_WINDOW.test(line)) state = 'window';
+    else if (LOGGED_IN.test(line)) state = 'in';
+    else if (state === 'window' && LOGGING_IN.test(line)) state = 'sent';
+    else if (state === 'sent' && (REFUSED.test(line) || NOT_TAKEN.test(line))) state = 'window';
   }
-  return atWindow;
+  return state === 'window';
 }
 
 // IBKR's answer to a login, once IBC gave it: taken, or, in the window IB Gateway then opens, refused or held by the

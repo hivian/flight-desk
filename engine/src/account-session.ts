@@ -1,6 +1,7 @@
 import { messageOf } from '../../shared/errors.ts';
 import type { AccountChoice } from '../../shared/schemas.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
+import { MINUTE_MS } from '../../shared/time.ts';
 
 // The account a desk can be opened on but whose broker waits for the trader's own login (the live gateway, logged in
 // by hand): the page shows the login window rather than the message alone.
@@ -11,14 +12,18 @@ export class NeedsLogin extends Error {}
 export type Running = { mode: AccountChoice | null; stop: () => Promise<void>; dropBroker: () => void; connected: () => boolean };
 
 type Deps<P extends { mode: AccountChoice }> = {
-  // Opens an account's database and broker connection, checked; `discard` closes them when the account never starts.
-  prepare: (mode: AccountChoice) => Promise<P>;
+  // Opens an account's database and broker connection, checked; `discard` closes them when the account never starts, and
+  // `signal` a connection given up while it opens.
+  prepare: (mode: AccountChoice, signal: AbortSignal) => Promise<P>;
   start: (prepared: P) => Promise<Running>;
   // The page served with no account open, when none opens at the start.
   idle: () => Promise<Running>;
   discard: (prepared: P) => void;
-  // Closes the IBKR session of an account's gateway (the Simulation has none); null in tests without IBKR.
-  closeSession: ((mode: AccountChoice) => Promise<void>) | null;
+  // Whether the broker of an account opened and not started yet still answers.
+  connected: (prepared: P) => boolean;
+  // Closes the IBKR session of an account's gateway (the Simulation has none); null in tests without IBKR. `signal`: no
+  // longer waited for, it closes nothing more.
+  closeSession: ((mode: AccountChoice, signal?: AbortSignal) => Promise<void>) | null;
   remember: (mode: AccountChoice) => void;
   // Time for the answer to a switch request to leave before the server it came through closes.
   swapDelayMs: number;
@@ -32,13 +37,23 @@ type Deps<P extends { mode: AccountChoice }> = {
   log: (failure: unknown, message: string) => void;
 };
 
-export type SwitchResult = { error: string; needsLogin?: boolean; busy?: boolean } | { switching: AccountChoice };
+export type SwitchResult = { error: string; needsLogin?: boolean } | { switching: AccountChoice };
+// ready: IBKR let the trader in and the live account is open, kept aside for its login window's yes; false, still opening
+// or, in use already, cut from IBKR.
+export type LoginResult = { error: string; needsLogin?: boolean } | { ready: boolean };
 export type LogoutResult = { error: string } | { loggedOut: AccountChoice };
 // The account being opened, until it serves; why the last one picked did not open.
 export type SwitchState = { switching: AccountChoice | null; failure: string | null };
 
 const SWITCHING = 'Account switch already under way.';
 const NO_SESSION = 'No IBKR session to close.';
+const GIVEN_UP = 'Live account login given up.';
+const CLOSING = 'The previous live session is still closing: wait a moment before logging in.';
+// The live account's login window asks every few seconds: silent for this long, it is gone (its tab closed, its phone put
+// away) and no answer is a no.
+const LOGIN_SILENCE_MS = 2 * MINUTE_MS;
+// The live gateway restarts in seconds: past this, Docker does not answer, and the live account opens as it can.
+const CLOSE_WITHIN_MS = MINUTE_MS;
 
 // At start, the accounts tried in turn: the one chosen, paper, then the Simulation (which needs Alpaca's keys). None
 // opening, the desk serves its page with no account, for the trader to open one.
@@ -59,9 +74,15 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   let wanted: { mode: AccountChoice; take: (prepared: P) => void } | null = null;
   let swapping = false;
   let failure: string | null = null;
+  // The live account's login windows open, one a page, each until it closes or falls silent.
+  const windows = new Map<string, NodeJS.Timeout>();
+  // The live account open behind them, kept aside: it takes the desk's place on a window's yes alone (switchTo).
+  let aside: P | null = null;
+  // The live session closing with the last of these windows: until then its gateway takes no new connection.
+  let closing: Promise<void> | null = null;
   // One connection under way per account: a second one with the same client id is refused by the gateway, so an
   // account picked again while it opens waits for the one under way.
-  const opening = new Map<AccountChoice, Promise<void>>();
+  const opening = new Map<AccountChoice, { arrival: Promise<void>; given: AbortController }>();
 
   async function begin(prepared: P): Promise<void> {
     running = await start(prepared);
@@ -88,19 +109,28 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
 
   function prepareOnce(mode: AccountChoice): Promise<void> {
     const under = opening.get(mode);
-    if (under) return under;
-    const arrival = deps.prepare(mode).then(
-      (prepared) => (wanted?.mode === mode ? wanted.take(prepared) : deps.discard(prepared)),
+    if (under) return under.arrival;
+    // Given up (giveUpLive), it is nobody's any more, whoever asks for the account since.
+    const given = new AbortController();
+    const arrival = deps.prepare(mode, given.signal).then(
+      (prepared) => {
+        if (given.signal.aborted) deps.discard(prepared);
+        else if (wanted?.mode === mode) wanted.take(prepared);
+        else if (mode === 'live' && windows.size > 0) aside = prepared;
+        else deps.discard(prepared);
+      },
       (cause: unknown) => {
-        if (wanted?.mode === mode) {
+        if (!given.signal.aborted && wanted?.mode === mode) {
           wanted = null;
           failure = messageOf(cause);
         }
         throw cause;
       },
     );
-    opening.set(mode, arrival);
-    void arrival.catch(() => undefined).finally(() => opening.delete(mode));
+    opening.set(mode, { arrival, given });
+    void arrival.catch(() => undefined).finally(() => {
+      if (opening.get(mode)?.given === given) opening.delete(mode);
+    });
     return arrival;
   }
 
@@ -163,8 +193,9 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   }
 
   async function switchTo(mode: AccountChoice): Promise<SwitchResult> {
-    if (swapping) return { error: SWITCHING, busy: true };
+    if (swapping) return { error: SWITCHING };
     if (wanted?.mode === mode) return { switching: mode };
+    if (mode === 'live' && closing) return failureOf(new NeedsLogin(CLOSING));
     if (running?.mode === mode && !loggedOut) {
       // Back to the account in use: what opens for another one is closed on arrival.
       if (running.connected()) {
@@ -187,8 +218,79 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
         setTimeout(() => void swap(prepared), deps.swapDelayMs);
       },
     };
+    if (mode === 'live') {
+      const prepared = stillAside();
+      aside = null;
+      forgetWindows();
+      if (prepared) {
+        wanted.take(prepared);
+        return { switching: mode };
+      }
+    }
     const answer = prepareOnce(mode).then(() => ({ switching: mode }), failureOf);
     return Promise.race([answer, delay(deps.answerWithinMs).then(() => ({ switching: mode }))]);
+  }
+
+  const liveInUse = () => running?.mode === 'live' && !loggedOut;
+
+  // The account kept aside, unless its gateway has gone since it was ready (restarted, cut off).
+  function stillAside(): P | null {
+    if (aside && !deps.connected(aside)) dropAside();
+    return aside;
+  }
+
+  function dropAside(): void {
+    if (aside) deps.discard(aside);
+    aside = null;
+  }
+
+  function forgetWindows(): void {
+    for (const silence of windows.values()) clearTimeout(silence);
+    windows.clear();
+  }
+
+  // Asked by the live account's login window (`window`, one a page) for as long as it is open. It opens nothing: the
+  // account is kept aside, ready, until the window, still there, asks for the switch itself.
+  async function askLive(window: string): Promise<LoginResult> {
+    if (swapping) return { error: SWITCHING };
+    // Picked meanwhile on another page. Cut from IBKR, it is waited for: asked for now, it would be closed to be opened
+    // again (switchTo).
+    if (wanted?.mode === 'live') return { ready: true };
+    if (liveInUse()) return { ready: running?.connected() ?? false };
+    clearTimeout(windows.get(window));
+    windows.set(window, setTimeout(() => giveUpLive(window), LOGIN_SILENCE_MS).unref());
+    // Said in the window: what the trader types in it now goes with the gateway.
+    if (closing) return { error: CLOSING };
+    if (stillAside()) return { ready: true };
+    const answer = prepareOnce('live').then(() => ({ ready: true }), failureOf);
+    return Promise.race([answer, delay(deps.answerWithinMs).then(() => ({ ready: false }))]);
+  }
+
+  // A login window closed, or gone silent: with the last one, what they waited for closes, and the session IBKR let in
+  // too, as when the desk leaves the live account (swap); never the one of a live account the desk is on.
+  function giveUpLive(window: string): void {
+    clearTimeout(windows.get(window));
+    if (!windows.delete(window) || windows.size > 0) return;
+    dropAside();
+    opening.get('live')?.given.abort(new Error(GIVEN_UP));
+    opening.delete('live');
+    if (deps.closeSession && !liveInUse()) closeLive(deps.closeSession);
+  }
+
+  // One close at a time: the trader may have logged in again during the one before.
+  function closeLive(closeSession: NonNullable<Deps<P>['closeSession']>): void {
+    const late = new AbortController();
+    const outOfTime = () => delay(CLOSE_WITHIN_MS).then(() => {
+      late.abort();
+      throw new Error(`no answer in ${CLOSE_WITHIN_MS / 1000} s`);
+    });
+    const closed = (closing ?? Promise.resolve())
+      .then(() => Promise.race([closeSession('live', late.signal), outOfTime()]))
+      .catch((failure: unknown) => deps.log(failure, 'Live account session not closed: the paper account may be refused quotes'))
+      .then(() => {
+        if (closing === closed) closing = null;
+      });
+    closing = closed;
   }
 
   async function logout(): Promise<LogoutResult> {
@@ -208,6 +310,8 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   // start to find it.
   async function close(): Promise<void> {
     wanted = null;
+    forgetWindows();
+    dropAside();
     const current = running;
     running = null;
     await current?.stop();
@@ -215,5 +319,5 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
 
   const state = (): SwitchState => ({ switching: wanted?.mode ?? null, failure });
 
-  return { open, switchTo, logout, close, state, mode: () => running?.mode ?? null, loggedOut: () => loggedOut };
+  return { open, switchTo, askLive, giveUpLive, logout, close, state, mode: () => running?.mode ?? null, loggedOut: () => loggedOut };
 }

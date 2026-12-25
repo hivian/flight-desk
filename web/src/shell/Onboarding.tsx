@@ -418,12 +418,16 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
       </Plate>
       {loggingIn && (
         <LiveLogin
-          opening={switching !== null}
           error={error}
-          cancel="Cancel"
-          onClose={() => setLoggingIn(false)}
+          onClose={() => {
+            setLoggingIn(false);
+            setError(null);
+          }}
           onWaiting={() => setError(null)}
-          onOpened={() => void follow('live')}
+          onReady={() => {
+            setLoggingIn(false);
+            open('live');
+          }}
           onFailed={(failure) => setError(errorText(failure))}
         />
       )}

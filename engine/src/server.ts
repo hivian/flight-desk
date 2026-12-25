@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, LoginWindow, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
-import type { LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
+import type { LoginResult, LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
 import { registerGatewayScreen, type GatewayScreen } from './broker/gateway-screen.ts';
 import { barsLiveFeed, registerMarketRoutes } from './broker/market-routes.ts';
@@ -71,8 +71,15 @@ type ShellOptions = {
   gatewayScreen?: GatewayScreen;
   // The most one order may commit (DESK_MAX_ORDER_VALUE); unset, no cap.
   maxOrderValue?: number | null;
-  // Switches the account the desk trades, or closes its IBKR session; absent in the tests.
-  accountSwitch?: { switchTo: (mode: AccountChoice) => Promise<SwitchResult>; logout: () => Promise<LogoutResult>; state: () => SwitchState };
+  // Switches the account the desk trades, answers the live one's login window, or closes its IBKR session; absent in the
+  // tests.
+  accountSwitch?: {
+    switchTo: (mode: AccountChoice) => Promise<SwitchResult>;
+    askLive: (window: string) => Promise<LoginResult>;
+    giveUpLive: (window: string) => void;
+    logout: () => Promise<LogoutResult>;
+    state: () => SwitchState;
+  };
   // Alpaca's headlines for the news tab; absent without Alpaca keys and in the tests.
   news?: NewsFeed | null;
   // Companies' logos for the lists, kept on disk; absent in the tests, the lists then show initials.
@@ -337,6 +344,18 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: 'The live account needs an explicit confirmation.' });
     const result = await accountSwitch.switchTo(body.data.mode);
     return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
+  });
+  app.post(`${API.liveLogin}/:window`, async (request, reply) => {
+    const params = LoginWindow.safeParse(request.params);
+    if (!params.success || !accountSwitch) return reply.code(400).send({ error: INVALID_REQUEST });
+    const result = await accountSwitch.askLive(params.data.window);
+    return 'error' in result ? reply.code(409).send(result) : reply.send(result);
+  });
+  app.delete(`${API.liveLogin}/:window`, async (request, reply) => {
+    const params = LoginWindow.safeParse(request.params);
+    if (!params.success || !accountSwitch) return reply.code(400).send({ error: INVALID_REQUEST });
+    accountSwitch.giveUpLive(params.data.window);
+    return reply.code(204).send();
   });
   app.post(API.accountLogout, async (_request, reply) => {
     if (!accountSwitch) return reply.code(409).send({ error: NO_SESSION });

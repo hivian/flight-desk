@@ -38,6 +38,9 @@ export const API = {
   deskAccount: '/api/desk-account',
   accountSwitch: '/api/account/switch',
   accountLogout: '/api/account/logout',
+  // The live account's login window, then its id. POST: whether IBKR let the trader in; DELETE: closed. Neither opens the
+  // account.
+  liveLogin: '/api/account/live-login',
   gatewayScreen: '/api/ibkr/screen',
   gatewayScreenPassword: '/api/ibkr/screen/password',
   accountHistory: '/api/account-history',

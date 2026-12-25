@@ -259,6 +259,35 @@ describe('account switch and logout', () => {
     logout.mockResolvedValueOnce({ error: 'No session.' } as never);
     expect((await app.inject({ method: 'POST', url: API.accountLogout })).statusCode).toBe(409);
   });
+
+  it('answers the live account’s login window without ever switching, to a signed-in browser alone', async () => {
+    const id = '1798200000000-0.4821';
+    const url = `${API.liveLogin}/${id}`;
+    expect((await serve().inject({ method: 'POST', url, payload: {} })).statusCode).toBe(400);
+    const switchTo = vi.fn();
+    const giveUpLive = vi.fn();
+    const askLive = vi.fn<() => Promise<object>>(async () => ({ error: 'Live account not connected.', needsLogin: true }));
+    const accountSwitch = { switchTo, askLive, giveUpLive, state: () => ({ switching: null, failure: null }) } as unknown as ServeOptions['accountSwitch'];
+    const app = serve({ accountSwitch });
+    const waiting = await app.inject({ method: 'POST', url, payload: {} });
+    expect(askLive).toHaveBeenLastCalledWith(id);
+    expect([waiting.statusCode, waiting.json()]).toEqual([409, { error: 'Live account not connected.', needsLogin: true }]);
+    askLive.mockResolvedValue({ ready: true });
+    const ready = await app.inject({ method: 'POST', url, payload: { mode: 'live', confirmLive: true } });
+    expect([ready.statusCode, ready.json()]).toEqual([200, { ready: true }]);
+    expect((await app.inject({ method: 'DELETE', url })).statusCode).toBe(204);
+    // Its window named, by its page's id alone.
+    for (const method of ['POST', 'DELETE'] as const) expect((await app.inject({ method, url: `${API.liveLogin}/${encodeURIComponent('not an id')}`, payload: {} })).statusCode).toBe(400);
+    expect(giveUpLive.mock.calls).toEqual([[id]]);
+    expect(askLive).toHaveBeenCalledTimes(2);
+    expect(switchTo).not.toHaveBeenCalled();
+
+    const path = join(tempDir('auth-'), 'desk-auth.json');
+    setDeskPassword(path, 'a password');
+    const guarded = serve({ accountSwitch, auth: createDeskAuth(path, Date.now) });
+    for (const method of ['POST', 'DELETE'] as const) expect((await guarded.inject({ method, url })).statusCode).toBe(401);
+    expect(giveUpLive).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('the page and the errors', () => {
