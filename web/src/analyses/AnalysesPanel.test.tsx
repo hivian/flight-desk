@@ -153,7 +153,7 @@ describe('AnalysesPanel', () => {
     const onHide = vi.fn();
     const onShowWaiting = vi.fn();
     const panel = (shown: boolean, waiting: number, analysis: ChartAnalysis = done) => (
-      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[analysis]} error={null} asking={false} onAsk={() => undefined} onChart={() => shown} waiting={waiting} onShowWaiting={onShowWaiting} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={onShow} onHide={onHide} />
+      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[analysis]} error={null} asking={false} onAsk={() => undefined} onChart={() => shown && 'whole'} waiting={waiting} onShowWaiting={onShowWaiting} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={onShow} onHide={onHide} />
     );
     const { rerender } = render(panel(true, 0));
     expect(screen.queryByRole('button', { name: 'Show on the chart' })).toBeNull();
@@ -168,6 +168,50 @@ describe('AnalysesPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show on the chart' }));
     expect(onShowWaiting).toHaveBeenCalled();
     expect(onShow).not.toHaveBeenCalled();
+  });
+
+  // 25 Dec. 2026: a phone had no way to take them off, nor a desk whose unit of time had changed since.
+  it.each([
+    ['desk', 'whole', ['Hide from the chart']],
+    ['desk', 'drawings', ['Show on the chart', 'Hide from the chart']],
+    ['desk', false, ['Show on the chart']],
+    ['phone', 'whole', ['Show on the chart', 'Hide from the chart']],
+    ['phone', 'drawings', ['Show on the chart', 'Hide from the chart']],
+    ['phone', false, ['Show on the chart']],
+  ] as const)('always offers to take off the drawings that are on the chart (%s, %s)', (device, onChart, names) => {
+    if (device === 'phone') vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    try {
+      const onHide = vi.fn();
+      const panel = (analysis: ChartAnalysis) => (
+        <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[analysis]} error={null} asking={false} onAsk={() => undefined} onChart={() => onChart} waiting={0} onShowWaiting={() => undefined} onHide={onHide} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />
+      );
+      const { rerender } = render(panel(done));
+      expect(screen.getAllByRole('button', { name: /the chart$/ }).map((b) => b.textContent)).toEqual(names);
+      for (const hide of screen.queryAllByRole('button', { name: 'Hide from the chart' })) fireEvent.click(hide);
+      expect(onHide).toHaveBeenCalledTimes(onChart ? 1 : 0);
+      // Nothing drawn, nothing to take off.
+      rerender(panel({ ...done, drawingIds: [] }));
+      expect(screen.queryByRole('button', { name: 'Hide from the chart' })).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // Its focus gone with it, Escape no longer reached the window.
+  it.each([
+    [false, 'Show on the chart', 'whole', 'Hide from the chart'],
+    ['whole', 'Hide from the chart', false, 'Show on the chart'],
+    ['drawings', 'Hide from the chart', false, 'Show on the chart'],
+  ] as const)('keeps the focus on the analysis once it is shown or hidden (%s, %s)', (before, pressed, after, left) => {
+    const panel = (onChart: 'whole' | 'drawings' | false) => (
+      <AnalysesPanel hidden={false} symbol="SPCX" period="1D" shownIndicators={0} list={[done]} error={null} asking={false} onAsk={() => undefined} onChart={() => onChart} waiting={0} onShowWaiting={() => undefined} onHide={() => undefined} onClear={() => undefined} onRemove={() => undefined} onPlan={() => undefined} onShow={() => undefined} />
+    );
+    const { rerender } = render(panel(before));
+    const button = screen.getByRole('button', { name: pressed });
+    button.focus();
+    fireEvent.click(button);
+    rerender(panel(after));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: left }));
   });
 
   it('shows a request given up as a failure, with its reason', () => {

@@ -397,6 +397,119 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     }
   });
 
+  // 25 Dec. 2026: the page forgot, at each reload and each change of symbol, the analysis shown or hidden.
+  it('keeps an analysis shown or hidden on its symbol: after a reload, after another symbol, and on the phone', async () => {
+    const draws = (on: boolean) => fetch(`${url}${API.prefs}/hermes`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draws: on }) });
+    await draws(false);
+    await open();
+    const symbol = await shownSymbol();
+    // One line in sight on each unit of time: the generated prices are not the same from one to the other.
+    const drawn = await Promise.all(
+      ['15m', '1h'].map(async (period) => {
+        const bars = (await (await fetch(`${url}/api/bars?symbol=${symbol}&period=${period}`)).json()) as { time: number; low: number }[];
+        return { id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine' as const, points: [{ timestamp: bars.at(-1)!.time, value: Math.min(...bars.slice(-30).map((b) => b.low)) * 0.998 }], text: null };
+      }),
+    );
+    for (const line of drawn) createDrawingStore(db).save(line, Date.now());
+    const analyses = createAnalysisStore(db);
+    const asked = analyses.create({ symbol, period: '15m', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, Date.now());
+    analyses.record(asked.id, { answer: 'Bias: up.', bias: 'haussier', chosenIndicators: [], drawingIds: drawn.map((line) => line.id), plan: null }, Date.now());
+    const lit = async () => {
+      const [prices] = await panes();
+      return (await rowOf(prices!, 'series-4', prices!.left + 60)) !== null;
+    };
+    // What the chart shows once it has settled, the choice gone to the engine meanwhile.
+    const settled = async () => {
+      await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+      await page.waitForTimeout(SETTLE_MS);
+      return lit();
+    };
+    const reloaded = async () => {
+      await page.reload();
+      return settled();
+    };
+    const press = async (name: 'Show on the chart' | 'Hide from the chart') => {
+      await page.getByTitle(/^Ask Hermes|Hermes answered/).first().click();
+      await page.getByRole('button', { name }).click();
+      await page.getByRole('button', { name: name === 'Show on the chart' ? 'Hide from the chart' : 'Show on the chart' }).waitFor();
+      await page.getByTitle(/^Ask Hermes|Hermes answered/).first().click();
+    };
+
+    expect(await reloaded()).toBe(false);
+    await press('Show on the chart');
+    expect(await settled()).toBe(true);
+    expect(await reloaded()).toBe(true);
+    await pickStock(symbol === 'NVDA' ? 'MSFT' : 'NVDA');
+    expect(await settled()).toBe(false);
+    await pickStock(symbol);
+    expect(await settled()).toBe(true);
+
+    const desktop = page;
+    const context = await browser.newContext({ ...devices['iPhone 14'], ...TRADER_BROWSER });
+    await mantraRead(context);
+    page = await context.newPage();
+    page.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await page.goto(url);
+    await page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name: /^Chart/ }).click();
+    expect(await settled()).toBe(true);
+    // Taken off from the phone, it is off the desk's chart too.
+    const tab = (name: RegExp) => page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name });
+    const hermes = page.getByRole('region', { name: 'Hermes' });
+    await tab(/^Hermes/).click();
+    await hermes.getByRole('button', { name: 'Show on the chart' }).waitFor();
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 664 });
+      expect((await hermes.getByRole('button', { name: 'Hide from the chart' }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, `analysis-buttons-${width}.png`) });
+    }
+    await hermes.getByRole('button', { name: 'Hide from the chart' }).click();
+    await hermes.getByRole('button', { name: 'Hide from the chart' }).waitFor({ state: 'detached' });
+    await tab(/^Chart/).click();
+    expect(await settled()).toBe(false);
+    await context.close();
+    page = desktop;
+    expect(await reloaded()).toBe(false);
+
+    // On another unit of time its drawings are still there: they can be taken off without going back to its own.
+    await press('Show on the chart');
+    await page.getByRole('radiogroup', { name: 'Timeframe' }).getByRole('radio', { name: '1 hour' }).click();
+    expect(await settled()).toBe(true);
+    await page.getByTitle(/^Ask Hermes|Hermes answered/).first().click();
+    await page.getByRole('button', { name: 'Show on the chart' }).waitFor();
+    await page.waitForTimeout(SETTLE_MS);
+    if (process.env.E2E_SHOTS) await page.screenshot({ path: join(process.env.E2E_SHOTS, 'analysis-buttons-desk.png') });
+    await page.getByRole('button', { name: 'Hide from the chart' }).click();
+    await page.getByRole('button', { name: 'Hide from the chart' }).waitFor({ state: 'detached' });
+    await page.getByTitle(/^Ask Hermes|Hermes answered/).first().click();
+    expect(await settled()).toBe(false);
+
+    // Hidden, it stays so, even when his drawings land by themselves; opened from its notification, it is back, for good.
+    await draws(true);
+    expect(await reloaded()).toBe(false);
+    await page.goto(`${url}/?open=${encodeURIComponent(JSON.stringify({ page: 'hermes', analysis: { id: asked.id, symbol, period: '15m' } }))}`);
+    expect(await settled()).toBe(true);
+    await page.goto(url);
+    expect(await settled()).toBe(true);
+  });
+
+  it('leaves the choice kept for a stock as it is when an old notification was opened before the desk followed it', async () => {
+    await fetch(`${url}/api/watchlists`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Main list' }) });
+    await open();
+    const symbol = 'KO';
+    expect(((await (await fetch(`${url}${API.instruments}`)).json()) as { symbol: string }[]).map((i) => i.symbol)).not.toContain(symbol);
+    const analyses = createAnalysisStore(db);
+    const asked = analyses.create({ symbol, period: '15m', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, Date.now());
+    analyses.record(asked.id, { answer: 'Bias: up.', bias: 'haussier', chosenIndicators: [], drawingIds: ['its-line'], plan: null }, Date.now());
+    const hidden = { [symbol]: { id: null, at: Date.now() } };
+    await fetch(`${url}${API.prefs}/analyses-shown`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(hidden) });
+    await page.goto(`${url}/?open=${encodeURIComponent(JSON.stringify({ page: 'hermes', analysis: { id: asked.id, symbol, period: '15m' } }))}`);
+    await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+    await pickStock(symbol);
+    await page.getByText('Bias: up.').first().waitFor();
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await (await fetch(`${url}${API.prefs}/analyses-shown`)).json()).toEqual(hidden);
+  });
+
   it("takes the trade tool its box drew off the chart once the ticket closes unsent; keeps one posed first, and a sent order's lines", async () => {
     await open();
     const posed = page.getByRole('button', { name: 'Remove the long position' });

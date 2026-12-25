@@ -2,28 +2,63 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { AnalysisRequest, ChartAnalysis } from '../../../shared/schemas.ts';
 import { deleteJson, errorText, getJson, listen, postJson } from '../api.ts';
+import { ENGINE_RETRY_MS } from '../use-engine.ts';
 import { PAGE_ID } from '../voice/use-voice.ts';
 
-// Hermes' analyses of the stock on screen: asked from the page, answered later through the engine's stream.
-export function useChartAnalyses(symbol: string | null, onAnswered: (analysis: ChartAnalysis) => void) {
+// The analyses of a stock, asked for again until the engine answers; what it returns stops it.
+function readAnalyses(symbol: string, onRead: (kept: ChartAnalysis[]) => void, onFailed: (failure: unknown) => void = () => {}) {
+  let current = true;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const ask = () =>
+    void getJson<ChartAnalysis[]>(`${API.analyses}?symbol=${encodeURIComponent(symbol)}`).then(
+      (kept) => current && onRead(kept),
+      (failure: unknown) => {
+        if (!current) return;
+        onFailed(failure);
+        retry = setTimeout(ask, ENGINE_RETRY_MS);
+      },
+    );
+  ask();
+  return () => {
+    current = false;
+    clearTimeout(retry);
+  };
+}
+
+// Hermes' analyses of the stock on screen: asked from the page, answered later through the engine's stream. `wanted`: the
+// one to show; picked on another device or opened from a notification, it may have been answered while this page slept,
+// and `onSought` tells whether the engine has it, or it was deleted.
+export function useChartAnalyses(symbol: string | null, onAnswered: (analysis: ChartAnalysis) => void, wanted: string | null = null, onSought: (found: boolean) => void = () => {}) {
   const [list, setList] = useState<ChartAnalysis[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const answered = useEffectEvent(onAnswered);
+  const sought = useEffectEvent(onSought);
 
   useEffect(() => {
     if (!symbol) return;
-    let current = true;
     setList(null);
     setError(null);
-    getJson<ChartAnalysis[]>(`${API.analyses}?symbol=${encodeURIComponent(symbol)}`).then(
-      (found) => current && setList(found),
-      (failure: unknown) => current && setError(errorText(failure)),
+    return readAnalyses(
+      symbol,
+      (kept) => {
+        setList(kept);
+        setError(null);
+      },
+      (failure) => setError(errorText(failure)),
     );
-    return () => {
-      current = false;
-    };
   }, [symbol]);
+
+  const answers = (kept: ChartAnalysis[]) => kept.some((a) => a.id === wanted && a.status !== 'pending');
+  const missing = wanted !== null && list !== null && !answers(list);
+  useEffect(() => {
+    if (!symbol || !missing) return;
+    return readAnalyses(symbol, (kept) => {
+      if (answers(kept)) setList(kept);
+      sought(answers(kept));
+    });
+    // The list changed meanwhile (a question sent, an analysis deleted): read again, not to undo it.
+  }, [symbol, wanted, missing, list]);
 
   // An answer the page did not ask for itself (asked by voice) joins the list when it is of the stock on screen.
   const received = useEffectEvent((analysis: ChartAnalysis) => {
