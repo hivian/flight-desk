@@ -9,12 +9,13 @@ import { setThemeChoice } from '../theme.ts';
 import { NoAccount, OnboardingSteps, SetupScreen } from './Onboarding.tsx';
 
 type Call = { url: string; method: string; body: unknown };
-// The engine as the page sees it: an answer per method and path, every call kept.
+// The engine as the page sees it: an answer per method and path (a login window's id left out), every call kept.
 function engine(answers: Record<string, (body: unknown) => Response>) {
   const calls: Call[] = [];
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string, init?: RequestInit) => {
+    vi.fn(async (asked: string, init?: RequestInit) => {
+      const url = asked.startsWith(`${API.liveLogin}/`) ? API.liveLogin : asked;
       const method = init?.method ?? 'GET';
       const body = init?.body ? JSON.parse(init.body as string) : undefined;
       calls.push({ url, method, body });
@@ -255,7 +256,14 @@ describe('the desk with no account open', () => {
   it('opens the live account from its card, through IB Gateway’s login window', async () => {
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
     let loggedIn = false;
-    const calls = engine({ ...shut, [`PUT ${API.prefs}/onboarding`]: noContent, [`POST ${API.accountSwitch}`]: () => (loggedIn ? json({ switching: 'live' }, 202) : json({ error: 'Live account not connected.', needsLogin: true }, 409)) });
+    const needsLogin = () => json({ error: 'Live account not connected.', needsLogin: true }, 409);
+    const calls = engine({
+      ...shut,
+      [`PUT ${API.prefs}/onboarding`]: noContent,
+      [`POST ${API.accountSwitch}`]: () => (loggedIn ? json({ switching: 'live' }, 202) : needsLogin()),
+      [`POST ${API.liveLogin}`]: () => (loggedIn ? json({ ready: true }) : needsLogin()),
+      [`DELETE ${API.liveLogin}`]: noContent,
+    });
     render(<NoAccount failure={null} />);
     await settle();
     vi.useFakeTimers();
@@ -264,10 +272,23 @@ describe('the desk with no account open', () => {
     expect(calls.some((call) => call.url === API.accountSwitch)).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Open the live account' }));
     await act(() => vi.advanceTimersByTimeAsync(100));
-    expect(screen.getByRole('heading', { name: 'Live account login', hidden: true })).toBeTruthy();
+    const window = () => screen.queryByRole('heading', { name: 'Live account login', hidden: true });
+    expect(window()).toBeTruthy();
+    // Closed as IBKR lets the trader in: nothing opens, and the step is still there to pick from.
+    loggedIn = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }));
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(window()).toBeNull();
+    expect(calls.filter((call) => call.url === API.liveLogin).map((call) => call.method)).toEqual(['DELETE']);
+    expect(calls.filter((call) => call.url === API.accountSwitch)).toHaveLength(1);
+    loggedIn = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Open the live account' }));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(window()).toBeTruthy();
     loggedIn = true;
     await act(() => vi.advanceTimersByTimeAsync(3_500));
-    expect(calls.filter((call) => call.url === API.accountSwitch).map((call) => call.body)).toEqual([{ mode: 'live', confirmLive: true }, { mode: 'live', confirmLive: true }]);
+    expect(calls.filter((call) => call.url === API.accountSwitch).map((call) => call.body)).toEqual(Array(3).fill({ mode: 'live', confirmLive: true }));
+    expect(window()).toBeNull();
     // Open: the steps go on from the limits.
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(calls.findLast((call) => call.url === `${API.prefs}/onboarding`)?.body).toEqual({ step: 'limits' });

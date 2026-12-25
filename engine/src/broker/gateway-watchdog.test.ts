@@ -41,6 +41,28 @@ describe('the live gateway watchdog', () => {
     expect(atLoginWindow([window, loggedIn, STUCK].join('\n'))).toBe(false);
     expect(atLoginWindow([window, loggedIn, window].join('\n'))).toBe(true);
     expect(atLoginWindow('')).toBe(false);
+    // A login under way (25 Dec. 2026): sent to IBKR, waiting for IBKR Mobile, approved, IB Gateway starting. Closed in
+    // any of these, the session would open all the same.
+    const login = [
+      '2026-12-25 12:56:11:306 IBC: detected frame entitled: Authenticating...; event=Opened',
+      '2026-12-25 12:56:11:335 IBC: detected dialog entitled: Second Factor Authentication; event=Opened',
+      '2026-12-25 12:56:16:506 IBC: detected dialog entitled: Second Factor Authentication; event=Closed',
+      '2026-12-25 12:56:22:387 IBC: detected frame entitled: Starting application...; event=Closed',
+    ];
+    for (let seen = 1; seen <= login.length; seen++) expect(atLoginWindow([window, ...login.slice(0, seen)].join('\n'))).toBe(false);
+    expect(atLoginWindow([window, login[1]].join('\n'))).toBe(false);
+    expect(atLoginWindow([window, ...login, window].join('\n'))).toBe(true);
+    // Refused, or IBKR out of reach: the same window stays up, nobody logged in; sent again, it is under way again.
+    const sent = [window, login[0]!];
+    for (const title of ['Login failed', 'Gateway']) {
+      const refused = [...sent, `2026-12-25 12:56:13:000 IBC: detected dialog entitled: ${title}; event=Opened`];
+      expect(atLoginWindow(refused.join('\n'))).toBe(true);
+      expect(atLoginWindow([...refused, login[0]].join('\n'))).toBe(false);
+    }
+    // Held by the user's session elsewhere: they may still take it over from there.
+    expect(atLoginWindow([...sent, '2026-12-25 12:56:13:000 IBC: detected dialog entitled: Existing session detected; event=Opened'].join('\n'))).toBe(false);
+    // Once logged in, the same messages say other things.
+    expect(atLoginWindow([window, ...login, loggedIn, '2026-12-25 13:00:00:000 IBC: detected dialog entitled: Gateway; event=Opened'].join('\n'))).toBe(false);
   });
 
   it('reads IBKR’s last answer to a login, a gateway started again having none yet', () => {

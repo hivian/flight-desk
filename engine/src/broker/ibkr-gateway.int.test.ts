@@ -243,7 +243,7 @@ const laterBy = (ms: number) => {
   if (!vi.isFakeTimers()) vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
   vi.setSystemTime(Date.now() + ms);
 };
-const open = async (ib = new FakeIb(), options: { failFast?: boolean } = {}) => {
+const open = async (ib = new FakeIb(), options: { failFast?: boolean; signal?: AbortSignal } = {}) => {
   const gateway = await IbkrGateway.connect({
     host: '127.0.0.1',
     port: 4002,
@@ -320,6 +320,23 @@ describe('IBKR gateway', () => {
     const [fill] = await gateway.executions();
     expect(fill).toMatchObject({ symbol: 'VOD.GBP', currency: 'GBX', qty: 1000, price: 120 });
     expect(fill!.qty * fill!.price * fill!.fxToBase).toBeCloseTo(1392);
+  });
+
+  it('drops a connection given up at once, its stocks still unanswered, its client id free for the next', async () => {
+    const ib = new FakeIb();
+    // IBKR restarting: the details asked never come.
+    const details = vi.spyOn(ib, 'getContractDetails').mockReturnValue(new Promise(() => undefined));
+    const given = new AbortController();
+    const opening = open(ib, { signal: given.signal });
+    await vi.waitFor(() => expect(details).toHaveBeenCalled());
+    expect(ib.disconnected).toBe(false);
+    given.abort(new Error('Login given up.'));
+    expect(ib.disconnected).toBe(true);
+    await expect(opening).rejects.toThrow('given up');
+    // Given up before it began: IBKR is never asked.
+    const never = new FakeIb();
+    await expect(open(never, { signal: given.signal })).rejects.toThrow('given up');
+    expect(never.clientId).toBe(0);
   });
 
   it('refuses a session managing several accounts or none, and a gateway nobody is logged into', async () => {

@@ -397,7 +397,7 @@ const inUnit = (value: number, currency: string) => (currency === 'GBX' ? value 
 // final; one that logs itself in (paper) may still be starting, and the connection is tried again until the timeout.
 // api: the IB API itself, given by the tests (a fake that answers as IB Gateway does); a real connection otherwise.
 // quoted: the stocks given a live quote from the start (`quoteOnly`); every one followed when not given.
-type ConnectOptions = { host: string; port: number; clientId: number; watchlist: readonly WatchItem[]; quoted?: ReadonlySet<string>; failFast?: boolean; api?: IBApiNext };
+type ConnectOptions = { host: string; port: number; clientId: number; watchlist: readonly WatchItem[]; quoted?: ReadonlySet<string>; failFast?: boolean; signal?: AbortSignal; api?: IBApiNext };
 
 export class IbkrGateway implements BrokerGateway {
   #ib: IBApiNext;
@@ -461,8 +461,22 @@ export class IbkrGateway implements BrokerGateway {
     };
   }
 
-  static async connect({ host, port, clientId, watchlist, quoted, failFast = false, api }: ConnectOptions): Promise<IbkrGateway> {
-    const ib = api ?? new IBApiNext({ host, port, reconnectInterval: RECONNECT_MS });
+  // Given up (`signal`), the connection closes at once, its client id free for the next one: the stocks it still asks for
+  // would hold it for minutes.
+  static async connect(options: ConnectOptions): Promise<IbkrGateway> {
+    const { host, port, signal } = options;
+    signal?.throwIfAborted();
+    const ib = options.api ?? new IBApiNext({ host, port, reconnectInterval: RECONNECT_MS });
+    const givenUp = new Promise<never>((_, reject) =>
+      signal?.addEventListener('abort', () => {
+        ib.disconnect();
+        reject(signal.reason);
+      }),
+    );
+    return Promise.race([IbkrGateway.#open(ib, options), givenUp]);
+  }
+
+  static async #open(ib: IBApiNext, { host, port, clientId, watchlist, quoted, failFast = false, signal }: ConnectOptions): Promise<IbkrGateway> {
     ib.connect(clientId);
     let attempted = false;
     const settled = ib.connectionState.pipe(
@@ -490,10 +504,12 @@ export class IbkrGateway implements BrokerGateway {
       // TRACKED_AT_ONCE at a time: each one waits up to QUOTE_PROBE_MS for a live quote, which never comes while IBKR
       // refuses the data.
       // ponytail: a stock IBKR no longer knows is left out silently; it drops from the list the trader sees.
-      const found = await inTurn(watchlist, TRACKED_AT_ONCE, (item) => within(track(ib, contractOf(item)), FOLLOW_TIMEOUT_MS).catch(() => null));
+      const found = await inTurn(watchlist, TRACKED_AT_ONCE, async (item) => (signal?.aborted ? null : within(track(ib, contractOf(item)), FOLLOW_TIMEOUT_MS).catch(() => null)));
+      signal?.throwIfAborted();
       const tracked = found.filter((t) => t !== null);
       gateway = new IbkrGateway(ib, accountId, clientId, tracked, quoted ?? null);
       await gateway.#followAccount();
+      signal?.throwIfAborted();
       for (const t of tracked) gateway.#followQuote(t);
       return gateway;
     } catch (failure) {

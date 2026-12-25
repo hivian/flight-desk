@@ -9,17 +9,25 @@ vi.mock('./GatewayScreen.tsx', () => ({ GatewayScreen: ({ aside }: { aside: Reac
 
 // An answer read at once: a real Response reads its body outside the fake clock.
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, url: '', json: async () => body }) as unknown as Response;
-type Posted = { url: string; body: { mode?: string; confirmLive?: boolean } };
-// The engine: what it answers to each switch asked, and the session it tells meanwhile.
+type Posted = { url: string; window?: string; body: { mode?: string; confirmLive?: boolean } };
+// A login window's address, its id apart.
+const parted = (url: string) => (url.startsWith(`${API.liveLogin}/`) ? { url: API.liveLogin, window: url.slice(API.liveLogin.length + 1) } : { url });
+// The engine: what it answers to each switch asked and to the login window (its closing told by a DELETE, `gone`), and the
+// session it tells meanwhile.
 function engine(onPost: (posted: Posted) => Response | Promise<Response>, session: () => unknown = () => ({ mode: 'paper', switching: null })) {
   const posts: Posted[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init?: RequestInit) => {
       if (init?.method === 'POST') {
-        const posted = { url, body: JSON.parse(init.body as string) };
+        const posted = { ...parted(url), body: JSON.parse(init.body as string) };
         posts.push(posted);
         return onPost(posted);
+      }
+      if (init?.method === 'DELETE') {
+        const { url: closed, window } = parted(url);
+        posts.push({ url: `gone ${closed}`, window, body: {} });
+        return json(undefined, 204);
       }
       if (url === API.dataSettings) return json({ news: { configured: true, state: 'live', problem: null }, fundamentals: { configured: false } });
       const told = session();
@@ -75,9 +83,13 @@ describe('opening another account', () => {
     expect(badge()).toBe('Paper account');
   });
 
-  it('brings up the login window when IBKR asks for it, and goes through once the trader is in', async () => {
-    let loggedIn = false;
-    const posts = engine(() => (loggedIn ? json({ switching: 'live' }) : NEEDS_LOGIN()), () => ({ mode: 'live', switching: null }));
+  const GONE = `gone ${API.liveLogin}`;
+  const asks = (posts: Posted[]) => posts.filter((posted) => posted.url === API.liveLogin).length;
+  const switches = (posts: Posted[]) => modes(posts.filter((posted) => posted.url === API.accountSwitch));
+
+  it('brings up the login window when IBKR asks for it, and opens the account once the trader is in, the window gone', async () => {
+    let answer = NEEDS_LOGIN;
+    const posts = engine(({ url }) => (url === API.liveLogin ? answer() : asks(posts) ? json({ switching: 'live' }) : NEEDS_LOGIN()), () => ({ mode: 'live', switching: null }));
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
     expect(screen.queryByTestId('gateway')).toBeNull();
@@ -85,50 +97,116 @@ describe('opening another account', () => {
     await settle();
     expect(screen.getByTestId('gateway')).toBeTruthy();
     await settle(3000);
-    expect(reload).not.toHaveBeenCalled();
-    loggedIn = true;
+    expect(screen.queryByRole('status')).toBeNull();
+    // Let in, the account still opening: said in the window, which stays; the desk has not moved.
+    answer = () => json({ ready: false });
     await settle(3000);
+    expect(screen.getByRole('status', { hidden: true }).textContent).toContain('Logged in: switching to live…');
+    expect(badge()).toBe('Paper account');
+    expect(switches(posts)).toHaveLength(1);
+    // What stopped it is said there, and it is asked again.
+    answer = () => json({ error: 'IBKR reports a paper account on the live account’s port.' }, 409);
+    await settle(3000);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByTestId('gateway').textContent).toContain('IBKR reports a paper account');
+    answer = () => json({ ready: true });
+    await settle(3000);
+    expect(screen.queryByTestId('gateway')).toBeNull();
+    expect(badge()).toBe('Switching…');
+    expect(screen.queryByRole('alert')).toBeNull();
     await settle(1000);
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(new Set(modes(posts).map(String))).toEqual(new Set(['live,true']));
+    expect(switches(posts)).toEqual([['live', true], ['live', true]]);
+    // Opened, not given up; asked no more.
+    expect(posts.some((posted) => posted.url === GONE)).toBe(false);
+    const asked = asks(posts);
+    await settle(10_000);
+    expect(asks(posts)).toBe(asked);
   });
 
-  it('goes back to paper when the trader stays there while a try for the real account was going through', async () => {
-    const answers: ((response: Response) => void)[] = [];
-    let busy = 1;
-    const posts = engine(
-      ({ body }) => {
-        if (body.mode === 'paper') return busy-- > 0 ? json({ error: 'A switch is under way.', busy: true }, 409) : json({ switching: 'paper' });
-        // The first asks for the login; the next is held, as IBKR letting the trader in.
-        return posts.length === 1 ? NEEDS_LOGIN() : new Promise<Response>((resolve) => answers.push(resolve));
-      },
-      () => ({ mode: 'paper', switching: 'paper' }),
-    );
-    render(<AccountSwitcher mode="paper" connected />);
-    await settle();
-    pick(/Live account/);
-    await settle();
-    await settle(3000);
-    expect(answers).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
-    expect(screen.queryByTestId('gateway')).toBeNull();
-    answers[0]!(json({ switching: 'live' }));
-    // Refused while the engine still swaps, asked again: the real account is not left open behind the trader's back.
-    await settle(1000);
-    await settle(1000);
-    expect(modes(posts)).toEqual([['live', true], ['live', true], ['paper', false], ['paper', false]]);
-    expect(badge()).toBe('Switching…');
+  // The account the desk is on makes no difference: it never moves.
+  it.each([
+    { from: 'the paper account', mode: 'paper' as const, connected: true, entry: /^Live account/ },
+    { from: 'the Simulation', mode: 'sim' as const, connected: true, entry: /^Live account/ },
+    { from: 'the live account logged out', mode: 'live' as const, connected: false, entry: /^Reconnect the live account/ },
+  ])('opens nothing from $from when the window is closed while IBKR lets the trader in, and tells the engine', async ({ mode, connected, entry }) => {
+    for (const answered of [{ ready: true }, { ready: false }]) {
+      const answers: ((response: Response) => void)[] = [];
+      const posts = engine(({ url }) => (url === API.liveLogin ? new Promise<Response>((resolve) => answers.push(resolve)) : NEEDS_LOGIN()), () => ({ mode, switching: null }));
+      render(<AccountSwitcher mode={mode} connected={connected} />);
+      await settle();
+      const before = badge();
+      pick(entry);
+      await settle();
+      await settle(3000);
+      expect(answers).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('gateway')).toBeNull();
+      answers[0]!(json(answered));
+      await settle(10_000);
+      expect(posts.map((posted) => posted.url)).toEqual([API.accountSwitch, API.liveLogin, GONE]);
+      expect(badge()).toBe(before);
+      expect(reload).not.toHaveBeenCalled();
+      cleanup();
+    }
   });
 
-  it('asks nothing more once the login window is closed with no try under way', async () => {
+  it('asks nothing more once the login window is closed with no try under way, the engine out of reach or not', async () => {
     const posts = engine(NEEDS_LOGIN);
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
     pick(/Live account/);
     await settle();
-    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('fetch failed'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await settle(10_000);
     expect(modes(posts)).toEqual([['live', true]]);
+    expect(badge()).toBe('Paper account');
+  });
+
+  it('names each opening of the login window, the one closed told apart from the next, on a page in plain HTTP too', async () => {
+    // A desk opened by its address on the network: the browser gives no randomUUID there.
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const posts = engine(NEEDS_LOGIN);
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    for (let opening = 0; opening < 2; opening++) {
+      pick(/Live account/);
+      await settle();
+      await settle(6000);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await settle();
+    }
+    const windows = (url: string) => posts.filter((posted) => posted.url === url).map((posted) => posted.window);
+    const [first, second] = windows(GONE);
+    expect(windows(API.liveLogin)).toEqual([first, first, second, second]);
+    expect(first).toBeTruthy();
+    expect(second).not.toBe(first);
+  });
+
+  it('takes what the login window said away with it', async () => {
+    engine(({ url }) => (url === API.liveLogin ? json({ error: 'The previous live session is still closing.' }, 409) : NEEDS_LOGIN()));
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    pick(/Live account/);
+    await settle();
+    await settle(3000);
+    expect(screen.getByTestId('gateway').textContent).toContain('still closing');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await settle();
+    expect(screen.queryByText(/still closing/)).toBeNull();
+    expect(badge()).toBe('Paper account');
+  });
+
+  it('asks for the login again when IBKR closed the session before the account could open', async () => {
+    const posts = engine(({ url }) => (url === API.liveLogin ? json({ ready: true }) : NEEDS_LOGIN()));
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    pick(/Live account/);
+    await settle();
+    await settle(3000);
+    expect(switches(posts)).toHaveLength(2);
+    expect(screen.getByTestId('gateway')).toBeTruthy();
     expect(badge()).toBe('Paper account');
   });
 
