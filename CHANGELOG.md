@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.4](https://github.com/hivian/flight-desk/compare/v0.6.3...v0.6.4) (2026-12-25)
+
+
+### Bug fixes
+
+* **account:** open the live account only when its login window confirms ([#194](https://github.com/hivian/flight-desk/issues/194)) ([43050f2](https://github.com/hivian/flight-desk/commit/43050f2197687e3dc01f056e28aa78aeab084130))
+* **hermes:** keep his answers short in a conversation ([#192](https://github.com/hivian/flight-desk/issues/192)) ([7c8e262](https://github.com/hivian/flight-desk/commit/7c8e262d8178b5ae1debb966c2ae87560b863230))
+* **phone:** keep the live account login inside the screen ([#193](https://github.com/hivian/flight-desk/issues/193)) ([e0b22a0](https://github.com/hivian/flight-desk/commit/e0b22a019aac1f07a6392ffdffa083e88b458ec3))
+* the analysis on the chart stays there, after a reload or another symbol ([#190](https://github.com/hivian/flight-desk/issues/190)) ([6f2e404](https://github.com/hivian/flight-desk/commit/6f2e404b3c09ebf38c30c8a7cb24b51d37a3d910))
+
 ## [0.6.3](https://github.com/hivian/flight-desk/compare/v0.6.2...v0.6.3) (2026-12-24)
 
 
