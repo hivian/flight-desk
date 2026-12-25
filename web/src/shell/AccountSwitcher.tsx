@@ -240,7 +240,7 @@ export function LiveLogin({ opening, error, cancel, onClose, onWaiting, onOpened
       <div className="grid gap-4 border-t-4 border-critical p-5">
         <h2 className="font-bold text-ink">Live account login</h2>
         <GatewayScreen
-          className="h-[min(560px,70vh)]"
+          className="aspect-[5/4] max-h-[min(560px,70vh)]"
           aside={
             <>
               {opening && (

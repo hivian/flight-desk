@@ -170,8 +170,9 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
   }, []);
 
   return (
-    // As wide as the screen: the lines under it wrap there rather than stretch the window.
-    <div className="grid max-w-[760px] gap-3">
+    // As wide as the screen: the lines under it wrap there rather than stretch the window. A set column, or the window's
+    // own 760 px would widen it past a phone.
+    <div className="grid max-w-[760px] grid-cols-1 gap-3">
       <div
         ref={view}
         onKeyDownCapture={(event) => {
@@ -220,15 +221,15 @@ export function GatewayScreen({ className = 'h-[560px]', aside }: { className?: 
             if (password.current) password.current.value = '';
             void send(rfb, loginKeys(user, secret));
           }}
-          className="flex flex-wrap items-end gap-2"
+          className="flex flex-wrap items-end gap-2 max-sm:flex-col max-sm:items-stretch"
         >
           <label className="grid gap-1 text-2xs text-ink-2">
             IBKR username
-            <input ref={username} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="field w-44 px-2 py-1" />
+            <input ref={username} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="field w-44 px-2 py-1 max-sm:w-full" />
           </label>
           <label className="grid gap-1 text-2xs text-ink-2">
             Password
-            <input ref={password} name="password" type="password" autoComplete="current-password" required className="field w-44 px-2 py-1" />
+            <input ref={password} name="password" type="password" autoComplete="current-password" required className="field w-44 px-2 py-1 max-sm:w-full" />
           </label>
           <button type="submit" className="btn btn-primary btn-sm">
             Log in
