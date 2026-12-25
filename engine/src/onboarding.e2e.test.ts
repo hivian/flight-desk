@@ -1,9 +1,10 @@
 /// <reference lib="dom" />
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
+import { chromium, devices, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from 'playwright';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { AccountChoice, LimitConfig } from '../../shared/schemas.ts';
@@ -38,6 +39,8 @@ const CLAUDE = 'sk-ant-api03-theright-key-0001';
 const RIGHT_HOOK = 'https://chat.example.org/right';
 const NO_GATEWAY = 'IB Gateway is not answering.';
 const ENGINE_DOWN = 'The engine is not answering.';
+// IB Gateway's screen, and the window it shows there.
+const GATEWAY = { width: 1024, height: 768, window: { left: 116, top: 78, width: 790, height: 610 } };
 
 // A news feed that connects nowhere: live as soon as made, with nothing in it.
 const quietFeed = () =>
@@ -105,8 +108,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     });
     return app.listen({ host: '127.0.0.1', port: 0 });
   };
-  const open = async (url: string) => {
-    context = await browser.newContext({ viewport: VIEWPORT, ...TRADER_BROWSER });
+  const open = async (url: string, device: BrowserContextOptions = { viewport: VIEWPORT }) => {
+    context = await browser.newContext({ ...device, ...TRADER_BROWSER });
     page = await context.newPage();
     page.setDefaultTimeout(STEP_TIMEOUT_MS);
     await mantraRead(page);
@@ -122,12 +125,38 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   afterEach(async () => {
     await context?.close();
     await app?.close();
+    vnc?.close();
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
+  // IB Gateway's window as its VNC server draws it (RFB 3.8, no password): one grey window on a black desktop. Each
+  // message of the page brings the next answer.
+  let vnc: Server | undefined;
+  const drawGateway = async () => {
+    const bytes = (...numbers: [size: 1 | 2 | 4, value: number][]) => Buffer.concat(numbers.map(([size, value]) => { const each = Buffer.alloc(size); each.writeUIntBE(value, 0, size); return each; }));
+    const { width, height, window } = GATEWAY;
+    const colours = bytes([1, 32], [1, 24], [1, 0], [1, 1], [2, 255], [2, 255], [2, 255], [1, 0], [1, 8], [1, 16], [1, 0], [2, 0]);
+    const answers = [
+      bytes([1, 1], [1, 1]),
+      bytes([4, 0]),
+      Buffer.concat([bytes([2, width], [2, height]), colours, bytes([4, 0])]),
+      // The whole screen in one rectangle (RRE): its background, then the window over it.
+      bytes([2, 0], [2, 1], [2, 0], [2, 0], [2, width], [2, height], [4, 2], [4, 1], [4, 0], [4, 0x80808000], [2, window.left], [2, window.top], [2, window.width], [2, window.height]),
+    ];
+    const server = createServer((socket) => {
+      const left = [...answers];
+      socket.on('error', () => undefined);
+      socket.on('data', () => void (left.length > 0 && socket.write(left.shift()!)));
+      socket.write('RFB 003.008\n');
+    });
+    vnc = server;
+    await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
+    return (server.address() as AddressInfo).port;
+  };
+
   // The desk as Docker Compose runs it (main.ts): its page alone while no account is open, its server closed then started
   // again on the account picked. The desk's own code all along; what lies outside the machine is made up, to fail here.
-  const serveStack = async () => {
+  const serveStack = async (gatewayPort = 9) => {
     dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
     const outside = {
       // The four sources tried before they are kept, by the only credentials they take; cut, none answers.
@@ -161,8 +190,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       stack,
       dataSources: { keys, remakeNews: news.remake, checkAlpaca: (given: typeof ALPACA) => checkAlpacaKeys(given, fetcher), checkEulerpool: (key: string) => checkEulerpoolKey(key, fetcher) },
       checkAnthropic: (key: string) => checkAnthropicKey(key, fetcher),
-      // IB Gateway's window, out of reach here.
-      gatewayScreen: { host: '127.0.0.1', port: 9, passwordFile: stack.vncPasswordFile },
+      // IB Gateway's window, out of reach unless a test draws it.
+      gatewayScreen: { host: '127.0.0.1', port: gatewayPort, passwordFile: stack.vncPasswordFile },
       webhook: { settings: createWebhookSettings(join(dir, 'webhook.json')), notifier: (address: string) => webhookNotifier(address, fetcher) },
       accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
       allowedHosts: new Set(['127.0.0.1']),
@@ -627,6 +656,83 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await shot('live-03-ready');
     await ready.getByRole('button', { name: 'Open the desk' }).click();
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+  });
+
+  it('shows the whole live login on a phone, from the setup and from the desk, and leaves it as it was on a computer', async () => {
+    const { url, outside } = await serveStack(await drawGateway());
+    const size = { width: 390, height: 844 };
+    await open(url, { ...devices['iPhone 14'], viewport: size });
+    const sheet = page.getByRole('dialog', { name: 'Live account login' });
+    // The username, the password and "Log in", at one same moment: the sheet slides as it opens.
+    const form = async () => {
+      const [user, secret, button] = await sheet.locator('form :is(input, button)').evaluateAll((all) => all.map((each) => { const { x, y, width, bottom } = each.getBoundingClientRect(); return { x, y, width, bottom }; }));
+      return { user: user!, secret: secret!, button: button! };
+    };
+    // IB Gateway's window whole in its frame, enlarged and centred there: the page does it every second. Before that,
+    // the gateway's whole screen is shown, small, or the window as the last width framed it.
+    const framed = () =>
+      sheet.locator('canvas').evaluate((canvas, { width, window }) => {
+        const [drawn, frame] = [canvas.getBoundingClientRect(), canvas.closest('.overflow-hidden')!.getBoundingClientRect()];
+        const zoom = drawn.width / width;
+        const [left, top] = [drawn.left + window.left * zoom - frame.left, drawn.top + window.top * zoom - frame.top];
+        const [right, bottom] = [frame.width - left - window.width * zoom, frame.height - top - window.height * zoom];
+        const nearest = Math.min(left, top, right, bottom);
+        return nearest > 0 && nearest < 20 && Math.abs(left - right) < 3 && Math.abs(top - bottom) < 3;
+      }, GATEWAY);
+    const fitsPhone = async (name: string) => {
+      await sheet.getByRole('button', { name: 'Log in' }).waitFor();
+      for (const width of [360, 390, 430]) {
+        await page.setViewportSize({ ...size, width });
+        expect(await sheet.evaluate((each) => each.scrollWidth - each.clientWidth), `${name}, ${width} px`).toBe(0);
+        await expect.poll(framed, { message: `${name}, ${width} px`, timeout: STEP_TIMEOUT_MS }).toBe(true);
+        // One under the other, each as wide as the sheet's content.
+        const { user, secret, button } = await form();
+        for (const each of [user, secret, button]) expect([each.x, each.width]).toEqual([20, width - 40]);
+        expect(secret.y).toBeGreaterThan(user.bottom);
+        expect(button.y).toBeGreaterThan(secret.bottom);
+        await shot(`login-${name}-${width}`);
+      }
+    };
+
+    await step('Welcome').getByRole('button', { name: 'Get started' }).click();
+    const account = step('Your account');
+    await account.getByLabel('First name').fill('Ada');
+    await account.getByLabel(/^Password/).fill('a password');
+    await account.getByLabel('Confirm the password').fill('a password');
+    await account.getByRole('button', { name: 'Create my account' }).click();
+    const broker = step('Your broker');
+    await broker.getByRole('radio', { name: /^Live account/ }).click();
+    await broker.getByRole('button', { name: 'Open the live account' }).click();
+    await fitsPhone('setup');
+    outside.liveLoggedIn = true;
+    await step('Your risk limits').getByRole('button', { name: 'Continue' }).click();
+    await step('Data, Hermes and alerts').getByRole('button', { name: 'Continue' }).click();
+    await step('All set, Ada.').getByRole('button', { name: 'Open the desk' }).click();
+
+    // From the desk: on paper, then the live account asked again.
+    outside.ibkr = async () => undefined;
+    outside.liveLoggedIn = false;
+    const pick = async (name: RegExp) => {
+      await page.getByRole('button', { name: 'Switch account' }).click();
+      await page.getByRole('menuitemradio', { name }).click();
+    };
+    await pick(/^Paper account/);
+    await page.getByRole('button', { name: 'Switch account' }).getByText('Paper').waitFor();
+    await pick(/^Live account/);
+    await fitsPhone('desk');
+
+    // On a computer, its window narrow too: the same frame, and the login on one row.
+    for (const width of [1000, VIEWPORT.width]) {
+      await page.setViewportSize({ ...VIEWPORT, width });
+      await expect.poll(framed, { message: `computer, ${width} px`, timeout: STEP_TIMEOUT_MS }).toBe(true);
+      const frame = sheet.locator('div.overflow-hidden').filter({ has: page.locator('canvas') });
+      expect(await frame.evaluate((each) => [(each as HTMLElement).offsetWidth, (each as HTMLElement).offsetHeight])).toEqual([760, 560]);
+      const { user, secret, button } = await form();
+      expect([user.width, secret.width]).toEqual([176, 176]);
+      expect(secret.bottom).toBeCloseTo(user.bottom);
+      expect(button.bottom).toBeCloseTo(user.bottom);
+      await shot(`login-computer-${width}`);
+    }
   });
 
   it('on a desk whose account was made at the terminal, with none open, says why and offers the same choice', async () => {
