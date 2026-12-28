@@ -632,6 +632,72 @@ describe('the opens drawn', () => {
     vi.unstubAllGlobals();
   });
 
+  describe('of a stock listed during the year', () => {
+    // Listed on 1 July 2025, its first bar at 100. The engine's daily bars, and its answer for the ones before them.
+    const listed = bars(63);
+    const engine = (older: () => Response | Promise<Response>) => {
+      const fetch = vi.fn(async (url: unknown) => (String(url).includes('&to=') ? older() : new Response(JSON.stringify(listed.map(({ timestamp, ...b }) => ({ time: timestamp, ...b }))))));
+      vi.stubGlobal('fetch', fetch);
+      return () => fetch.mock.calls.map(([url]) => String(url)).filter((url) => url.includes('&to='));
+    };
+    const lastOf = async (symbol: string, period: string, data = listed) => (await calc('DWMYO', data, { extendData: extend({ symbol, period }) })).result.at(-1) as Record<string, number>;
+    const hours = bars(5, 3_600_000).map((b) => ({ ...b, timestamp: b.timestamp + 62 * DAY, open: 999 }));
+    const none = () => new Response('[]');
+    beforeEach(() => vi.stubGlobal('window', { navigator: { userAgent: 'node' }, dispatchEvent: () => true }));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each(['1D', '1h'])('draws its year from its first day, the broker holding nothing older (%s)', async (period) => {
+      const asked = engine(none);
+      const data = period === '1D' ? listed : hours;
+      const indicator = await calc('DWMYO', data, { extendData: extend({ symbol: `NEW${period}`, period }) });
+      expect(indicator.result.at(-1)).toMatchObject({ year: 100 });
+      const labels = draw('DWMYO', indicator, data).named('fillText').map((c) => c[1]);
+      expect(labels).toContain('YO');
+      expect(labels).not.toContain('PYO');
+      // Asked once, before its first daily bar.
+      await lastOf(`NEW${period}`, period, data);
+      expect(asked()).toEqual([expect.stringContaining(`symbol=NEW${period}&period=1D&to=${START}`)]);
+    });
+
+    it('leaves the year out when the broker holds older bars, fails to say, or has no older page to give', async () => {
+      engine(() => new Response(JSON.stringify([{ time: START - DAY, open: 1, high: 1, low: 1, close: 1, volume: 1 }])));
+      expect((await lastOf('OLDER', '1D')).year).toBeUndefined();
+      engine(() => new Response(JSON.stringify({ error: 'IBKR does not answer' }), { status: 503 }));
+      expect((await lastOf('FAILED', '1D')).year).toBeUndefined();
+      // A continuous future's history is one page: nothing before it proves nothing.
+      const asked = engine(none);
+      expect((await lastOf('NQ1!', '1D')).year).toBeUndefined();
+      expect((await lastOf('BTC.USD', '1D')).year).toBeUndefined();
+      expect(asked()).toEqual([]);
+    });
+
+    it('holds the chart three seconds at most for a late answer, and draws the year once it has come', async () => {
+      vi.useFakeTimers();
+      try {
+        const late = Promise.withResolvers<Response>();
+        const asked = engine(() => late.promise);
+        const first = lastOf('LATE', '1D');
+        await vi.advanceTimersByTimeAsync(3_000);
+        expect((await first).year).toBeUndefined();
+        // Not waited for again.
+        expect((await lastOf('LATE', '1D')).year).toBeUndefined();
+        late.resolve(none());
+        await vi.advanceTimersByTimeAsync(0);
+        expect((await lastOf('LATE', '1D')).year).toBe(100);
+        expect(asked()).toHaveLength(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('asks the broker nothing more for a stock listed long before', async () => {
+      const asked = engine(none);
+      const long = bars(800).map((b) => ({ ...b, timestamp: b.timestamp - 737 * DAY }));
+      expect(await lastOf('LONG', '1D', long)).toMatchObject({ year: expect.any(Number), pyear: expect.any(Number) });
+      expect(asked()).toEqual([]);
+    });
+  });
+
   it('leaves out an open switched off, and draws one in the trader’s colour, width and dash', async () => {
     const indicator = await calc('DWMYO', data);
     const styles = { lines: [{}, { color: 'transparent' }, { color: '#123456', size: 2, style: 'dashed', dashedValue: [1, 2] }, {}, {}, {}, { color: '#654321', style: 'dashed' }] };

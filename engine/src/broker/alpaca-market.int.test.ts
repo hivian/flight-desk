@@ -2,7 +2,7 @@ import websocket from '@fastify/websocket';
 import Fastify from 'fastify';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Bar, Quote, ScanCode, WatchItem } from '../../../shared/schemas.ts';
+import type { Bar, Period, Quote, ScanCode, WatchItem } from '../../../shared/schemas.ts';
 import { deskTimeZone, setDeskTimeZone } from '../../../shared/time.ts';
 import { alpacaDailyBars, bucketOf, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf, usMarket } from './alpaca-market.ts';
 import { SimulatedBroker, SIM_CASH_USD, type SimBook } from './simulated-broker.ts';
@@ -115,6 +115,45 @@ describe('Alpaca market data', () => {
       stream.close();
       await app.close();
     }
+  });
+
+  it('gives no bars of the company that held a ticker before, and keeps those of a company renamed', async () => {
+    const socket = new FakeSocket();
+    const day = (date: string, open: number) => raw(`${date}T05:00:00Z`, open, open, open, open, 1);
+    // As Alpaca answers (28 Dec. 2026): the company it finds under the ticker over the period asked. SPCX was an ETF
+    // until SpaceX took it on 12 June 2026; a period that ends before is the ETF's. META's go back to when it was FB.
+    const companies: Record<string, ReturnType<typeof raw>[][]> = {
+      SPCX: [[day('2026-06-12', 150), day('2026-06-15', 173)], [day('2026-06-10', 22), day('2026-06-11', 21)]],
+      META: [[day('2022-06-08', 194), day('2022-06-09', 184)]],
+    };
+    const asked: URL[] = [];
+    let refused = false;
+    const fetcher = (async (input: URL) => {
+      asked.push(input);
+      const q = input.searchParams;
+      if (input.pathname === '/v2/stocks/snapshots') return Response.json(Object.fromEntries(q.get('symbols')!.split(',').map((s) => [s, { latestTrade: { p: 1, t: '2026-12-18T15:44:59Z' } }])));
+      if (refused && q.get('sort') === 'asc') return new Response('rate limit exceeded', { status: 429 });
+      const symbol = q.get('symbols')!;
+      const within = companies[symbol]!.map((bars) => bars.filter((bar) => bar.t >= q.get('start')! && bar.t <= q.get('end')!)).find((bars) => bars.length > 0) ?? [];
+      return Response.json({ bars: { [symbol]: (q.get('sort') === 'desc' ? within.toReversed() : within).slice(0, Number(q.get('limit'))) }, next_page_token: null });
+    }) as unknown as typeof fetch;
+    const market = marketOn(socket, fetcher);
+    await market.followAll([{ ...AAPL, symbol: 'SPCX' }, { ...AAPL, symbol: 'META' }]);
+    const opens = async (symbol: string, period: Period, to?: number) => (await market.bars(symbol, period, to, 'extended')).map((bar) => bar.open);
+    expect(await opens('SPCX', '1D')).toEqual([150, 173]);
+    // Refused, the first day is not known: an error, never an empty history.
+    refused = true;
+    await expect(opens('SPCX', '1D', Date.UTC(2026, 5, 12))).rejects.toThrow('429');
+    refused = false;
+    expect(await opens('SPCX', '1D', Date.UTC(2026, 5, 12))).toEqual([]);
+    expect(await opens('SPCX', '1h', Date.UTC(2026, 5, 11, 20))).toEqual([]);
+    // A week is stamped with its Monday, before the first day.
+    expect(await opens('SPCX', '1W', Date.UTC(2026, 5, 8))).toEqual([]);
+    expect(await opens('SPCX', '1D', Date.UTC(2026, 5, 15))).toEqual([150]);
+    expect(await opens('META', '1D', Date.UTC(2022, 5, 9))).toEqual([194]);
+    // The first day asked once by stock, its refusal apart.
+    expect(asked.filter((url) => url.searchParams.get('sort') === 'asc').map((url) => url.searchParams.get('symbols'))).toEqual(['SPCX', 'SPCX', 'META']);
+    market.close();
   });
 
   it('makes the trader’s own interval, and two weeks, of the bars Alpaca has, live as in the history', async () => {

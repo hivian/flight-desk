@@ -1,6 +1,6 @@
 import { registerIndicator, type Indicator, type IndicatorDrawParams, type IndicatorFigureStylesCallback, type KLineData } from 'klinecharts';
 import { dateFormat } from '../format.ts';
-import { type Bar, type Period } from '../../../shared/schemas.ts';
+import { isShare, type Bar, type Period } from '../../../shared/schemas.ts';
 import { isIntraday } from '../../../shared/periods.ts';
 import { API } from '../../../shared/api.ts';
 import { getJson } from '../api.ts';
@@ -67,6 +67,35 @@ function dailyOf(symbol: string): Promise<KLineData[]> {
   dailyBars.set(symbol, loading);
   loading.catch(() => dailyBars.delete(symbol));
   return loading;
+}
+
+// The daily bars of a stock listed so lately that they start on its first day, null for any other: the broker, asked for
+// the ones before, answers that it has none. An error proves nothing, and may be asked again after a minute; an answer
+// that is late counts once it has come. klinecharts holds every indicator until each has its values: a short wait, once.
+const LISTING_WAIT_MS = 3_000;
+const LISTING_RETRY_MS = 60_000;
+const listingDays = new Map<string, Promise<KLineData[] | null>>();
+function daysFromListing(symbol: string): Promise<KLineData[] | null> {
+  const cached = listingDays.get(symbol);
+  if (cached) return cached;
+  const asked = dailyOf(symbol).then(async (days) => (days[0] && (await getJson<Bar[]>(`${API.bars}?${barsQuery(symbol, '1D', days[0].timestamp)}`)).length === 0 ? days : null));
+  const inTime = Promise.race([asked, new Promise<null>((resolve) => setTimeout(() => resolve(null), LISTING_WAIT_MS))]);
+  listingDays.set(symbol, inTime);
+  asked.then(
+    () => listingDays.set(symbol, asked),
+    () => setTimeout(() => listingDays.delete(symbol), LISTING_RETRY_MS),
+  );
+  return inTime;
+}
+
+// The period opens of a chart. The daily bars go back two years: only a stock listed since lacks the open of this year
+// or of the last one, so the broker is asked for nothing more on the others.
+async function opensOf(dataList: KLineData[], symbol: string, period: Period): Promise<PeriodOpens[]> {
+  const opens = periodOpens(dataList, !isIntraday(period) ? [] : await dailyOf(symbol).catch(() => []));
+  const last = opens.at(-1);
+  if (!last || (last.year !== undefined && last.pyear !== undefined) || !isShare(symbol)) return opens;
+  const days = await daysFromListing(symbol).catch(() => null);
+  return days ? periodOpens(dataList, days, true) : opens;
 }
 
 // The stock's volatility now, in price, as the ATR and ADR indicators read it at their default lengths: the ATR of the
@@ -749,7 +778,7 @@ export function registerCustomIndicators(t: Tokens): void {
     figures: [],
     calc: async (dataList, indicator) => {
       const { symbol, period } = readExtend(indicator);
-      return periodOpens(dataList, !isIntraday(period) ? [] : await dailyOf(symbol).catch(() => []));
+      return opensOf(dataList, symbol, period);
     },
     draw: ({ ctx, chart, indicator, bounding, xAxis, yAxis }) => {
       const { from, to } = chart.getVisibleRange();

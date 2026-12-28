@@ -49,6 +49,26 @@ async function deskOn(options: Parameters<typeof createDesk>[3] = {}) {
 }
 
 describe('the screen Hermes reads', () => {
+  it('gives the open of the year of a stock listed during it, on the daily bars only, and none while its start is not read', async () => {
+    const { desk, gateway, bars, view } = await deskOn();
+    const first = bars.at(-60)!;
+    gateway.startsAt.set('AAPL', first.time);
+    const yearOpen = async (period: Period) => {
+      const screen = await desk.screen({ ...view, period, indicators: [{ name: 'DWMYO', params: [] }] });
+      const item = screen.indicators.available ? screen.indicators.items[0]! : null;
+      return item && 'lines' in item ? (item.lines as Record<string, (number | null)[]>)['Year open']!.at(-1) : 'unread';
+    };
+    expect(await yearOpen('1D')).toBeCloseTo(first.open, 2);
+    // A page of small bars may be empty in the middle of a history: no proof of its start.
+    expect(await yearOpen('1h')).toBeNull();
+    // A week is stamped with its last day: the listing's may count in the next year.
+    expect(await yearOpen('1W')).toBeNull();
+    // Listed long before: its year opened on its own first day, whatever the page read.
+    gateway.startsAt.clear();
+    const firstOfYear = bars.find((bar) => new Date(bar.time).getUTCFullYear() === new Date(SIMULATED_NOW).getUTCFullYear())!;
+    expect(await yearOpen('1D')).toBeCloseTo(firstOfYear.open, 2);
+  });
+
   it('holds the indicators with their settings and values on the bars, the drawings on screen, the position, orders, alerts and news', async () => {
     const stockNews = vi.fn((_symbol: string, from: number) => read([headline(1, SIMULATED_NOW - DAY_MS, 'Apple price target raised to $250')], from));
     const { desk, gateway, bars, view } = await deskOn({ stockNews });

@@ -104,6 +104,20 @@ describe('periodOpens', () => {
     // The daily bars' own first period is no better known.
     expect(periodOpens([{ ...bar(Date.UTC(2026, 10, 3, 15), 0, 0, 0), open: 99 }], daily.slice(3))[0]!.year).toBeUndefined();
   });
+
+  it('takes the first day of a stock listed during the year for the open of its year, month and week, once told it is its first', () => {
+    const day = (m: number, d: number, open: number) => ({ ...bar(Date.UTC(2026, m, d), 0, 0, 0), open });
+    // Listed on Friday 12 June 2026 at 150.
+    const daily = [day(5, 12, 150), day(5, 15, 161), day(6, 1, 170), day(6, 2, 171)];
+    const hour = [{ ...bar(Date.UTC(2026, 6, 2, 15), 0, 0, 0), open: 99 }];
+    expect(periodOpens(hour, daily, true)).toEqual([{ day: 171, pday: 170, week: 170, pweek: 161, month: 170, pmonth: 150, year: 150 }]);
+    expect(periodOpens(hour, daily)[0]!.year).toBeUndefined();
+    // On its own daily chart, from its first day on; no year before it.
+    const opens = periodOpens(daily, daily, true);
+    expect(opens.map((o) => o.year)).toEqual([150, 150, 150, 150]);
+    expect(opens[0]).toEqual({ day: 150, week: 150, month: 150, year: 150 });
+    expect(opens.at(-1)).not.toHaveProperty('pyear');
+  });
 });
 
 describe('adrFromDaily', () => {
