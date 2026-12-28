@@ -76,6 +76,30 @@ describe('the journal', () => {
     expect(entries()).toEqual([expect.stringMatching(/^Conversation/), expect.stringMatching(/^Note/)]);
   });
 
+  it('shows Hermes’ bullets and bold as such, a review’s detail folded, and every word and number of the other notes', async () => {
+    const weekly = 'Weekly review, week of March 2, 2026: 9 trades — 3 plans followed\n\n- What is happening: −1.35 R.\n- For you: PEP has no stop.\n\n## **Detail**\n\n- Trades of the week (from Mon Mar 2): KO in 61.20.';
+    const conversation = 'KO, 1W\nTwo ways in:\n1. A close above 64.05.\n2. A return to 58.\n\n3) Neither: wait.\n- One more thing.\nBy price:\n1. 64.05 — a close above it\n2. 58 — a return to it';
+    vi.stubGlobal('fetch', vi.fn(async () => json([{ ...NOTES[0], body: conversation }, { ...NOTES[4], body: weekly }])));
+    const { container } = render(<Journal />);
+    expect((await screen.findByText('What is happening')).tagName).toBe('STRONG');
+    expect(screen.getByText(/^Weekly review, week of March 2/).tagName).toBe('STRONG');
+    expect(container.textContent).not.toMatch(/\*\*|##/);
+    const detail = container.querySelector('details')!;
+    expect(detail.open).toBe(false);
+    expect(within(detail).getByText('Detail').tagName).toBe('SUMMARY');
+    expect(within(detail).getByText('Trades of the week').closest('li')!.textContent).toBe('Trades of the week (from Mon Mar 2): KO in 61.20.');
+    // A numbered list keeps its numbers, a list of dots after it has none.
+    const items = [...container.querySelector('li')!.querySelectorAll('li')];
+    expect(items.map((li) => [li.parentElement!.tagName, li.getAttribute('value'), li.textContent])).toEqual([
+      ['OL', '1', 'A close above 64.05.'],
+      ['OL', '2', 'A return to 58.'],
+      ['OL', '3', 'Neither: wait.'],
+      ['UL', null, 'One more thing.'],
+      ['OL', '1', '64.05 — a close above it'],
+      ['OL', '2', '58 — a return to it'],
+    ]);
+  });
+
   it('says how notes get to each section when it has none', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json([])));
     render(<Journal />);

@@ -9,6 +9,7 @@ import { STREAM_EVENT } from '../../shared/api.ts';
 import { t } from '../../shared/text.ts';
 import { ACCOUNT_CHOICES, type AccountChoice, type CoachingNote, type DeskAlert, type NoticeKind, type NoticePlace, type PriceAlert } from '../../shared/schemas.ts';
 import { alertKind, noteKind, wants } from '../../shared/notices.ts';
+import { noteBrief } from '../../shared/note-form.ts';
 import { LAB_UNIVERSE } from '../../shared/lab-universe.ts';
 import { createAccountSession, NeedsLogin, type Running } from './account-session.ts';
 import { z } from 'zod';
@@ -342,8 +343,8 @@ async function start({ mode, db, gateway, claim }: Prepared): Promise<Running> {
     // Drawn or posed by Hermes outside an analysis, by voice: the pages ask for the stock's drawings or alerts again.
     onDrawings: (symbol) => pushes.push(STREAM_EVENT.drawings, { symbol }),
     onPriceAlerts: (symbol) => pushes.push(STREAM_EVENT.priceAlerts, { symbol }),
-    // A note as Hermes wrote it, and a finished analysis in brief, go to the trader's webhook too; of Sunday's notes, the
-    // summary alone, which has a line on each stock.
+    // A note of Hermes, the week's review down to its detail, and a finished analysis in brief go to the trader's webhook
+    // too; of Sunday's notes, the summary alone, which has a line on each stock.
     onNote,
     onAnalysis: (analysis) => {
       pushes.push(STREAM_EVENT.analysis, analysis);
@@ -354,7 +355,7 @@ async function start({ mode, db, gateway, claim }: Prepared): Promise<Running> {
   const wanted = (place: NoticePlace, kind: NoticeKind) => wants(desk.prefs.get('notifications'), place, kind);
   function onNote(note: CoachingNote): void {
     pushes.push(STREAM_EVENT.note, note);
-    if (note.kind !== 'note' || !note.symbol) post(noteKind(note.kind), { key: `note:${note.id}`, message: note.body });
+    if (note.kind !== 'note' || !note.symbol) post(noteKind(note.kind), { key: `note:${note.id}`, message: noteBrief(note) });
   }
   // Posted once to the trader's webhook, when it is set and takes that kind.
   // ponytail: not tried again when the webhook does not answer; the journal has it.

@@ -1,7 +1,7 @@
 ---
 name: flight-desk-coach
 description: Judge closed trades of the Flight Desk account against their plan when asked, write the weekly review and coach the trader on process, through the flight-desk MCP tools.
-version: 1.9.0
+version: 1.10.0
 author: Flight Desk
 platforms: [linux]
 metadata:
@@ -89,9 +89,35 @@ On the weekly task, or when the trader asks for a review:
 2. Judge the closed trades sent from the desk still without a verdict first, as above.
 3. Write the review: trades of the week, from the desk and from elsewhere; for those from the desk, how many followed their plan; the dominant process error, with the trades that show it (stops moved or missing, exits before the plan, size against the limits, too many trades in a day, trading after a loss), said with the figures of `get_behaviour`: where the week made and lost money (which hold time, which hour, the busy days, the re-entries) against the 90 days; for the trades from elsewhere, their risk only (stop or none); by setup, from the trades' `setup` over the week and over 90 days (`list_trades` with `since` and a `limit` of 200): which setups pay and which cost, in trades, wins and R, a setup read on a handful of trades named as such; the mistakes the trader tagged, how many trades and the R they made; whether last week's advice was applied; one single point to work on next week.
 4. Rules of process, from `list_rules`: say for each adopted rule how often the week's trades kept it. When the same process error shows in two trades or more and no adopted rule covers it, call `propose_rule` with one short rule the trader can check on a trade, about what the desk asks today (stop, target, size, number of trades, exits), and the trades that show the error as the reason; the trader adopts it or not. Never a rule about a thesis, an invalidation, a probability, or placing every order from the desk. Suggest retiring a rule kept on every trade for a month, or one that never applies. One proposal a week at most.
-5. Call `record_coaching_note` with kind `weekly`: the summary below, a blank line, then the full review. The desk keeps the whole and sends its beginning to the trader's phone or channel.
+5. Call `record_coaching_note` with kind `weekly`: the message below, a line `## Detail`, then the full review. The desk keeps the whole; it sends the trader's phone or channel what stands above `## Detail`, and nothing under it.
 
-The summary is 8 lines at most: first line in bold "Week of <date>: <n> trades, <n> plan followed", then one line per point ("Dominant error:" with its trades, trades from elsewhere and their risk, the setup that paid and the one that cost with the costliest mistake tagged, last week's advice), last line "To work on:" and the single point. Same rules as the trade format: no headings, no bullet lists, no tool names, the desk's time.
+The message has the form of the daily signal: a title, a blank line, then these six bullets, in this order, under these labels. 80 to 150 words above `## Detail`; every bullet one or two short sentences, in plain words, with only the figures that matter. An invented week:
+
+```
+**Weekly review, week of March 2, 2026: 9 trades — 3 plans followed**
+
+- **What is happening**: 6 of the 9 trades were closed by hand before the stop or the target, for −1.35 R. Best trade: KO, held 4 days, +1.80 R.
+- **Why it matters**: on Wednesday, Mar 4, alone, 5 trades where the limit is 3, 2 of them won, −1.70 R.
+- **My reading**: the dominant error is leaving before the stop, after a first loss. The setup that paid is the pullback (3 trades, +1.90 R); the one that cost, the breakout (2 trades, −1.10 R).
+- **What will decide it** (next week): the exit left to the stop or the target, on every trade.
+- **For you**: PEP, bought elsewhere, weighs 12% of the account, without a stop.
+- **Follow-up**: last advice (a stop on PEP) not applied.
+
+## Detail
+
+- **Trades of the week** (Mon Mar 2 to Fri Mar 6): 9 trades, 7 from the ticket and 2 from elsewhere…
+- **Where the week made and lost money**: by time held, 2 h to 1 day 3 trades, 2 wins, −0.27%…
+```
+
+- Title: the week's first day, the trades opened, the plans followed.
+- What is happening: how the week's trades ended, their total in R, the best one.
+- Why it matters: the day or the habit that shows it, against the trader's own limit or the 90 days.
+- My reading: the dominant process error; the setup that paid, the one that cost, the costliest mistake tagged, when there is enough to read.
+- What will decide it: the single point to work on, nothing else.
+- For you: the trades from elsewhere and their risk.
+- Follow-up: last week's advice, applied or not.
+
+A bullet with nothing to say is left out: a week without a trade is a title ("no trade") and what remains. Above `## Detail`, no other heading; under it, one bullet a subject, each opened by its label in the same way, as long as it needs. No tool names, the desk's time.
 
 ## End of the month of observation
 

@@ -183,11 +183,14 @@ describe('the engine, started as the service starts it', () => {
     await note('conversation', 'Waiting for the close.');
     await note('signal', '**Daily signal**: AAPL.', 'AAPL');
     await expect.poll(() => received.slice(2).sort(), { timeout: 10_000 }).toEqual(['Daily signal: AAPL.', 'Sunday summary\nAAPL: its report.']);
+    // The week's review down to its detail, which stays on the desk.
+    await note('weekly', 'Weekly review: 9 trades\n\n- For you: PEP has no stop.\n\n## Detail\n\n- KO in at 61.20.');
+    await expect.poll(() => received.at(-1), { timeout: 10_000 }).toBe('Weekly review: 9 trades\n\n- For you: PEP has no stop.\n\nThe rest is on the desk.');
     expect((await send('PUT', `${API.prefs}/notifications`, { webhook: ['signal'] })).status).toBe(204);
     await note('weekly', 'A quiet week.');
     await note('signal', 'Daily signal: nothing passes the filter today.');
     await expect.poll(() => received.at(-1), { timeout: 10_000 }).toBe('Daily signal: nothing passes the filter today.');
-    expect(received).toHaveLength(5);
+    expect(received).toHaveLength(6);
     await hermes.close();
     rmSync(keys, { recursive: true, force: true });
   }, 60_000);

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import { NOTE_LABEL } from '../../../shared/copy.ts';
+import { noteText } from '../../../shared/note-form.ts';
 import type { CoachingNote, JournalRead } from '../../../shared/schemas.ts';
 import { listen } from '../api.ts';
 import { dateFormat } from '../format.ts';
+import { Markdown } from '../Markdown.tsx';
 import { LoadState, Segmented, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
 import { t } from '../../../shared/text.ts';
@@ -55,7 +57,9 @@ export function NoteEntry({ note, onSymbol, fresh = false }: { note: CoachingNot
             <span className="font-bold text-ink-2">{note.symbol}</span>
           ))}
       </p>
-      <p className="mt-1.5 max-w-prose whitespace-pre-wrap text-ink">{note.body}</p>
+      <div className="mt-1.5 max-w-prose">
+        <Markdown text={noteText(note)} tone="text-ink" />
+      </div>
     </li>
   );
 }

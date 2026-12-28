@@ -17,9 +17,13 @@ const LEVEL_ITEM = /^(\d[\d\s .,]*(?:\s?[–-]\s?\d[\d\s .,]*)?)\s+[—–:-
 const SCENARIO_ITEM = /^\*{0,2}(Haussier|Baissier|Bullish|Bearish)\*{0,2}\s*:\s*(.+)$/u;
 const SCENARIO_BIAS: Record<string, AnalysisBias> = { Haussier: 'haussier', Baissier: 'baissier', Bullish: 'haussier', Bearish: 'baissier' };
 
-function List({ items }: { items: string[] }) {
-  const levels = items.map((item) => LEVEL_ITEM.exec(item));
-  if (levels.every(Boolean)) {
+// `number`: the item's own, in a numbered list.
+type Item = { text: string; number: number | null };
+
+function List({ items }: { items: Item[] }) {
+  const levels = items.map(({ text }) => LEVEL_ITEM.exec(text));
+  const numbered = items[0]!.number !== null;
+  if (!numbered && levels.every(Boolean)) {
     return (
       <ul className="grid gap-1">
         {levels.map((level, i) => (
@@ -31,32 +35,34 @@ function List({ items }: { items: string[] }) {
       </ul>
     );
   }
+  const Tag = numbered ? 'ol' : 'ul';
   return (
-    <ul className="grid list-disc gap-1 pl-4">
-      {items.map((item, i) => {
-        const scenario = SCENARIO_ITEM.exec(item);
+    <Tag className={`grid gap-1 ${numbered ? 'list-decimal pl-6' : 'list-disc pl-4'}`}>
+      {items.map(({ text, number }, i) => {
+        const scenario = SCENARIO_ITEM.exec(text);
         return (
-          <li key={i}>
+          <li key={i} value={number ?? undefined}>
             {scenario ? (
               <>
                 <span className={`font-bold ${BIAS_CLASS[SCENARIO_BIAS[scenario[1]!]!]}`}>{t('{label}:', { label: scenario[1]! })}</span> {inline(scenario[2]!)}
               </>
             ) : (
-              inline(item)
+              inline(text)
             )}
           </li>
         );
       })}
-    </ul>
+    </Tag>
   );
 }
 
-export function Markdown({ text }: { text: string }) {
+// `tone`: the colour of the text under the verdict.
+export function Markdown({ text, tone = 'text-ink-2' }: { text: string; tone?: 'text-ink' | 'text-ink-2' }) {
   const main: ReactNode[] = [];
   const detail: ReactNode[] = [];
   let summary: string | null = null;
   let blocks = main;
-  let items: string[] = [];
+  let items: Item[] = [];
   let key = 0;
   const flush = () => {
     if (items.length === 0) return;
@@ -65,16 +71,18 @@ export function Markdown({ text }: { text: string }) {
   };
   for (const line of text.split('\n')) {
     const trimmed = line.trim();
-    const item = /^(?:[-*•]|\d+[.)])\s+(.*)$/.exec(trimmed);
+    const item = /^(?:[-*•]|(\d+)[.)])\s+(.*)$/.exec(trimmed);
     if (item) {
-      items.push(item[1]!);
+      const number = item[1] === undefined ? null : Number(item[1]);
+      if (items.length > 0 && (items[0]!.number === null) !== (number === null)) flush();
+      items.push({ text: item[2]!, number });
       continue;
     }
     flush();
     const heading = HEADING_LINE.exec(trimmed);
     if (heading) {
       if (summary === null && DETAIL_HEADING.test(heading[1]!)) {
-        summary = heading[1]!;
+        summary = heading[1]!.replaceAll('**', '');
         blocks = detail;
         continue;
       }
@@ -94,11 +102,11 @@ export function Markdown({ text }: { text: string }) {
   }
   flush();
   return (
-    <div className="grid gap-2 text-ink-2">
+    <div className={`grid gap-2 ${tone}`}>
       {main}
       {summary !== null && (
         <details>
-          <summary className="cursor-pointer text-2xs text-muted hover:text-ink">{summary}</summary>
+          <summary className="cursor-pointer text-2xs text-muted hover:text-ink max-desk:-my-3.5 max-desk:py-3.5">{summary}</summary>
           <div className="grid gap-2 pt-2">{detail}</div>
         </details>
       )}
