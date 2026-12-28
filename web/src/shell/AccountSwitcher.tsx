@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { API } from '../../../shared/api.ts';
+import { API, LOGIN_SILENCE_MS } from '../../../shared/api.ts';
 import { MODE_COPY } from '../../../shared/copy.ts';
 import { ACCOUNT_CHOICES, type AccountChoice, type MarketFeed, type SessionState } from '../../../shared/schemas.ts';
 import { ApiError, deleteJson, errorText, getJson, postJson } from '../api.ts';
@@ -20,6 +20,28 @@ const LOGIN_ANSWER_MS = 30_000;
 // IBKR's daily reset of its European servers: a login during it fails, and a gateway restarted then stays stuck.
 const IBKR_RESET_NOTE = 'IBKR resets its servers every day from 06:25 to 07:45. Logins fail during that time: wait until it is over.';
 const option = 'flex w-full items-baseline justify-between gap-4 rounded-control px-2 py-1.5 text-left hover:bg-raised';
+
+// The login under way, kept for its tab: a phone short of memory loads the page again behind the app that gives the code,
+// and the login goes on where it was. Its window's id, and when it last asked: closed on purpose, or silent for so long that
+// the engine gave the login up, it does not come back.
+const UNDER_WAY = 'flight-desk:live-login';
+export function liveLoginUnderWay(): string | null {
+  try {
+    const { id, at } = JSON.parse(sessionStorage.getItem(UNDER_WAY)!) as { id: string; at: number };
+    return Date.now() - at < LOGIN_SILENCE_MS ? id : null;
+  } catch {
+    return null;
+  }
+}
+// A browser that refuses to keep anything logs in all the same, a reload losing the login as before.
+function keepUnderWay(id: string | null): void {
+  try {
+    if (id) sessionStorage.setItem(UNDER_WAY, JSON.stringify({ id, at: Date.now() }));
+    else sessionStorage.removeItem(UNDER_WAY);
+  } catch {
+    // Nothing kept.
+  }
+}
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
 
@@ -45,7 +67,7 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
   const [state, setState] = useState<SwitchState>({ kind: 'idle' });
   const alpacaKeys = useDataSources()?.news.configured ?? false;
   // The live gateway waits for its IBKR login: its window comes up here, as a broker's login on TradingView.
-  const [loggingIn, setLoggingIn] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(() => liveLoginUnderWay() !== null);
   const fail = (failure: unknown) => setState({ kind: 'failed', message: errorText(failure) });
 
   const switchTo = (next: AccountChoice) => {
@@ -201,12 +223,15 @@ export function LiveLogin({ error, onClose, onWaiting, onReady, onFailed }: Live
   useEffect(() => {
     // Named, for the engine to tell it from another page's: one closing leaves the other's login alone. Not randomUUID,
     // which a page in plain HTTP does not have.
-    const asked = `${API.liveLogin}/${Date.now()}-${Math.random()}`;
+    const id = liveLoginUnderWay() ?? `${Date.now()}-${Math.random()}`;
+    const asked = `${API.liveLogin}/${id}`;
+    keepUnderWay(id);
     let busy = false;
     let over = false;
     const timer = setInterval(() => {
       if (busy) return;
       busy = true;
+      keepUnderWay(id);
       postJson<{ ready: boolean }>(asked, {}, AbortSignal.timeout(LOGIN_ANSWER_MS)).then(
         ({ ready }) => {
           busy = false;
@@ -230,6 +255,7 @@ export function LiveLogin({ error, onClose, onWaiting, onReady, onFailed }: Live
     }, LOGIN_POLL_MS);
     return () => {
       clearInterval(timer);
+      keepUnderWay(null);
       // Unheard, the engine gives the account up by itself after a while.
       if (!over) deleteJson(asked).catch(() => undefined);
       over = true;
@@ -239,8 +265,9 @@ export function LiveLogin({ error, onClose, onWaiting, onReady, onFailed }: Live
     <Dialog open label="Live account login" onClose={onClose} className="mt-[4vh] w-fit max-w-[calc(100vw-32px)]">
       <div className="grid gap-4 border-t-4 border-critical p-5">
         <h2 className="font-bold text-ink">Live account login</h2>
+        {/* Lower while a phone's keyboard is up: the field and its button stay above it. */}
         <GatewayScreen
-          className="aspect-[5/4] max-h-[min(560px,70vh)]"
+          className="aspect-[5/4] max-h-[min(560px,max(120px,70vh_-_var(--keyboard,0px)))]"
           aside={
             <>
               {opening && (

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, LoginWindow, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, LoginWindow, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice, type LoginState } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LoginResult, LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -77,6 +77,8 @@ type ShellOptions = {
     switchTo: (mode: AccountChoice) => Promise<SwitchResult>;
     askLive: (window: string) => Promise<LoginResult>;
     giveUpLive: (window: string) => void;
+    // What the live gateway's window waits for, read in its log at each call.
+    loginState: () => Promise<LoginState>;
     logout: () => Promise<LogoutResult>;
     state: () => SwitchState;
   };
@@ -344,6 +346,14 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: 'The live account needs an explicit confirmation.' });
     const result = await accountSwitch.switchTo(body.data.mode);
     return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
+  });
+  // Asked by the page before it types anything in the login window: a log out of reach is a step not known, never the last one.
+  app.get(API.liveLogin, async (request, reply) => {
+    if (!accountSwitch) return reply.code(400).send({ error: INVALID_REQUEST });
+    return accountSwitch.loginState().catch((failure: unknown): LoginState => {
+      request.log.warn(failure, 'Live gateway log not read: the step of its login is not known');
+      return { step: null, mark: '' };
+    });
   });
   app.post(`${API.liveLogin}/:window`, async (request, reply) => {
     const params = LoginWindow.safeParse(request.params);

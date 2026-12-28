@@ -13,7 +13,7 @@ import { WebhookForm } from '../settings/WebhookForm.tsx';
 import { setThemeChoice } from '../theme.ts';
 import { useEngineData } from '../use-engine.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
-import { LiveLogin } from './AccountSwitcher.tsx';
+import { LiveLogin, liveLoginUnderWay } from './AccountSwitcher.tsx';
 import { Backdrop } from './Backdrop.tsx';
 import { Logo, Wordmark } from './Brand.tsx';
 
@@ -282,7 +282,7 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
   const [session, setSession] = useState<SessionState | null>(null);
   const [asked, setAsked] = useState<AccountChoice | null>(null);
   const [switching, setSwitching] = useState<AccountChoice | null>(null);
-  const [loggingIn, setLoggingIn] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(() => liveLoginUnderWay() !== null);
   const [error, setError] = useState<string | null>(null);
   // Left for another step while the account opens: the page still starts again on it, at the step the trader is on.
   const left = useRef(false);

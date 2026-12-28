@@ -1,3 +1,4 @@
+import { LOGIN_SILENCE_MS } from '../../shared/api.ts';
 import { messageOf } from '../../shared/errors.ts';
 import type { AccountChoice } from '../../shared/schemas.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
@@ -49,9 +50,6 @@ const SWITCHING = 'Account switch already under way.';
 const NO_SESSION = 'No IBKR session to close.';
 const GIVEN_UP = 'Live account login given up.';
 const CLOSING = 'The previous live session is still closing: wait a moment before logging in.';
-// The live account's login window asks every few seconds: silent for this long, it is gone (its tab closed, its phone put
-// away) and no answer is a no.
-const LOGIN_SILENCE_MS = 2 * MINUTE_MS;
 // The live gateway restarts in seconds: past this, Docker does not answer, and the live account opens as it can.
 const CLOSE_WITHIN_MS = MINUTE_MS;
 

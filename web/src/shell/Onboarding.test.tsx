@@ -35,6 +35,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe('the desk’s first opening', () => {
@@ -279,7 +280,7 @@ describe('the desk with no account open', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }));
     await act(() => vi.advanceTimersByTimeAsync(10_000));
     expect(window()).toBeNull();
-    expect(calls.filter((call) => call.url === API.liveLogin).map((call) => call.method)).toEqual(['DELETE']);
+    expect(calls.filter((call) => call.url === API.liveLogin && call.method !== 'GET').map((call) => call.method)).toEqual(['DELETE']);
     expect(calls.filter((call) => call.url === API.accountSwitch)).toHaveLength(1);
     loggedIn = false;
     fireEvent.click(screen.getByRole('button', { name: 'Open the live account' }));
@@ -292,6 +293,29 @@ describe('the desk with no account open', () => {
     // Open: the steps go on from the limits.
     await act(() => vi.advanceTimersByTimeAsync(1_000));
     expect(calls.findLast((call) => call.url === `${API.prefs}/onboarding`)?.body).toEqual({ step: 'limits' });
+  });
+
+  it('brings the live account’s login window back when the page is loaded again', async () => {
+    localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
+    const needsLogin = () => json({ error: 'Live account not connected.', needsLogin: true }, 409);
+    engine({ ...shut, [`POST ${API.accountSwitch}`]: needsLogin, [`POST ${API.liveLogin}`]: needsLogin, [`DELETE ${API.liveLogin}`]: noContent });
+    render(<NoAccount failure={null} />);
+    await settle();
+    const window = () => screen.queryByRole('heading', { name: 'Live account login', hidden: true });
+    fireEvent.click(screen.getByRole('radio', { name: /^Live account/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the live account' }));
+    await vi.waitFor(() => expect(window()).toBeTruthy());
+    const kept = Object.entries(sessionStorage);
+    cleanup();
+    for (const [key, value] of kept) sessionStorage.setItem(key, value);
+    render(<NoAccount failure={null} />);
+    await settle();
+    expect(window()).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }));
+    cleanup();
+    render(<NoAccount failure={null} />);
+    await settle();
+    expect(window()).toBeNull();
   });
 
   it('on a desk set up before, says why none opened, with the same choice', async () => {
