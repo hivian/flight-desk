@@ -174,6 +174,8 @@ export const chartOnly = (symbol: string) => {
   const foreign = foreignListing(symbol);
   return continuousRoot(symbol) !== null || indexTicker(symbol) !== null || isMetal(symbol) || (foreign !== null && !isCurrency(foreign.currency));
 };
+// A share, listed on a first day: a future, an index, a metal or a cryptocurrency has none, only a first bar at the broker.
+export const isShare = (symbol: string) => continuousRoot(symbol) === null && indexTicker(symbol) === null && !isMetal(symbol) && !isCryptoSymbol(symbol);
 
 // The US stock exchanges, as IBKR names a listing's primary one: their stocks trade before the open and after the close.
 const US_STOCK_EXCHANGES: ReadonlySet<string> = new Set(['NASDAQ', 'NYSE', 'ARCA', 'AMEX', 'BATS', 'IEX', 'NYSE AMERICAN']);

@@ -70,7 +70,7 @@ function restOf(now: () => number, lastOf: (symbol: string) => number) {
         const limit = Number(q.get('limit') ?? '1000');
         const bars = Object.fromEntries(listOf(url).map((symbol) => {
           const within = series(symbol, period).filter((bar) => bar.time >= from && bar.time <= until).map((bar) => raw(bar, period));
-          return [symbol, q.get('sort') === 'desc' ? within.reverse().slice(0, limit) : within.slice(-limit)];
+          return [symbol, q.get('sort') === 'desc' ? within.reverse().slice(0, limit) : within.slice(0, limit)];
         }));
         return { status: 200, body: { bars, next_page_token: null } };
       }

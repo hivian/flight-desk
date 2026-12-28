@@ -20,7 +20,7 @@ import {
   type ChartView,
   type Company,
   type PriceAlert,
-  type Fundamentals, AnalysisPlan, type NewsFeedState, type NewsItem, type AnalysisRequest, QUESTION_MAX, firstIssueWithPath } from '../../../shared/schemas.ts';
+  type Fundamentals, AnalysisPlan, type NewsFeedState, type NewsItem, type AnalysisRequest, QUESTION_MAX, firstIssueWithPath, isShare } from '../../../shared/schemas.ts';
 import { presetUnder } from '../../../shared/periods.ts';
 import { planIssue } from '../../../shared/risk.ts';
 import { checkCount, type GuidelineCheck, type PatternCheck } from '../../../shared/elliott-rules.ts';
@@ -291,7 +291,9 @@ function benchmarkReads(desk: AnalysisDesk, session: ChartSession) {
 type Benchmarks = ReturnType<typeof benchmarkReads>;
 
 // One indicator on a stock's candles, its last `count` values as the chart draws them, or why it cannot be read.
-async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: Period, candles: ReturnType<typeof candlesOf>, count: number, { name, params, benchmark }: z.infer<typeof IndicatorChoice>) {
+async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, stock: { symbol: string; period: Period; read: BarsRead }, count: number, { name, params, benchmark }: z.infer<typeof IndicatorChoice>) {
+  const { symbol, period } = stock;
+  const candles = candlesOf(stock.read.bars);
   const shown = candles.slice(-count);
   if (name === FEAR_GREED) {
     const points = await desk.fearGreed().catch(() => []);
@@ -305,7 +307,10 @@ async function indicatorOf(desk: AnalysisDesk, benchmarks: Benchmarks, period: P
   if (typeof read === 'string') return { name, benchmark: against, error: t(BARS_UNAVAILABLE, { symbol: against ?? '', error: read }) };
   const reference = read ? candlesOf(read.bars) : undefined;
   if (reference?.length === 0) return { name, error: t(NO_BARS, { symbol: against ?? '' }) };
-  const values = indicatorValues(name, name === 'VRVP' ? shown : candles, params, { benchmark: reference });
+  // The history's start is the stock's listing on daily bars only: a page of smaller ones, of a few days, may be empty
+  // where the stock did not trade, and a week or more is stamped with its last day, the listing's maybe a year late.
+  const fromListing = stock.read.start && period === '1D' && isShare(symbol);
+  const values = indicatorValues(name, name === 'VRVP' ? shown : candles, params, { benchmark: reference, fromListing });
   if (!values) return { name, error: t('Unknown here. Indicators: {known}.', { known: [...COMPUTED_INDICATORS, FEAR_GREED].join(', ') }) };
   const lines = Object.fromEntries(Object.entries(values.lines).map(([label, line]) => [label, line.slice(-count).map(tidy)]));
   // A benchmark read that starts after the first bar given: the strength is null before its first bar (and its
@@ -408,8 +413,7 @@ export async function readScreen(desk: AnalysisDesk, view: Omit<ChartView, 'show
     }),
     part(`computed by the desk on those bars, as the chart draws them`, async () => {
       const got = await read;
-      const candles = candlesOf(got.bars);
-      return { items: await Promise.all(view.indicators.map((choice) => indicatorOf(desk, benchmarks, period, candles, rowsOf(got.bars), choice))) };
+      return { items: await Promise.all(view.indicators.map((choice) => indicatorOf(desk, benchmarks, { symbol, period, read: got }, rowsOf(got.bars), choice))) };
     }),
     part(NEWS_SOURCE, () => newsOn(desk, symbol, visible)),
     part('the desk', () => {
@@ -552,7 +556,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
           bars: barRows(shown),
           swingsFrom: DESK_CLOCK.format(swung[0]!.time),
           degrees: degreesOf(swung),
-          ...(withIndicators && choices.length > 0 ? { indicators: await Promise.all(choices.map((choice) => indicatorOf(desk, benchmarks, on, candlesOf(read.bars), count, choice))) } : {}),
+          ...(withIndicators && choices.length > 0 ? { indicators: await Promise.all(choices.map((choice) => indicatorOf(desk, benchmarks, { symbol, period: on, read }, count, choice))) } : {}),
         };
       };
       const benchmarks = benchmarkReads(desk, session);
@@ -783,7 +787,7 @@ export function registerAnalysisTools(server: McpServer, desk: AnalysisDesk): vo
         session,
         ...readOf(read.bars.slice(-count), read),
         times: candles.slice(-count).map((c) => DESK_CLOCK.format(c.timestamp)),
-        indicators: await Promise.all(indicators.map((choice) => indicatorOf(desk, benchmarks, period, candles, count, choice))),
+        indicators: await Promise.all(indicators.map((choice) => indicatorOf(desk, benchmarks, { symbol, period, read }, count, choice))),
       });
     },
   );

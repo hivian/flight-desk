@@ -125,8 +125,9 @@ function onBalance(candles: readonly Candle[]) {
 
 // The benchmark of a comparative strength none was picked for: the S&P 500's ETF.
 export const DEFAULT_BENCHMARK = 'SPY';
-// What an indicator reads besides the stock's candles: the benchmark's, for the comparative strength.
-type IndicatorContext = { benchmark?: readonly Candle[] };
+// What an indicator reads besides the stock's candles: the benchmark's, for the comparative strength; whether they start
+// on the day it was listed, for the period opens.
+type IndicatorContext = { benchmark?: readonly Candle[]; fromListing?: boolean };
 type Compute = (candles: readonly Candle[], params: readonly number[], context: IndicatorContext) => IndicatorValues;
 // Bars within the day: two of them closer than a day.
 const isIntraday = (candles: readonly Candle[]) => candles.some((c, i) => i > 0 && c.timestamp - candles[i - 1]!.timestamp < DAY_MS);
@@ -139,8 +140,8 @@ const INDICATORS: Record<string, { defaults: readonly number[]; compute: Compute
   VWAP: { defaults: [], compute: (c) => ({ lines: { VWAP: column(sessionVwap(c), (r) => r.vwap) } }) },
   DWMYO: {
     defaults: [],
-    compute: (c) => {
-      const opens = periodOpens(c);
+    compute: (c, _, { fromListing }) => {
+      const opens = fromListing ? periodOpens(c, c, true) : periodOpens(c);
       const names = { day: 'Day open', week: 'Week open', month: 'Month open', year: 'Year open' };
       const before = { day: 'Open of the previous day', week: 'Open of the previous week', month: 'Open of the previous month', year: 'Open of the previous year' };
       return {

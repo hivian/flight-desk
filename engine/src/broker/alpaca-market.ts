@@ -220,6 +220,17 @@ export async function alpacaBars(keys: AlpacaKeys, symbol: string, period: keyof
   return options.session === 'extended' || !intraday(period) ? bars : bars.filter((bar) => inRegular(bar.time, period));
 }
 
+// The first day of the company a ticker names now, null when Alpaca holds no bar of it. Alpaca answers for the company it
+// finds under the ticker over the period asked, its former names followed (META, once FB): a period that ends before that
+// first day is another company's (SPCX, an ETF at 22 until SpaceX took the ticker on 12 June 2026, at 150), whatever its
+// `asof` says (measured on 28 Dec. 2026).
+async function firstDayOf(keys: AlpacaKeys, symbol: string, now: number, fetcher: Fetch): Promise<number | null> {
+  const end = new Date(now - ALPACA_DELAY_MS).toISOString();
+  const body = BarsPage.parse(await getJson(keys, '/v2/stocks/bars', { symbols: symbol, timeframe: TIMEFRAME['1D'], start: HISTORY_START, end, limit: '1', adjustment: ALPACA_ADJUSTMENT, feed: 'sip', sort: 'asc' }, fetcher));
+  const first = body.bars?.[symbol]?.[0];
+  return first ? toBar(first, '1D').time : null;
+}
+
 // A stock's daily bars from `from` to `until`, every page, for the lab's harvest.
 // Every page of a daily request, in order.
 async function allPages<T>(keys: AlpacaKeys, path: string, params: Record<string, string>, fetcher: Fetch, read: (body: unknown) => { rows: T[]; next: string | null | undefined }): Promise<T[]> {
@@ -421,6 +432,16 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
   let pollProblem: string | null = null;
 
   const priced = (symbol: string) => instruments.get(symbol)?.quotes === 'alpaca';
+  // Kept an hour: a stock may be listed, and take a ticker, while the engine runs.
+  const firstDays = new Map<string, { until: number; day: Promise<number | null> }>();
+  const firstDay = (symbol: string) => {
+    const kept = firstDays.get(symbol);
+    if (kept && now() < kept.until) return kept.day;
+    const day = firstDayOf(keys, symbol, now(), fetcher);
+    firstDays.set(symbol, { until: now() + 3_600_000, day });
+    day.catch(() => firstDays.delete(symbol));
+    return day;
+  };
   const tellState = () => stateListeners.forEach((listener) => listener());
 
   // The live bar starts from the history's last bar up to the minute the plan lets REST read, then takes the stream's
@@ -616,7 +637,9 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     async bars(symbol: string, period: Period, to?: number, session: ChartSession = 'regular'): Promise<Bar[]> {
       if (!priced(symbol)) throw new Error(t(NOT_COVERED, { symbol }));
       if (!isServed(period)) return foldedPage(this, symbol, foldOf(period, NYSE_DAY), to, session);
-      return alpacaBars(keys, symbol, period, { session, now: now(), fetcher, ...(to === undefined ? {} : { to }) });
+      if (to === undefined) return alpacaBars(keys, symbol, period, { session, now: now(), fetcher });
+      const first = await firstDay(symbol);
+      return first !== null && to <= first ? [] : alpacaBars(keys, symbol, period, { session, now: now(), fetcher, to });
     },
     onBar(symbol: string, period: Period, listener: (bar: Bar) => void, session: ChartSession = 'regular'): () => void {
       if (!isServed(period)) return onFoldedBar(this, symbol, foldOf(period, NYSE_DAY), listener, session);
