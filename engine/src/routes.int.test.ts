@@ -288,6 +288,25 @@ describe('account switch and logout', () => {
     for (const method of ['POST', 'DELETE'] as const) expect((await guarded.inject({ method, url })).statusCode).toBe(401);
     expect(giveUpLive).toHaveBeenCalledTimes(1);
   });
+
+  it('tells the login window’s step, asked afresh each time, and nothing it is not sure of', async () => {
+    expect((await serve().inject(API.liveLogin)).statusCode).toBe(400);
+    const loginState = vi.fn<() => Promise<object>>(async () => ({ step: 'login', mark: '2026-12-28 09:36:44:230' }));
+    const accountSwitch = { loginState } as unknown as ServeOptions['accountSwitch'];
+    const app = serve({ accountSwitch });
+    expect((await app.inject(API.liveLogin)).json()).toEqual({ step: 'login', mark: '2026-12-28 09:36:44:230' });
+    loginState.mockResolvedValueOnce({ step: 'code', mark: '2026-12-28 09:46:32:278' });
+    expect((await app.inject(API.liveLogin)).json().step).toBe('code');
+    // The gateway's log out of reach.
+    loginState.mockRejectedValueOnce(new Error('docker: not found'));
+    const unknown = await app.inject(API.liveLogin);
+    expect([unknown.statusCode, unknown.json()]).toEqual([200, { step: null, mark: '' }]);
+
+    const path = join(tempDir('auth-'), 'desk-auth.json');
+    setDeskPassword(path, 'a password');
+    expect((await serve({ accountSwitch, auth: createDeskAuth(path, Date.now) }).inject(API.liveLogin)).statusCode).toBe(401);
+    expect(loginState).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('the page and the errors', () => {

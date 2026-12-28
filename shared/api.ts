@@ -85,3 +85,6 @@ export const STREAM_EVENT = { account: 'account', bar: 'bar', quotes: 'quotes', 
 // How often the engine says it is there on the live stream: a proxy or a phone that changed network may hold a dead
 // connection open without a word.
 export const BEAT_MS = 15_000;
+// The live account's login window asks every few seconds: silent for this long, it is gone (its tab closed, its phone put
+// away) and no answer is a no.
+export const LOGIN_SILENCE_MS = 120_000;

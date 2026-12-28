@@ -31,7 +31,7 @@ export async function parse<T>(response: Response): Promise<T> {
   throw new ApiError(response.status, body);
 }
 
-export const getJson = <T>(url: string) => fetch(url).then((r) => parse<T>(r));
+export const getJson = <T>(url: string, signal?: AbortSignal) => fetch(url, signal && { signal }).then((r) => parse<T>(r));
 // A preference with the engine's tag of the copy; written back over that copy alone, `if-match`, for a 409 when another
 // page wrote since. The write's answer carries the new tag.
 export const getTagged = <T>(url: string) => fetch(url).then(async (r) => ({ body: await parse<T>(r), etag: r.headers.get('etag') }));

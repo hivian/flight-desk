@@ -39,7 +39,7 @@ import { awaitsOutcome, companyEvents, createCompanyStore, type CompanyEvents } 
 import { deskDay } from '../../shared/time.ts';
 import { clock } from './monitor/alerts.ts';
 import { scoreAnalyses } from './analysis/analysis-scoring.ts';
-import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, stuckRestart } from './broker/gateway-watchdog.ts';
+import { atLoginWindow, createGatewayWatchdog, HUNG_WHEN_PICKED_MS, LOG_SPAN, readLoginState, stuckRestart } from './broker/gateway-watchdog.ts';
 import { hermesNotifier } from './monitor/hermes.ts';
 import { analysisBrief } from './analysis/analysis-notice.ts';
 import { CHANNEL_PREFIX, createMonitor, deliver, onChannel, ONCE } from './monitor/monitor.ts';
@@ -169,12 +169,13 @@ const DB_PATH: Record<AccountChoice, string> = { paper: config.dbPath, live: con
 const nameOf = (symbol: string) => LAB_UNIVERSE.find((item) => item.symbol === symbol)?.name ?? null;
 const ACCOUNT_LOG: Record<AccountChoice, string> = { paper: 'Paper account open.', live: 'LIVE account open.', sim: 'Simulation open.' };
 // Runs the docker command line, both outputs together: the live gateway's container log, its restart. In a container
-// (Docker Compose), the same two through the Docker API's proxy.
+// (Docker Compose), the same two through the Docker API's proxy. The log is read whole: a gateway's grows by some 200 KB a
+// day until its container is made again.
 const dockerApi = config.dockerUrl ? createDockerApi(config.dockerUrl) : null;
 const docker =
   dockerApi?.cli ??
   ((...args: string[]) =>
-    new Promise<string>((resolve, reject) => execFile('docker', args, { maxBuffer: 16_000_000 }, (failure, stdout, stderr) => (failure ? reject(failure) : resolve(`${stdout}\n${stderr}`)))));
+    new Promise<string>((resolve, reject) => execFile('docker', args, { maxBuffer: 128_000_000 }, (failure, stdout, stderr) => (failure ? reject(failure) : resolve(`${stdout}\n${stderr}`)))));
 // The desk run whole by Docker Compose: its secrets made at its first start, the credentials the page gives applied by
 // restarting what reads them, and the voice on Hermes' API key it made.
 const MCP_PORT = 8652;
@@ -194,7 +195,7 @@ const shellOptions = {
   webhook: { settings: webhook, notifier: webhookNotifier },
   devices,
   gatewayScreen: config.gatewayScreen,
-  accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), askLive: (window: string) => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), logout: () => session.logout(), state: () => session.state() },
+  accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), askLive: (window: string) => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), loginState: () => readLoginState(docker, config.liveContainer), logout: () => session.logout(), state: () => session.state() },
   news,
   logos,
   stack,

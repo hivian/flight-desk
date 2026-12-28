@@ -10,6 +10,7 @@ import { API } from '../../shared/api.ts';
 import type { AccountChoice, LimitConfig } from '../../shared/schemas.ts';
 import { createAccountSession, NeedsLogin, type LoginResult, type LogoutResult, type Running, type SwitchResult, type SwitchState } from './account-session.ts';
 import { checkAlpacaKeys } from './broker/alpaca-market.ts';
+import { atLoginWindow, loginState } from './broker/gateway-watchdog.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';
@@ -40,7 +41,7 @@ const RIGHT_HOOK = 'https://chat.example.org/right';
 const NO_GATEWAY = 'IB Gateway is not answering.';
 const ENGINE_DOWN = 'The engine is not answering.';
 // IB Gateway's screen, and the window it shows there.
-const GATEWAY = { width: 1024, height: 768, window: { left: 116, top: 78, width: 790, height: 610 } };
+const GATEWAY = { width: 1024, height: 768, window: { left: 116, top: 78, width: 790, height: 610 }, ok: { left: 462, top: 400, width: 100, height: 34 } };
 
 // A news feed that connects nowhere: live as soon as made, with nothing in it.
 const quietFeed = () =>
@@ -92,6 +93,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
         },
         askLive: async () => ({ ready: true }),
         giveUpLive: () => undefined,
+        loginState: async () => loginState(AT_LOGIN),
         logout: async () => ({ error: 'none' }),
         state: () => ({ switching: null, failure: null }),
       },
@@ -131,34 +133,163 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     if (dir) rmSync(dir, { recursive: true, force: true });
   });
 
-  // IB Gateway's window as its VNC server draws it (RFB 3.8, no password): one grey window on a black desktop. Each
-  // message of the page brings the next answer.
+  // The live gateway, made up: its windows as its VNC server draws them (RFB 3.8, no password), the keys that reach each,
+  // and the lines IBC writes of them, as read on the real one (25 and 28 Dec. 2026). A key goes to the window in front,
+  // whatever the page thinks is there.
   let vnc: Server | undefined;
-  const drawGateway = async () => {
+  const drawGateway = async ({ code = '', restartMs = 1500 } = {}) => {
     const bytes = (...numbers: [size: 1 | 2 | 4, value: number][]) => Buffer.concat(numbers.map(([size, value]) => { const each = Buffer.alloc(size); each.writeUIntBE(value, 0, size); return each; }));
-    const { width, height, window } = GATEWAY;
+    type Shape = { left: number; top: number; width: number; height: number };
+    const { width, height } = GATEWAY;
+    const [grey, white, blue] = [0x80808000, 0xffffff00, 0x2050a000];
+    const box = (colour: number, { left, top, width: wide, height: high }: Shape) => bytes([4, colour], [2, left], [2, top], [2, wide], [2, high]);
+    // The login window and its two fields, the code's and its one, IB Gateway's message, and none while it restarts.
+    const LOOK = {
+      login: [box(grey, GATEWAY.window), box(white, { left: 360, top: 300, width: 300, height: 36 }), box(white, { left: 360, top: 360, width: 300, height: 36 }), box(blue, { left: 360, top: 430, width: 300, height: 44 })],
+      code: [box(grey, { left: 312, top: 234, width: 400, height: 300 }), box(white, { left: 352, top: 340, width: 320, height: 40 }), box(blue, { left: 352, top: 410, width: 120, height: 40 })],
+      message: [box(grey, { left: 332, top: 314, width: 360, height: 140 }), box(blue, GATEWAY.ok)],
+      none: [],
+    };
+    const lines: string[] = [];
+    const ibc = (...said: string[]) => void lines.push(...said.map((line) => `${new Date().toISOString().replace('T', ' ').replace('.', ':').slice(0, 23)} IBC: ${line}`));
+    const viewers = new Set<{ show: () => void; cut: () => void }>();
+    const received: Record<keyof typeof LOOK, string> = { login: '', code: '', message: '', none: '' };
+    let fields = ['', ''];
+    let at = 0;
+    let selected = false;
+    const front = (window: keyof typeof LOOK) => {
+      gateway.window = window;
+      [fields, at, selected] = [['an old username', ''], 0, false];
+      for (const viewer of viewers) viewer.show();
+    };
+    const factor = (event: string) => ibc(`detected dialog entitled: Second Factor Authentication; event=${event}`);
+    const gateway = {
+      port: 0,
+      window: 'login' as keyof typeof LOOK,
+      received,
+      login: { user: 'ada42', secret: 'the password' },
+      log: () => lines.join('\n'),
+      onLogin: () => undefined as void,
+      cut: () => viewers.forEach((viewer) => viewer.cut()),
+      // Its log out of reach, or saying nothing of a login.
+      forget: () => void lines.splice(0),
+      start: () => {
+        ibc('Starting Gateway', 'Login dialog WINDOW_OPENED: LoginState is LOGGED_OUT');
+        front('login');
+      },
+      restart: () => {
+        ibc('Starting Gateway');
+        front('none');
+        setTimeout(gateway.start, restartMs);
+      },
+      // The login taken: IBKR asks for its second factor.
+      askCode: () => {
+        ibc('detected frame entitled: Authenticating...; event=Opened');
+        factor('Opened');
+        front('code');
+      },
+      letIn: () => {
+        factor('Closed');
+        ibc('Login has completed');
+        front('none');
+        gateway.onLogin();
+      },
+      refuse: () => {
+        factor('Closed');
+        ibc('detected dialog entitled: Gateway; event=Opened');
+        front('message');
+        setTimeout(() => {
+          ibc('IBC closing because login has not completed after Second Factor Authentication');
+          gateway.restart();
+        }, restartMs);
+      },
+    };
+    // A wrong password: IB Gateway's message over the login window, until its OK is pressed.
+    const notTaken = () => {
+      ibc('detected frame entitled: Authenticating...; event=Opened', 'detected dialog entitled: Gateway; event=Opened');
+      front('message');
+    };
+    const pressAt = (x: number, y: number) => {
+      const { left, top, width: wide, height: high } = GATEWAY.ok;
+      if (gateway.window !== 'message' || x < left || x > left + wide || y < top || y > top + high) return;
+      ibc('detected dialog entitled: Gateway; event=Deactivated');
+      front('login');
+    };
+    const KEYS: Record<number, string> = { 0xff09: '⇥', 0xff0d: '⏎' };
+    let control = false;
+    const press = (keysym: number, down: boolean) => {
+      if (keysym === 0xffe3) control = down;
+      if (!down || keysym > 0xffe0) return;
+      if (control && keysym === 0x61) return void (selected = true);
+      const key = KEYS[keysym] ?? String.fromCodePoint(keysym);
+      received[gateway.window] += key;
+      if (key === '⇥') [at, selected] = [1, false];
+      else if (key !== '⏎') [fields[at], selected] = [(selected ? '' : fields[at]) + key, false];
+      else if (gateway.window === 'login') (fields[0] === gateway.login.user && fields[1] === gateway.login.secret ? gateway.askCode : notTaken)();
+      else if (gateway.window === 'code') (selected || fields[0] !== code ? gateway.refuse : gateway.letIn)();
+    };
     const colours = bytes([1, 32], [1, 24], [1, 0], [1, 1], [2, 255], [2, 255], [2, 255], [1, 0], [1, 8], [1, 16], [1, 0], [2, 0]);
-    const answers = [
-      bytes([1, 1], [1, 1]),
-      bytes([4, 0]),
-      Buffer.concat([bytes([2, width], [2, height]), colours, bytes([4, 0])]),
-      // The whole screen in one rectangle (RRE): its background, then the window over it.
-      bytes([2, 0], [2, 1], [2, 0], [2, 0], [2, width], [2, height], [4, 2], [4, 1], [4, 0], [4, 0x80808000], [2, window.left], [2, window.top], [2, window.width], [2, window.height]),
+    // The page's three first messages, each bringing its answer; then those a VNC client sends, by their type.
+    const welcome: [size: number, answer: Buffer][] = [
+      [12, bytes([1, 1], [1, 1])],
+      [1, bytes([4, 0])],
+      [1, Buffer.concat([bytes([2, width], [2, height]), colours, bytes([4, 0])])],
     ];
     const server = createServer((socket) => {
-      const left = [...answers];
+      const left = [...welcome];
+      let unread: Buffer = Buffer.alloc(0);
+      let asked = false;
+      let stale = true;
+      // The whole screen in one rectangle (RRE): its background, then its windows over it.
+      const show = () => {
+        stale = true;
+        if (!asked) return;
+        const shapes = LOOK[gateway.window];
+        socket.write(Buffer.concat([bytes([2, 0], [2, 1], [2, 0], [2, 0], [2, width], [2, height], [4, 2], [4, shapes.length], [4, 0]), ...shapes]));
+        [asked, stale] = [false, false];
+      };
+      const viewer = { show, cut: () => socket.destroy() };
+      viewers.add(viewer);
       socket.on('error', () => undefined);
-      socket.on('data', () => void (left.length > 0 && socket.write(left.shift()!)));
+      socket.on('close', () => viewers.delete(viewer));
+      const take = (): number => {
+        if (left.length > 0) {
+          const [size, answer] = left[0]!;
+          if (unread.length < size) return 0;
+          left.shift();
+          socket.write(answer);
+          return size;
+        }
+        const type = unread[0];
+        const size = { 0: 20, 2: unread.length < 4 ? Infinity : 4 + 4 * unread.readUInt16BE(2), 3: 10, 4: 8, 5: 6 }[type!] ?? Infinity;
+        if (unread.length < size) return 0;
+        if (type === 4) press(unread.readUInt32BE(4), unread[1] === 1);
+        if (type === 5 && unread[1] === 1) pressAt(unread.readUInt16BE(2), unread.readUInt16BE(4));
+        if (type === 3) {
+          asked = true;
+          if (stale) show();
+        }
+        return size;
+      };
+      socket.on('data', (chunk: Buffer) => {
+        unread = Buffer.concat([unread, chunk]);
+        for (let size = take(); size > 0; size = take()) unread = unread.subarray(size);
+      });
       socket.write('RFB 003.008\n');
     });
     vnc = server;
     await new Promise<void>((listening) => server.listen(0, '127.0.0.1', listening));
-    return (server.address() as AddressInfo).port;
+    gateway.port = (server.address() as AddressInfo).port;
+    gateway.start();
+    return gateway;
   };
+  type Gateway = Awaited<ReturnType<typeof drawGateway>>;
+  // The log of a gateway no test draws: at its login window.
+  const AT_LOGIN = '2026-12-28 09:36:44:230 IBC: Login dialog WINDOW_OPENED: LoginState is LOGGED_OUT';
 
   // The desk as Docker Compose runs it (main.ts): its page alone while no account is open, its server closed then started
   // again on the account picked. The desk's own code all along; what lies outside the machine is made up, to fail here.
-  const serveStack = async (gatewayPort = 9, answerWithinMs = 300) => {
+  const serveStack = async (gateway?: Gateway, answerWithinMs = 300) => {
     dir = mkdtempSync(join(tmpdir(), 'desk-onboarding-'));
     const outside = {
       // The four sources tried before they are kept, by the only credentials they take; cut, none answers.
@@ -174,6 +305,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       // Every IBKR session it closed: none at the live gateway's login window (main.ts).
       closed: [] as AccountChoice[],
     };
+    const liveLog = () => gateway?.log() ?? AT_LOGIN;
+    if (gateway) gateway.onLogin = () => void (outside.liveLoggedIn = true);
     const fetcher = async (address: unknown, init?: RequestInit) => {
       if (outside.cut) throw new TypeError('fetch failed');
       const sent = `${String(address)} ${JSON.stringify(init?.headers)}`;
@@ -199,9 +332,9 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       dataSources: { keys, remakeNews: news.remake, checkAlpaca: (given: typeof ALPACA) => checkAlpacaKeys(given, fetcher), checkEulerpool: (key: string) => checkEulerpoolKey(key, fetcher) },
       checkAnthropic: (key: string) => checkAnthropicKey(key, fetcher),
       // IB Gateway's window, out of reach unless a test draws it.
-      gatewayScreen: { host: '127.0.0.1', port: gatewayPort, passwordFile: stack.vncPasswordFile },
+      gatewayScreen: { host: '127.0.0.1', port: gateway?.port ?? 9, passwordFile: stack.vncPasswordFile },
       webhook: { settings: createWebhookSettings(join(dir, 'webhook.json')), notifier: (address: string) => webhookNotifier(address, fetcher) },
-      accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), askLive: (window: string): Promise<LoginResult> => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
+      accountSwitch: { switchTo: (mode: AccountChoice): Promise<SwitchResult> => session.switchTo(mode), askLive: (window: string): Promise<LoginResult> => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), loginState: async () => loginState(liveLog()), logout: (): Promise<LogoutResult> => session.logout(), state: (): SwitchState => session.state() },
       allowedHosts: new Set(['127.0.0.1']),
       logger: false,
       webRoot: WEB_ROOT,
@@ -238,9 +371,10 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       discard: () => undefined,
       connected: ({ mode }) => mode !== 'live' || outside.liveLoggedIn,
       closeSession: async (mode) => {
-        if (mode === 'live' && !outside.liveLoggedIn) return;
+        if (mode === 'live' && !outside.liveLoggedIn && atLoginWindow(liveLog())) return;
         outside.closed.push(mode);
         if (mode === 'live') outside.liveLoggedIn = false;
+        if (mode === 'live') gateway?.restart();
       },
       remember: () => undefined,
       swapDelayMs: 50,
@@ -725,7 +859,10 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     outside.liveLoggedIn = true;
     await step('Your risk limits').getByRole('button', { name: 'Continue' }).click();
     await step('Data, Hermes and alerts').getByRole('button', { name: 'Continue' }).click();
+    // The engine told the setup is over before its server starts again on another account, which would lose it.
+    const over = page.waitForResponse((answer) => answer.url().endsWith('/onboarding') && (answer.request().postData() ?? '').includes('done'));
     await step('All set, Ada.').getByRole('button', { name: 'Open the desk' }).click();
+    await over;
 
     // From the desk: on paper, then the live account asked again.
     outside.ibkr = async () => undefined;
@@ -772,8 +909,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   // Time for an account to open, and for a page to leave it: what must not happen.
   const LATER_MS = 2500;
   // The desk's account made, then the account open as the window comes up.
-  const onDesk = async (from: AccountChoice | null, { told = false, port = 9, device }: { told?: boolean; port?: number; device?: BrowserContextOptions } = {}) => {
-    const { url, outside } = await serveStack(port, told ? 300 : 10_000);
+  const onDesk = async (from: AccountChoice | null, { told = false, gateway, device }: { told?: boolean; gateway?: Gateway; device?: BrowserContextOptions } = {}) => {
+    const { url, outside } = await serveStack(gateway, told ? 300 : 10_000);
     outside.ibkr = async () => undefined;
     await open(url, device);
     const post = ([address, body]: string[]) => fetch(address!, { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(({ status }) => status);
@@ -844,7 +981,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   });
 
   it.each([false, true])('opens no account when the live login is given up in the setup, told %s, then opens the one picked', async (told) => {
-    const { url, outside } = await serveStack(9, told ? 300 : 10_000);
+    const { url, outside } = await serveStack(undefined, told ? 300 : 10_000);
     await open(url);
     await step('Welcome').getByRole('button', { name: 'Get started' }).click();
     const account = step('Your account');
@@ -872,39 +1009,235 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     expect(outside.opened).toEqual(['sim']);
   });
 
-  it.each(['closed', 'reloaded', 'offline'] as const)('opens nothing once the page of the live login is %s', async (gone) => {
-    const outside = await onDesk(gone === 'reloaded' ? null : 'paper');
+  it.each(['closed', 'offline'] as const)('opens nothing once the page of the live login is %s', async (gone) => {
+    const outside = await onDesk('paper');
     const before = [...outside.opened];
     const release = await letIn(outside, false);
     if (gone === 'closed') await page.close();
-    else if (gone === 'offline') await context.setOffline(true);
-    else await page.reload();
+    else await context.setOffline(true);
     release();
     await new Promise((done) => setTimeout(done, LATER_MS));
     expect(outside.opened).toEqual(before);
     if (gone === 'closed') return;
+    // Its yes never left: said, the desk where it was.
+    await page.getByRole('alert').getByText(ENGINE_DOWN).waitFor();
+    await shot('gone-offline');
     // Back, the account is asked again: the session IBKR let in is still good, no second login.
-    if (gone === 'offline') {
-      // Its yes never left: said, the desk where it was.
-      await page.getByRole('alert').getByText(ENGINE_DOWN).waitFor();
-      await shot('gone-offline');
-      await context.setOffline(false);
-      await page.getByRole('button', { name: 'Switch account' }).click();
-      await page.getByRole('menuitemradio', { name: /^Live account/ }).click();
-    } else {
-      await step('No account open').getByRole('radio', { name: /^Live account/ }).click();
-      await step('No account open').getByRole('button', { name: 'Open the live account' }).click();
-    }
+    await context.setOffline(false);
+    await page.getByRole('button', { name: 'Switch account' }).click();
+    await page.getByRole('menuitemradio', { name: /^Live account/ }).click();
     await page.getByRole('button', { name: 'Switch account' }).getByText('Live account').waitFor();
     expect(outside.opened).toEqual([...before, 'live']);
     expect(outside.closed).toEqual([]);
+  });
+
+  // The login itself: what the page types, and in which of the gateway's windows.
+  const CODE = '482913';
+  const LOGIN_TYPED = 'ada42⇥the password⏎';
+  const codeField = () => sheet().getByRole('textbox', { name: 'Security code' });
+  const logIn = async (click: (button: Locator) => Promise<void> = (button) => button.click()) => {
+    await sheet().getByLabel('IBKR username').fill('ada42');
+    await sheet().getByLabel('Password').fill('the password');
+    await click(sheet().getByRole('button', { name: 'Log in' }));
+  };
+  const noField = async () => expect(await sheet().locator('form').evaluateAll((all) => all.filter((form) => form.checkVisibility()).length)).toBe(0);
+  const live = (phone: boolean) => page.getByRole('button', { name: 'Switch account' }).getByText(phone ? 'Live' : 'Live account', { exact: true }).waitFor();
+  // The page left for the app that gives the code, its link cut there, then back on it.
+  const roundTrip = async (gateway: Gateway) => {
+    const seen = (state: string) =>
+      page.evaluate((now) => {
+        Object.defineProperty(document, 'visibilityState', { value: now, configurable: true });
+        document.dispatchEvent(new Event('visibilitychange'));
+      }, state);
+    await seen('hidden');
+    gateway.cut();
+    await page.waitForTimeout(1000);
+    await seen('visible');
+  };
+  // The sheet as the trader sees it: the window drawn, the fields empty.
+  const seenAt = async (name: string) => {
+    await sheet().locator('canvas').waitFor();
+    await page.waitForTimeout(1200);
+    expect(await sheet().evaluate((each) => each.scrollWidth - each.clientWidth)).toBe(0);
+    await shot(`code-${name}`);
+  };
+
+  it.each([
+    { on: 'computer', device: undefined },
+    { on: 'phone', device: PHONE },
+  ])('logs in to the live account with a code fetched in another app and pasted, on a $on', async ({ on, device }) => {
+    const gateway = await drawGateway({ code: CODE });
+    const outside = await onDesk('paper', { gateway, device });
+    await seenAt(`${on}-1-login`);
+    // Touched twice, sent once: the second touch would type the username where the code goes.
+    await logIn((button) => button.dblclick());
+    await codeField().waitFor();
+    expect(await sheet().getByRole('button', { name: 'Log in' }).count()).toBe(0);
+    await seenAt(`${on}-2-code`);
+    if (device) {
+      await page.setViewportSize({ width: 360, height: 780 });
+      await seenAt('phone-2-code-360');
+      // An iPhone's keyboard over the page (shell/keyboard.ts), one of digits, with no key to send: the button above it.
+      // Over what the page itself measures, no keyboard here, a moment after its size changed.
+      const keyboard = (rule: string) =>
+        page.evaluate((text) => {
+          const rules = new CSSStyleSheet();
+          rules.replaceSync(text);
+          document.adoptedStyleSheets = [rules];
+        }, rule);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await keyboard(':root { --keyboard: 336px !important }');
+      await codeField().focus();
+      await seenAt('phone-2-code-keyboard');
+      const button = (await sheet().getByRole('button', { name: 'Send code' }).boundingBox())!;
+      expect(button.y + button.height).toBeLessThanOrEqual(844 - 336);
+      await keyboard('');
+    }
+    // Away for the code, its first digits already there: the page is the same on the way back, and its field too.
+    await codeField().fill('48');
+    await page.evaluate(() => Object.assign(window, { same: true }));
+    await roundTrip(gateway);
+    expect(await codeField().inputValue()).toBe('48');
+    // Pasted as an app shows it.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.evaluate(() => navigator.clipboard.writeText('482 913 '));
+    await codeField().press('Control+A');
+    await codeField().press('Control+V');
+    expect(await codeField().inputValue()).toBe('482 913 ');
+    await sheet().getByRole('button', { name: 'Send code' }).click();
+    await expect.poll(() => gateway.received.code).toBe(`${CODE}⏎`);
+    expect(gateway.received).toEqual({ login: LOGIN_TYPED, code: `${CODE}⏎`, message: '', none: '' });
+    expect(await page.evaluate(() => 'same' in window)).toBe(true);
+    expect(await page.locator('[name=code]').evaluateAll((all) => all.map((field) => (field as HTMLInputElement).value).join(''))).toBe('');
+    await live(on === 'phone');
+    expect(outside.opened).toEqual(['paper', 'live']);
+  });
+
+  it('says a code was refused, types nothing until the window is back, then logs in with a new one', async () => {
+    const gateway = await drawGateway({ code: CODE, restartMs: 4000 });
+    const outside = await onDesk('paper', { gateway, device: PHONE });
+    await logIn();
+    await codeField().fill('000000');
+    await sheet().getByRole('button', { name: 'Send code' }).click();
+    await sheet().getByText('IBKR refused this code. The window restarts by itself in about a minute. Then log in again, with a new code.').waitFor();
+    await seenAt('phone-3-refused');
+    await noField();
+    expect(gateway.received).toMatchObject({ login: LOGIN_TYPED, code: '000000⏎', message: '', none: '' });
+    await logIn();
+    await codeField().waitFor();
+    expect(await codeField().inputValue()).toBe('');
+    await codeField().fill(CODE);
+    await sheet().getByRole('button', { name: 'Send code' }).click();
+    await live(true);
+    expect(gateway.received).toEqual({ login: LOGIN_TYPED.repeat(2), code: `000000⏎${CODE}⏎`, message: '', none: '' });
+    expect(outside.opened).toEqual(['paper', 'live']);
+  });
+
+  it('gives the login back once the message of a wrong password is closed in the window, nothing typed over it', async () => {
+    const gateway = await drawGateway({ code: CODE });
+    await onDesk('paper', { gateway, device: PHONE });
+    await sheet().getByLabel('IBKR username').fill('ada42');
+    await sheet().getByLabel('Password').fill('a wrong one');
+    await sheet().getByRole('button', { name: 'Log in' }).click();
+    await sheet().getByText('IB Gateway shows a message. Read it, then press OK in the window to log in again.').waitFor();
+    await noField();
+    await seenAt('phone-6-message');
+    const canvas = sheet().locator('canvas');
+    const drawn = (await canvas.boundingBox())!.width / GATEWAY.width;
+    const { left, top, width, height } = GATEWAY.ok;
+    await canvas.tap({ position: { x: (left + width / 2) * drawn, y: (top + height / 2) * drawn } });
+    await sheet().getByRole('button', { name: 'Log in' }).waitFor();
+    // The username is still there, the password is not.
+    expect(await sheet().getByLabel('IBKR username').inputValue()).toBe('ada42');
+    expect(await sheet().getByLabel('Password').inputValue()).toBe('');
+    await logIn();
+    await codeField().waitFor();
+    expect(gateway.received).toEqual({ login: `ada42⇥a wrong one⏎${LOGIN_TYPED}`, code: '', message: '', none: '' });
+  });
+
+  it('lets an approval in IBKR Mobile do without a code, nothing typed', async () => {
+    const gateway = await drawGateway();
+    const outside = await onDesk('paper', { gateway, device: PHONE });
+    await logIn();
+    await sheet().getByText('If IBKR Mobile asks you to approve the login, approve it there: nothing to type here.').waitFor();
+    gateway.letIn();
+    await live(true);
+    expect(gateway.received).toEqual({ login: LOGIN_TYPED, code: '', message: '', none: '' });
+    expect(outside.opened).toEqual(['paper', 'live']);
+  });
+
+  it('types nothing while it cannot tell what the window waits for, nor in a window that has moved since', async () => {
+    const gateway = await drawGateway({ code: CODE });
+    await onDesk('paper', { gateway });
+    await sheet().getByLabel('IBKR username').fill('ada42');
+    await sheet().getByLabel('Password').fill('the password');
+    // The window at its code in the same instant: the page still shows the login.
+    gateway.askCode();
+    await sheet().getByRole('button', { name: 'Log in', includeHidden: true }).evaluate((button: HTMLButtonElement) => button.click());
+    await codeField().waitFor();
+    await sheet().getByText('Nothing was typed: the window waits for something else now.').waitFor();
+    gateway.forget();
+    await sheet().getByText('The desk cannot tell what this window is waiting for, so it types nothing. Type in it yourself, or cancel and pick the live account again.').waitFor();
+    await noField();
+    await seenAt('computer-4-unknown');
+    expect(gateway.received).toEqual({ login: '', code: '', message: '', none: '' });
+  });
+
+  it.each([
+    { from: 'paper', at: 'the desk' },
+    { from: null, at: 'the setup' },
+  ] as const)('takes the login up again where it was when its page is loaded again, from $at', async ({ from }) => {
+    const gateway = await drawGateway({ code: CODE });
+    const outside = await onDesk(from, { gateway, device: PHONE });
+    await logIn();
+    await codeField().waitFor();
+    await page.reload();
+    await codeField().fill(CODE);
+    await sheet().getByRole('button', { name: 'Send code' }).click();
+    await expect.poll(() => outside.opened.at(-1), { timeout: STEP_TIMEOUT_MS }).toBe('live');
+    expect(outside.closed).toEqual([]);
+    expect(gateway.received).toMatchObject({ login: LOGIN_TYPED, code: `${CODE}⏎` });
+  });
+
+  it('brings no login back when it was closed on purpose, its page loaded again, and closes what it had begun', async () => {
+    const gateway = await drawGateway({ code: CODE });
+    const outside = await onDesk('paper', { gateway, device: PHONE });
+    await logIn();
+    await codeField().waitFor();
+    // The engine knows of the sheet from its first question on, three seconds after it opened.
+    await page.waitForResponse((answer) => answer.url().includes(`${API.liveLogin}/`));
+    await closings.pulled();
+    await sheet().waitFor({ state: 'hidden' });
+    await expect.poll(() => outside.closed).toEqual(['live']);
+    await page.reload();
+    await page.getByRole('button', { name: 'Switch account' }).getByText('Paper').waitFor();
+    // Let in all the same, from elsewhere: no window of the desk says yes.
+    outside.liveLoggedIn = true;
+    await page.waitForTimeout(LATER_MS);
+    expect(await sheet().count()).toBe(0);
+    expect(outside.opened).toEqual(['paper']);
+  });
+
+  it('says a file of the page is missing, and takes the login up again once loaded', async () => {
+    const gateway = await drawGateway({ code: CODE });
+    await onDesk('paper', { gateway, device: PHONE });
+    // As after an update of the desk under a page left open.
+    await page.route(/\/assets\/rfb-/, (route) => route.fulfill({ status: 404 }));
+    await page.reload();
+    await sheet().getByText('A file of this page is missing').waitFor();
+    await noField();
+    await shot('code-phone-5-missing');
+    await page.unroute(/\/assets\/rfb-/);
+    await sheet().getByRole('button', { name: 'Reload' }).click();
+    await sheet().getByRole('button', { name: 'Log in' }).waitFor();
+    await sheet().locator('canvas').waitFor();
   });
 
   it.each([
     { on: 'a computer', device: undefined, lamp: 'Live account' },
     { on: 'a phone', device: PHONE, lamp: 'Live' },
   ])('opens the live account from the desk on $on, slow to open, its window closing by itself', async ({ on, device, lamp }) => {
-    const outside = await onDesk('sim', { told: true, port: await drawGateway(), device });
+    const outside = await onDesk('sim', { told: true, gateway: await drawGateway(), device });
     const name = on.split(' ')[1]!;
     const phone = device !== undefined;
     // Given up a first time, on a phone by pulling the sheet down: the login is asked again, from the start.

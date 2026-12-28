@@ -948,6 +948,12 @@ export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boo
 export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional() });
 // One opening of the live account's login window, named by its page.
 export const LoginWindow = z.object({ window: z.string().regex(/^[\w.-]{1,64}$/) });
+// What the live gateway's window waits for: the username and password (login), or the second factor (code), a code to type
+// or an approval in IBKR Mobile, the window being the same. Nothing to type while IBKR checks a login (checking), while a
+// message covers the login window (message), once IBKR took the login (in), after a second factor it refused, until the
+// gateway has restarted by itself (refused), as the gateway starts with nobody logged in (starting) and as it restarts
+// from a session (restarting). Null: not known. `mark` changes with everything that happens in the window.
+export type LoginState = { step: 'login' | 'code' | 'checking' | 'message' | 'in' | 'refused' | 'starting' | 'restarting' | null; mark: string };
 // The account a desk is on, as the trader picks it.
 export const accountChoice = (account: Pick<BrokerAccount, 'mode' | 'simulated'>): AccountChoice => (account.simulated ? 'sim' : account.mode);
 export type AccountSwitch = z.infer<typeof AccountSwitch>;

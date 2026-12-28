@@ -42,8 +42,17 @@ const badge = () => screen.getByRole('button', { name: /Switch account/ }).textC
 const NEEDS_LOGIN = () => json({ error: 'IBKR is waiting for your login.', needsLogin: true }, 409);
 const modes = (posts: Posted[]) => posts.map((p) => [p.body.mode, p.body.confirmLive]);
 
+// The page loaded again, as a phone short of memory does by itself: nothing on it closed properly, what the tab keeps left
+// as it was.
+const loadedAgain = () => {
+  const kept = Object.entries(sessionStorage);
+  cleanup();
+  for (const [key, value] of kept) sessionStorage.setItem(key, value);
+};
+
 let reload: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  sessionStorage.clear();
   vi.useFakeTimers();
   reload = vi.fn();
   vi.stubGlobal('location', { href: window.location.href, reload });
@@ -182,6 +191,82 @@ describe('opening another account', () => {
     expect(windows(API.liveLogin)).toEqual([first, first, second, second]);
     expect(first).toBeTruthy();
     expect(second).not.toBe(first);
+  });
+
+  it('brings the login window back when the page is loaded again, the same one for the engine, and goes on to the account', async () => {
+    let answer = NEEDS_LOGIN;
+    const posts = engine(({ url }) => (url === API.liveLogin ? answer() : asks(posts) > 2 ? json({ switching: 'live' }) : NEEDS_LOGIN()), () => ({ mode: 'live', switching: null }));
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    pick(/Live account/);
+    await settle();
+    await settle(6000);
+    loadedAgain();
+    posts.length = 0;
+    // Away for the code, for less than the engine waits.
+    await settle(100_000);
+    render(<AccountSwitcher mode="paper" connected />);
+    expect(screen.getByTestId('gateway')).toBeTruthy();
+    await settle(6000);
+    answer = () => json({ ready: true });
+    await settle(3000);
+    const [first] = posts;
+    expect(posts.map(({ url, window }) => [url, window])).toEqual([...Array(3).fill([API.liveLogin, first!.window]), [API.accountSwitch, undefined]]);
+    await settle(1000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    // Opened: the next page brings nothing up.
+    loadedAgain();
+    render(<AccountSwitcher mode="live" connected />);
+    expect(screen.queryByTestId('gateway')).toBeNull();
+  });
+
+  it('names its window the same after a new load, for Cancel to give up the one login there is', async () => {
+    const posts = engine(NEEDS_LOGIN);
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    pick(/Live account/);
+    await settle();
+    await settle(3000);
+    loadedAgain();
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle(3000);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const named = posts.filter((posted) => posted.window).map((posted) => posted.window);
+    expect(new Set(named).size).toBe(1);
+    expect(posts.at(-1)!.url).toBe(GONE);
+  });
+
+  it.each(['closed on purpose', 'left for more than two minutes', 'of another tab', 'unreadable'])('brings no login window back on a new load: %s', async (gone) => {
+    engine(NEEDS_LOGIN);
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    pick(/Live account/);
+    await settle();
+    await settle(3000);
+    if (gone === 'closed on purpose') fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    loadedAgain();
+    if (gone === 'left for more than two minutes') await settle(120_000);
+    if (gone === 'of another tab') sessionStorage.clear();
+    if (gone === 'unreadable') for (const key of Object.keys(sessionStorage)) sessionStorage.setItem(key, '{');
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle(3000);
+    expect(screen.queryByTestId('gateway')).toBeNull();
+  });
+
+  it('logs in all the same in a browser that keeps nothing', async () => {
+    const refuses = () => {
+      throw new DOMException('refused', 'SecurityError');
+    };
+    vi.stubGlobal('sessionStorage', { getItem: refuses, setItem: refuses, removeItem: refuses });
+    const posts = engine(({ url }) => (url === API.liveLogin ? json({ ready: true }) : asks(posts) ? json({ switching: 'live' }) : NEEDS_LOGIN()), () => ({ mode: 'live', switching: null }));
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    pick(/Live account/);
+    await settle();
+    expect(screen.getByTestId('gateway')).toBeTruthy();
+    await settle(3000);
+    await settle(1000);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('takes what the login window said away with it', async () => {

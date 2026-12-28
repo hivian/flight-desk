@@ -1,9 +1,10 @@
-# The desk's dev interface (Vite, 127.0.0.1:5180), through which the trader opens the desk, as a user service: up at boot
-# (linger) beside the engine, restarted after a crash. The engine's built page (8650) lags the code until the next build.
+# The desk's page (127.0.0.1:5180), through which the trader opens the desk, as a user service: up at boot (linger) beside
+# the engine, restarted after a crash. It serves the last build: npm run build first, and a page already open is loaded
+# again by hand to take a new one.
 # Install or update: cp deploy/flight-desk-web.service ~/.config/systemd/user/ && systemctl --user daemon-reload
 #                    && systemctl --user enable --now flight-desk-web
 [Unit]
-Description=Flight Desk, interface de dev (Vite)
+Description=Flight Desk, page
 After=flight-desk.service
 
 [Service]
