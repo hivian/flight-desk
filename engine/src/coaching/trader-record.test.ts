@@ -56,6 +56,21 @@ describe("the trader's record given to Hermes", () => {
     expect(record).not.toMatch(/900|€|\$/);
   });
 
+  it('finds the main error and the point to work on in a review of the daily signal’s form, with its detail or without', () => {
+    const top = 'Weekly review, week of March 2, 2026: 9 trades — 3 plans followed\n\n- What is happening: 6 of the 9 trades were closed by hand, for −1.35 R, on five different stocks.\n- **My reading**: the dominant error is leaving before the stop.\n- What will decide it (next week): the exit left to the stop.\n- For you: PEP has no stop.\n- Follow-up: last advice not applied.';
+    const told = '- Weekly review, week of March 2, 2026: 9 trades — 3 plans followed / My reading: the dominant error is leaving before the stop. / What will decide it (next week): the exit left to the stop.';
+    for (const rest of ['', '\n\n## Detail\n\n- Dominant error: another one.\n- To work on: something else.', '\n\n- Dominant error: another one.'])
+      expect(recordOf({ notes: [note('weekly', top + rest)] }).split('\n')).toContain(told);
+    // The reviews of before, in French too, and one of nothing but its title.
+    expect(recordOf({ notes: [note('weekly', 'Semaine du 2 au 6 mars : 9 trades\n\nTrades : 7 du ticket.\n\nErreur dominante : sortir à la main.\n\nÀ travailler : le stop.')] })).toContain('- Semaine du 2 au 6 mars : 9 trades / Erreur dominante : sortir à la main. / À travailler : le stop.');
+    expect(recordOf({ notes: [note('weekly', '**Week of 23 Feb: 4 trades**\nDominant error: stops moved.\nTo work on: the stop.\n\nTrades of the week. 4 trades.\n\nRules: kept on 3 of 4.')] }).split('\n')).toContain('- Week of 23 Feb: 4 trades / Dominant error: stops moved. / To work on: the stop.');
+    // Nothing to work on, said by no one: the advice of the week before is not it.
+    const quiet = 'Weekly review: no trade\n\n- Follow-up: last advice, a stop on every position from elsewhere, was applied all week.';
+    for (const body of ['Weekly review: no trade', quiet]) expect(recordOf({ notes: [note('weekly', body)] }).split('\n')).toContain('- Weekly review: no trade');
+    // The observation month's review has a form of its own: read to its end.
+    expect(recordOf({ notes: [note('review', '# Review\n\n42 orders sent, 9 past a limit, all of them the afternoon of a loss.\n\n## Details by week\n\nTo work on first: the number of trades.')] })).toContain('To work on first: the number of trades.');
+  });
+
   it('adds the ticket’s own warning on the stock in front of him, and only on that one', () => {
     const lost = trade({ symbol: 'AMD', closedAt: NOW - 5 * MINUTE_MS, pnl: -900 });
     expect(recordOf({ trades: () => [lost] }, 'AMD')).toContain('The ticket warns him: AMD: a loss closed 5 min ago.');

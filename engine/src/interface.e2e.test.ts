@@ -1152,6 +1152,61 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     expect(await page.getByRole('radio', { name: 'Chart' }).getAttribute('aria-checked')).toBe('true');
   });
 
+  it('folds the detail of a weekly review in the journal, opened with a finger or the mouse, with nothing past the edge', async () => {
+    const body = `Weekly review, week of March 2, 2026: 9 trades — 3 plans followed
+
+- What is happening: 6 of the 9 trades were closed by hand before the stop or the target, for −1.35 R. Best trade: KO, held 4 days, +1.80 R.
+- Why it matters: on Wednesday, Mar 4, alone, 5 trades where the limit is 3, 2 of them won, −1.70 R.
+- My reading: the dominant error is leaving before the stop, after a first loss.
+- What will decide it (next week): the exit left to the stop or the target, on every trade.
+- For you: PEP, bought elsewhere, weighs 12% of the account, without a stop.
+- Follow-up: last advice (a stop on PEP) not applied.
+
+## Detail
+
+- Trades of the week (Mon Mar 2 to Fri Mar 6): 9 trades, 7 from the ticket, 2 from elsewhere (PEP, MCD). Of the 7 closed, 6 were left early and 1 went to its stop.
+- Where the week made and lost money: 2 h to 1 day 3 trades, 2 wins, −0.27%; 1 to 5 days 2 trades, both won, +0.88%.`;
+    const keep = db.prepare('INSERT INTO coaching_note (kind, body, written_at, symbol) VALUES (?, ?, ?, ?)');
+    // The review as Hermes writes it now, a review of before, a daily signal and a note on a stock.
+    keep.run('note', 'KO — long position, opened on Thursday.', Date.now() - 3000, 'KO');
+    keep.run('signal', 'Daily signal, March 6, 2026: KO — calm before its report\n\n- What is happening: KO moved 0.4% a day, half its norm.\n- My reading (low confidence): the report is waited for.', Date.now() - 2000, 'KO');
+    keep.run('weekly', '**Week of 23 Feb: 4 trades, 1 plan followed**\nDominant error: stops moved.\nTo work on: the stop.\n\nTrades of the week. 4 trades, all from the ticket.', Date.now() - 1000, null);
+    keep.run('weekly', body, Date.now(), null);
+    await page.close();
+    const shots = process.env.E2E_SHOTS;
+    for (const [name, screen] of [['computer', { viewport: VIEWPORT }], ['phone', devices['iPhone 14']], ['phone-360', { ...devices['iPhone 14'], viewport: { width: 360, height: 740 } }]] as const) {
+      const context = await browser.newContext({ ...screen, ...TRADER_BROWSER });
+      page = await context.newPage();
+      page.setDefaultTimeout(STEP_TIMEOUT_MS);
+      await page.goto(url);
+      if (name === 'computer') await page.getByRole('radio', { name: /^Journal/ }).click();
+      else {
+        await page.getByRole('radio', { name: /^Logbook/ }).tap();
+        await page.getByRole('radiogroup', { name: 'Logbook' }).getByRole('radio', { name: /^Notes/ }).tap();
+      }
+      const review = page.getByRole('listitem').filter({ hasText: 'week of March 2, 2026' }).first();
+      await review.waitFor();
+      const shot = async (step: string) => void (shots && (await page.screenshot({ path: join(shots, `journal-${name}-${step}.png`), fullPage: false })));
+      if (shots) mkdirSync(shots, { recursive: true });
+      const detail = review.getByText('Trades of the week');
+      expect(await detail.isVisible()).toBe(false);
+      expect(await review.getByText('What will decide it', { exact: true }).evaluate((label) => label.tagName)).toBe('STRONG');
+      expect(await page.getByRole('list').first().innerText()).not.toMatch(/\*\*|##/);
+      await shot('1-folded');
+      const fold = review.getByText('Detail', { exact: true });
+      if (name === 'computer') await fold.click();
+      else {
+        expect((await fold.boundingBox())!.height).toBeGreaterThanOrEqual(FINGER_PX);
+        await fold.tap();
+      }
+      await detail.waitFor();
+      await detail.scrollIntoViewIfNeeded();
+      await shot('2-open');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      await context.close();
+    }
+  });
+
   it('starts the month of observation from the limits, then stops it', async () => {
     await open();
     await page.getByRole('radio', { name: 'Rules' }).click();

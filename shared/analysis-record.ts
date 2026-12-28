@@ -93,9 +93,16 @@ export const RECENT_SCORED = 20;
 // Hermes' answers: a Markdown heading, and the heading the technical reading sits under, which the desk folds and the
 // engine requires.
 export const HEADING_LINE = /^#{1,4}\s+(.*)$/u;
-export const DETAIL_HEADING = /^d[ée]tails?\b/iu;
-export const hasDetailSection = (markdown: string): boolean =>
-  markdown.split('\n').some((line) => {
+export const DETAIL_HEADING = /^\**d[ée]tails?\b/iu;
+const detailLine = (lines: readonly string[]) =>
+  lines.findIndex((line) => {
     const heading = HEADING_LINE.exec(line.trim());
     return heading !== null && DETAIL_HEADING.test(heading[1]!);
   });
+export const hasDetailSection = (markdown: string): boolean => detailLine(markdown.split('\n')) >= 0;
+// A text cut at that heading: all of it above when it has none.
+export function aboveDetail(markdown: string): { above: string; detail: string } {
+  const lines = markdown.split('\n');
+  const at = detailLine(lines);
+  return at < 0 ? { above: markdown, detail: '' } : { above: lines.slice(0, at).join('\n').trim(), detail: lines.slice(at + 1).join('\n').trim() };
+}

@@ -1,4 +1,4 @@
-import { DETAIL_HEADING } from '../../../shared/analysis-record.ts';
+import { aboveDetail, DETAIL_HEADING } from '../../../shared/analysis-record.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
 import { tagName, type JournalTag } from '../../../shared/journal-tags.ts';
 import type { Account, ChartAnalysis, Check, CoachingNote, Limits, TradeSummary } from '../../../shared/schemas.ts';
@@ -29,19 +29,23 @@ const MISTAKES_DAYS = 90;
 const ORDERS_DAYS = 30;
 // A heading is shorter: the line that says something.
 const SENTENCE_MIN = 60;
-const MAIN_ERROR = /^(erreur dominante|dominant (process )?error)/i;
+const MAIN_ERROR = /^(erreur dominante|dominant (process )?error|my reading)/i;
+const WORK_ON = /^(what will decide it|to work on)/i;
+// The labels of the daily signal's form: a review that has them names each thing or has none.
+const FORMED = /^(what is happening|why it matters|my reading|what will decide it|for you|follow-up)\b/i;
 
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
 const counted = (count: number, what: string) => `${count} ${what}${count === 1 ? '' : 's'}`;
 const ago = (ms: number) => (ms < 2 * HOUR_MS ? counted(Math.max(1, Math.floor(ms / MINUTE_MS)), 'minute') : counted(Math.floor(ms / HOUR_MS), 'hour'));
 
 // A review in three lines: its title, its main error (its first full sentence when it names none), and its last line,
-// the one point to work on.
-function reviewTold({ body }: CoachingNote): string {
-  const lines = body.split('\n').map((line) => line.replace(/^[#\s]+|\*\*/g, '').trim()).filter(Boolean);
+// the one point to work on. The week's review is read down to its detail.
+function reviewTold({ kind, body }: CoachingNote): string {
+  const lines = ((kind === 'weekly' && aboveDetail(body).above) || body).split('\n').map((line) => line.replace(/^(?:[#\s]|[-*•]\s)+|\*\*/g, '').trim()).filter(Boolean);
   const [title, ...rest] = lines;
-  const error = rest.find((line) => MAIN_ERROR.test(line)) ?? rest.find((line) => line.length >= SENTENCE_MIN);
-  const kept = [...new Set([title, error, rest.at(-1)])].filter((line) => line !== undefined);
+  const formed = rest.some((line) => FORMED.test(line));
+  const error = rest.find((line) => MAIN_ERROR.test(line)) ?? (formed ? undefined : rest.find((line) => line.length >= SENTENCE_MIN));
+  const kept = [...new Set([title, error, rest.find((line) => WORK_ON.test(line)) ?? (formed ? undefined : rest.at(-1))])].filter((line) => line !== undefined);
   return kept.map((line) => (line.length > LINE_MAX ? `${line.slice(0, LINE_MAX - 1)}…` : line)).join(' / ');
 }
 
