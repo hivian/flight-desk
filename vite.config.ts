@@ -44,7 +44,8 @@ export default defineConfig({
       // On CI's shared runners a browser test is played once more before it fails: a real fault fails twice, and the
       // screenshot of each failure (E2E_FAILURES) stays with the run.
       // ponytail: one retry hides a timing fault that strikes rarely; drop it once a flaky test is understood.
-      { extends: true, test: { name: 'e2e', include: ['engine/**/*.e2e.test.ts'], setupFiles: ['engine/src/e2e-clock.ts'], retry: process.env.CI ? 1 : 0 } },
+      // expect.poll waits as long as the page's own steps do (STEP_TIMEOUT_MS): vitest's one second is short on a busy machine.
+      { extends: true, test: { name: 'e2e', include: ['engine/**/*.e2e.test.ts'], setupFiles: ['engine/src/e2e-clock.ts'], expect: { poll: { timeout: 10_000 } }, retry: process.env.CI ? 1 : 0 } },
       { extends: true, test: { name: 'paper', include: ['engine/**/*.paper.test.ts'] } },
     ],
   },
