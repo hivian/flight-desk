@@ -285,7 +285,7 @@ export function WatchlistPanel({ lists, activeId, onActive, instruments, quotes,
             {list.rows.length === 0 ? (
               <p className="px-4 py-6 text-ink-2">Empty watchlist: add a symbol, or type its name on the chart.</p>
             ) : (
-              <ul aria-label={t('Symbols of {list}', { list: list.name })} className="desk:min-h-0 desk:overflow-y-auto">
+              <ul aria-label={t('Symbols of {list}', { list: list.name })} className="desk:min-h-0 desk:scroll-pb-20 desk:overflow-y-auto desk:after:block desk:after:h-20">
                 {list.rows.map((row, index) => {
                   if (row.kind === 'section') {
                     return (
@@ -437,7 +437,7 @@ function ScannerList({ lists, list, instruments, current, onPick }: { lists: Wat
       ) : answer.rows.length === 0 ? (
         <p className="px-4 py-6 text-ink-2">No symbol matches this scan.</p>
       ) : (
-        <ul aria-label="Scan results" className="min-h-0 overflow-y-auto max-desk:pb-20">
+        <ul aria-label="Scan results" className="min-h-0 overflow-y-auto pb-20 desk:scroll-pb-20">
           {answer.rows.map((row) => (
             <li key={row.symbol} className={`relative border-b border-l-2 border-b-rule ${row.symbol === current ? 'border-l-set bg-raised' : 'border-l-transparent'}`}>
               <button type="button" onClick={() => open(row)} title={t('Open the chart of {symbol}', { symbol: row.symbol })} className={`${scanColumns} w-full py-1.5 pr-8 pl-3 text-left hover:bg-raised`}>

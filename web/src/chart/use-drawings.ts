@@ -103,7 +103,8 @@ export function useDrawings(chart: KChart | null, symbol: string, prefs: Drawing
   useLayoutEffect(() => {
     latest.current = prefs;
     onChartPanes.current = panes;
-    kept.current = new Set(hiddenIds);
+    // Those of Hermes' that wait are in the list a render before the page hides them.
+    kept.current = new Set([...hiddenIds, ...list.flatMap((drawing) => (drawing.waiting ? [drawing.id] : []))]);
   });
   const hiddenKey = hiddenIds.join();
   const treeKey = list.map((d) => `${d.id}:${d.hidden ? 'h' : ''}${d.locked ? 'l' : ''}`).join();
@@ -213,7 +214,7 @@ export function useDrawings(chart: KChart | null, symbol: string, prefs: Drawing
           if (chart.getOverlays({ id: drawing.id }).length > 0 || (drawing.pane && !onChart.has(drawing.pane))) continue;
           chart.createOverlay({
             ...overlayOf(drawing),
-            visible: shown.current === symbol && !latest.current.hidden && !kept.current.has(drawing.id) && !drawing.hidden,
+            visible: shown.current === symbol && !latest.current.hidden && !kept.current.has(drawing.id) && !drawing.hidden && !drawing.waiting,
             lock: latest.current.locked || !!drawing.locked,
           });
         }

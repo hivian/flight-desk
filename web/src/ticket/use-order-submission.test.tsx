@@ -23,7 +23,7 @@ describe('order submission', () => {
       sent = await result.current.send(draft);
     });
     expect(sent).toBe(true);
-    expect(result.current.status).toEqual({ kind: 'sent', symbol: 'AIR', message: 'Buy order sent: order 42.', warning: 'journal full' });
+    expect(result.current.status).toEqual({ kind: 'sent', request: { ...draft, clientOrderId: expect.any(String) }, message: 'Buy order sent: order 42.', warning: 'journal full' });
     expect(localStorage.getItem(PENDING_KEY)).toBeNull();
     act(() => result.current.dismiss());
     expect(result.current.status).toEqual({ kind: 'idle' });

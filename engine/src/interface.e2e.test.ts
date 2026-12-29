@@ -373,6 +373,19 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       return (await rowOf(prices!, 'series-4', prices!.left + 60)) !== null;
     };
     const hermes = () => page.getByTitle(/^Ask Hermes|Hermes answered/).first();
+    // How many times this page has painted a line in the drawings' colour, even for a single frame.
+    await page.addInitScript(() => {
+      const paint = CanvasRenderingContext2D.prototype.stroke;
+      const drawn = document.createElement('canvas').getContext('2d')!;
+      const seen = { count: 0 };
+      Object.assign(window, { painted: seen });
+      CanvasRenderingContext2D.prototype.stroke = function (this: CanvasRenderingContext2D, ...path: [Path2D?]) {
+        drawn.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-series-4').trim() || '#010203';
+        if (this.strokeStyle === drawn.strokeStyle) seen.count++;
+        return paint.apply(this, path as [Path2D]);
+      };
+    });
+    const painted = () => page.evaluate(() => (window as unknown as { painted: { count: number } }).painted.count);
     try {
       await open([{ ...RSI, visible: false }]);
       await hermes().click();
@@ -394,6 +407,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       drawings.save(await line('1h', 0.997), Date.now(), 'shown');
       await page.reload();
       await expect.poll(() => lit()).toBe(true);
+      expect(await painted()).toBeGreaterThan(0);
       drawings.clearSpoken(symbol);
       drawings.save(await line('1h', 0.997), Date.now(), 'waiting');
       const received = page.waitForResponse((response) => response.url().includes(`${API.drawings}?`));
@@ -401,8 +415,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await received;
       await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
       await page.waitForTimeout(SETTLE_MS);
-      // Not seen here: a drawing that waits may show for about 0.1 s before the page takes it off.
       expect(await lit()).toBe(false);
+      // Nor for an instant as the page opens.
+      expect(await painted()).toBe(0);
       await hermes().click();
       const waiting = page.locator('form').filter({ hasText: '1 drawing by Hermes' });
       await waiting.getByRole('button', { name: 'Show on the chart' }).click();
@@ -1078,6 +1093,81 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await menu();
     await page.getByRole('button', { name: /^Swing/ }).click();
     expect((await stored<Setting[]>('indicators')).map((s) => s.name)).toEqual(['MA', 'RSI']);
+  });
+
+  // 29 Dec. 2026: the last rows of a long list stayed under Hermes' round buttons, with nowhere left to scroll.
+  it("scrolls each list of the right column until its last row is clear of Hermes' buttons, and leaves a short one as it was", async () => {
+    const post = async (path: string, body: unknown) =>
+      (await fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<{ watchlists: { id: string }[] }>;
+    const tickers = Array.from({ length: 40 }, (_, i) => `ZZ${String.fromCharCode(65 + Math.floor(i / 26), 65 + (i % 26))}`);
+    const headlines = tickers.map((symbol, i) => ({ T: 'n', id: i + 1, headline: `Headline ${i + 1}`, summary: '', url: `https://www.benzinga.com/markets/market-summary/${i + 1}`, symbols: [symbol], created_at: new Date(Date.now() - i * 3_600_000).toISOString() }));
+    const dir = mkdtempSync(join(tmpdir(), 'news-'));
+    const socket = {
+      send() {},
+      close() {},
+      set onmessage(handler: (event: { data: string }) => void) {
+        queueMicrotask(() => handler({ data: JSON.stringify([{ T: 'success', msg: 'authenticated' }, ...headlines]) }));
+      },
+    };
+    const feed = createNewsFeed({ key: 'k', secret: 's', file: join(dir, 'news.json'), now: Date.now, log: () => {}, connect: () => socket as unknown as WebSocket, fetchNews: async () => ({ news: [], next: null }) });
+    await app.close();
+    ({ app, url } = await serveSimulation(db, WEB_ROOT, { news: feed }));
+    const long = (await post('/api/watchlists', { name: 'Long list' })).watchlists[0]!.id;
+    for (const symbol of tickers) await post(`/api/watchlists/${long}/items`, { symbol, currency: 'USD', exchange: 'NASDAQ' });
+    const short = (await post('/api/watchlists', { name: 'Short list' })).watchlists.at(-1)!.id;
+    await post(`/api/watchlists/${short}/items`, { symbol: 'NVDA', currency: 'USD', exchange: 'NASDAQ' });
+    await page.route('**/api/scanner?*', (route) => route.fulfill({ json: tickers.map((symbol, i) => ({ symbol, name: symbol, currency: 'USD', exchange: 'NASDAQ', rank: i + 1 })) }));
+    await open();
+    const drawings = createDrawingStore(db);
+    const symbol = await shownSymbol();
+    for (let i = 0; i < tickers.length; i++) drawings.save({ id: crypto.randomUUID(), symbol, tool: 'horizontalStraightLine', points: [{ timestamp: Date.now(), value: 10 + i }], text: null }, Date.now());
+    await page.reload();
+
+    const buttons = (await page.getByTitle(/^Ask Hermes/).first().boundingBox())!.y;
+    const column = page.getByRole('complementary', { name: 'Right column' });
+    // What scrolls around a row, taken to its end: where the row then stops. And the same row reached from the keyboard.
+    const settled = (row: Locator, how: 'scrolled' | 'focused') =>
+      row.evaluate((element, way) => {
+        let box = element.parentElement!;
+        while (getComputedStyle(box).overflowY !== 'auto') box = box.parentElement!;
+        box.scrollTop = way === 'scrolled' ? box.scrollHeight : 0;
+        if (way === 'focused') element.querySelector<HTMLElement>('button, a')!.focus();
+        return { bottom: element.getBoundingClientRect().bottom, scrolls: box.scrollHeight > box.clientHeight };
+      }, how);
+    const clear = async (row: Locator, reached = row) => {
+      await row.waitFor();
+      const { bottom, scrolls } = await settled(row, 'scrolled');
+      expect(scrolls).toBe(true);
+      expect(bottom).toBeLessThanOrEqual(buttons);
+      expect((await settled(reached, 'focused')).bottom).toBeLessThanOrEqual(buttons);
+    };
+    const list = (name: string | RegExp) => page.getByRole('list', { name }).getByRole('listitem');
+    // The row that stands under the buttons while the list is at its top: seen by the browser, which did not move it.
+    const under = async (rows: Locator) => {
+      const at = await rows.evaluateAll((all, y) => all.findIndex((row) => row.getBoundingClientRect().bottom > y + 4), buttons);
+      return rows.nth(at);
+    };
+    await page.getByRole('radio', { name: 'Watchlists' }).click();
+    await clear(list('Symbols of Long list').last(), await under(list('Symbols of Long list')));
+    await page.getByRole('button', { name: 'Switch watchlist' }).click();
+    await page.getByRole('menuitemradio', { name: /^Short list/ }).click();
+    await list('Symbols of Short list').first().waitFor();
+    expect((await settled(list('Symbols of Short list').first(), 'scrolled')).scrolls).toBe(false);
+    await page.getByRole('button', { name: 'Switch watchlist' }).click();
+    await page.getByRole('menuitemradio', { name: /^Scanner/ }).click();
+    await clear(list('Scan results').last(), await under(list('Scan results')));
+    await page.getByRole('radio', { name: 'Objects' }).click();
+    // The sets of drawings stand last in that panel.
+    const none = column.getByText('No set saved.');
+    await none.waitFor();
+    expect((await settled(none, 'scrolled')).bottom).toBeLessThanOrEqual(buttons);
+    const objects = column.locator('section', { hasText: 'Drawings on' }).getByRole('listitem');
+    await clear(objects.last(), await under(objects));
+    await page.getByRole('radio', { name: /^News/ }).click();
+    const news = column.getByRole('listitem').filter({ hasText: 'Headline' });
+    await clear(news.last(), await under(news));
+    feed.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   it('adds a section to a watchlist, moves, renames and removes it', async () => {
@@ -1926,6 +2016,123 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(() => menu.count()).toBe(0);
   });
 
+  // 29 Dec. 2026: Cmd+Z gave an order at the market its levels back, and left it a limit.
+  it('puts an order dragged off the market back at the market with its levels, in one Cmd+Z, and never touches an order type chosen since', async () => {
+    const { order, text, drag, undo } = await planOnChart();
+    const chosen = (name: string) => order.getByRole('radio', { name, exact: true });
+    const levels = async () => [await text('Entry'), await text('Stop'), await text('Target')];
+    const before = await levels();
+    await drag('set', -30);
+    await expect.poll(() => chosen('Limit').isChecked()).toBe(true);
+    // Moved twice, undone twice: the market comes back with the move that left it.
+    await drag('set', -20);
+    await undo();
+    await expect.poll(() => text('Entry')).not.toBe(before[0]);
+    expect(await chosen('Limit').isChecked()).toBe(true);
+    await undo();
+    await expect.poll(levels).toEqual(before);
+    expect(await chosen('Market').isChecked()).toBe(true);
+    expect(await order.getByRole('button', { name: /^Buy \d/ }).innerText()).toMatch(/at market$/);
+
+    // A limit the trader asks for himself, the one the move had set: his choice from there.
+    await drag('set', -30);
+    await expect.poll(() => chosen('Limit').isChecked()).toBe(true);
+    await chosen('Limit').click();
+    await undo();
+    await expect.poll(levels).toEqual(before);
+    expect(await chosen('Limit').isChecked()).toBe(true);
+
+    // So is an entry typed at the market after a move of the stop alone, which had not changed the type.
+    await chosen('Market').click();
+    await drag('critical', 30);
+    await expect.poll(() => text('Stop')).not.toBe(before[1]);
+    const entry = order.getByRole('textbox', { name: /^Entry/ });
+    await entry.fill((Number(before[0]!.replaceAll(',', '')) - 0.5).toFixed(2));
+    await entry.press('Enter');
+    await expect.poll(() => chosen('Limit').isChecked()).toBe(true);
+    await undo();
+    await expect.poll(levels).toEqual(before);
+    expect(await chosen('Limit').isChecked()).toBe(true);
+  });
+
+  // 29 Dec. 2026: Cmd+Z brought back, with the level, the shares typed before the risk chosen since.
+  it('keeps the risk chosen since a level was moved when Cmd+Z puts that level back, whatever shares were typed before', async () => {
+    const { order, text, drag, undo } = await planOnChart();
+    const risk = (name: string) => order.getByRole('radio', { name, exact: true });
+    const shares = order.getByRole('textbox', { name: 'Quantity' });
+    const before = await text('Stop');
+    const moved = async () => {
+      await drag('critical', 30);
+      await expect.poll(() => text('Stop')).not.toBe(before);
+    };
+    const back = async () => {
+      await undo();
+      await expect.poll(() => text('Stop')).toBe(before);
+    };
+    // Sized by the risk, frozen by the move: back to the risk with the level, as ever.
+    await moved();
+    expect(await risk('0.5%').isChecked()).toBe(false);
+    await back();
+    expect(await risk('0.5%').isChecked()).toBe(true);
+
+    await shares.fill('7');
+    await moved();
+    expect(await shares.inputValue()).toBe('7');
+    await back();
+    expect(await shares.inputValue()).toBe('7');
+
+    await moved();
+    await risk('1%').click();
+    await back();
+    expect(await risk('1%').isChecked()).toBe(true);
+    expect(await shares.inputValue()).not.toBe('7');
+
+    // The risk chosen, then a stop typed, which freezes the shares again: the risk still.
+    await shares.fill('7');
+    await moved();
+    await risk('0.25%').click();
+    const stop = order.getByRole('textbox', { name: /^Stop/ });
+    await stop.fill((Number(before.replaceAll(',', '')) - 5).toFixed(2));
+    await stop.press('Enter');
+    await expect.poll(() => risk('0.25%').isChecked()).toBe(false);
+    await back();
+    expect(await risk('0.25%').isChecked()).toBe(true);
+
+    // Shares typed since are a size chosen too.
+    await moved();
+    await shares.fill('9');
+    await back();
+    expect(await shares.inputValue()).toBe('9');
+  });
+
+  it("puts back with Cmd+Z the size set in the trade tool's settings, never the one chosen once they closed", async () => {
+    const { order, text, settings, undo } = await planOnChart();
+    const risk = (name: string, where = order) => where.getByRole('radio', { name, exact: true });
+    const shares = (where = order) => where.getByRole('textbox', { name: 'Quantity' });
+    const before = await text('Stop');
+    await settings((dialog) => shares(dialog).fill('7'));
+    expect(await shares().inputValue()).toBe('7');
+    await undo();
+    await expect.poll(() => risk('0.5%').isChecked()).toBe(true);
+
+    await shares().fill('7');
+    await settings((dialog) => risk('1%', dialog).click());
+    expect(await risk('1%').isChecked()).toBe(true);
+    await undo();
+    await expect.poll(() => shares().inputValue()).toBe('7');
+
+    await settings(async (dialog) => {
+      const stop = dialog.getByRole('textbox', { name: /^Stop/ });
+      await stop.fill((Number(before.replaceAll(',', '')) - 5).toFixed(2));
+      await stop.press('Tab');
+    });
+    await expect.poll(() => text('Stop')).not.toBe(before);
+    await risk('1%').click();
+    await undo();
+    await expect.poll(() => text('Stop')).toBe(before);
+    expect(await risk('1%').isChecked()).toBe(true);
+  });
+
   it('undoes the last action on the chart with Cmd+Z: drawings cleared come back, a plan posed goes', async () => {
     await open();
     const symbol = (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
@@ -2519,6 +2726,44 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await page.getByRole('button', { name: 'Open the desk' }).waitFor();
     rmSync(dir, { recursive: true, force: true });
   });
+  // The trade tool on the chart and its order beside it: a level as the ticket writes it, its line dragged, its settings,
+  // and Cmd+Z.
+  const planOnChart = async () => {
+    await open();
+    await trade();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [pane] = await panes();
+    const x = pane!.left + pane!.width - 40;
+    const order = page.getByRole('dialog', { name: 'Order' });
+    return {
+      order,
+      text: (level: 'Entry' | 'Stop' | 'Target') => order.getByRole('textbox', { name: new RegExp(`^${level}`) }).inputValue(),
+      drag: async (line: 'set' | 'critical', by: number) => {
+        const row = await rowOf(pane!, line, x);
+        expect(row, `no ${line} line`).not.toBeNull();
+        await page.mouse.move(x, row!);
+        await page.mouse.down();
+        await page.mouse.move(x, row! + by, { steps: 8 });
+        await page.mouse.up();
+        await page.mouse.move(5, 5);
+        await page.waitForTimeout(SETTLE_MS);
+      },
+      settings: async (change: (dialog: Locator) => Promise<void>) => {
+        await dblclickLine(pane!, 'set', x, { dy: 1, dialog: 'Trade plan' });
+        const dialog = page.getByRole('dialog', { name: 'Trade plan' });
+        await change(dialog);
+        await dialog.getByRole('button', { name: 'OK' }).click();
+        await dialog.waitFor({ state: 'hidden' });
+      },
+      // A field typed in keeps Cmd+Z for its own text.
+      undo: async () => {
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.keyboard.press('ControlOrMeta+z');
+        await page.waitForTimeout(SETTLE_MS);
+      },
+    };
+  };
   // The stock on screen: its ticker as the top bar's button reads it.
   const shownSymbol = async () => (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
   const pickStock = async (symbol: string) => {

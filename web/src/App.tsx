@@ -27,7 +27,7 @@ import { useJournalRead } from './journal/use-journal-read.ts';
 import { Ticket } from './ticket/Ticket.tsx';
 import { useSimpleOrder } from './ticket/use-simple-order.ts';
 import { isSimple, useOrderSubmission } from './ticket/use-order-submission.ts';
-import { toolOf, usePlan, type PlanState } from './ticket/use-plan.ts';
+import { levelsBack, toolOf, usePlan, type PlanState, type TradeTool } from './ticket/use-plan.ts';
 import { IndicatorSettings } from './topbar/IndicatorSettings.tsx';
 import { SymbolSearch } from './topbar/SymbolSearch.tsx';
 import { ChartTools } from './topbar/ChartTools.tsx';
@@ -181,13 +181,13 @@ export function App() {
       return true;
     };
   };
-  // The same for a plan about to be moved or turned: it stays the same order, only its levels go back, not the order type
-  // or the risk set since. Turned back, it has Hermes' reasons again.
+  // The same for a plan about to be moved or turned: it stays the same order, only its levels go back and what the move
+  // did to them, not the order type or the risk set since. Turned back, it has Hermes' reasons again.
   const levelsUndo = (of: string) => {
     const before = plan.of(of);
     if (!before) return planUndo(of);
-    return () => {
-      const back = plan.restore(of, (now) => ({ ...(now ?? before), plan: before.plan }));
+    return (closed?: TradeTool | null) => {
+      const back = plan.restore(of, (now) => levelsBack(now, before, closed));
       if (back) simple.setSide(before.plan.side);
       return back;
     };
@@ -202,8 +202,10 @@ export function App() {
     const { status } = submission;
     if (status.kind === 'sent') {
       setFootNotice({ text: status.warning ? `${status.message} ${status.warning}` : status.message, tone: 'good' });
-      // Hermes' reasons left with it: the next order on that stock is the trader's own.
-      plan.dropReasons(status.symbol);
+      const { request } = status;
+      // Hermes' reasons left with it: the next order on that stock is the trader's own, sized anew.
+      plan.dropReasons(request.symbol);
+      if (!isSimple(request)) plan.restore(request.symbol, (now) => now && { ...now, riskPct: DEFAULT_RISK_PCT, plan: now.plan.shares === undefined ? now.plan : { ...now.plan, shares: undefined } });
       // The desk leaves the plan of an order sent on its chart, with a rail to take it off; a phone has none.
       if (phone) takeOffPlan();
     }
@@ -409,17 +411,26 @@ export function App() {
     sizeByRisk(DEFAULT_RISK_PCT);
     plan.set({ orderType: 'MKT' });
   };
-  const sizeByShares = (qty: number) => plan.edit((current) => current && { ...current, shares: qty });
+  const sizeByShares = (qty: number) => {
+    plan.edit((current) => current && { ...current, shares: qty });
+    plan.set({ frozen: false });
+  };
   // The entry or the stop moved keeps the position's size, as the ticket showed it: the risk it makes changes, shown in
   // the ticket. A risk preset sizes it again. A plan changed keeps the shares that sized it.
-  const editPlan = (next: PlanState) => {
+  const editPlan = (next: PlanState, fromChart = false) => {
     const before = plan.plan;
-    // An entry given a price of its own waits for it: at the market it would be ignored.
-    if (before && next.entry !== before.entry && planOrderType === 'MKT') plan.set({ orderType: 'LMT' });
+    const priced = before !== null && next.entry !== before.entry;
+    // An entry given a price of its own waits for it: at the market it would be ignored. Typed in the ticket, that price
+    // is the trader's choice, which Cmd+Z on an earlier move leaves a limit.
+    if (priced && planOrderType === 'MKT') plan.set({ orderType: 'LMT', offMarket: fromChart });
+    else if (priced && !fromChart) plan.set({ offMarket: false });
     let shares = next.shares ?? before?.shares;
     if (before && shares === undefined && sizing && (next.entry !== before.entry || next.stop !== before.stop)) {
       const sized = sizePlan(measuredPlan(before, planOrderType, lastPrice), sizing);
-      if (sized && sized.qty > 0) shares = sized.qty;
+      if (sized && sized.qty > 0) {
+        shares = sized.qty;
+        plan.set({ frozen: true });
+      }
     }
     plan.edit(shares === undefined ? next : { ...next, shares });
   };
@@ -781,8 +792,8 @@ export function App() {
           orderPreviews={simple.previews}
           onPreviewDrag={(leg, price) => (leg === 'order' ? simple.setPrice(price) : simple.setLeg(leg, price))}
           locked={locked}
-          onPlanChange={editPlan}
-          planUndo={() => ({ levels: levelsUndo(instrument.symbol), whole: planUndo(instrument.symbol) })}
+          onPlanChange={(next) => editPlan(next, true)}
+          planUndo={() => ({ tool: plan.of(instrument.symbol), levels: levelsUndo(instrument.symbol), whole: planUndo(instrument.symbol) })}
           onUndoable={undoable}
           onRiskPctChange={sizeByRisk}
           onSharesChange={sizeByShares}

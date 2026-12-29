@@ -14,7 +14,7 @@ export const isSimple = (request: AnyOrderRequest): request is SimpleOrderReques
 type SubmissionStatus =
   | { kind: 'idle' }
   | { kind: 'sending'; request: AnyOrderRequest }
-  | { kind: 'sent'; symbol: string; message: string; warning?: string }
+  | { kind: 'sent'; request: AnyOrderRequest; message: string; warning?: string }
   | { kind: 'rejected'; message: string }
   | { kind: 'unknown'; message: string; request: AnyOrderRequest };
 
@@ -69,7 +69,7 @@ export function useOrderSubmission() {
       const sent = isSimple(request) ? 'Order sent' : SIDE_COPY[request.side].sent;
       setStatus({
         kind: 'sent',
-        symbol: request.symbol,
+        request,
         message: placed.replayed
           ? t('{sent}: order {id}, already recorded, no duplicate.', { sent, id: placed.brokerOrderId })
           : t('{sent}: order {id}.', { sent, id: placed.brokerOrderId }),

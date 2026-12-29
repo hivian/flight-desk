@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { chartOnlyMessage, MODE_COPY, ORDER_TYPE_COPY } from '../../../shared/copy.ts';
-import { DEFAULT_RISK_PCT, tickRule, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
+import { tickRule, unsized, type Exposure, type Plan, type Sizing } from '../../../shared/risk.ts';
 import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, type Instrument, type LimitConfig, type LimitKind, type OrderType, type Side , type TradeSummary, hasExtendedHours, type Tif, type Trail, type TrailUnit } from '../../../shared/schemas.ts';
 import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
 import { formatMoney, formatPrice } from '../format.ts';
@@ -10,7 +10,7 @@ import { PendingOrders } from './PendingOrders.tsx';
 import { orderReadiness } from './readiness.ts';
 import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
 import { LimitsSection, orderHeadline, PlanSection, RulesReminder, SEND_FOOT, SendBar, SetupChoice, SizeSection, trailFrom } from './TicketSections.tsx';
-import type { OrderSubmission } from './use-order-submission.ts';
+import { isSimple, type OrderSubmission } from './use-order-submission.ts';
 import { t } from '../../../shared/text.ts';
 import { tradeCautions } from '../../../shared/behaviour.ts';
 
@@ -80,6 +80,10 @@ export function Ticket(props: Props) {
   // The setup picked for this trade: let go once the order leaves, or on another stock.
   const [setup, setSetup] = useState<string | null>(null);
   useEffect(() => setSetup(null), [instrument.symbol]);
+  useEffect(() => {
+    const { status } = submission;
+    if (status.kind === 'sent' && !isSimple(status.request) && status.request.symbol === instrument.symbol) setSetup(null);
+  }, [submission.status]);
   // The entry for the day by default, as IBKR's own; the stop trailing or not. Kept from one order to the next too.
   const [tif, setTif] = useState<Tif>('DAY');
   const [trailUnit, setTrailUnit] = useState<TrailUnit | null>(null);
@@ -130,7 +134,7 @@ export function Ticket(props: Props) {
   async function send({ plan: sent, orderType: type, exposure: sized, breached, outsideRth: extended, tif: until, trail }: Review) {
     setReview(null);
     props.onConfirmed();
-    const placed = await submission.send({
+    await submission.send({
       mode,
       symbol: instrument.symbol,
       side: sent.side,
@@ -149,10 +153,6 @@ export function Ticket(props: Props) {
       ...(until ? { tif: until } : {}),
       ...(trail ? { trail } : {}),
     });
-    if (!placed) return;
-    setSetup(null);
-    // The next order is sized anew.
-    props.onRiskPctChange(DEFAULT_RISK_PCT);
   }
 
   return (

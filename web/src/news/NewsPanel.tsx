@@ -265,7 +265,7 @@ export function NewsPanel({ news, hidden, mine, held }: { news: News; hidden: bo
         )}
       </div>
       {feed?.state === 'offline' && feed.problem && <p className="border-b border-rule px-3 py-2 text-2xs text-ink-2">{feed.problem}</p>}
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="min-h-0 flex-1 overflow-y-auto desk:scroll-pb-20 desk:pb-20">
         {!feed ? (
           <p className="px-3 py-6 text-muted">Connecting to the news…</p>
         ) : feed.state === 'off' ? (
