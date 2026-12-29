@@ -2,7 +2,7 @@ import { STREAM_EVENT } from './api.ts';
 import { CLOSE_UNIT_COPY, NOTE_LABEL } from './copy.ts';
 import { formatCount, formatUnitPrice } from './format.ts';
 import { t } from './text.ts';
-import { NotificationPrefs, type ChartAnalysis, type CoachingKind, type CoachingNote, type DeskAlert, type FillEvent, type NoticeKind, type NoticePlace, type NoticeTarget, type PriceAlert } from './schemas.ts';
+import { NOTICE_PLACES, NotificationPrefs, type ChartAnalysis, type CoachingKind, type CoachingNote, type DeskAlert, type FillEvent, type NoticeKind, type NoticePlace, type NoticeTarget, type PriceAlert } from './schemas.ts';
 
 // What the desk tells the trader as it happens, worded once: on the page (AlertStack, the foot notice) and in the
 // notifications of their devices (engine/src/monitor/devices.ts).
@@ -29,11 +29,23 @@ export function priceAlertNotice({ symbol, currency, price, closeUnit, triggered
 export const priceAlertTitle = ({ symbol }: PriceAlert) => t('Price alert: {symbol}', { symbol });
 
 // Whether the trader takes this kind there (Settings › Notifications); as at first while the preference is unreadable.
-export const wants = (pref: unknown, place: NoticePlace, kind: NoticeKind): boolean => (NotificationPrefs.safeParse(pref ?? {}).data ?? NotificationPrefs.parse({}))[place].includes(kind);
+export const wants = (pref: unknown, place: NoticePlace, kind: NoticeKind): boolean => {
+  const prefs = NotificationPrefs.safeParse(pref ?? {}).data ?? NotificationPrefs.parse({});
+  return kind === 'dayLoss' ? prefs.dayLoss.includes(place) : prefs[place].includes(kind);
+};
+
+// The choices as written over the ones kept. A page opened before the day loss had its own line writes them without it, even
+// untouched, on coming back to the front: the day loss stays as chosen, but where that page changes the line they shared.
+export function keepDayLoss(written: unknown, kept: unknown): unknown {
+  const [next, before] = [NotificationPrefs.safeParse(written).data, NotificationPrefs.safeParse(kept).data];
+  if (!next || !before || 'dayLoss' in (written as object)) return written;
+  const shared = (prefs: NotificationPrefs, place: NoticePlace) => prefs[place].includes('account');
+  return { ...(written as object), dayLoss: NOTICE_PLACES.dayLoss.filter((place) => (shared(next, place) === shared(before, place) ? before : next).dayLoss.includes(place)) };
+}
 
 // The account at risk now; the rest (a report tomorrow, a dividend) is to know, about the stock its key names.
 export const isCritical = ({ key }: Pick<DeskAlert, 'key'>) => key === 'margin-low' || key.startsWith('day-loss:');
-export const alertKind = (alert: Pick<DeskAlert, 'key'>): NoticeKind => (isCritical(alert) ? 'account' : 'events');
+export const alertKind = (alert: Pick<DeskAlert, 'key'>): NoticeKind => (!isCritical(alert) ? 'events' : alert.key === 'margin-low' ? 'account' : 'dayLoss');
 // The observation month's review goes with the week's.
 export const noteKind = (kind: CoachingKind): NoticeKind => (kind === 'review' ? 'weekly' : kind);
 // An alert's first line, in bold, is its title.

@@ -1,13 +1,16 @@
 import { createHmac } from 'node:crypto';
 import { createServer } from 'node:http';
 import { describe, expect, it } from 'vitest';
+import { alertKind, wants } from '../../../shared/notices.ts';
 import type { Account } from '../../../shared/schemas.ts';
 import { DEFAULT_LIMIT_CONFIG } from '../trading/limit-store.ts';
 import { openDatabase } from '../db/database.ts';
 import { createAlertLog } from './alert-log.ts';
 import type { Alert } from './alerts.ts';
 import { hermesNotifier } from './hermes.ts';
+import { mailNotifier } from './mail.ts';
 import { CHANNEL_PREFIX, createMonitor, deliver } from './monitor.ts';
+import { webhookNotifier } from './webhook.ts';
 
 const HOUR_MS = 60 * 60_000;
 // A Tuesday morning, local time.
@@ -102,6 +105,31 @@ describe('monitor', () => {
     expect((await monitor()).map((a) => a.key)).toEqual(['margin-low']);
     taken = true;
     expect((await monitor()).map((a) => a.key)).toEqual(['webhook:margin-low']);
+  });
+
+  it.each([
+    ['the margin cushion alone', { webhook: ['account'], mail: ['account'], dayLoss: [] }, ['Low margin cushion'], ['Low margin cushion']],
+    ['the day loss alone', { webhook: [], mail: [], dayLoss: ['webhook', 'mail'] }, ['Day loss reached'], ['Day loss reached']],
+    ['one on each', { webhook: ['account'], mail: [], dayLoss: ['mail'] }, ['Low margin cushion'], ['Day loss reached']],
+  ])('sends %s to the webhook and by mail, as ticked', async (_, pref, toWebhook, toMail) => {
+    const [posted, mailed]: [string[], string[]] = [[], []];
+    const chat = (async (_url: string, init: RequestInit) => {
+      posted.push((JSON.parse(init.body as string) as { text: string }).text.split('\n')[0]!);
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
+    const transport = { sendMail: async ({ subject }: { subject: string }) => void mailed.push(subject) } as unknown as Parameters<typeof mailNotifier>[1];
+    const mail = { host: 'smtp.example.com', port: 587, user: 'ada', password: 'x', from: 'ada@example.com', to: 'ada@example.org' };
+    const wanted = (place: 'webhook' | 'mail') => (alert: Alert) => wants(pref, place, alertKind(alert));
+    await createMonitor({
+      read: () => ({ account: account({ marginCushion: 0.18, dayPnl: -600 }), limits: DEFAULT_LIMIT_CONFIG.limits }),
+      channels: () => [
+        { prefix: CHANNEL_PREFIX.webhook, notify: webhookNotifier('https://chat.example.org/x', chat), wanted: wanted('webhook') },
+        { prefix: CHANNEL_PREFIX.mail, notify: mailNotifier(mail, transport), wanted: wanted('mail') },
+      ],
+      log: createAlertLog(openDatabase(':memory:')),
+      now: () => TUESDAY,
+    })();
+    expect([posted, mailed]).toEqual([toWebhook, toMail]);
   });
 });
 

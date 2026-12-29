@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { FillEvent } from './schemas.ts';
+import { z } from 'zod';
+import { NotificationPrefs, type FillEvent, type NoticeKind, type NoticePlace } from './schemas.ts';
 import { STREAM_EVENT } from './api.ts';
-import { fillNotice, noticeOf, priceAlertNotice, wants } from './notices.ts';
+import { alertKind, fillNotice, noticeOf, priceAlertNotice, wants } from './notices.ts';
 
 const fill = (role: FillEvent['role'], action: FillEvent['action'] = 'BUY'): FillEvent => ({ at: 1, symbol: 'AIR', currency: 'EUR', action, qty: 40, price: 152.4, role });
 
@@ -56,5 +57,40 @@ describe('what a trader away from the desk is told', () => {
     expect([wants({ discord: ['price'] }, 'webhook', 'price'), wants({ discord: ['price'] }, 'webhook', 'signal')]).toEqual([true, false]);
     expect(wants({ analysisDiscord: true, discord: ['price'] }, 'webhook', 'analysis')).toBe(false);
     expect(wants({ discord: ['price'], webhook: ['signal'] }, 'webhook', 'price')).toBe(false);
+  });
+
+  describe('the margin cushion and the day loss, told apart', () => {
+    const PLACES: NoticePlace[] = ['phone', 'webhook', 'mail'];
+    const [margin, dayLoss] = ['margin-low', 'day-loss:Dec 22, 2026'].map((key) => alertKind({ key })) as [NoticeKind, NoticeKind];
+    const placesOf = (pref: unknown, kind: NoticeKind) => PLACES.filter((place) => wants(pref, place, kind));
+
+    it('gives both what the line they shared had, ticked or not, the other lines left as they were', () => {
+      const before = { alertSound: false, phone: ['account', 'fill'], webhook: ['signal'], mail: ['account'] };
+      expect([placesOf(before, margin), placesOf(before, dayLoss)]).toEqual([['phone', 'mail'], ['phone', 'mail']]);
+      expect(NotificationPrefs.parse(before)).toMatchObject(before);
+      expect((['fill', 'events', 'price', 'signal', 'weekly'] as const).map((kind) => placesOf(before, kind))).toEqual([['phone'], [], [], ['webhook'], []]);
+      // Never chosen: everywhere, as at first.
+      expect([placesOf(undefined, margin), placesOf(undefined, dayLoss)]).toEqual([PLACES, PLACES]);
+    });
+
+    it('gives both what the shared line had on Discord', () => {
+      for (const [discord, places] of [[['account', 'price'], PLACES], [['price'], ['phone', 'mail']]] as const) {
+        expect([placesOf({ discord }, margin), placesOf({ discord }, dayLoss)]).toEqual([places, places]);
+        expect([wants({ discord }, 'webhook', 'price'), wants({ discord }, 'webhook', 'signal')]).toEqual([true, false]);
+      }
+    });
+
+    it('stays readable by a page opened before the update, which gives back every choice, the two alerts as one', () => {
+      // What that page reads and writes the choices with; what it cannot read, it replaces with the first choices.
+      const Kinds = z.array(z.enum(['fill', 'account', 'events', 'price', 'analysis', 'signal', 'weekly', 'note', 'conversation']));
+      const OldPage = z.object({ alertSound: z.boolean(), phone: Kinds, webhook: Kinds, mail: Kinds });
+      const kept = NotificationPrefs.parse({ alertSound: false, phone: ['fill', 'account'], webhook: ['signal'], mail: [] });
+      const back = OldPage.parse(JSON.parse(JSON.stringify(kept)));
+      expect(NotificationPrefs.parse(back)).toEqual(kept);
+      expect(OldPage.safeParse(NotificationPrefs.parse({})).success).toBe(true);
+      // The shared line unticked there: both are.
+      const unticked = { ...back, phone: ['fill'] };
+      expect([placesOf(unticked, margin), placesOf(unticked, dayLoss)]).toEqual([[], []]);
+    });
   });
 });

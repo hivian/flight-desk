@@ -505,7 +505,9 @@ export const PrefKey = z.string().regex(/^[a-z][a-z-]{0,31}$/, { error: () => 'I
 // `webhook`, the trader's channel (monitor/webhook.ts); `mail`. The screen and the journal always have it all.
 export const NOTICE_PLACES = {
   fill: ['phone'],
+  // The margin cushion, under the name it had while the day loss shared its line.
   account: ['phone', 'webhook', 'mail'],
+  dayLoss: ['phone', 'webhook', 'mail'],
   events: ['phone', 'webhook', 'mail'],
   price: ['phone', 'webhook', 'mail'],
   analysis: ['phone', 'webhook'],
@@ -517,8 +519,11 @@ export const NOTICE_PLACES = {
 export type NoticeKind = keyof typeof NOTICE_PLACES;
 export type NoticePlace = 'phone' | 'webhook' | 'mail';
 export const NOTICE_KINDS = Object.keys(NOTICE_PLACES) as NoticeKind[];
-const kindsTo = (place: NoticePlace) => NOTICE_KINDS.filter((kind) => (NOTICE_PLACES[kind] as readonly NoticePlace[]).includes(place));
-const Kinds = z.array(z.enum(NOTICE_KINDS));
+// The day loss is kept beside the lists: a page opened before it had its own line cannot read a list that names it, and
+// would write the first choices over the trader's.
+const LISTED = NOTICE_KINDS.filter((kind) => kind !== 'dayLoss');
+const kindsTo = (place: NoticePlace) => LISTED.filter((kind) => (NOTICE_PLACES[kind] as readonly NoticePlace[]).includes(place));
+const Kinds = z.array(z.enum(LISTED));
 // The trader's choice (preference `notifications`; the page keeps it, the engine reads it): the kinds each place gets, all
 // it can until unticked, but the analyses on the webhook. alertSound: the alerts on screen ring.
 const WEBHOOK_AT_FIRST = kindsTo('webhook').filter((kind) => kind !== 'analysis');
@@ -531,12 +536,16 @@ export const NotificationPrefs = z.preprocess(
     const webhook = discord ?? (analysisDiscord === true ? kindsTo('webhook') : undefined);
     return webhook === undefined ? kept : { webhook, ...kept };
   },
-  z.object({
-    alertSound: z.boolean().default(true),
-    phone: Kinds.default(kindsTo('phone')),
-    webhook: Kinds.default(WEBHOOK_AT_FIRST),
-    mail: Kinds.default(kindsTo('mail')),
-  }),
+  z
+    .object({
+      alertSound: z.boolean().default(true),
+      phone: Kinds.default(kindsTo('phone')),
+      webhook: Kinds.default(WEBHOOK_AT_FIRST),
+      mail: Kinds.default(kindsTo('mail')),
+      dayLoss: z.array(z.enum(NOTICE_PLACES.dayLoss)).optional(),
+    })
+    // Never chosen on its own: ticked where the line it shared is.
+    .transform((prefs) => ({ ...prefs, dayLoss: prefs.dayLoss ?? NOTICE_PLACES.dayLoss.filter((place) => prefs[place].includes('account')) })),
 );
 export type NotificationPrefs = z.infer<typeof NotificationPrefs>;
 // A browser that takes the desk's notifications, as its push service names it. Only the makers' push services: the
