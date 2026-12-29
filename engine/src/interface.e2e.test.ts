@@ -264,6 +264,40 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await failed.waitFor({ state: 'detached' });
   });
 
+  it('goes back in the history again once the connection is back, the chart left as it was', async () => {
+    let cut = false;
+    const older: { to: number; lost: boolean }[] = [];
+    await page.route(/\/api\/bars\?.*&to=/, async (route) => {
+      // The chart's own pages, not the daily bars its opens are read on.
+      if (!route.request().url().includes('period=15m')) return route.continue();
+      older.push({ to: Number(new URL(route.request().url()).searchParams.get('to')), lost: cut });
+      return cut ? route.abort('internetdisconnected') : route.continue();
+    });
+    await open();
+    const [prices] = await panes();
+    const y = prices!.top + prices!.height / 2;
+    const drag = async () => {
+      await page.mouse.move(prices!.left + 80, y);
+      await page.mouse.down();
+      await page.mouse.move(prices!.left + prices!.width - 120, y, { steps: 6 });
+      await page.mouse.up();
+    };
+    const dragUntil = (reached: () => boolean) => expect.poll(async () => reached() || (await drag(), reached()), { timeout: 15_000, interval: 100 }).toBe(true);
+    await dragUntil(() => older.length > 0);
+    cut = true;
+    await dragUntil(() => older.some(({ lost }) => lost));
+    // Dragged on through the cut: the page lost is not asked at every move.
+    const asked = older.length;
+    for (let i = 0; i < 5; i++) await drag();
+    expect(older.length - asked).toBeLessThanOrEqual(1);
+    cut = false;
+    const lost = older.findLast((page) => page.lost)!.to;
+    await dragUntil(() => older.some((page) => !page.lost && page.to === lost));
+    // The page asked again came, and the one before it is asked in its turn.
+    await dragUntil(() => older.at(-1)!.to < lost);
+    expect(await page.getByRole('alert').count()).toBe(0);
+  });
+
   it('poses a short plan from the rail without moving the chart, and takes it off with Backspace', async () => {
     // The chart's bars kept still: its live stream is asked without them.
     await page.route(/\/api\/live\/stream/, (route) => route.continue({ url: route.request().url().split('?')[0] }));

@@ -47,7 +47,10 @@ describe('bar feed', () => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('EventSource', FakeEventSource);
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
 
   it('writes the query of a chart, its session and its page', () => {
     expect(barsQuery('AIR', '5m')).toBe('symbol=AIR&period=5m');
@@ -81,6 +84,87 @@ describe('bar feed', () => {
     let called = false;
     await feed().getBars({ type: 'init', timestamp: null, symbol: { ticker: 'AIR' } as never, period: FIVE, callback: () => (called = true) });
     expect(called).toBe(false);
+  });
+
+  // One chart's loader, its answers kept as they come: `failing` refuses the pages before the first bar.
+  function scrolled() {
+    vi.useFakeTimers();
+    const state = { failing: true, answer: [bar(1, 150)] };
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => (state.failing ? new Response(JSON.stringify({ error: 'IBKR does not answer' }), { status: 503 }) : new Response(JSON.stringify(state.answer))));
+    vi.stubGlobal('fetch', fetch);
+    const loader = feed();
+    const ask = (type: 'init' | 'forward') => {
+      const got: [KLineData[], unknown][] = [];
+      void loader.getBars({ type, timestamp: type === 'forward' ? 100 : null, symbol: { ticker: 'AIR' } as never, period: FIVE, callback: (data, more) => got.push([data, more]) });
+      return got;
+    };
+    return { state, fetch, ask };
+  }
+
+  it('lets the chart ask again for a page that failed, after a wait that grows to 15 seconds, short again once one came', async () => {
+    const { state, ask } = scrolled();
+    for (const wait of [2_000, 4_000, 8_000, 15_000, 15_000]) {
+      const got = ask('forward');
+      await vi.advanceTimersByTimeAsync(wait - 1);
+      expect(got).toEqual([]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(got).toEqual([[[], true]]);
+    }
+    // Nothing is said over the bars on screen, which still stand.
+    expect(events.errors).toEqual([]);
+
+    state.failing = false;
+    const page = ask('forward');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(page).toEqual([[[toKLine(bar(1, 150))], { forward: true }]]);
+    state.failing = true;
+    const again = ask('forward');
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(again).toEqual([[[], true]]);
+  });
+
+  it('ends the history on an empty answer alone', async () => {
+    const { state, ask } = scrolled();
+    Object.assign(state, { failing: false, answer: [] });
+    const got = ask('forward');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(got).toEqual([[[], { forward: false }]]);
+  });
+
+  it('gives up an answer that never comes, past the wait the engine gives the broker', async () => {
+    const { fetch, ask } = scrolled();
+    const late = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(late.signal);
+    fetch.mockImplementation((_url, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('late', 'TimeoutError')))));
+    const got = ask('forward');
+    expect(timeout).toHaveBeenCalledWith(45_000);
+    late.abort();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(got).toEqual([[[], true]]);
+    timeout.mockRestore();
+  });
+
+  it('forgets a page asked before the chart loaded again: neither its bars nor its failure reach the new ones', async () => {
+    const { state, fetch, ask } = scrolled();
+    // Failed, then waiting to be asked again when the hours change.
+    const failed = ask('forward');
+    await vi.advanceTimersByTimeAsync(500);
+    state.failing = false;
+    ask('init');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(failed).toEqual([]);
+    // Answered once the chart has already loaded again.
+    let answer!: (response: Response) => void;
+    fetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const late = ask('forward');
+    const fresh = ask('init');
+    await vi.advanceTimersByTimeAsync(0);
+    answer(new Response(JSON.stringify([bar(50, 1)])));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(late).toEqual([]);
+    expect(fresh).toHaveLength(1);
+    // The feed itself asks for nothing: four asked by the chart, four sent.
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it('follows the live bars of the chart on screen and stops with it', () => {

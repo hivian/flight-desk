@@ -416,7 +416,8 @@ export function createAlpacaStream({ key, secret, log, connect = (url) => new We
   };
 }
 
-type Series = { symbol: string; period: keyof typeof TIMEFRAME; session: ChartSession; bar: Bar | null; from: number; listeners: Set<(bar: Bar) => void>; dirty: boolean };
+// `unread`: not read from Alpaca yet, or its last read failed.
+type Series = { symbol: string; period: keyof typeof TIMEFRAME; session: ChartSession; bar: Bar | null; from: number; listeners: Set<(bar: Bar) => void>; dirty: boolean; unread: boolean };
 type MarketOptions = AlpacaKeys & {
   now: () => number;
   log: (line: string) => void;
@@ -468,6 +469,17 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     entry.dirty = entry.bar !== null;
   }
 
+  // A live bar never read takes nothing from the stream: a read that fails is done again with the minute's poll. Nothing is
+  // read for a stock Alpaca does not price, or not yet: its ticker may be another company's there (MC, LVMH in Paris).
+  function readLive(entry: Series): void {
+    if (!priced(entry.symbol)) return;
+    entry.unread = false;
+    seed(entry).catch((failure: unknown) => {
+      entry.unread = true;
+      log(`live candle of ${entry.symbol} not read: ${messageOf(failure)}`);
+    });
+  }
+
   function addMinute(entry: Series, minute: Bar): void {
     if (minute.time < entry.from || (entry.session === 'regular' && !inRegular(minute.time, '1m'))) return;
     const time = bucketOf(minute.time, entry.period);
@@ -509,7 +521,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
     onMinute,
     // Back after a cut: the live bars read again from REST, the minutes missed meanwhile with them.
     onState: (reconnected) => {
-      if (reconnected) for (const entry of series.values()) void seed(entry).catch((failure: unknown) => log(`live candle of ${entry.symbol} not read again: ${messageOf(failure)}`));
+      if (reconnected) for (const entry of series.values()) readLive(entry);
       tellState();
     },
   });
@@ -562,6 +574,7 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
   // The stocks followed while Alpaca failed, asked again with the minute's poll.
   const unresolved = new Map<string, WatchItem>();
   const polling = setInterval(() => {
+    for (const entry of series.values()) if (entry.unread) readLive(entry);
     const retried = [...unresolved.values()];
     const resolved = retried.length > 0 ? resolve(retried).then(() => retried.forEach((item) => unresolved.delete(item.symbol))) : Promise.resolve();
     resolved.then(() => poll(polledSymbols(), true)).then(
@@ -659,10 +672,9 @@ export function createAlpacaMarket({ key, secret, now, log, nameOf = () => null,
       const id = `${symbol}|${period}|${session}`;
       let entry = series.get(id);
       if (!entry) {
-        const fresh: Series = { symbol, period, session, bar: null, from: Number.POSITIVE_INFINITY, listeners: new Set(), dirty: false };
-        entry = fresh;
-        series.set(id, fresh);
-        if (priced(symbol)) void seed(fresh).catch((failure: unknown) => log(`live candle of ${symbol} not read: ${messageOf(failure)}`));
+        entry = { symbol, period, session, bar: null, from: Number.POSITIVE_INFINITY, listeners: new Set(), dirty: false, unread: true };
+        series.set(id, entry);
+        readLive(entry);
       }
       const kept = entry;
       kept.listeners.add(listener);
