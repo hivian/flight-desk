@@ -85,7 +85,10 @@ const NOT_COVERED = 'Alpaca covers US stocks only: no price for {symbol} in the 
 
 const RawBar = z.object({ t: z.string(), o: z.number(), h: z.number(), l: z.number(), c: z.number(), v: z.number() });
 type RawBar = z.infer<typeof RawBar>;
-const BarsPage = z.object({ bars: z.record(z.string(), z.array(RawBar)).nullable().catch({}), next_page_token: z.string().nullable().optional() });
+const BarsBySymbol = z.record(z.string(), z.array(RawBar)).nullable();
+const BarsPage = z.object({ bars: BarsBySymbol.catch({}), next_page_token: z.string().nullable().optional() });
+// Where a page without a bar leads to the one before it: one that cannot be read is an error, not a page to skip.
+const ReadableBarsPage = BarsPage.extend({ bars: BarsBySymbol });
 const Auction = z.object({ p: z.number(), s: z.number() });
 const AuctionsPage = z.object({
   auctions: z.record(z.string(), z.array(z.object({ d: z.string(), c: z.array(Auction).nullable().catch(null) }))).nullable().catch({}),
@@ -210,14 +213,24 @@ export function bucketOf(at: number, period: Period): number {
   return Date.UTC(year, month - 1 - ((month - 1) % months), 1);
 }
 
-// A page of a stock's bars, oldest first, ending before `to` (now less the plan's 15 minutes when absent).
+// A page of a stock's bars, oldest first, ending before `to` (now less the plan's 15 minutes when absent), empty only
+// where its history starts. Alpaca counts a page in bars of every hour, and a stock traded each minute has 990 between two
+// regular sessions, the night with them (NVDA, 29 Dec. 2026): a page of those alone is no answer, so the next one is read,
+// until a bar of the session or until Alpaca has no more. `next_page_token` alone says so: a page may be short and not the
+// last. An earlier `to` would not do: it may ask for another company (`firstDayOf`). A `limit` asked for is one page,
+// whatever it holds.
 export async function alpacaBars(keys: AlpacaKeys, symbol: string, period: keyof typeof TIMEFRAME, options: { to?: number; session?: ChartSession; now: number; limit?: number; fetcher?: Fetch }): Promise<Bar[]> {
   const end = Math.min(options.to === undefined ? Number.POSITIVE_INFINITY : options.to - 1, options.now - ALPACA_DELAY_MS);
-  const body = BarsPage.parse(
-    await getJson(keys, '/v2/stocks/bars', { symbols: symbol, timeframe: TIMEFRAME[period], start: HISTORY_START, end: new Date(end).toISOString(), limit: String(options.limit ?? PAGE_BARS), adjustment: ALPACA_ADJUSTMENT, feed: 'sip', sort: 'desc' }, options.fetcher ?? fetch),
-  );
-  const bars = (body.bars?.[symbol] ?? []).map((raw) => toBar(raw, period)).reverse();
-  return options.session === 'extended' || !intraday(period) ? bars : bars.filter((bar) => inRegular(bar.time, period));
+  const params = { symbols: symbol, timeframe: TIMEFRAME[period], start: HISTORY_START, end: new Date(end).toISOString(), limit: String(options.limit ?? PAGE_BARS), adjustment: ALPACA_ADJUSTMENT, feed: 'sip', sort: 'desc' };
+  let token: string | null | undefined;
+  do {
+    const body = ReadableBarsPage.parse(await getJson(keys, '/v2/stocks/bars', token ? { ...params, page_token: token } : params, options.fetcher ?? fetch));
+    const bars = (body.bars?.[symbol] ?? []).map((raw) => toBar(raw, period)).reverse();
+    const kept = options.session === 'extended' || !intraday(period) ? bars : bars.filter((bar) => inRegular(bar.time, period));
+    if (kept.length > 0) return kept;
+    token = body.next_page_token;
+  } while (token && options.limit === undefined);
+  return [];
 }
 
 // The first day of the company a ticker names now, null when Alpaca holds no bar of it. Alpaca answers for the company it

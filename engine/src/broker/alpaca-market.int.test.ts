@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Bar, Period, Quote, ScanCode, WatchItem } from '../../../shared/schemas.ts';
 import { deskTimeZone, setDeskTimeZone } from '../../../shared/time.ts';
 import { alpacaDailyBars, bucketOf, createAlpacaMarket, createAlpacaStream, POLL_MS, sessionOf, usMarket } from './alpaca-market.ts';
+import { registerAnalysisTools, type AnalysisDesk } from '../mcp/analysis-tools.ts';
+import { fakeServer } from '../mcp/fake-mcp-server.ts';
 import { SimulatedBroker, SIM_CASH_USD, type SimBook } from './simulated-broker.ts';
 import type { BrokerExecution } from './gateway.ts';
 
@@ -154,6 +156,126 @@ describe('Alpaca market data', () => {
     // The first day asked once by stock, its refusal apart.
     expect(asked.filter((url) => url.searchParams.get('sort') === 'asc').map((url) => url.searchParams.get('symbols'))).toEqual(['SPCX', 'SPCX', 'META']);
     market.close();
+  });
+
+  describe('a stock traded every minute New York is open, the night, before the bell and after the close too', () => {
+    // The week of Christmas 2026, as Alpaca gave NVDA's (read on the 29th): each day from 21:00 the evening before to
+    // 20:00, the 24th closed at 13:00 and over at 17:00, the 25th shut, then a weekend. 990 minutes part two sessions
+    // (14:30 to 21:00 UTC), two pages of 500 but for ten. LATE was listed on the 22nd, at 150, under a
+    // ticker another company held until then, at 22.
+    const minutesFrom = (at: string, length: number) => Array.from({ length }, (_, i) => Date.parse(at) + i * 60_000);
+    const DAYS = [21, 22, 23, 24, 28];
+    const traded = DAYS.flatMap((day) => minutesFrom(`2026-12-${day}T02:00:00Z`, day === 24 ? 1200 : 1380));
+    const session = DAYS.flatMap((day) => minutesFrom(`2026-12-${day}T14:30:00Z`, day === 24 ? 210 : 390));
+    const LISTED = Date.parse('2026-12-22T05:00:00Z');
+    const dense: WatchItem[] = ['NVDA', 'LATE'].map((symbol) => ({ ...AAPL, symbol }));
+
+    // As Alpaca answers (reference/stockbars): the bars of the period asked, a page at a time, `next_page_token` while
+    // there are more. A page may be shorter than its limit and not be the last one.
+    function denseAlpaca(at: string, { pageOf = 500, refusedFrom = Number.POSITIVE_INFINITY, garbled = false } = {}) {
+      const asked: { end: string; limit: string; token: string | null }[] = [];
+      const fetcher = (async (input: URL) => {
+        const q = input.searchParams;
+        const symbols = q.get('symbols')!.split(',');
+        if (input.pathname === '/v2/stocks/snapshots') return Response.json(Object.fromEntries(symbols.map((s) => [s, { latestTrade: { p: 1, t: at } }])));
+        const [symbol] = symbols as [string];
+        const [start, end] = [Date.parse(q.get('start')!), Date.parse(q.get('end')!)];
+        const bar = (time: number, price: number) => raw(new Date(time).toISOString(), price, price, price, price, 1);
+        // The first day of a company, asked oldest first.
+        if (q.get('sort') === 'asc') return Response.json({ bars: { [symbol]: [bar(symbol === 'LATE' ? LISTED : Date.parse('2026-12-21T05:00:00Z'), 1)] }, next_page_token: null });
+        asked.push({ end: q.get('end')!, limit: q.get('limit')!, token: q.get('page_token') });
+        if (asked.length >= refusedFrom) return new Response('rate limit exceeded', { status: 429 });
+        if (asked.length > 100) throw new Error('Pages without end');
+        const within = traded.filter((time) => time >= start && time <= end);
+        const own = symbol === 'LATE' ? within.filter((time) => time >= LISTED) : within;
+        const found = (own.length > 0 ? own : within).map((time) => bar(time, symbol === 'LATE' && time < LISTED ? 22 : 150)).reverse();
+        const from = Number(q.get('page_token') ?? 0);
+        const to = from + Math.min(Number(q.get('limit')), pageOf);
+        const page = found.slice(from, to);
+        if (garbled) page[0] = { ...page[0]!, v: null as unknown as number };
+        return Response.json({ bars: { [symbol]: page }, next_page_token: to < found.length ? String(to) : null });
+      }) as unknown as typeof fetch;
+      const market = createAlpacaMarket({ key: 'k', secret: 's', now: () => Date.parse(at), log, connect: () => new FakeSocket() as unknown as WebSocket, fetcher });
+      return { market, asked };
+    }
+    // Page after page as the chart asks them, until one is empty: the start of the history.
+    async function backToStart(market: ReturnType<typeof createAlpacaMarket>, symbol: string, period: Period = '1m') {
+      const pages = [await market.bars(symbol, period)];
+      while (pages[0]!.length > 0) pages.unshift(await market.bars(symbol, period, pages[0]![0]!.time));
+      return pages.flat();
+    }
+    const until = (at: string) => session.filter((time) => time < Date.parse(at));
+
+    it('goes back through every session to the first, a page of extended hours alone never taken for the start', async () => {
+      const { market, asked } = denseAlpaca('2026-12-28T19:15:00Z');
+      await market.followAll(dense);
+      const bars = await backToStart(market, 'NVDA');
+      expect(bars.map((bar) => bar.time)).toEqual(until('2026-12-28T19:01:00Z'));
+      // Three calls a session: the plan allows 200 a minute.
+      expect(asked.length).toBeLessThanOrEqual(3 * DAYS.length);
+      // The trader's own seven minutes are made of the same bars.
+      expect((await backToStart(market, 'NVDA', '7m'))[0]!.time).toBe(session[0]);
+      market.close();
+    });
+
+    it('opens on the last session before the bell, when the latest page holds the night alone', async () => {
+      // Monday 09:00 in New York.
+      const { market } = denseAlpaca('2026-12-28T14:00:00Z');
+      await market.followAll(dense);
+      expect((await market.bars('NVDA', '1m')).at(-1)!.time).toBe(Date.parse('2026-12-24T17:59:00Z'));
+      expect(await backToStart(market, 'NVDA')).toHaveLength(until('2026-12-28T00:00:00Z').length);
+      market.close();
+    });
+
+    it('misses no minute when Alpaca’s pages are shorter than asked', async () => {
+      const { market } = denseAlpaca('2026-12-23T19:15:00Z', { pageOf: 90 });
+      await market.followAll(dense);
+      expect((await backToStart(market, 'NVDA')).map((bar) => bar.time)).toEqual(until('2026-12-23T19:01:00Z'));
+      market.close();
+    });
+
+    it('stops at the first session of a company, whoever held its ticker before', async () => {
+      const { market } = denseAlpaca('2026-12-28T19:15:00Z');
+      await market.followAll(dense);
+      const bars = await backToStart(market, 'LATE');
+      expect(bars[0]!.time).toBe(Date.parse('2026-12-22T14:30:00Z'));
+      expect(new Set(bars.map((bar) => bar.open))).toEqual(new Set([150]));
+      market.close();
+    });
+
+    it('says a refusal met on the way, never that the history starts there', async () => {
+      const { market } = denseAlpaca('2026-12-28T19:15:00Z', { refusedFrom: 2 });
+      await market.followAll(dense);
+      await expect(market.bars('NVDA', '1m', Date.parse('2026-12-28T14:30:00Z'))).rejects.toThrow(/429/);
+      market.close();
+    });
+
+    it('says a page it cannot read, never skips it for the one before', async () => {
+      const { market } = denseAlpaca('2026-12-28T19:15:00Z', { garbled: true });
+      await market.followAll(dense);
+      await expect(market.bars('NVDA', '1m')).rejects.toThrow(/expected number/);
+      market.close();
+    });
+
+    it('reads one bar for the live one, whatever hour it is of', async () => {
+      const { market, asked } = denseAlpaca('2026-12-28T14:00:00Z');
+      await market.followAll(dense);
+      const off = market.onBar('NVDA', '1m', () => undefined);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(asked.map(({ limit, token }) => [limit, token])).toEqual([['1', null]]);
+      off();
+      market.close();
+    });
+
+    it('gives Hermes the bars he asks for, and does not tell him the stock starts at the last bell', async () => {
+      const { market } = denseAlpaca('2026-12-28T19:15:00Z');
+      await market.followAll(dense);
+      const { server, call } = fakeServer();
+      registerAnalysisTools(server, { bars: market.bars.bind(market), chartSession: () => 'regular' } as unknown as AnalysisDesk);
+      const read = (await call('get_bars', { symbol: 'NVDA', period: '1m', count: 500 })) as { bars: unknown[]; history: string };
+      expect([read.bars.length, read.history]).toEqual([500, 'more']);
+      market.close();
+    });
   });
 
   it('makes the trader’s own interval, and two weeks, of the bars Alpaca has, live as in the history', async () => {
