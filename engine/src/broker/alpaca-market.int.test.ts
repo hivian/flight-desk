@@ -373,6 +373,91 @@ describe('Alpaca market data', () => {
     market.close();
   });
 
+  // Alpaca's answer for the live candle, one after the other: a refusal, one it cannot read, then the bar of 10:46.
+  const REFUSED = () => new Response('too many requests', { status: 429 });
+  const GARBLED = () => Response.json({ bars: { AAPL: [{ t: 1 }] } });
+  function candleMarket(...failures: (() => Response)[]) {
+    vi.useFakeTimers();
+    const socket = new FakeSocket();
+    const alpaca = fakeAlpaca({ AAPL: 270 }, { AAPL: [raw('2026-12-18T15:46:00Z', 270, 271, 269.5, 270.5, 1000)] });
+    let read = 0;
+    const fetcher = ((input: URL) => (input.pathname === '/v2/stocks/bars' && ++read <= failures.length ? Promise.resolve(failures[read - 1]!()) : alpaca.fetcher(input))) as typeof fetch;
+    const market = marketOn(socket, fetcher);
+    const bars: Bar[] = [];
+    const trade = async (p: number, t: string) => {
+      socket.hear({ T: 't', S: 'AAPL', p, t });
+      await vi.advanceTimersByTimeAsync(500);
+    };
+    return { market, socket, bars, trade, read: () => read, open: () => market.onBar('AAPL', '1m', (bar) => bars.push(bar)) };
+  }
+
+  it.each([['refused', REFUSED], ['unreadable', GARBLED]])('reads the live candle again a minute after an answer %s, and it moves', async (_, failure) => {
+    const { market, bars, trade, read, open } = candleMarket(failure, failure);
+    await market.followAll([AAPL]);
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    // Twice Alpaca fails, a minute apart; the third answer is good, and nothing more is asked.
+    await vi.advanceTimersByTimeAsync(2 * POLL_MS);
+    expect(read()).toBe(3);
+    await trade(272, '2026-12-18T15:47:10Z');
+    expect(bars.at(-1)).toMatchObject({ time: Date.parse('2026-12-18T15:47:00Z'), close: 272 });
+    await vi.advanceTimersByTimeAsync(5 * POLL_MS);
+    expect(read()).toBe(3);
+    market.close();
+  });
+
+  it('reads the live candle again when it could not after a cut of the stream', async () => {
+    const { market, socket, bars, read, open } = candleMarket(() => Response.json({ bars: { AAPL: [] } }), REFUSED);
+    await market.followAll([AAPL]);
+    open();
+    await vi.advanceTimersByTimeAsync(0);
+    // The stream comes back: the minutes missed meanwhile are in Alpaca's bar alone.
+    socket.hear({ T: 'success', msg: 'authenticated' });
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(read()).toBe(3);
+    expect(bars.at(-1)).toMatchObject({ time: Date.parse('2026-12-18T15:46:00Z'), close: 270.5, volume: 1000 });
+    market.close();
+  });
+
+  it('never reads the live candle of a stock Alpaca does not price: its ticker is another company’s there', async () => {
+    const { market, socket, read } = candleMarket();
+    await market.followAll([MC]);
+    const foreign: Bar[] = [];
+    market.onBar('MC', '1m', (bar) => foreign.push(bar));
+    socket.hear({ T: 'success', msg: 'authenticated' });
+    await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+    expect([read(), foreign]).toEqual([0, []]);
+    market.close();
+  });
+
+  it('reads the live candle of a chart opened while Alpaca was down, once it prices the stock', async () => {
+    vi.useFakeTimers();
+    const alpaca = fakeAlpaca({ AAPL: 270 }, { AAPL: [raw('2026-12-18T15:46:00Z', 270, 271, 269.5, 270.5, 1000)] });
+    let down = true;
+    const market = marketOn(new FakeSocket(), ((input: URL) => (down ? Promise.reject(new TypeError('fetch failed')) : alpaca.fetcher(input))) as typeof fetch);
+    await market.followAll([AAPL]);
+    const bars: Bar[] = [];
+    market.onBar('AAPL', '1m', (bar) => bars.push(bar));
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(bars).toEqual([]);
+    down = false;
+    // Priced at a minute's poll, read at the next.
+    await vi.advanceTimersByTimeAsync(2 * POLL_MS + 500);
+    expect(bars.at(-1)).toMatchObject({ time: Date.parse('2026-12-18T15:46:00Z'), close: 270.5 });
+    market.close();
+  });
+
+  it('asks for no live candle once its chart is closed, whatever the last answer', async () => {
+    const { market, read, open } = candleMarket(REFUSED, REFUSED, REFUSED);
+    await market.followAll([AAPL]);
+    const close = open();
+    await vi.advanceTimersByTimeAsync(0);
+    close();
+    await vi.advanceTimersByTimeAsync(3 * POLL_MS);
+    expect(read()).toBe(1);
+    market.close();
+  });
+
   it('finds a US ticker typed in any case, a share class too, when Alpaca prices it', async () => {
     const { fetcher } = fakeAlpaca({ 'BRK.B': 480, PLTR: 30 });
     const market = marketOn(new FakeSocket(), fetcher);

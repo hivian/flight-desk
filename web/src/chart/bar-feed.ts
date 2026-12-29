@@ -9,6 +9,11 @@ export const kPeriodOf = (period: Period): KPeriod => ({ span: partsOf(period).c
 const periodOf = ({ span, type }: KPeriod) => `${span}${(Object.keys(K_TYPES) as PeriodUnit[]).find((unit) => K_TYPES[unit] === type)!}` as Period;
 
 const NO_ANSWER = 'The candles could not load: the engine is not answering.';
+// Longer than the engine waits for IBKR (30 s): past it, the answer was lost on the way.
+const ANSWER_MS = 45_000;
+// The wait after an older page failed, twice as long at each failure in a row: the chart asks again at every pixel
+// scrolled and every live bar, and IBKR paces its history (about 60 requests in ten minutes).
+const RETRY_MS = { min: 2_000, max: 15_000 };
 
 const samePeriod = (a: KPeriod | null, b: KPeriod) => a?.type === b.type && a.span === b.span;
 export const toKLine = ({ time, ...bar }: Bar): KLineData => ({ timestamp: time, ...bar });
@@ -29,6 +34,9 @@ type FeedEvents = {
 
 export function createBarFeed(events: FeedEvents): DataLoader {
   let unsubscribe: (() => void) | null = null;
+  // The chart's loads from the start (a symbol, a unit, a session, a retry), and the pages failed in a row since.
+  let loads = 0;
+  let failures = 0;
   const isCurrent = (ticker: string, period: KPeriod) => {
     const current = events.current();
     return current.ticker === ticker && samePeriod(current.period, period);
@@ -41,19 +49,33 @@ export function createBarFeed(events: FeedEvents): DataLoader {
         return;
       }
       const key = datasetKey(symbol.ticker, period);
+      if (type === 'init') {
+        loads += 1;
+        failures = 0;
+      }
+      const load = loads;
+      const left = () => load !== loads || !isCurrent(symbol.ticker, period);
       try {
-        const bars = await getJson<Bar[]>(`${API.bars}?${barsQuery(symbol.ticker, periodOf(period), type === 'forward' ? timestamp! : undefined, events.session())}`);
-        if (!isCurrent(symbol.ticker, period)) return;
+        const query = barsQuery(symbol.ticker, periodOf(period), type === 'forward' ? timestamp! : undefined, events.session());
+        const bars = await getJson<Bar[]>(`${API.bars}?${query}`, AbortSignal.timeout(ANSWER_MS));
+        if (left()) return;
+        failures = 0;
         callback(bars.map(toKLine), type === 'init' ? { forward: bars.length > 0, backward: false } : { forward: bars.length > 0 });
         if (type !== 'init') return;
         const last = bars.at(-1);
         if (last) events.onLastPrice(symbol.ticker, last.close);
         events.onLoaded(key);
       } catch (failure) {
-        if (!isCurrent(symbol.ticker, period)) return;
-        // An older page that fails ends the history there; the first one leaves the chart empty, the reason said on it.
-        callback([], false);
-        if (type === 'init') events.onLoadError(failure instanceof ApiError ? failure.message : NO_ANSWER);
+        if (left()) return;
+        // The first page leaves the chart empty, the reason said on it. An older one that fails is not the start of the
+        // history, an empty answer alone is: the chart, told there may be more, asks for it again at its next move.
+        if (type === 'init') {
+          callback([], false);
+          events.onLoadError(failure instanceof ApiError ? failure.message : NO_ANSWER);
+          return;
+        }
+        await new Promise((resolve) => setTimeout(resolve, Math.min(RETRY_MS.min * 2 ** failures++, RETRY_MS.max)));
+        if (!left()) callback([], true);
       }
     },
     subscribeBar: ({ symbol, period, callback }) => {
