@@ -141,6 +141,23 @@ describe.skipIf(!RUN)('the desk driven by voice', { timeout: 60_000 }, () => {
     expect(broker.calls).toEqual([]);
   });
 
+  it('brings a prepared trade’s tool on its own stock alone, left there by an order prepared on another', async () => {
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    await said('Buy Nvidia at 112, stop 108, target 125');
+    await call('prepare_order', { symbol: 'NVDA', side: 'buy', entry: 112, stop: 108, target: 125 });
+    await posed.waitFor();
+    expect(await stock()).toBe('NVDA');
+    await said('Sell half of Apple');
+    await call('prepare_exit', { symbol: 'AAPL', fraction: 0.5 });
+    await page.getByRole('dialog', { name: 'Order' }).getByRole('button', { name: /^Sell 10 AAPL at market$/ }).waitFor();
+    expect(await posed.count()).toBe(0);
+    // The page opens its stream again on each stock: a command sent in that instant would be lost.
+    await page.waitForTimeout(SETTLE_MS);
+    await call('show_on_desk', { symbol: 'NVDA' });
+    await expect.poll(stock).toBe('NVDA');
+    await page.getByRole('dialog', { name: 'Order' }).getByRole('button', { name: /^Buy \d+ NVDA at 112/ }).waitFor();
+  });
+
   it('prepares the exit of half a position, then the cancel of a working order, each waiting for the trader', async () => {
     const placed = await broker.placeSingle({ symbol: 'NVDA', action: 'BUY', orderType: 'LMT', price: 100, qty: 10, ref: 'voice-e2e' });
     await said('Sell half of Apple');

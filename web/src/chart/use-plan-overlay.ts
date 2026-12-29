@@ -24,8 +24,8 @@ type PlanOverlayOptions = {
   onSelectionChange: (selected: boolean) => void;
   // A double click on it opens its settings.
   onEdit: () => void;
-  // Grabbed to be moved: the plan as it was, for the move to be undone.
-  onMoveStart: (before: Plan) => void;
+  // Grabbed to be moved, nothing moved yet: the moment to keep what undoes it.
+  onMoveStart: () => void;
   // The figures shown on its box; the account's currency, of its amounts.
   info: PlanInfo;
   currency: ListingCurrency;
@@ -91,7 +91,7 @@ export function usePlanOverlay(
 
   const select = useEffectEvent((selected: boolean) => onSelectionChange(selected));
   const edit = useEffectEvent(() => onEdit());
-  const moveStarted = useEffectEvent(() => plan && onMoveStart(plan));
+  const moveStarted = useEffectEvent(() => plan && onMoveStart());
 
   // Whether the box was drawn: none on a chart without bars yet. It starts at the last candle, as a position tool
   // posed on TradingView's right margin: the candles stay readable, the box lives in the room after them.

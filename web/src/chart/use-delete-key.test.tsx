@@ -19,6 +19,11 @@ describe('delete key', () => {
     const field = document.body.appendChild(document.createElement('textarea'));
     press('Backspace', field);
     expect(onDelete).toHaveBeenCalledTimes(2);
+    // The settings of what is selected, open over it.
+    const modal = vi.spyOn(document, 'querySelector').mockReturnValue(document.createElement('dialog'));
+    press('Backspace');
+    modal.mockRestore();
+    expect(onDelete).toHaveBeenCalledTimes(2);
   });
 
   it('tells a field being typed in from the rest', () => {
@@ -27,6 +32,7 @@ describe('delete key', () => {
     document.body.append(editable);
     expect(isEditable(document.createElement('input'))).toBe(true);
     expect(isEditable(document.createElement('select'))).toBe(true);
+    expect(isEditable(Object.assign(document.createElement('input'), { type: 'checkbox' }))).toBe(false);
     expect(isEditable(document.createElement('button'))).toBe(false);
     expect(isEditable(null)).toBe(false);
   });

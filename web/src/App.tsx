@@ -57,6 +57,7 @@ import { useFootNotice } from './shell/use-foot-notice.ts';
 import { useSnapshot } from './chart/use-snapshot.ts';
 import type { AnalysisBridge } from './chart/Chart.tsx';
 import { ObjectsPanel } from './chart/ObjectsPanel.tsx';
+import { useUndo } from './chart/use-undo.ts';
 import { useDrawingSets } from './chart/use-drawing-sets.ts';
 import { t } from '../../shared/text.ts';
 import { useIncognito } from './incognito.ts';
@@ -76,6 +77,9 @@ const SEND_DOCK = 64;
 // How long the ticket stays lit when an order is prepared in it by voice.
 const VOICE_GLOW_MS = 2_400;
 const ASIDE_LABEL: Record<Exclude<Aside, 'news'>, string> = { watchlist: 'Watchlists', objects: 'Objects' };
+// How a plan is sized and sent, until the trader sets it.
+type PlanTerms = { riskPct: number; orderType: OrderType };
+const NEW_TERMS: PlanTerms = { riskPct: DEFAULT_RISK_PCT, orderType: 'MKT' };
 type Search = { query: string; mode: 'open' | 'add' };
 
 // The foot notice's border tells its kind: a fill or an order sent, a stop hit or a refusal, a price alert reached.
@@ -99,25 +103,45 @@ export function App() {
   const indicatorPrefs = useIndicatorPrefs(prefs, setPrefs);
   // The stock on screen: the one picked, else the first followed.
   const shown = (instruments.find((i) => i.symbol === symbol) ?? instruments[0])?.symbol ?? null;
-  const plan = usePlan(shown, pending && { symbol: pending.symbol, plan: { side: pending.side, entry: pending.entry, stop: pending.stop, target: pending.target, shares: pending.qty } }, locked);
+  const phone = usePhone();
+  const pendingPlan = pending && { symbol: pending.symbol, plan: { side: pending.side, entry: pending.entry, stop: pending.stop, target: pending.target, shares: pending.qty } };
+  const sending = submission.status.kind === 'sending' || submission.status.kind === 'unknown' ? submission.status.request.symbol : null;
+  // A window made as narrow as a phone keeps its desk's plans aside, whatever the phone's do.
+  const deskPlan = usePlan(shown, phone ? null : pendingPlan, sending);
+  const thumbPlan = usePlan(shown, pendingPlan, sending, false);
+  const plan = phone ? thumbPlan : deskPlan;
   // Read from the chart when a plan is posed.
   const visiblePrices = useRef<() => Span | null>(() => null);
   const snapshot = useRef<Snapshot | null>(null);
-  const phone = usePhone();
-  // The trade tool on the chart: the desk's stays as the trader left it, kept with the chart's look; a phone's lasts its
-  // order, on its stock alone, and never switches the desk's on or off.
+  // The trade tool on the chart: the desk's stands on each stock it was posed on until it is taken off; a phone's lasts
+  // its order, on its stock alone.
   const [phonePlan, setPhonePlan] = useState(pending?.symbol ?? null);
-  const planShown = phone ? phonePlan !== null && phonePlan === shown : prefs.drawing.planShown;
-  const showPlan = (on: boolean, of = shown) => (phone ? setPhonePlan(on ? of : null) : setPrefs((current) => ({ ...current, drawing: { ...current.drawing, planShown: on } })));
-  // Whether the trade tool on the chart came from the ticket's box: closing the ticket takes it off.
-  const ticketDrewPlan = useRef(false);
+  const planShown = phone ? phonePlan !== null && phonePlan === shown : plan.plan !== null;
+  const undoable = useUndo(shown ?? '');
+  // The one way off, for its key, the left bar, the ticket's box and its closing, or an order asked for alone: its levels
+  // go with it, back on Cmd+Z. Left alone while its order is sending. A phone only puts it out of sight.
+  const takeOffPlan = (of = shown) => {
+    if (phone) return setPhonePlan(null);
+    if (of === null || !plan.of(of)) return;
+    const undo = planUndo(of);
+    if (plan.restore(of, null)) undoable(undo, of);
+  };
+  // The stocks whose trade tool came from the ticket's box: closing the ticket on one takes its tool off.
+  const ticketDrew = useRef(new Set<string>());
   const analysisBridge = useRef<AnalysisBridge | null>(null);
   const [{ voice: voiceWanted, voiceEnd, draws: hermesDraws }] = useHermesPrefs();
   const voiceInstalled = useVoiceInstalled();
   const [quote, setQuote] = useState<{ symbol: string; price: number } | null>(null);
-  const [riskPct, setRiskPct] = useState(DEFAULT_RISK_PCT);
-  // The plan's order type, one for the chart's box and the ticket.
-  const [planOrderType, setPlanOrderType] = useState<OrderType>('MKT');
+  // Each stock's own risk and order type, the same for the chart's box and the ticket: a trade posed on one leaves the
+  // order prepared on another as it is.
+  const [terms, setTerms] = useState<Record<string, PlanTerms>>({});
+  // A phone's kept apart, as its plans are; Hermes' reasons below too.
+  const planKey = (of: string) => (phone ? `phone:${of}` : of);
+  const termsOf = (of: string) => terms[planKey(of)] ?? NEW_TERMS;
+  const { riskPct, orderType: planOrderType } = termsOf(shown ?? '');
+  const changeTerms = (change: Partial<PlanTerms>, of = shown) => {
+    if (of !== null) setTerms((current) => ({ ...current, [planKey(of)]: { ...NEW_TERMS, ...current[planKey(of)], ...change } }));
+  };
   const [view, setShownView] = useState<View>('chart');
   // On a phone, one thing at a time: what stands in the chart's place, "Now" first, or the lists' column when
   // asked for (Hermes' page is his window, open); gone once anything else is brought up. On the desk the chart and the
@@ -156,8 +180,21 @@ export function App() {
   const aside = layout.aside;
   // Open on an order whose fate is unknown, and left open once it is known: its outcome is read there.
   const [ticketOpen, setTicketOpen] = useState(unknown !== null);
-  // The reading behind the plan on the chart, from a Hermes analysis: written with the order as its decision.
-  const [planDecision, setPlanDecision] = useState<{ symbol: string; thesis: string; invalidation: string } | null>(null);
+  // The reading behind the plan of each stock, from a Hermes analysis: written with the order as its decision.
+  const [decisions, setDecisions] = useState<Record<string, { thesis: string; invalidation: string } | null>>({});
+  // What puts back the plan a stock has now, once taken off or replaced: its levels, how it is sized and sent, and
+  // Hermes' reasons for it.
+  const planUndo = (of: string) => {
+    const before = { plan: plan.of(of), terms: termsOf(of), decision: decisions[planKey(of)] ?? null, drew: ticketDrew.current.has(of) };
+    return () => {
+      if (!plan.restore(of, before.plan)) return false;
+      changeTerms(before.terms, of);
+      setDecisions((current) => ({ ...current, [planKey(of)]: before.decision }));
+      if (before.drew) ticketDrew.current.add(of);
+      else ticketDrew.current.delete(of);
+      return true;
+    };
+  };
   const trades = useTrades();
   // The price alerts waiting, every stock's; one reached is told at the foot of the screen and leaves the chart.
   const priceAlerts = usePriceAlerts();
@@ -169,7 +206,7 @@ export function App() {
     if (status.kind === 'sent') {
       setFootNotice({ text: status.warning ? `${status.message} ${status.warning}` : status.message, tone: 'good' });
       // The desk leaves the plan of an order sent on its chart, with a rail to take it off; a phone has none.
-      if (phone) setPhonePlan(null);
+      if (phone) takeOffPlan();
     }
     if (status.kind === 'rejected') {
       setFront(null);
@@ -324,57 +361,63 @@ export function App() {
       const posed = !closesPosition(heldOfShown, actionOf(side)) && !isCryptoSymbol(instrument.symbol) && !chartOnly(instrument.symbol);
       if (posed && planShown) planFor(side);
       else if (posed && lastPrice !== null) plan.create(side, lastPrice, visiblePrices.current(), tickOf);
-      ticketDrewPlan.current = posed;
-      if (posed && !planShown) newTrade();
-      showPlan(posed);
+      if (!posed) takeOffPlan();
+      else {
+        if (!planShown) newTrade();
+        setPhonePlan(shown);
+      }
     }
     openTicket();
-  };
-  // Ticked in the ticket or posed from the left bar, the trade tool brings the plan; taken off, the order goes alone. The
-  // bar's tool leaves the order's window as it is: the chart is where it is worked.
-  const setPlanShown = (shown: boolean) => {
-    if (shown && !plan.plan) planFor(simple.side);
-    if (shown && !planShown) newTrade();
-    showPlan(shown);
   };
   // The trade tool the ticket's box or a plan of Hermes put on the chart goes when the trader closes the ticket unsent; one
   // posed from the chart stays, as does the plan of an order sent. Hermes' reasons go too: they are his plan's, never
   // those of the trader's next order. A phone has no rail to take it off with: closing does, whatever put it there.
-  const tickPlan = (shown: boolean) => {
-    ticketDrewPlan.current = shown;
-    setPlanShown(shown);
+  const tickPlan = (on: boolean) => {
+    if (!on) return takeOffPlan();
+    if (!phone) {
+      undoable(planUndo(instrument.symbol));
+      ticketDrew.current.add(instrument.symbol);
+    }
+    if (!plan.plan) planFor(simple.side);
+    if (!planShown) newTrade();
+    if (phone) setPhonePlan(shown);
   };
+  const dropDecision = () => setDecisions((current) => (phone ? Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith('phone:'))) : { ...current, [instrument.symbol]: null }));
   const closeTicket = () => {
-    if (ticketDrewPlan.current || phone) setPlanShown(false);
-    ticketDrewPlan.current = false;
-    setPlanDecision(null);
+    if (phone) takeOffPlan();
+    else if (!locked && ticketDrew.current.has(instrument.symbol)) {
+      takeOffPlan();
+      ticketDrew.current.delete(instrument.symbol);
+    }
+    dropDecision();
     setTicketOpen(false);
   };
+  // The left bar's tool leaves the order's window as it is: the chart is where it is worked.
   const toggleTool = (side: Side | null) => {
-    ticketDrewPlan.current = false;
-    if (side === null) return setPlanShown(false);
+    if (side === null) return takeOffPlan();
+    ticketDrew.current.delete(instrument.symbol);
     simple.setSide(side);
     planFor(side);
     if (!planShown) newTrade();
-    showPlan(true);
+    if (phone) setPhonePlan(shown);
   };
   const sizeByRisk = (pct: number) => {
-    setRiskPct(pct);
+    changeTerms({ riskPct: pct });
     plan.edit((current) => (current?.shares === undefined ? current : { ...current, shares: undefined }));
   };
-  // A trade just posed: at the market, on the default risk, nothing of the one before.
+  // A trade just posed: at the market, on the default risk, nothing of the one before, Hermes' reasons included.
   const newTrade = () => {
-    sizeByRisk(DEFAULT_RISK_PCT);
-    setPlanOrderType('MKT');
+    sizeByRisk(NEW_TERMS.riskPct);
+    changeTerms(NEW_TERMS);
+    if (!plan.plan) dropDecision();
   };
   const sizeByShares = (qty: number) => plan.edit((current) => current && { ...current, shares: qty });
   // The entry or the stop moved keeps the position's size, as the ticket showed it: the risk it makes changes, shown in
   // the ticket. A risk preset sizes it again. A plan changed keeps the shares that sized it.
-  const editPlan = (next: PlanState | null) => {
+  const editPlan = (next: PlanState) => {
     const before = plan.plan;
-    if (!next) return plan.edit(null);
     // An entry given a price of its own waits for it: at the market it would be ignored.
-    if (before && next.entry !== before.entry && planOrderType === 'MKT') setPlanOrderType('LMT');
+    if (before && next.entry !== before.entry && planOrderType === 'MKT') changeTerms({ orderType: 'LMT' });
     let shares = next.shares ?? before?.shares;
     if (before && shares === undefined && sizing && (next.entry !== before.entry || next.stop !== before.stop)) {
       const sized = sizePlan(measuredPlan(before, planOrderType, lastPrice), sizing);
@@ -397,14 +440,18 @@ export function App() {
     if (phone && unknown === null) setTicketOpen(false);
     openHermes(true);
   };
-  const openHermesPlan = (levels: PlanState, decision: { symbol: string; thesis: string; invalidation: string }, risk = DEFAULT_RISK_PCT) => {
-    setRiskPct(risk);
+  const openHermesPlan = (levels: PlanState, { symbol: stock, ...decision }: { symbol: string; thesis: string; invalidation: string }, risk = DEFAULT_RISK_PCT) => {
+    // No plan changes while an order is sending: nothing of his is put on the one in place.
+    if (locked) return openTicket();
+    if (phone) setPhonePlan(stock);
+    else {
+      undoable(planUndo(stock), stock);
+      ticketDrew.current.add(stock);
+    }
     // At the entry he gives, which is rarely the price of the moment.
-    setPlanOrderType('LMT');
-    plan.editFor(decision.symbol, levels);
-    ticketDrewPlan.current = true;
-    showPlan(true, decision.symbol);
-    setPlanDecision(decision);
+    changeTerms({ riskPct: risk, orderType: 'LMT' }, stock);
+    plan.editFor(stock, levels);
+    setDecisions((current) => ({ ...current, [planKey(stock)]: decision }));
     openTicket();
   };
   // The order's window goes with the chart it is worked on, unless an order's outcome is still to be settled there.
@@ -435,7 +482,8 @@ export function App() {
     setView('journal');
   };
   openNotice.current = (target) => {
-    if (unknown === null) closeTicket();
+    // A window already gone with the chart left its plan there, for the way back.
+    if (unknown === null && (phone || ticketOpen)) closeTicket();
     switch (target.page) {
       case 'now':
         return phone ? bringFront('now') : setView('chart');
@@ -480,7 +528,7 @@ export function App() {
   // the trader.
   const prepareStop = ({ position, bare }: Held) => {
     pickSymbol(position.symbol);
-    showPlan(false);
+    takeOffPlan(position.symbol);
     simple.renew();
     simple.setSide(position.qty > 0 ? 'SHORT' : 'LONG');
     simple.setOrderType('STP');
@@ -514,7 +562,7 @@ export function App() {
       }
       case 'order':
         pickSymbol(command.symbol);
-        showPlan(false);
+        takeOffPlan(command.symbol);
         simple.setSide(command.side);
         simple.setOrderType(command.orderType);
         if (command.price !== null) simple.setPrice(command.price, command.symbol);
@@ -714,7 +762,7 @@ export function App() {
           instrument={instrument}
           period={prefs.period}
           session={prefs.session}
-          plan={plan.plan}
+          plan={planShown ? plan.plan : null}
           sizing={sizing}
           planOrderType={planOrderType}
           indicators={onChart}
@@ -726,7 +774,6 @@ export function App() {
           priceScale={prefs.priceScale}
           onPriceScale={(priceScale) => setPrefs((current) => ({ ...current, priceScale }))}
           phone={phone ? { tools, hermes: voiceAllowed && <VoiceButton voice={voice} place="bar" />, bare: beside } : null}
-          planShown={planShown}
           drawingPrefs={prefs.drawing}
           onDrawingPrefs={(drawing) => setPrefs((current) => ({ ...current, drawing }))}
           account={account}
@@ -739,6 +786,12 @@ export function App() {
           onPreviewDrag={(leg, price) => (leg === 'order' ? simple.setPrice(price) : simple.setLeg(leg, price))}
           locked={locked}
           onPlanChange={editPlan}
+          // Moved or turned, a plan is the same order: only its levels go back, not the order type or the risk set since.
+          planUndo={() => {
+            const before = plan.plan;
+            return before ? () => plan.restore(instrument.symbol, before) : planUndo(instrument.symbol);
+          }}
+          onUndoable={undoable}
           onRiskPctChange={sizeByRisk}
           onSharesChange={sizeByShares}
           visiblePricesRef={visiblePrices}
@@ -749,7 +802,6 @@ export function App() {
           onSnapshot={() => void takeSnapshot()}
           onPlan={toggleTool}
           onOrder={openOrder}
-          onPlanShown={setPlanShown}
           onIndicatorAction={indicatorPrefs.onLegendAction}
           onIndicatorsClear={indicatorPrefs.clearIndicators}
           alerts={priceAlerts.alerts}
@@ -923,17 +975,17 @@ export function App() {
               onSharesChange={sizeByShares}
               onPlanChange={editPlan}
               planOrderType={planOrderType}
-              onPlanOrderTypeChange={setPlanOrderType}
+              onPlanOrderTypeChange={(orderType) => changeTerms({ orderType })}
               planShown={planShown}
               onPlanShown={tickPlan}
               side={simple.side}
               onTicketSide={simple.setSide}
               onConfirmed={() => {
-                ticketDrewPlan.current = false;
+                ticketDrew.current.delete(instrument.symbol);
                 setTicketOpen(false);
-                setPlanDecision(null);
+                dropDecision();
               }}
-              decision={planDecision?.symbol === instrument.symbol ? planDecision : null}
+              decision={decisions[planKey(instrument.symbol)] ?? null}
               trades={trades.trades}
               orderType={simple.orderType}
               onOrderTypeChange={simple.setOrderType}

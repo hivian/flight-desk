@@ -94,14 +94,12 @@ const DrawingPrefs = z.object({
   templates: ToolTemplates,
   // The trade tool's figures shown on its box; absent before they could be hidden.
   planInfo: PlanInfoPrefs.catch(ALL_PLAN_INFO),
-  // The trade tool on the chart, shown at the trader's choice: the ticket's prices stand without it.
-  planShown: z.boolean().catch(false),
   // The orders bought and sold on the stock, marked on its chart; absent before they could be hidden.
   fillsShown: z.boolean().catch(true),
 });
 export type DrawingPrefs = z.infer<typeof DrawingPrefs>;
 
-const DEFAULT_DRAWING: DrawingPrefs = { magnet: 'normal', lastMagnet: 'weak_magnet', locked: false, hidden: false, recent: {}, fib: DEFAULT_FIB, defaults: {}, elliott: DEFAULT_ELLIOTT, rect: DEFAULT_RECT, line: DEFAULT_LINE, vwap: DEFAULT_VWAP, templates: [], planInfo: ALL_PLAN_INFO, planShown: false, fillsShown: true };
+const DEFAULT_DRAWING: DrawingPrefs = { magnet: 'normal', lastMagnet: 'weak_magnet', locked: false, hidden: false, recent: {}, fib: DEFAULT_FIB, defaults: {}, elliott: DEFAULT_ELLIOTT, rect: DEFAULT_RECT, line: DEFAULT_LINE, vwap: DEFAULT_VWAP, templates: [], planInfo: ALL_PLAN_INFO, fillsShown: true };
 
 // A set of indicators saved under a name, applied again in one click; favourites come first.
 const IndicatorTemplate = z.object({

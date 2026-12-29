@@ -184,7 +184,7 @@ export function Ticket(props: Props) {
           A cryptocurrency takes no bracket at IBKR: the order alone, always. */}
       {!crypto && !stopAlone && (
         <label className="flex items-center gap-2 border-b border-rule px-4 py-2.5 text-ink-2">
-          <input type="checkbox" checked={props.planShown} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
+          <input type="checkbox" checked={props.planShown} disabled={submission.busy || (lastPrice === null && !props.planShown)} onChange={(event) => props.onPlanShown(event.target.checked)} className="accent-[var(--color-set)]" />
           Order with stop and target
         </label>
       )}
