@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.5](https://github.com/hivian/flight-desk/compare/v0.6.4...v0.6.5) (2026-12-29)
+
+
+### Bug fixes
+
+* **account:** log in to the live account from a phone, security code included ([#195](https://github.com/hivian/flight-desk/issues/195)) ([05fb410](https://github.com/hivian/flight-desk/commit/05fb410d4eb70fbe66763c81e8e0246622af76c9))
+* **chart:** scroll back through every session on 1m in the Simulation ([#199](https://github.com/hivian/flight-desk/issues/199)) ([e640a33](https://github.com/hivian/flight-desk/commit/e640a33f709ec66f010c66a68f1357466263f4a3))
+* **chart:** show the open of the year of a stock listed during it ([#198](https://github.com/hivian/flight-desk/issues/198)) ([98d352e](https://github.com/hivian/flight-desk/commit/98d352e171f58981eb33e1efd5e43a4e81d42836))
+* **coaching:** give the weekly review the form of the daily signal ([#197](https://github.com/hivian/flight-desk/issues/197)) ([cc705f9](https://github.com/hivian/flight-desk/commit/cc705f94fab77c050ff18d0d728aa2ca23a567da))
+
 ## [0.6.4](https://github.com/hivian/flight-desk/compare/v0.6.3...v0.6.4) (2026-12-25)
 
 
