@@ -9,6 +9,8 @@ import { ScriptedBroker, serveDesk, serveSimulation, type Scripted } from './tes
 import type { BrokerGateway } from './broker/gateway.ts';
 import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
+import { createAnalysisStore } from './analysis/analysis-store.ts';
+import { priceOf } from './testing/generated-market.ts';
 
 // The trader's path in a real browser, against the built interface served by the engine on the Simulation (the fake
 // Alpaca, US stocks), and on the IBKR double for what only an IBKR account has. Run with `npm run test:e2e`, which
@@ -60,6 +62,33 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByLabel("Order with stop and target").check();
   }
+
+  const ticket = () => page.getByRole('dialog', { name: 'Order', exact: true });
+  const choice = (name: string) => ticket().getByRole('radio', { name, exact: true });
+  const openTicket = () => page.getByRole('button', { name: 'Buy', exact: true }).click();
+  const pickStock = async (symbol: string) => {
+    await page.getByRole('button', { name: /Symbol: .*, .*\./ }).click();
+    await page.getByRole('combobox', { name: 'Ticker, name or ISIN of the symbol' }).fill(symbol);
+    await page.getByRole('option', { name: new RegExp(`^${symbol}\\b`) }).click();
+    await page.getByRole('button', { name: new RegExp(`^Symbol: ${symbol},`) }).waitFor();
+  };
+  const ordered = () => decisions().map(({ request }) => JSON.parse(request) as OrderRequest);
+
+  // Hermes' reading of NVDA, a purchase just under the last price: his plan, opened in the ticket from his window.
+  const HERMES_REASONS = { thesis: expect.stringMatching(/^Hermes’ analysis of .*: The trend holds\.$/), invalidation: 'A close under the stop.' };
+  const hermesReads = () => {
+    const at = (share: number) => Number((priceOf('NVDA') * share).toFixed(2));
+    const analyses = createAnalysisStore(db);
+    const asked = analyses.create({ symbol: 'NVDA', period: '1D', kind: 'standard', session: 'regular', question: '', indicators: [], visible: null }, Date.now());
+    analyses.record(asked.id, { answer: 'The trend holds.', bias: 'haussier', chosenIndicators: [], drawingIds: [], plan: { entry: at(0.97), stop: at(0.85), target: at(1.3), invalidation: HERMES_REASONS.invalidation } }, Date.now());
+  };
+  const openHermesPlan = async () => {
+    if (!(await page.getByRole('button', { name: 'Make a plan' }).isVisible())) await page.getByTitle(/^Ask Hermes|Hermes answered/).first().click();
+    await page.getByRole('button', { name: 'Make a plan' }).click();
+    await ticket().getByRole('button', { name: /^Buy \d+ NVDA at \d/ }).waitFor();
+  };
+  // The next order refused by the engine, as when the broker is down: known not to be sent.
+  const refuseOnce = () => page.route(ORDERS_PATH, (route) => route.fulfill({ status: 409, json: { error: 'The broker is away: the order was not sent.' } }), { times: 1 });
 
   beforeAll(async () => {
     if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
@@ -198,6 +227,183 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     expect(sent.map((order) => order.clientOrderId)).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
     await page.reload();
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
+  });
+
+  // 29 Dec. 2026: a page loaded again kept the levels of a tool alone, its order back at the market on the default risk.
+  it('sends an order prepared before a reload as it was: its type, its risk or its shares, each stock its own', async () => {
+    await startEngine();
+    await preparePlan();
+    await choice('Limit').click();
+    await choice('0.25%').click();
+    const label = await sendButton().innerText();
+    await pickStock('MSFT');
+    await page.getByLabel('Order with stop and target').check();
+    await ticket().getByRole('textbox', { name: 'Quantity' }).fill('7');
+    await ticket().getByRole('button', { name: 'Buy 7 MSFT at market' }).waitFor();
+
+    await page.reload();
+    await openTicket();
+    await ticket().getByRole('button', { name: 'Buy 7 MSFT at market' }).waitFor();
+    await pickStock('NVDA');
+    await expect.poll(() => sendButton().innerText()).toBe(label);
+    expect(await choice('Limit').isChecked()).toBe(true);
+    expect(await choice('0.25%').isChecked()).toBe(true);
+    await sendOrder();
+    await status(sentAs(1));
+    expect(ordered()).toMatchObject([{ symbol: 'NVDA', orderType: 'LMT', qty: Number(label.match(/^Buy ([\d,]+) /)![1]!.replaceAll(',', '')) }]);
+  });
+
+  it('opens a tool kept from before the update as a limit at its entry, a new one still at the market', async () => {
+    const last = priceOf('NVDA');
+    const levels = { side: 'LONG', entry: Math.round(last * 0.9), stop: Math.round(last * 0.8), target: Math.round(last * 1.2) };
+    await page.addInitScript((plan) => {
+      if (!localStorage.getItem('flight-desk:trade-tools')) localStorage.setItem('flight-desk:trade-tools', JSON.stringify({ NVDA: plan }));
+    }, levels);
+    await startEngine();
+    await page.goto(url);
+    await pickStock('NVDA');
+    await openTicket();
+    await ticket().getByRole('button', { name: new RegExp(`^Buy \\d+ NVDA at ${levels.entry}`) }).waitFor();
+    expect(await choice('Limit').isChecked()).toBe(true);
+    // Taken off, then posed again: nothing of the first is left.
+    await page.getByLabel('Order with stop and target').uncheck();
+    await page.getByLabel('Order with stop and target').check();
+    await ticket().getByRole('button', { name: /^Buy \d+ NVDA at market$/ }).waitFor();
+  });
+
+  it('brings an order of unknown fate back with the type it was sent with', async () => {
+    await startEngine();
+    await page.route(ORDERS_PATH, (route) => route.abort('connectionreset'), { times: 1 });
+    await preparePlan();
+    // Neither the market nor the limit an order could fall back on.
+    const entry = ticket().getByLabel('Entry', { exact: true });
+    await entry.fill((priceOf('NVDA') * 1.01).toFixed(2));
+    await entry.press('Enter');
+    await choice('Stop').click();
+    await sendOrder();
+    await status(/the order may have been sent/);
+
+    await page.reload();
+    await status(/Interrupted before the engine answered/);
+    await expect.poll(() => choice('Stop').isChecked()).toBe(true);
+    await page.getByRole('button', { name: 'Abandon this order' }).click();
+    expect(sent).toMatchObject([{ orderType: 'STP' }]);
+    await openTicket();
+    expect(await choice('Stop').isChecked()).toBe(true);
+  });
+
+  it("keeps Hermes' reasons with his plan through a reload and a refusal, until its order has left", async () => {
+    await startEngine();
+    hermesReads();
+    await preparePlan();
+    await openHermesPlan();
+    await page.reload();
+    await openTicket();
+    await refuseOnce();
+    await sendOrder();
+    // Refused, the ticket opens again on why: sent again, the order says whose plan it is.
+    await status(/^The broker is away: the order was not sent\.$/);
+    await sendOrder();
+    await status(sentAs(1));
+    expect(ordered()).toMatchObject([{ orderType: 'LMT', decision: HERMES_REASONS }]);
+    // The next one, on the plan left on the chart, is the trader's own.
+    await openTicket();
+    await sendOrder();
+    await expect.poll(() => ordered().length).toBe(2);
+    expect(ordered()[1]!.decision).toEqual({});
+  });
+
+  it("lets Hermes' reasons go with a ticket closed on his plan, the plan itself left on the chart after a reload", async () => {
+    await startEngine();
+    hermesReads();
+    await preparePlan();
+    await openHermesPlan();
+    await page.reload();
+    await openTicket();
+    await page.getByRole('button', { name: 'Close the order' }).click();
+    await openTicket();
+    await sendOrder();
+    await status(sentAs(1));
+    expect(ordered()).toMatchObject([{ orderType: 'LMT' }]);
+    expect(ordered()[0]!.decision).toEqual({});
+  });
+
+  it("turns Hermes' plan the other way without his reasons, and Cmd+Z puts them back with it", async () => {
+    await startEngine();
+    hermesReads();
+    await preparePlan();
+    await openHermesPlan();
+    const label = await sendButton().innerText();
+    const short = ticket().getByRole('button', { name: /^Sell short \d+ NVDA at \d/ });
+    await choice('Sell short').click();
+    await short.waitFor();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => sendButton().innerText()).toBe(label);
+    // The order alone is back on that side with it.
+    await page.getByLabel('Order with stop and target').uncheck();
+    expect(await choice('Buy').isChecked()).toBe(true);
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect.poll(() => sendButton().innerText()).toBe(label);
+    await sendOrder();
+    await status(sentAs(1));
+    expect(ordered()).toMatchObject([{ side: 'LONG', decision: HERMES_REASONS }]);
+
+    await openHermesPlan();
+    await choice('Sell short').click();
+    await short.click();
+    await confirmButton().click();
+    await status(/^Short sale sent/);
+    expect(ordered()[1]).toMatchObject({ side: 'SHORT', orderType: 'LMT' });
+    expect(ordered()[1]!.decision).toEqual({});
+  });
+
+  it("holds Hermes' reasons on a phone the same way, its tool gone with its order and never kept", async () => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await startEngine();
+    hermesReads();
+    const tab = (name: string) => page.getByRole('radiogroup', { name: 'View', exact: true }).getByRole('radio', { name });
+    const kept = () => page.evaluate(() => localStorage.getItem('flight-desk:trade-tools'));
+    const plan = async () => {
+      await tab('Hermes').click();
+      await page.getByRole('button', { name: 'Make a plan' }).click();
+      await ticket().getByRole('textbox', { name: 'Entry', exact: true }).waitFor();
+    };
+    const toItsEnd = () => ticket().locator('[data-read-through]').evaluate((order) => order.scrollTo(0, order.scrollHeight));
+    // Nothing leaves before the whole order was seen; then the thumb slid, here by its key.
+    const slide = async () => {
+      await toItsEnd();
+      await ticket().getByRole('button', { name: /^(Buy|Sell short) \d+ NVDA at/ }).click();
+      const thumb = page.getByRole('slider', { name: /^Slide to send/ });
+      await expect.poll(() => thumb.getAttribute('aria-disabled')).toBe('false');
+      await thumb.press('End');
+    };
+    await page.goto(url);
+    await tab('Chart').click();
+    await pickStock('NVDA');
+    await plan();
+    await refuseOnce();
+    await slide();
+    await status(/^The broker is away: the order was not sent\.$/);
+    await slide();
+    await status(sentAs(1));
+    expect(ordered()).toMatchObject([{ orderType: 'LMT', decision: HERMES_REASONS }]);
+    expect(JSON.parse((await kept()) ?? '{}')).toEqual({});
+
+    await plan();
+    await toItsEnd();
+    await choice('Sell short').click();
+    await slide();
+    await status(/^Short sale sent/);
+    expect(ordered()[1]).toMatchObject({ side: 'SHORT' });
+    expect(ordered()[1]!.decision).toEqual({});
+
+    await plan();
+    await page.reload();
+    await tab('Chart').click();
+    // The short sale above filled: selling opens an order more, posed anew at the market.
+    await page.getByRole('button', { name: 'Sell', exact: true }).click();
+    await ticket().getByRole('button', { name: /^Sell short \d+ NVDA at market/ }).waitFor();
+    expect(JSON.parse((await kept()) ?? '{}')).toEqual({});
   });
 
   it('shows a disconnected broker and blocks the order until the link is back, on an IBKR account', async () => {

@@ -33,26 +33,26 @@ type Props = {
   // The figures written on its box, each shown or not.
   info: PlanInfo;
   onInfoChange: (info: PlanInfo) => void;
+  // Puts the order back whole, as it was before the settings changed it; they close next.
+  onCancel: () => void;
   onClose: () => void;
 };
 
 // The trade tool's settings, opened by a double click on it as on TradingView: its side, entry, stop and target, and the
 // risk or the number of shares that sizes it. Each change shows at once on the chart and in the ticket; cancelling, by
-// its button, Escape or a click beside, puts back the plan and the size it opened on.
-export function PlanSettings({ open, plan, sizing, tickOf, currency, locked, onPlanChange, onSideChange, onRiskPctChange, onSharesChange, info, onInfoChange, onClose }: Props) {
-  const opened = useRef<{ plan: Plan; sizing: Sizing; info: PlanInfo } | null>(null);
+// its button, Escape or a click beside, puts back the order it opened on.
+export function PlanSettings({ open, plan, sizing, tickOf, currency, locked, onPlanChange, onSideChange, onRiskPctChange, onSharesChange, info, onInfoChange, onCancel, onClose }: Props) {
+  const infoAtOpen = useRef<PlanInfo | null>(null);
   useEffect(() => {
-    opened.current = open && plan && sizing ? { plan, sizing, info } : null;
+    infoAtOpen.current = open ? info : null;
     // Taken once, when it opens: the changes made in it are not what cancelling goes back to.
   }, [open]);
   const cancel = () => {
-    if (opened.current && !locked) {
-      onPlanChange(opened.current.plan);
-      const { riskPct, shares } = opened.current.sizing;
-      onRiskPctChange(riskPct);
-      if (shares !== undefined) onSharesChange(shares);
+    // None once closed by OK: the dialog says it closed then too.
+    if (infoAtOpen.current) {
+      onCancel();
+      onInfoChange(infoAtOpen.current);
     }
-    if (opened.current) onInfoChange(opened.current.info);
     onClose();
   };
   return (

@@ -94,8 +94,8 @@ type Props = {
   onPreviewDrag: (leg: PreviewLeg, price: number) => void;
   locked: boolean;
   onPlanChange: (plan: Plan) => void;
-  // Taken before the plan changes: what puts it back as it is now.
-  planUndo: () => () => unknown;
+  // Taken before the plan changes: what puts back its levels as they are now, or the whole order, its type and size too.
+  planUndo: () => { levels: () => unknown; whole: () => unknown };
   // The trade tool posed or turned to a side; null takes it off, undoable by itself.
   onPlan: (side: Side | null) => void;
   // The buy and sell buttons: the order of a side, in the ticket.
@@ -213,12 +213,17 @@ export function Chart(props: Props) {
   const rect = useRestyle<RectLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
   const line = useRestyle<LineLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
   const vwap = useRestyle<VwapLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
-  // The plan as its settings opened on it: kept, the dialog closed on another, to undo the change.
-  const planAtOpen = useRef<{ plan: Plan | null; undo: () => unknown } | null>(null);
+  // The plan before the first change made in its settings, for cancelling them, or undoing once closed. Not as they opened:
+  // they may open on an order still being sent, its fields locked, and what left with it must not come back.
+  const planBefore = useRef<({ plan: Plan | null } & ReturnType<Props['planUndo']>) | null>(null);
+  const inSettings = <T,>(change: (value: T) => void) => (value: T) => {
+    planBefore.current ??= { plan, ...props.planUndo() };
+    change(value);
+  };
   // The tool posed or a line dragged, changed here: each change kept with what puts it back.
   const posePlan = (side: Side | null) => {
     if (locked) return;
-    if (side) undoable(props.planUndo());
+    if (side) undoable(props.planUndo().levels);
     props.onPlan(side);
   };
   const dragOrder = (orderId: string, price: number | null) => {
@@ -373,11 +378,8 @@ export function Chart(props: Props) {
     locked,
     onPlanChange: props.onPlanChange,
     onSelectionChange: (isSelected) => setSelected((current) => (isSelected ? PLAN_ID : current === PLAN_ID ? null : current)),
-    onEdit: () => {
-      planAtOpen.current = { plan, undo: props.planUndo() };
-      setPlanEditing(true);
-    },
-    onMoveStart: () => undoable(props.planUndo()),
+    onEdit: () => setPlanEditing(true),
+    onMoveStart: () => undoable(props.planUndo().levels),
     info: props.drawingPrefs.planInfo,
     currency: props.account?.baseCurrency ?? DEFAULT_CURRENCY,
     period,
@@ -685,16 +687,21 @@ export function Chart(props: Props) {
         tickOf={tickOf}
         currency={props.account?.baseCurrency ?? DEFAULT_CURRENCY}
         locked={locked}
-        onPlanChange={props.onPlanChange}
-        onSideChange={props.onPlan}
-        onRiskPctChange={props.onRiskPctChange}
-        onSharesChange={props.onSharesChange}
+        onPlanChange={inSettings(props.onPlanChange)}
+        onSideChange={inSettings(props.onPlan)}
+        onRiskPctChange={inSettings(props.onRiskPctChange)}
+        onSharesChange={inSettings(props.onSharesChange)}
         info={props.drawingPrefs.planInfo}
         onInfoChange={(planInfo) => props.onDrawingPrefs({ ...props.drawingPrefs, planInfo })}
+        onCancel={() => {
+          planBefore.current?.whole();
+          planBefore.current = null;
+        }}
         onClose={() => {
           setPlanEditing(false);
-          const before = planAtOpen.current;
-          if (before && JSON.stringify(before.plan) !== JSON.stringify(plan)) undoable(before.undo);
+          const before = planBefore.current;
+          planBefore.current = null;
+          if (before && JSON.stringify(before.plan) !== JSON.stringify(plan)) undoable(before.levels);
         }}
       />
       <FibSettings

@@ -2216,6 +2216,62 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await expect.poll(() => pixels(prices!, 'critical')).toBeGreaterThan(bare + 100);
   });
 
+  it("puts the whole order back when the trade tool's settings are cancelled: its type, its size and its side with its levels", async () => {
+    await open();
+    await trade();
+    const order = page.getByRole('dialog', { name: 'Order' });
+    const market = order.getByRole('radio', { name: 'Market', exact: true });
+    const stop = order.getByRole('textbox', { name: /^Stop/ });
+    const before = await stop.inputValue();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const x = prices!.left + prices!.width - 40;
+    await dblclickLine(prices!, 'set', x, { dy: 1, dialog: 'Trade plan' });
+    const settings = page.getByRole('dialog', { name: 'Trade plan' });
+    const entry = settings.getByRole('textbox', { name: /^Entry/ });
+    await entry.fill((Number((await entry.inputValue()).replaceAll(',', '')) * 0.98).toFixed(2));
+    await entry.press('Enter');
+    // An entry given a price of its own waits for it: the order behind is a limit from there.
+    await expect.poll(() => page.locator('[role=radio][aria-checked=true]', { hasText: 'Limit' }).count()).toBe(1);
+    await settings.getByRole('radio', { name: 'Sell short' }).click();
+    await settings.getByRole('radio', { name: '1%', exact: true }).click();
+    await settings.getByRole('button', { name: 'Cancel' }).click();
+    await expect.poll(() => market.isChecked()).toBe(true);
+    expect(await stop.inputValue()).toBe(before);
+    expect(await order.getByRole('radio', { name: 'Buy', exact: true }).isChecked()).toBe(true);
+    expect(await order.getByRole('radio', { name: '0.5%', exact: true }).isChecked()).toBe(true);
+  });
+
+  it('leaves the order after one gone as it is when the settings opened while it was sending are cancelled', async () => {
+    let answer = () => undefined as void;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    await page.route('**/api/orders', async (route) => {
+      await answered;
+      await route.continue();
+    });
+    await open();
+    await trade();
+    const risk = (name: string) => page.getByRole('dialog', { name: 'Order' }).getByRole('radio', { name, exact: true });
+    await risk('0.25%').click();
+    await page.getByRole('button', { name: /^Buy \d/ }).click();
+    const confirm = page.getByRole('button', { name: 'Confirm and send' });
+    await confirm.waitFor();
+    // The ticket ignores a confirmation this soon after opening its summary (Ticket.tsx).
+    await page.waitForTimeout(700);
+    await confirm.click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    await dblclickLine(prices!, 'set', prices!.left + prices!.width - 40, { dy: 1, dialog: 'Trade plan' });
+    answer();
+    await page.getByRole('status').filter({ hasText: /^Buy order sent/ }).first().waitFor();
+    await page.getByRole('dialog', { name: 'Trade plan' }).getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    // The next order is sized anew.
+    await expect.poll(() => risk('0.5%').isChecked()).toBe(true);
+  });
+
   it('keeps the plan posed on each stock: another chart and back, then a reload, find it again', async () => {
     await open();
     const shown = async () => (await page.getByRole('button', { name: /Symbol: .*, .*\./ }).getAttribute('aria-label'))!.match(/^Symbol: ([^,]+),/)![1]!;
