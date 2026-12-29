@@ -396,9 +396,12 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       await expect.poll(() => lit()).toBe(true);
       drawings.clearSpoken(symbol);
       drawings.save(await line('1h', 0.997), Date.now(), 'waiting');
+      const received = page.waitForResponse((response) => response.url().includes(`${API.drawings}?`));
       await page.reload();
+      await received;
       await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
       await page.waitForTimeout(SETTLE_MS);
+      // Not seen here: a drawing that waits may show for about 0.1 s before the page takes it off.
       expect(await lit()).toBe(false);
       await hermes().click();
       const waiting = page.locator('form').filter({ hasText: '1 drawing by Hermes' });
@@ -787,9 +790,9 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await fetch(`${url}/api/drawings/${line.id}`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(line) });
     await page.reload();
     await page.waitForTimeout(SETTLE_MS);
-    const [, rsi] = await panes();
+    let rsi: Rect | undefined;
     const drawn = () => rowOf(rsi!, 'series-4', rsi!.left + 60);
-    expect(await drawn()).not.toBeNull();
+    await expect.poll(async () => { [, rsi] = await panes(); return drawn(); }).not.toBeNull();
 
     await page.getByRole('button', { name: 'Full screen' }).click();
     await page.waitForTimeout(SETTLE_MS);

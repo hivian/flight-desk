@@ -68,6 +68,8 @@ describe('a long turn heard', () => {
 
   it('goes whole when it is short', () => {
     const pcm = turn(3);
-    expect(speechPieces(pcm)).toEqual([pcm]);
+    const pieces = speechPieces(pcm);
+    expect(pieces).toHaveLength(1);
+    expect(pieces[0]!.equals(pcm)).toBe(true);
   });
 });
