@@ -53,4 +53,24 @@ describe('preferences through the routes', () => {
     // Without a tag (a first write, an older page): taken as before.
     expect((await app.inject({ method: 'PUT', url: `${API.prefs}/screens`, payload: [4] })).statusCode).toBe(204);
   });
+
+  it('keeps the day loss as chosen when a page opened before it had its line writes, but where that page changes the shared line', async () => {
+    const desk = createDesk(openDatabase(':memory:'), new IbkrDouble({ now: () => SIMULATED_NOW, tickMs: 0 }), () => SIMULATED_NOW, { lists: openDatabase(':memory:') });
+    const app = buildServer({ ...desk, allowedHosts: new Set(['localhost']), logger: false });
+    closers.push(() => app.close());
+    const written = async (payload: object) => {
+      expect((await app.inject({ method: 'PUT', url: `${API.prefs}/notifications`, payload })).statusCode).toBe(204);
+      return (await app.inject(`${API.prefs}/notifications`)).json();
+    };
+    const lists = { alertSound: true, phone: ['fill'], webhook: ['account'], mail: ['account'] };
+    // The day loss alone on the phone, the margin cushion alone on the webhook, both by mail.
+    await written({ ...lists, dayLoss: ['phone', 'mail'] });
+    // Back to the front, that page writes what it could read of it.
+    expect(await written(lists)).toEqual({ ...lists, dayLoss: ['phone', 'mail'] });
+    // The shared line unticked by mail there, ticked on the phone, another line with it: both alerts follow.
+    const changed = { ...lists, phone: ['fill', 'account', 'price'], mail: [] };
+    expect(await written(changed)).toEqual({ ...changed, dayLoss: ['phone'] });
+    // A page of today says it all: taken as it is.
+    expect(await written({ ...lists, dayLoss: [] })).toEqual({ ...lists, dayLoss: [] });
+  });
 });

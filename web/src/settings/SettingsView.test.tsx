@@ -97,6 +97,35 @@ describe('the settings', () => {
     await waitFor(() => expect(saved.notifications).toMatchObject({ mail: ['account', 'events'] }));
   });
 
+  it('ticks the margin cushion and the day loss apart, from what their one line had, and keeps them so', async () => {
+    mail = { configured: true, host: 'smtp.example.org', port: 587, user: 'u', from: 'a@example.org', to: 'a@example.org' };
+    webhook = { configured: true, host: 'discord.com' };
+    // Kept before the update: ticked on the phone, not on the webhook nor by mail, other lines unticked too.
+    saved.notifications = { alertSound: false, phone: ['account', 'fill'], webhook: ['signal'], mail: ['events'] };
+    const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+    const ticked = () => screen.getAllByRole<HTMLInputElement>('checkbox', { name: /, (Phone|Webhook|Email)$/ }).filter((each) => each.checked).map((each) => each.getAttribute('aria-label'));
+    const opened = async () => {
+      const view = render(<SettingsView />);
+      await screen.findByRole('columnheader', { name: 'Email' });
+      await screen.findByRole('columnheader', { name: 'Webhook' });
+      return view;
+    };
+    const { unmount } = await opened();
+    expect(screen.getAllByRole('rowheader').slice(0, 4).map((each) => each.textContent)).toEqual(['Orders filled', 'Margin cushion', 'Day loss', 'Earnings and dividends']);
+    await waitFor(() => expect(ticked()).toEqual(['Orders filled, Phone', 'Margin cushion, Phone', 'Day loss, Phone', 'Earnings and dividends, Email', 'Daily signal, Webhook']));
+    fireEvent.click(box('Day loss, Phone'));
+    fireEvent.click(box('Margin cushion, Email'));
+    fireEvent.click(box('Day loss, Webhook'));
+    const chosen = ['Orders filled, Phone', 'Margin cushion, Phone', 'Margin cushion, Email', 'Day loss, Webhook', 'Earnings and dividends, Email', 'Daily signal, Webhook'];
+    expect(ticked()).toEqual(chosen);
+    await waitFor(() => expect(saved.notifications).toMatchObject({ alertSound: false, phone: ['account', 'fill'], dayLoss: ['webhook'] }));
+    // Opened again, on another browser: the engine's copy alone.
+    unmount();
+    localStorage.clear();
+    await opened();
+    await waitFor(() => expect(ticked()).toEqual(chosen));
+  });
+
   it('takes the trader’s webhook once a message has reached it, then what goes there', async () => {
     render(<SettingsView />);
     const card = await screen.findByRole('form', { name: 'Webhook' });

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
+import { wants } from '../../../shared/notices.ts';
 import type { AccountChoice, DevicesStatus, FillEvent, NoticeKind } from '../../../shared/schemas.ts';
 import { openDatabase } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
@@ -123,7 +124,7 @@ describe('the devices that take the desk’s notifications', () => {
     await signUp(phone.input);
     vi.useFakeTimers();
     sent.length = 0;
-    const wanted = new Set<NoticeKind>(['account']);
+    const wanted = new Set<NoticeKind>(['dayLoss']);
     const push = follow('live', (kind) => wanted.has(kind));
     const events = () => {
       push(STREAM_EVENT.fill, fill());
@@ -139,6 +140,26 @@ describe('the devices that take the desk’s notifications', () => {
     sent.length = 0;
     await events();
     expect(sent.map(({ body }) => phone.read(body).title).sort()).toEqual(['Hermes: Daily signal on NVDA', 'NVDA: stop filled']);
+  });
+
+  it('tells of the margin cushion or of the day loss alone, as each is ticked for the phone', async () => {
+    const { sent, signUp, follow } = desk();
+    const phone = browser('phone');
+    await signUp(phone.input);
+    let pref: unknown;
+    const push = follow('live', (kind) => wants(pref, 'phone', kind));
+    const told = () => {
+      sent.length = 0;
+      push(STREAM_EVENT.alert, { key: 'margin-low', message: '**Low margin cushion**\n12%.', at: 1 });
+      push(STREAM_EVENT.alert, { key: 'day-loss:1', message: '**Day loss reached**\n3%.', at: 1 });
+      return sent.map(({ body }) => phone.read(body).title);
+    };
+    pref = { phone: ['account'], dayLoss: [] };
+    expect(told()).toEqual(['Low margin cushion']);
+    pref = { phone: [], dayLoss: ['phone'] };
+    expect(told()).toEqual(['Day loss reached']);
+    pref = { phone: ['account'] };
+    expect(told()).toEqual(['Low margin cushion', 'Day loss reached']);
   });
 
   it('forgets a device its service no longer knows, and says any other failure to the log alone', async () => {

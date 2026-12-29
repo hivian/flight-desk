@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { API } from '../../../shared/api.ts';
+import { keepDayLoss } from '../../../shared/notices.ts';
 import { PrefKey } from '../../../shared/schemas.ts';
 import { parsed } from '../http.ts';
 import type { PrefStore } from './pref-store.ts';
@@ -31,7 +32,7 @@ export function registerPrefRoutes(app: FastifyInstance, { prefs, now }: { prefs
     const current = prefs.stamp(key);
     if (typeof expected === 'string' && current !== undefined && expected !== tagOf(current)) return reply.code(409).send({ error: STALE });
     const at = now();
-    prefs.set(key, request.body ?? null, at);
+    prefs.set(key, (key === 'notifications' ? keepDayLoss(request.body, prefs.get(key)) : request.body) ?? null, at);
     return reply.code(204).header('etag', tagOf(at)).send();
   });
 }

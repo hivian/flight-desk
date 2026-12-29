@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import { t } from '../../../shared/text.ts';
+import { wants } from '../../../shared/notices.ts';
 import { NOTICE_KINDS, NOTICE_PLACES, type MailStatus, type NoticeKind, type NoticePlace, type SessionState, type WebhookStatus } from '../../../shared/schemas.ts';
 import { DeviceForm, signOff } from './DeviceForm.tsx';
 import { useNotificationPrefs } from './notification-prefs.ts';
@@ -115,7 +116,8 @@ function AlertsSection() {
 
 const KIND_COPY: Record<NoticeKind, string> = {
   fill: 'Orders filled',
-  account: 'Margin cushion, day loss',
+  account: 'Margin cushion',
+  dayLoss: 'Day loss',
   events: 'Earnings and dividends',
   price: 'Price alerts',
   analysis: 'Hermes’ analyses',
@@ -132,8 +134,9 @@ function NoticesSection({ webhook }: { webhook: boolean }) {
   const [prefs, setPrefs] = useNotificationPrefs();
   const { data: mail } = useEngineData<MailStatus>(API.mailSettings);
   const places: NoticePlace[] = ['phone', ...(webhook ? (['webhook'] as const) : []), ...(mail?.configured ? (['mail'] as const) : [])];
+  const flipped = <T,>(list: T[], one: T) => (list.includes(one) ? list.filter((each) => each !== one) : [...list, one]);
   const flip = (place: NoticePlace, kind: NoticeKind) =>
-    setPrefs((current) => ({ ...current, [place]: current[place].includes(kind) ? current[place].filter((each) => each !== kind) : [...current[place], kind] }));
+    setPrefs((current) => (kind === 'dayLoss' ? { ...current, dayLoss: flipped(current.dayLoss, place) } : { ...current, [place]: flipped(current[place], kind) }));
   return (
     <section className="grid content-start gap-3 rounded-control border border-rule p-4 desk:col-span-2">
       <div>
@@ -161,7 +164,7 @@ function NoticesSection({ webhook }: { webhook: boolean }) {
                 <td key={place} className="text-center text-muted">
                   {(NOTICE_PLACES[kind] as readonly NoticePlace[]).includes(place) ? (
                     <label className="grid place-items-center">
-                      <input type="checkbox" aria-label={`${KIND_COPY[kind]}, ${PLACE_COPY[place]}`} checked={prefs[place].includes(kind)} onChange={() => flip(place, kind)} />
+                      <input type="checkbox" aria-label={`${KIND_COPY[kind]}, ${PLACE_COPY[place]}`} checked={wants(prefs, place, kind)} onChange={() => flip(place, kind)} />
                     </label>
                   ) : (
                     '—'
