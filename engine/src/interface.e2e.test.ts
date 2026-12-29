@@ -2229,13 +2229,157 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     await planned.waitFor();
 
     await pick(other, other);
-    await expect.poll(() => page.getByRole('button', { name: /^Buy / }).count()).toBe(0);
+    await page.getByRole('button', { name: `Buy ${other} at market`, exact: true }).waitFor();
+    expect(await page.getByLabel('Order with stop and target').isChecked()).toBe(false);
     await pick(first, first);
     await planned.waitFor();
     // The window closed by the reload, the plan waits in it.
     await page.reload();
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await planned.waitFor();
+  });
+
+  // 29 Dec. 2026: one switch showed the tool for every stock, the levels kept apart: posing it on a stock brought back
+  // the tool taken off another.
+  it('keeps a trade tool off the stock it was taken off, whatever is posed on another and after a reload', async () => {
+    await open();
+    const first = await shownSymbol();
+    const other = first === 'NVDA' ? 'MSFT' : 'NVDA';
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    const free = page.getByRole('button', { name: 'Place a long position', exact: true });
+    await free.click();
+    await posed.waitFor();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const x = prices!.left + prices!.width - 40;
+    const entry = await rowOf(prices!, 'set', x);
+    await page.mouse.click(x, entry! + 1);
+    await page.getByText('Plan selected: Backspace removes it').waitFor();
+    await page.keyboard.press('Backspace');
+    await free.waitFor();
+
+    await pickStock(other);
+    await free.click();
+    await posed.waitFor();
+    await pickStock(first);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await posed.count()).toBe(0);
+    await page.reload();
+    await free.waitFor();
+    await pickStock(other);
+    await posed.waitFor();
+  });
+
+  it('takes the trade tool off the same way from its key, the bar, the ticket’s box and its closing: Cmd+Z puts the same levels back, posed again it starts from the last price', async () => {
+    await open();
+    const symbol = await shownSymbol();
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    const free = page.getByRole('button', { name: 'Place a long position', exact: true });
+    const order = page.getByRole('dialog', { name: 'Order' });
+    const box = order.getByLabel('Order with stop and target');
+    const kept = () => page.evaluate((stock) => Object.values(localStorage).flatMap((value) => { try { return [JSON.parse(value)?.[stock]]; } catch { return []; } }).find((plan) => plan?.entry !== undefined) ?? null, symbol) as Promise<{ entry: number; stop: number; target: number } | null>;
+    const backWhole = async (before: unknown) => {
+      await free.waitFor();
+      await expect.poll(kept).toBeNull();
+      await page.keyboard.press('ControlOrMeta+z');
+      await posed.waitFor();
+      await expect.poll(kept).toEqual(before);
+    };
+    await trade();
+    await posed.waitFor();
+    // Its stop set far from where a new one goes.
+    const stop = order.getByRole('textbox', { name: /^Stop/ });
+    const moved = (Number((await stop.inputValue()).replaceAll(',', '')) * 0.8).toFixed(2);
+    await stop.fill(moved);
+    await stop.press('Enter');
+    await expect.poll(async () => (await kept())?.stop.toFixed(2)).toBe(moved);
+    const before = await kept();
+
+    await posed.click();
+    await backWhole(before);
+    await box.uncheck();
+    await backWhole(before);
+    await page.getByRole('button', { name: 'Close the order' }).click();
+    await backWhole(before);
+    // Another posed in its place, at the market from the last price; both undone, the first is back a limit order.
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    const limit = order.getByRole('radio', { name: 'Limit', exact: true });
+    await limit.click();
+    const set = await kept();
+    await posed.click();
+    await free.click();
+    await posed.waitFor();
+    await expect.poll(async () => (await kept())!.stop).toBeGreaterThan(before!.stop * 1.1);
+    expect(await limit.isChecked()).toBe(false);
+    await page.keyboard.press('ControlOrMeta+z');
+    await backWhole(set);
+    expect(await limit.isChecked()).toBe(true);
+    // The box only clicked, then the order made a limit one: undoing the click leaves the order as set since.
+    await order.getByRole('radio', { name: 'Market', exact: true }).click();
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(SETTLE_MS);
+    const [prices] = await panes();
+    const x = prices!.left + prices!.width - 40;
+    await page.mouse.click(x, (await rowOf(prices!, 'set', x))! + 1);
+    await page.getByText('Plan selected: Backspace removes it').waitFor();
+    await limit.click();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press('ControlOrMeta+z');
+    await page.waitForTimeout(SETTLE_MS);
+    expect(await limit.isChecked()).toBe(true);
+    expect(await kept()).toEqual(set);
+  });
+
+  it('leaves the desk’s trade tool as it was through an order made in a window as narrow as a phone, and through a ticket closed on another stock', async () => {
+    await open();
+    const first = await shownSymbol();
+    const kept = () => page.evaluate(() => localStorage.getItem('flight-desk:trade-tools'));
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    const close = page.getByRole('button', { name: 'Close the order' });
+    await trade();
+    await posed.waitFor();
+    const limit = page.getByRole('dialog', { name: 'Order' }).getByRole('radio', { name: 'Limit', exact: true });
+    await limit.click();
+    const before = await kept();
+    await pickStock(first === 'NVDA' ? 'MSFT' : 'NVDA');
+    await close.click();
+    await pickStock(first);
+    await posed.waitFor();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await page.getByLabel('Order with stop and target').uncheck();
+    await page.getByLabel('Order with stop and target').check();
+    await close.click();
+    await page.setViewportSize(VIEWPORT);
+    await posed.waitFor();
+    expect(await kept()).toBe(before);
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    expect(await limit.isChecked()).toBe(true);
+  });
+
+  it('forgets once the tools kept from before each stock had its own switch, and leaves another stock’s order as it was set', async () => {
+    const levels = { side: 'LONG', entry: 100, stop: 90, target: 130 };
+    await page.addInitScript((plan) => {
+      if (!sessionStorage.getItem('seeded')) localStorage.setItem('flight-desk:plans', JSON.stringify({ AAPL: plan, NVDA: plan, MSFT: plan }));
+    }, levels);
+    await open();
+    const first = await shownSymbol();
+    const other = first === 'NVDA' ? 'MSFT' : 'NVDA';
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    await trade();
+    // A limit order on the first; the tool then posed on the other leaves it one.
+    const limit = page.getByRole('dialog', { name: 'Order' }).getByRole('radio', { name: 'Limit', exact: true });
+    await limit.click();
+    await pickStock(other);
+    expect(await posed.count()).toBe(0);
+    await page.getByLabel('Order with stop and target').check();
+    await posed.waitFor();
+    expect(await limit.isChecked()).toBe(false);
+    await pickStock(first);
+    await posed.waitFor();
+    expect(await limit.isChecked()).toBe(true);
   });
 
   it('shows the news as they come, counts the unread ones on the tab, and filters them by category', async () => {

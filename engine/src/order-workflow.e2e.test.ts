@@ -186,6 +186,12 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await page.reload();
     await status(/Interrupted before the engine answered: the order may have been sent\./);
     await page.getByRole('button', { name: /^Symbol: NVDA,/ }).waitFor();
+    // Its plan is back on the chart, and stays there until its fate is known.
+    const posed = page.getByRole('button', { name: 'Remove the long position' });
+    await posed.click();
+    await page.keyboard.press('ControlOrMeta+z');
+    expect(await posed.count()).toBe(1);
+    expect(await page.getByLabel('Order with stop and target').isDisabled()).toBe(true);
     await page.getByRole('button', { name: 'Resend the same order' }).click();
 
     await status(sentAs(1));

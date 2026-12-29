@@ -16,7 +16,6 @@ import type { OrderPreview, PreviewLeg } from './account-lines.ts';
 import { isEditable, useDeleteKey } from './use-delete-key.ts';
 import { useClipboardKeys } from './use-clipboard-keys.ts';
 import { useDrawings } from './use-drawings.ts';
-import { useUndo } from './use-undo.ts';
 import { Dialog, toolClass } from '../ui.tsx';
 import type { CandleStyle, DrawingPrefs, PriceScale } from './chart-prefs.ts';
 import type { IndicatorName, IndicatorSetting } from './indicator-catalog.ts';
@@ -61,6 +60,7 @@ type Props = {
   period: Period;
   // The hours shown: the regular session, or the extended one.
   session: ChartSession;
+  // The trade tool on this stock's chart, none when it has none.
   plan: Plan | null;
   sizing: Sizing | null;
   // The plan's order type: at the market, the box measures from the last price, as the ticket and the engine do.
@@ -78,8 +78,6 @@ type Props = {
   // On a phone, what stands under the chart instead of over it: its tools, then Hermes between the buy and the sell.
   // `bare`: neither, the order's window in their place.
   phone: { tools: ReactNode; hermes: ReactNode; bare: boolean } | null;
-  // The trade tool on the chart: shows the ticket's plan.
-  planShown: boolean;
   drawingPrefs: DrawingPrefs;
   onDrawingPrefs: (prefs: DrawingPrefs) => void;
   account: Account | null;
@@ -95,13 +93,15 @@ type Props = {
   orderPreviews: readonly OrderPreview[];
   onPreviewDrag: (leg: PreviewLeg, price: number) => void;
   locked: boolean;
-  // Null takes the plan off.
-  onPlanChange: (plan: Plan | null) => void;
-  // The left bar's trade tool: shows the plan of a side, or hides it.
+  onPlanChange: (plan: Plan) => void;
+  // Taken before the plan changes: what puts it back as it is now.
+  planUndo: () => () => unknown;
+  // The trade tool posed or turned to a side; null takes it off, undoable by itself.
   onPlan: (side: Side | null) => void;
   // The buy and sell buttons: the order of a side, in the ticket.
   onOrder: (side: Side) => void;
-  onPlanShown: (shown: boolean) => void;
+  // What puts an action on the chart back, for Cmd+Z.
+  onUndoable: (undo: () => unknown) => void;
   // The risk that sizes the plan, changed from its settings.
   onRiskPctChange: (riskPct: number) => void;
   onSharesChange: (shares: number) => void;
@@ -204,7 +204,7 @@ export function Chart(props: Props) {
   const [fibEditing, setFibEditing] = useState<FibKind | null>(null);
   const [contextMenu, setContextMenu] = useState<(MenuAt & { price: number | null }) | null>(null);
   const [planEditing, setPlanEditing] = useState(false);
-  const undoable = useUndo(instrument.symbol);
+  const undoable = props.onUndoable;
   // The drawing whose settings are open (an Elliott wave, a rectangle, a line, an anchored VWAP); its look saved as its
   // tool's default on request. A default keeps where a text goes, never the text itself.
   const saveDefault = (look: object, tool: string) =>
@@ -214,18 +214,12 @@ export function Chart(props: Props) {
   const line = useRestyle<LineLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
   const vwap = useRestyle<VwapLook>((id, look) => drawings.restyle(id, look), saveDefault, undoable);
   // The plan as its settings opened on it: kept, the dialog closed on another, to undo the change.
-  const planAtOpen = useRef<Plan | null>(null);
-  // The trade tool shows the ticket's plan, at the trader's choice.
-  const shown = props.planShown;
-  const shownPlan = shown ? plan : null;
+  const planAtOpen = useRef<{ plan: Plan | null; undo: () => unknown } | null>(null);
   // The tool posed or a line dragged, changed here: each change kept with what puts it back.
   const posePlan = (side: Side | null) => {
-    const before = plan;
+    if (locked) return;
+    if (side) undoable(props.planUndo());
     props.onPlan(side);
-    undoable(() => {
-      props.onPlanChange(before);
-      props.onPlanShown(shown);
-    });
   };
   const dragOrder = (orderId: string, price: number | null) => {
     const before = props.orderDrafts[orderId] ?? null;
@@ -274,7 +268,7 @@ export function Chart(props: Props) {
   // time; closed, the chart is back on its last candles.
   const ordering = props.phone?.bare ?? false;
   const ordered = useRef(false);
-  const levels = useEffectEvent(() => [...(plan && props.planShown ? [plan.entry, plan.stop, plan.target] : []), ...props.orderPreviews.map(({ price }) => price)]);
+  const levels = useEffectEvent(() => [...(plan ? [plan.entry, plan.stop, plan.target] : []), ...props.orderPreviews.map(({ price }) => price)]);
   useEffect(() => {
     // Its own candles in: around the last price of the stock before, they would be out of the axis.
     if (!chart || dataset !== `${instrument.symbol}|${props.period}` || (!ordering && !ordered.current)) return;
@@ -371,7 +365,7 @@ export function Chart(props: Props) {
   useEffect(() => drawingsChanged(drawings.list), [drawings.list]);
   // The box describes the ticket's order and nothing else: the same sizing, measured the same way (audit of 23 Nov. 2026).
   usePlanOverlay(chart, tokens, dataset, {
-    plan: shownPlan,
+    plan,
     sizing,
     orderType: props.planOrderType,
     lastPrice: props.lastPrice,
@@ -380,10 +374,10 @@ export function Chart(props: Props) {
     onPlanChange: props.onPlanChange,
     onSelectionChange: (isSelected) => setSelected((current) => (isSelected ? PLAN_ID : current === PLAN_ID ? null : current)),
     onEdit: () => {
-      planAtOpen.current = plan;
+      planAtOpen.current = { plan, undo: props.planUndo() };
       setPlanEditing(true);
     },
-    onMoveStart: (before) => undoable(() => props.onPlanChange(before)),
+    onMoveStart: () => undoable(props.planUndo()),
     info: props.drawingPrefs.planInfo,
     currency: props.account?.baseCurrency ?? DEFAULT_CURRENCY,
     period,
@@ -419,11 +413,8 @@ export function Chart(props: Props) {
   useDeleteKey(
     selected !== null,
     () => {
-      // Taken off the chart, the plan stays the ticket's.
-      if (selected === PLAN_ID) {
-        props.onPlanShown(false);
-        undoable(() => props.onPlanShown(true));
-      }
+      if (selected === PLAN_ID && locked) return;
+      if (selected === PLAN_ID) posePlan(null);
       else if (selected) drawings.remove(selected);
       setSelected(null);
     },
@@ -462,7 +453,7 @@ export function Chart(props: Props) {
       // The order's window on that side; with the tool on, the plan turned or posed, undoable as from the rail.
       onClick={() => {
         props.onOrder(side);
-        if (shown && !phone) posePlan(side);
+        if (plan && !phone) posePlan(side);
       }}
       className={`btn h-9 text-base disabled:opacity-50 ${phone ? 'min-w-0 flex-1' : 'min-w-28'} ${SIDE_LOOK[side]}`}
     >
@@ -471,7 +462,7 @@ export function Chart(props: Props) {
   );
 
   // A phone has no key to take it off with: the ticket's own closing does.
-  const hint = !phone && selected === PLAN_ID ? 'Plan selected: Backspace removes it, a click elsewhere keeps it.' : null;
+  const hint = !phone && !locked && selected === PLAN_ID ? 'Plan selected: Backspace removes it, a click elsewhere keeps it.' : null;
 
   return (
     <div className="flex h-full min-h-0 max-desk:flex-col">
@@ -479,7 +470,7 @@ export function Chart(props: Props) {
       <div className="border-r border-rule bg-panel max-desk:hidden">
         <ToolRail
           activeTool={drawings.activeTool}
-          planSide={shownPlan?.side ?? null}
+          planSide={plan?.side ?? null}
           canPlan={props.lastPrice !== null}
           prefs={props.drawingPrefs}
           symbol={instrument.symbol}
@@ -688,7 +679,7 @@ export function Chart(props: Props) {
         )}
       </Dialog>
       <PlanSettings
-        open={planEditing && shown}
+        open={planEditing && plan !== null}
         plan={plan}
         sizing={sizing}
         tickOf={tickOf}
@@ -703,7 +694,7 @@ export function Chart(props: Props) {
         onClose={() => {
           setPlanEditing(false);
           const before = planAtOpen.current;
-          if (before && JSON.stringify(before) !== JSON.stringify(plan)) undoable(() => props.onPlanChange(before));
+          if (before && JSON.stringify(before.plan) !== JSON.stringify(plan)) undoable(before.undo);
         }}
       />
       <FibSettings

@@ -211,7 +211,7 @@ describe('the trade tool’s box', () => {
     // klinecharts moves every point with the press: the band of the stop puts the others back.
     const dragged = () => ({ points: box()!.points.map((p) => ({ timestamp: anchor - 86_400_000, dataIndex: 3, value: p.value + 1.004 })) });
     act(() => box()!.onPressedMoveStart({ overlay: { points: box()!.points }, figure: { key: 'grab:stop' } }));
-    expect(handlers.onMoveStart).toHaveBeenCalledWith(plan);
+    expect(handlers.onMoveStart).toHaveBeenCalledTimes(1);
     const moving = dragged();
     act(() => box()!.onPressedMoving({ overlay: moving }));
     expect(handlers.onPlanChange).toHaveBeenLastCalledWith({ side: 'LONG', entry: 152, stop: 150, target: 160 });
