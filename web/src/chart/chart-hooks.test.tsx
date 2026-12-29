@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
+import { useEffect, useState } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Company, Quote } from '../../../shared/schemas.ts';
+import type { Company, Drawing, Quote } from '../../../shared/schemas.ts';
 import { tickRule } from '../../../shared/risk.ts';
 import type { Tokens } from '../tokens.ts';
 
@@ -12,6 +13,8 @@ const { useCompanyEvents } = await import('./use-company-events.ts');
 const { useOrderActions } = await import('./use-order-actions.ts');
 const { usePlanOverlay, PLAN_ID, PLAN_LAYER } = await import('./use-plan-overlay.ts');
 const { useAccountLines } = await import('./use-account-lines.ts');
+const { useDrawings } = await import('./use-drawings.ts');
+const { parseChartPrefs } = await import('./chart-prefs.ts');
 
 type Kept = { id: string; groupId?: string; name?: string; points: { timestamp: number; value: number }[]; extendData?: unknown };
 const fakeChart = (bars: { timestamp: number }[]) => {
@@ -119,6 +122,51 @@ describe('chart hooks', () => {
     await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
     expect(result.current.outcome).toBeNull();
     vi.useRealTimers();
+  });
+});
+
+describe('the drawings', () => {
+  // 29 Dec. 2026: drawn or shown first, hidden on the next render: a line of Hermes' still to be accepted flashed as the page opened.
+  it('never draws one of Hermes’ that waits to be accepted, and shows it the moment it is', async () => {
+    const line = (id: string, more: Partial<Drawing> = {}): Drawing => ({ id, symbol: 'AIR', tool: 'horizontalStraightLine', points: [{ timestamp: 1, value: 100 }], text: null, ...more });
+    let saved = [line('mine'), line('his', { waiting: true }), line('put-away', { hidden: true })];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(saved), { status: 200, headers: { 'content-type': 'application/json' } })));
+    const chart = fakeChart([{ timestamp: 1 }]);
+    const drawn: [string, unknown][] = [];
+    const { createOverlay } = chart;
+    chart.createOverlay = (overlay) => {
+      drawn.push([overlay.id, (overlay as { visible?: boolean }).visible]);
+      createOverlay(overlay);
+    };
+    const { overrideOverlay } = chart;
+    chart.overrideOverlay = (change) => {
+      if (change.id === 'his') drawn.push(['his', (change as { visible?: boolean }).visible]);
+      overrideOverlay(change);
+    };
+    const all = chart.getOverlays;
+    chart.getOverlays = (which) => (which ? all(which) : [...chart.overlays.values()]);
+    const { drawing } = parseChartPrefs({});
+    const events = { onSelectionChange: vi.fn(), onEditText: vi.fn(), onEditFib: vi.fn(), onEditElliott: vi.fn(), onEditRect: vi.fn(), onEditLine: vi.fn(), onEditVwap: vi.fn(), onUndoable: vi.fn() };
+    const panes: string[] = [];
+    const { result } = renderHook(() => {
+      // As the desk does: what waits is told to the chart once the page has the list.
+      const [kept, setKept] = useState<string[]>([]);
+      const drawings = useDrawings(chart as never, 'AIR', drawing, panes, kept, events);
+      const waiting = drawings.list.filter((d) => d.waiting).map((d) => d.id);
+      useEffect(() => setKept(waiting), [waiting.join()]);
+      return drawings;
+    });
+    await waitFor(() => expect(result.current.list).toHaveLength(3));
+    expect(drawn.filter(([id]) => id !== 'his')).toEqual([['mine', true], ['put-away', false]]);
+    const visible = (id: string) => (chart.overlays.get(id) as { visible?: boolean }).visible;
+    expect([visible('mine'), visible('his')]).toEqual([true, false]);
+    // Not even between two renders.
+    expect(drawn.filter(([id, seen]) => id === 'his' && seen)).toEqual([]);
+
+    saved = [line('mine'), line('his'), line('put-away', { hidden: true })];
+    act(() => result.current.reload());
+    await waitFor(() => expect(visible('his')).toBe(true));
+    expect([visible('mine'), visible('put-away')]).toEqual([true, false]);
   });
 });
 

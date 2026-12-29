@@ -23,6 +23,7 @@ import { useDoubleTap } from './use-double-tap.ts';
 import { indicatorPanes, legendMargins, paneAt, useIndicators, type LegendAction } from './use-indicators.ts';
 import { useKlineChart } from './use-kline-chart.ts';
 import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
+import type { TradeTool } from '../ticket/use-plan.ts';
 import { priceAt, resetView, setPriceScale, showOrder, visiblePrices, type Span } from './price-axis.ts';
 import { chartSnapshot, snapshotName, type Snapshot } from './snapshot.ts';
 import { CANDLE_PANE, chartOptions, LEGEND_TOP, priceAxisWidth } from './theme.ts';
@@ -94,8 +95,9 @@ type Props = {
   onPreviewDrag: (leg: PreviewLeg, price: number) => void;
   locked: boolean;
   onPlanChange: (plan: Plan) => void;
-  // Taken before the plan changes: what puts back its levels as they are now, or the whole order, its type and size too.
-  planUndo: () => { levels: () => unknown; whole: () => unknown };
+  // Taken before the plan changes: the tool as it is now, and what puts back its levels alone (with the size it had, when
+  // set in the settings as they closed on the tool given), or the whole order, its type and size too.
+  planUndo: () => { tool: TradeTool | null; levels: (closed?: TradeTool | null) => unknown; whole: () => unknown };
   // The trade tool posed or turned to a side; null takes it off, undoable by itself.
   onPlan: (side: Side | null) => void;
   // The buy and sell buttons: the order of a side, in the ticket.
@@ -701,7 +703,8 @@ export function Chart(props: Props) {
           setPlanEditing(false);
           const before = planBefore.current;
           planBefore.current = null;
-          if (before && JSON.stringify(before.plan) !== JSON.stringify(plan)) undoable(before.levels);
+          const { tool } = props.planUndo();
+          if (before && JSON.stringify(before.plan) !== JSON.stringify(plan)) undoable(() => before.levels(tool));
         }}
       />
       <FibSettings

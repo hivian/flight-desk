@@ -72,7 +72,7 @@ export function ObjectsPanel(props: Props) {
   // The sets of this stock alone: a set saved on another one stays with it.
   const own = sets?.filter((set) => set.symbol === symbol) ?? null;
   return (
-    <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-y-auto'}>
+    <div className={hidden ? 'hidden' : 'flex min-h-0 flex-1 flex-col overflow-y-auto desk:scroll-pb-20 desk:pb-20'}>
       <Section title={t('Drawings on {symbol}', { symbol })} aside={<span className="text-2xs text-muted">{t('{count} drawings', { count: drawings.length })}</span>}>
         {drawings.length === 0 ? (
           <p className="text-2xs text-muted">No drawing on this chart.</p>

@@ -17,8 +17,9 @@ const words = z.string().trim().transform((text) => text.slice(0, TEXT_LENGTH.ma
 const Reasons = z.object({ side: Side, thesis: words.refine((text) => text.length >= TEXT_LENGTH.min), invalidation: words });
 type Reasons = z.infer<typeof Reasons>;
 // The trade tool of a stock: its plan, how its order is sent and sized, and Hermes' reasons when the plan is his. One
-// thing, kept, taken off and put back whole.
-export type TradeTool = { plan: PlanState; orderType: OrderType; riskPct: number; reasons: Reasons | null };
+// thing, kept, taken off and put back whole. And what a move did by itself, never what the trader chose, so that undoing
+// the move undoes that too: a limit because its entry was dragged off the market, shares frozen at their number.
+export type TradeTool = { plan: PlanState; orderType: OrderType; riskPct: number; reasons: Reasons | null; offMarket?: boolean; frozen?: boolean };
 // A tool just posed.
 const NEW_ORDER = { orderType: 'MKT', riskPct: DEFAULT_RISK_PCT, reasons: null } as const satisfies Omit<TradeTool, 'plan'>;
 
@@ -29,6 +30,23 @@ export const toolOf = ({ side, entry, stop, target, qty, orderType, decision }: 
   riskPct: DEFAULT_RISK_PCT,
   reasons: decision?.thesis ? { side, thesis: decision.thesis, invalidation: decision.invalidation ?? '' } : null,
 });
+
+// A move undone: its levels as before, and what it did by itself; the order type and the size chosen since stay.
+// `closed`: the tool as its settings closed, when the move was made there. Its size since then is the one set there, and
+// goes back with it.
+export const levelsBack = (now: TradeTool | null, before: TradeTool, closed: TradeTool | null = null): TradeTool => {
+  if (!now) return before;
+  const sizedThere = closed !== null && now.plan.shares === closed.plan.shares && now.riskPct === closed.riskPct;
+  // Frozen at another number since: by this move, or on a risk chosen after it. Either way the risk sizes the order again.
+  const since = now.frozen && now.plan.shares !== before.plan.shares ? undefined : now.plan.shares;
+  return {
+    ...now,
+    plan: { ...before.plan, shares: sizedThere ? before.plan.shares : since },
+    orderType: now.offMarket && before.orderType === 'MKT' ? 'MKT' : now.orderType,
+    offMarket: now.offMarket && before.offMarket,
+    frozen: (sizedThere || now.frozen) && before.frozen,
+  };
+};
 
 // A tool read back from the browser. Without its levels it is none; a doubtful value among the others falls back alone.
 // No type, as before 29 Dec. 2026, or an unknown one: a limit at its entry, which waits for its price, never the market.
@@ -115,9 +133,9 @@ export function usePlan(symbol: string | null, pending: { symbol: string; tool: 
     // Turned the other way, the plan goes without them: they argued for the opposite.
     reasons: reasons?.side === plan?.side ? reasons : null,
     edit,
-    // How the order of the plan in place is sent and sized.
-    set: (change: Partial<Pick<TradeTool, 'orderType' | 'riskPct'>>) => {
-      if (sending === null && symbol !== null) put(symbol, (now) => now && { ...now, ...change });
+    // How the order of the plan in place is sent and sized. A type is the trader's choice, unless said to come from a move.
+    set: (change: Partial<Omit<TradeTool, 'plan' | 'reasons'>>) => {
+      if (sending === null && symbol !== null) put(symbol, (now) => now && { ...now, ...(change.orderType && { offMarket: false }), ...change });
     },
     // The tool of a named stock, on screen or not yet: one brought up with its plan (by voice, from the lab) gets it
     // before the page has drawn its chart.

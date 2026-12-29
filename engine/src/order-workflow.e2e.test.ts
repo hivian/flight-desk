@@ -205,6 +205,70 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     expect(broker.calls).toEqual([sent[0]!.clientOrderId, sent[0]!.clientOrderId]);
   });
 
+  // 29 Dec. 2026: only the first send put the size back; after a resend, the next order kept the shares of the one gone.
+  it('sizes the order after one resent anew, on the default risk, and leaves it as it was while its resend is refused or unknown', async () => {
+    await startEngine();
+    await preparePlan();
+    const quantity = ticket().getByRole('textbox', { name: 'Quantity' });
+    const setup = ticket().getByRole('group', { name: 'Setup' }).getByRole('button', { name: 'Pullback' });
+    await setup.click();
+    await quantity.fill('7');
+    const lost = () => page.route(ORDERS_PATH, (route) => route.abort('connectionreset'), { times: 1 });
+    const resend = page.getByRole('button', { name: 'Resend the same order' });
+    await lost();
+    await sendOrder();
+    await status(/the order may have been sent/);
+    await lost();
+    await resend.click();
+    await status(/No answer from the engine/);
+    await refuseOnce();
+    await resend.click();
+    await status(/^The broker is away: the order was not sent\./);
+    expect(await quantity.inputValue()).toBe('7');
+    expect(await setup.getAttribute('aria-pressed')).toBe('true');
+
+    await resend.click();
+    await status(sentAs(1));
+    await openTicket();
+    await expect.poll(() => choice('0.5%').isChecked()).toBe(true);
+    expect(await quantity.inputValue()).not.toBe('7');
+    expect(await setup.getAttribute('aria-pressed')).toBe('false');
+    await sendOrder();
+    await status(sentAs(2));
+    const [first, second] = ordered();
+    expect(first).toMatchObject({ qty: 7, decision: { setup: 'pullback' } });
+    expect(second!.qty).not.toBe(7);
+    expect(second!.decision).toEqual({});
+  });
+
+  it('sizes anew the stock whose order was resent, back from a reload or from another chart, never the order prepared on that other one', async () => {
+    await startEngine();
+    const post = async (path: string, body: unknown) => (await fetch(`${url}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<{ watchlists: { id: string }[] }>;
+    const list = (await post('/api/watchlists', { name: 'Main list' })).watchlists[0]!.id;
+    await post(`/api/watchlists/${list}/items`, { symbol: 'MSFT', currency: 'USD', exchange: 'NASDAQ' });
+    await preparePlan();
+    await pickStock('MSFT');
+    await page.getByLabel('Order with stop and target').check();
+    await ticket().getByRole('textbox', { name: 'Quantity' }).fill('5');
+    await pickStock('NVDA');
+    await ticket().getByRole('textbox', { name: 'Quantity' }).fill('7');
+    await page.route(ORDERS_PATH, (route) => route.abort('connectionreset'), { times: 1 });
+    await sendOrder();
+    await status(/the order may have been sent/);
+    await page.reload();
+    await status(/Interrupted before the engine answered/);
+    // The search waits for the order's fate; the lists do not.
+    await page.getByRole('list', { name: 'Symbols of Main list' }).getByRole('button', { name: /^MSFT/ }).click();
+    await page.getByRole('button', { name: /^Symbol: MSFT,/ }).waitFor();
+    await page.getByRole('button', { name: 'Resend the same order' }).click();
+    await status(sentAs(1));
+    await openTicket();
+    await ticket().getByRole('button', { name: 'Buy 5 MSFT at market' }).waitFor();
+    await pickStock('NVDA');
+    await expect.poll(() => choice('0.5%').isChecked()).toBe(true);
+    expect(await ticket().getByRole('textbox', { name: 'Quantity' }).inputValue()).not.toBe('7');
+  });
+
   it('keeps an unconfirmed order across a reload, on its chart, until it is resent', async () => {
     await startEngine();
     await page.route(ORDERS_PATH, (route) => route.abort('connectionreset'), { times: 1 });

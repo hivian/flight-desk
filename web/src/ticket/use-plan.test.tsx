@@ -2,7 +2,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { tickRule } from '../../../shared/risk.ts';
-import { usePlan, type TradeTool } from './use-plan.ts';
+import { levelsBack, usePlan, type TradeTool } from './use-plan.ts';
 
 const tickOf = tickRule({ minTick: 0.02, tickBands: [] } as never);
 const STORAGE_KEY = 'flight-desk:trade-tools';
@@ -206,5 +206,61 @@ describe('plan per stock', () => {
     act(() => result.current.dropReasons());
     expect([result.current.of('AIR')!.reasons, result.current.of('TTE')!.reasons]).toEqual([null, null]);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+});
+
+// 29 Dec. 2026: Cmd+Z on a move gave the levels back alone, the order left a limit, and took off the risk chosen since.
+describe('a move undone', () => {
+  const at = (entry: number, shares?: number) => ({ side: 'LONG' as const, entry, stop: 90, target: 130, shares });
+  const market = (plan: TradeTool['plan']): TradeTool => ({ plan, orderType: 'MKT', riskPct: 0.5, reasons: null });
+
+  it('puts back the market its entry was dragged off, one move at a time, never over a type chosen since', () => {
+    const posed = market(at(100));
+    const once: TradeTool = { ...posed, plan: at(105, 7), orderType: 'LMT', offMarket: true, frozen: true };
+    const twice: TradeTool = { ...once, plan: at(110, 7) };
+    const back = levelsBack(twice, once);
+    expect(back).toEqual(once);
+    expect(levelsBack(back, posed)).toMatchObject({ plan: at(100), orderType: 'MKT' });
+    for (const orderType of ['MKT', 'LMT', 'STP'] as const) expect(levelsBack({ ...once, orderType, offMarket: false }, posed)).toMatchObject({ plan: at(100), orderType });
+    // A limit before the move is one after it.
+    expect(levelsBack({ ...once, offMarket: false }, { ...posed, orderType: 'LMT' }).orderType).toBe('LMT');
+  });
+
+  it('keeps the size chosen since, a risk or a number of shares, and lets go the shares the move froze', () => {
+    // Moved, then nothing else: sized by the risk again.
+    expect(levelsBack({ ...market(at(105, 12)), frozen: true }, market(at(100))).plan).toEqual(at(100));
+    // Shares typed before stay the size, whatever moved.
+    expect(levelsBack(market(at(105, 7)), market(at(100, 7))).plan).toEqual(at(100, 7));
+    // A risk chosen since, and frozen by a price typed after it: never the shares of before.
+    expect(levelsBack({ ...market(at(105)), riskPct: 1 }, market(at(100, 7)))).toMatchObject({ plan: at(100), riskPct: 1 });
+    expect(levelsBack({ ...market(at(106, 24)), riskPct: 1, frozen: true }, market(at(100, 7)))).toMatchObject({ plan: at(100), riskPct: 1 });
+    // Shares typed since.
+    expect(levelsBack({ ...market(at(105, 9)), frozen: false }, market(at(100))).plan).toEqual(at(100, 9));
+  });
+
+  it('puts back the size set where the move was made, and the shares an earlier move froze there', () => {
+    const typed = { ...market(at(100, 7)), frozen: false };
+    expect(levelsBack(typed, market(at(100)), typed).plan).toEqual(at(100));
+    const byRisk = { ...market(at(100)), riskPct: 1 };
+    expect(levelsBack(byRisk, market(at(100, 7)), byRisk).plan).toEqual(at(100, 7));
+    const frozen: TradeTool = { ...market(at(105, 12)), frozen: true };
+    expect(levelsBack(levelsBack(typed, frozen, typed), market(at(100))).plan).toEqual(at(100));
+    // Chosen once they closed: another risk, or other shares.
+    expect(levelsBack({ ...byRisk, riskPct: 2 }, market(at(100, 7)), byRisk)).toMatchObject({ plan: at(100), riskPct: 2 });
+    expect(levelsBack({ ...typed, plan: at(100, 9) }, market(at(100)), typed).plan).toEqual(at(100, 9));
+  });
+
+  it('brings back whole a tool taken off since', () => {
+    expect(levelsBack(null, market(at(100, 7)))).toEqual(market(at(100, 7)));
+  });
+
+  it('takes a type set for one chosen, unless it is said to come from a move', () => {
+    const { result } = renderHook(() => usePlan('AIR', null, null));
+    act(() => result.current.create('LONG', 100, null, tickOf));
+    act(() => result.current.set({ orderType: 'LMT', offMarket: true }));
+    act(() => result.current.set({ riskPct: 1 }));
+    expect(result.current.of('AIR')).toMatchObject({ orderType: 'LMT', offMarket: true });
+    act(() => result.current.set({ orderType: 'STP' }));
+    expect(result.current.of('AIR')).toMatchObject({ orderType: 'STP', offMarket: false });
   });
 });
