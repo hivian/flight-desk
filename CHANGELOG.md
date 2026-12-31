@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.6](https://github.com/hivian/flight-desk/compare/v0.6.5...v0.6.6) (2026-12-31)
+
+
+### Bug fixes
+
+* **chart:** keep a removed trade tool off its stock ([#202](https://github.com/hivian/flight-desk/issues/202)) ([570474a](https://github.com/hivian/flight-desk/commit/570474aaf570df4a0e1f02a4a2cabd6ce93366d2))
+* **chart:** keep scrolling back after a request that failed ([#200](https://github.com/hivian/flight-desk/issues/200)) ([f28b9b5](https://github.com/hivian/flight-desk/commit/f28b9b5fd0a819bb52b21d5547bdea517333c989))
+* clear the last rows of the lists, size anew after a resend, undo a move whole ([#206](https://github.com/hivian/flight-desk/issues/206)) ([19c3a38](https://github.com/hivian/flight-desk/commit/19c3a38fafe21afd7d04485008f5ec34b9e531aa))
+* **settings:** choose the margin cushion and the day loss alerts apart ([#205](https://github.com/hivian/flight-desk/issues/205)) ([de51a07](https://github.com/hivian/flight-desk/commit/de51a079997370d3b7e2658c284c4809d7bd0c92))
+* **ticket:** keep a prepared order whole through a reload ([#204](https://github.com/hivian/flight-desk/issues/204)) ([03850d6](https://github.com/hivian/flight-desk/commit/03850d6571aa36a6e7e718cb7fa2af122c4fbf90))
+
 ## [0.6.5](https://github.com/hivian/flight-desk/compare/v0.6.4...v0.6.5) (2026-12-29)
 
 
