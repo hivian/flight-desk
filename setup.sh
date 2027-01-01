@@ -43,7 +43,7 @@ else
   cp .env.template .env
   chmod 600 .env
   [[ $(ask "IB Gateway for your IBKR demo and live accounts? [Y/n]" y) =~ ^[yYoO] ]] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
-  echo ".env written; the optional keys (Alpaca: the Simulation and the news; Eulerpool: fundamentals) go in the page, Settings › Data, or in .env."
+  echo ".env written. Alpaca's keys are needed for the Simulation, optional with an IBKR account (the news); Eulerpool's key (fundamentals) is optional. Give them in the page (Settings › Data) or in .env."
 fi
 # IB Gateway wanted: its window's password file is set.
 gateway=false
@@ -133,7 +133,7 @@ if [ -f data/desk-auth.json ]; then
   echo "Log in with the desk's password (npm run set-password to change it)."
 else
   # The first to open a desk without its account creates it: open it before exposing it to anyone else.
-  echo "Open it now to create the desk's account; it then walks you through Alpaca's keys, the broker, your risk limits and the data keys."
+  echo "Open it now to create the desk's account; it then walks you through the broker (the Simulation asks for Alpaca's keys), your risk limits and the data keys."
 fi
 echo "The live account opens from the account menu (top right): log in to IBKR in the gateway window, then confirm on"
 echo "IBKR Mobile."
