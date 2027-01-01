@@ -1,6 +1,7 @@
 # Every pull request, and main after each merge: types, lint, unit and UI tests, the page's build, the browser tests
-# (e2e, Chromium against the engine on the simulated broker) and the Docker image's build. All three jobs are required
-# to merge, the release pull request included.
+# (e2e, Chromium against the engine on the simulated broker) and the Docker image, built for amd64 and arm64 as a release
+# builds it, then started as the README starts it (amd64 alone). All three jobs are required to merge, the release pull
+# request included.
 name: CI
 
 on:
@@ -58,10 +59,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # For arm64, the few shell commands of the image's last stage run emulated.
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
           context: .
+          platforms: linux/amd64,linux/arm64
           push: false
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # The amd64 one again, out of the builder's cache, where Docker can run it.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: flight-desk:ci
+      - name: The desk starts and serves its page
+        run: |
+          docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data flight-desk:ci
+          curl -sS --fail --retry 30 --retry-delay 2 --retry-all-errors -o page.html http://localhost:8650/ || { docker logs flight-desk; exit 1; }
+          grep '<title>Flight Desk' page.html
