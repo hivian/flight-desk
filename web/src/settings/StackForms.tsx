@@ -50,8 +50,9 @@ export function IbkrLoginCard({ stack: { status, send, retryLogin, forgetLogin }
   const kept = ibkr.configured && !(failed && inSetup);
   return (
     <Source
-      title="IBKR paper account"
-      adds="The login of your paper account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day."
+      title="IBKR demo account"
+      adds="The login of your demo account, never the live one’s. IB Gateway logs in by itself within a minute or two, then every day."
+      note="IBKR calls it your paper trading account."
       free={kept && ibkr.login ? t('Username: {login}', { login: ibkr.login }) : undefined}
       configured={kept}
       state={ibkr.state === 'applying' ? 'Logging in, a minute or two…' : failed ? 'Not logged in' : null}

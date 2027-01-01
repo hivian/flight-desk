@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { LIMIT_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
+import { LIMIT_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { distancePct, RISK_BAR, RISK_PRESETS, unsized, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
 import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal, trailText } from '../format.ts';
@@ -423,7 +423,7 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
   const waiting = read ? null : 'Scroll to the end';
   const disabled = blocker !== null || submission.busy || !read;
   // An order of unknown fate prepared on the other account: the engine would refuse it here.
-  const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? (status.request.mode === 'live' ? 'live' : 'paper') : null;
+  const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? MODE_COPY[status.request.mode].account.toLowerCase() : null;
   const statusLine = (() => {
     switch (status.kind) {
       case 'sending':
@@ -441,7 +441,7 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
         return otherAccount ? (
           <span className="text-warning">
             {status.message}{' '}
-            {t('This order was prepared on the {account} account and will not be sent from this one. Switch back to the {account} account to resend it, or abandon it once you have checked with the broker that it was not sent.', { account: otherAccount })}
+            {t('This order was prepared on the {account} and will not be sent from this one. Switch back to the {account} to resend it, or abandon it once you have checked with the broker that it was not sent.', { account: otherAccount })}
           </span>
         ) : (
           <span className="text-warning">

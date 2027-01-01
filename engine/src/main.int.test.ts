@@ -102,7 +102,7 @@ describe('the engine, started as the service starts it', () => {
     const headers = { 'content-type': 'application/json', cookie };
     const state = (await (await fetch(`${BASE}${API.session}`, { headers })).json()) as SessionState;
     expect(state).toMatchObject({ required: true, authenticated: true, name: 'Ada', mode: null, switching: null, timeZone: 'America/New_York', alpacaKeys: false });
-    expect(state.failure).toMatch(/^Paper account.*: .+\nSimulation.*: .*Alpaca.*$/);
+    expect(state.failure).toMatch(/^Demo account.*: .+\nSimulation.*: .*Alpaca.*$/);
     expect(state.failure).not.toMatch(/requires|unavailable/);
     expect(output()).toMatch(/No account open/);
     // No account, no account's routes; the settings kept apart from any account still answer.

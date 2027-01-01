@@ -56,7 +56,7 @@ export function StandInCaution({ account }: { account: Account | null }) {
           {back ? 'Back to live' : 'Reconnect the live account'}
         </button>
         <button type="button" onClick={() => pickAccount(choice, true)} className="touch btn btn-ghost btn-sm">
-          {choice === 'sim' ? 'Stay on the simulation' : 'Stay on paper'}
+          {choice === 'sim' ? 'Stay on the simulation' : 'Stay on demo'}
         </button>
       </span>
     </div>

@@ -122,7 +122,7 @@ describe('the screen Hermes reads', () => {
     expect(context).toContain('- horizontalRayLine by you: 185 at');
     expect(context).toContain('(set Elliott bullish · AAPL)');
     expect(context).toContain('and 2 hidden, which the trader does not see');
-    expect(context).toContain('Position on AAPL (paper account): {"symbol":"AAPL"');
+    expect(context).toContain('Position on AAPL (demo account): {"symbol":"AAPL"');
     expect(context).toContain('SIM-AAPL-STOP');
     expect(context).toContain('"price":210');
     expect(context).toContain('[analyst] Apple price target raised to $250');

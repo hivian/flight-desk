@@ -54,8 +54,8 @@ const HERMES_WAIT_MS = 3 * 60_000;
 // IB Gateway starts, then logs in, in a minute or two; past this IBKR does not answer.
 const LOGIN_WAIT_MS = 5 * 60_000;
 const LOGIN_FAILED = {
-  refused: 'IBKR refuses this login: check the username and the password. They are the paper account’s own, not the live one’s.',
-  failed: 'IBKR did not take this login: check the username and the password, the paper account’s own. If they are right, try again later: IBKR may be down for maintenance, or still have to approve a new user.',
+  refused: 'IBKR refuses this login: check the username and the password. They are the demo account’s own, not the live one’s.',
+  failed: 'IBKR did not take this login: check the username and the password, the demo account’s own. If they are right, try again later: IBKR may be down for maintenance, or still have to approve a new user.',
   inUse: 'This IBKR user is already logged in elsewhere: log out there, or use another user.',
 };
 const LOGIN_SILENT = 'IB Gateway has not logged in after five minutes. IBKR may be down for maintenance: docker compose logs ib-gateway';

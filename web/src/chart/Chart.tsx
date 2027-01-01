@@ -1,9 +1,9 @@
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { Crosshair } from 'klinecharts';
 import { snapToTick, tickDecimals, tickRule, type Plan, type Sizing } from '../../../shared/risk.ts';
-import { CLOSE_UNIT_COPY, SIDE_COPY } from '../../../shared/copy.ts';
+import { CLOSE_UNIT_COPY, MODE_COPY, SIDE_COPY } from '../../../shared/copy.ts';
 import { DATE_TIME, formatFixed, formatPrice, formatQty } from '../format.ts';
-import { CloseUnit, cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
+import { accountChoice, CloseUnit, cryptoTicker, DEFAULT_CURRENCY, type Account, type ChartSession, type Company, type Instrument, type Period, type PriceAlert, type Quote, type Side, type OrderType, type Drawing, type DrawingDash, hasExtendedHours } from '../../../shared/schemas.ts';
 import { kPeriodOf } from './bar-feed.ts';
 import { FullScreenButton, RESET_ICON, ToolRail } from './ToolRail.tsx';
 import { useOrderActions } from './use-order-actions.ts';
@@ -195,8 +195,8 @@ export type AnalysisBridge = {
 };
 
 // What closing the position does, sold or bought back: its stop and target are cancelled once it is flat.
-const closingSale = (p: { qty: string; account: string }) => t('Sell {qty} at market, on the {account} account. Its stop and target are cancelled once the position is flat.', p);
-const closingBuyback = (p: { qty: string; account: string }) => t('Buy back {qty} at market, on the {account} account. Its stop and target are cancelled once the position is flat.', p);
+const closingSale = (p: { qty: string; account: string }) => t('Sell {qty} at market, on the {account}. Its stop and target are cancelled once the position is flat.', p);
+const closingBuyback = (p: { qty: string; account: string }) => t('Buy back {qty} at market, on the {account}. Its stop and target are cancelled once the position is flat.', p);
 
 export function Chart(props: Props) {
   const { instrument, period, plan, sizing, indicators, locked } = props;
@@ -663,7 +663,7 @@ export function Chart(props: Props) {
             <p className="text-ink-2">
               {(held.qty > 0 ? closingSale : closingBuyback)({
                 qty: cryptoTicker(instrument.symbol) ? `${formatQty(Math.abs(held.qty))} ${cryptoTicker(instrument.symbol)}` : t('{count} shares', { count: Math.abs(held.qty) }),
-                account: props.account?.mode === 'live' ? 'live' : 'paper',
+                account: MODE_COPY[props.account ? accountChoice(props.account) : 'paper'].account.toLowerCase(),
               })}
             </p>
             {standInNote(props.account) && <p className="text-warning">{standInNote(props.account)}</p>}

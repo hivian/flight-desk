@@ -215,7 +215,7 @@ describe('the desk with no account open', () => {
     expect(document.body.textContent).not.toMatch(/No account|ib-gateway:4004/);
     // Going on is picking one: no button that would do nothing.
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Back']);
-    for (const [card, button] of [[/^Paper account/, 'Open the paper account'], [/^Live account/, 'Open the live account'], [/^Simulation/, 'Open the Simulation']] as const) {
+    for (const [card, button] of [[/^IBKR Demo account/, 'Open the demo account'], [/^IBKR Live account/, 'Open the live account'], [/^Simulation/, 'Open the Simulation']] as const) {
       fireEvent.click(screen.getByRole('radio', { name: card }));
       expect(screen.getAllByRole('button').map((each) => each.textContent).filter((text) => text !== 'Save')).toEqual(['Back', button]);
     }
@@ -268,7 +268,7 @@ describe('the desk with no account open', () => {
     render(<NoAccount failure={null} />);
     await settle();
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('radio', { name: /^Live account/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^IBKR Live account/ }));
     // Real money: the card alone asks nothing of the engine.
     expect(calls.some((call) => call.url === API.accountSwitch)).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Open the live account' }));
@@ -302,7 +302,7 @@ describe('the desk with no account open', () => {
     render(<NoAccount failure={null} />);
     await settle();
     const window = () => screen.queryByRole('heading', { name: 'Live account login', hidden: true });
-    fireEvent.click(screen.getByRole('radio', { name: /^Live account/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^IBKR Live account/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Open the live account' }));
     await vi.waitFor(() => expect(window()).toBeTruthy());
     const kept = Object.entries(sessionStorage);
@@ -320,7 +320,7 @@ describe('the desk with no account open', () => {
 
   it('on a desk set up before, says why none opened, with the same choice', async () => {
     engine({ ...shut });
-    render(<NoAccount failure="Paper account: IB Gateway unreachable on 127.0.0.1:4002." />);
+    render(<NoAccount failure="Demo account: IB Gateway unreachable on 127.0.0.1:4002." />);
     await settle();
     expect(heading('No account open')).toBeTruthy();
     expect(document.body.textContent).toContain('IB Gateway unreachable on 127.0.0.1:4002.');
@@ -333,7 +333,7 @@ describe('the desk run whole by Docker Compose', () => {
   const stack = (ibkr: object, hermes: object = {}) => ({ ibkr: { configured: false, login: null, state: 'ready', error: null, ...ibkr }, hermes: { configured: false, otherModel: null, state: 'ready', error: null, ...hermes } });
   const session = { authenticated: true, mode: 'sim' };
 
-  it('opens the paper account once IBKR has taken its login, the password kept as typed and never shown again', async () => {
+  it('opens the demo account once IBKR has taken its login, the password kept as typed and never shown again', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     localStorage.setItem('flight-desk:onboarding', JSON.stringify({ step: 'broker' }));
     let asked = stack({});
@@ -345,9 +345,9 @@ describe('the desk run whole by Docker Compose', () => {
     });
     render(<OnboardingSteps limitConfig={DEFAULT_LIMIT_CONFIG} onLimitsChanged={vi.fn()} />);
     await settle();
-    const paper = screen.getByRole('radio', { name: /paper/i }) as HTMLButtonElement;
-    expect(paper.textContent).toContain('Needs your IBKR paper login.');
-    expect(screen.queryByRole('form', { name: 'IBKR paper account' })).toBeNull();
+    const paper = screen.getByRole('radio', { name: /demo/i }) as HTMLButtonElement;
+    expect(paper.textContent).toContain('Needs your IBKR demo login.');
+    expect(screen.queryByRole('form', { name: 'IBKR demo account' })).toBeNull();
     fireEvent.click(paper);
     type('Username', 'ada42');
     type('Password', ' pass word ');
@@ -356,14 +356,14 @@ describe('the desk run whole by Docker Compose', () => {
     expect(calls.find((call) => call.url === API.stackIbkr)?.body).toEqual({ login: 'ada42', password: ' pass word ' });
     // Followed until IBKR answers.
     expect((screen.getByRole('button', { name: 'Logging in…' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByRole('form', { name: 'IBKR paper account' }).textContent).toContain('Logging in, a minute or two…');
+    expect(screen.getByRole('form', { name: 'IBKR demo account' }).textContent).toContain('Logging in, a minute or two…');
     asked = stack({ configured: true, login: 'ada42' });
     await act(() => vi.advanceTimersByTimeAsync(5_000));
     // Taken: the account opens by itself, no second click.
     expect(calls.find((call) => call.url === API.accountSwitch)?.body).toEqual({ mode: 'paper', confirmLive: false });
     expect(screen.getByRole('button', { name: 'Opening…' })).toBeTruthy();
     // The login is kept, which does not say the account is open.
-    expect(screen.getByRole('form', { name: 'IBKR paper account' }).textContent).toMatch(/Saved.*Username: ada42/);
+    expect(screen.getByRole('form', { name: 'IBKR demo account' }).textContent).toMatch(/Saved.*Username: ada42/);
     expect(screen.queryByLabelText('Password')).toBeNull();
     expect(document.body.innerHTML).not.toContain('pass word');
   });
@@ -374,10 +374,10 @@ describe('the desk run whole by Docker Compose', () => {
       [`GET ${API.stackSettings}`]: () => json(stack({ configured: true, login: 'ada42', state: 'failed', error: 'Already logged in elsewhere.' })),
       [`GET ${API.session}`]: () => json({ authenticated: true, mode: null, switching: null }),
     });
-    render(<NoAccount failure="Paper account: IB Gateway unreachable." />);
+    render(<NoAccount failure="Demo account: IB Gateway unreachable." />);
     await settle();
-    expect(screen.getByRole('radio', { name: /^Paper account/ }).getAttribute('aria-checked')).toBe('true');
-    const card = screen.getByRole('form', { name: 'IBKR paper account' });
+    expect(screen.getByRole('radio', { name: /^IBKR Demo account/ }).getAttribute('aria-checked')).toBe('true');
+    const card = screen.getByRole('form', { name: 'IBKR demo account' });
     expect(card.textContent).not.toMatch(/On|Saved/);
     expect(screen.getByRole('alert').textContent).toBe('Already logged in elsewhere.');
     expect(screen.getByLabelText('Password')).toBeTruthy();
@@ -408,8 +408,8 @@ describe('the desk run whole by Docker Compose', () => {
     render(<NoAccount failure={null} />);
     await settle();
     vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('radio', { name: /^Paper account/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Open the paper account' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^IBKR Demo account/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open the demo account' }));
     await act(() => vi.advanceTimersByTimeAsync(120_000));
     expect(screen.getByText('Opening…')).toBeTruthy();
     session = { ...session, switching: null, failure: 'IB Gateway is not answering.' };

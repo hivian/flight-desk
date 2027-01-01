@@ -3178,7 +3178,7 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
       expect(cross).not.toBeNull();
       await page.mouse.click(cross! - 3, positionRow!);
       const asked = page.getByRole('dialog', { name: 'Close position' });
-      await asked.getByText('Sell 30 shares at market, on the paper account', { exact: false }).waitFor();
+      await asked.getByText('Sell 30 shares at market, on the demo account', { exact: false }).waitFor();
       await asked.getByRole('button', { name: 'Close at market' }).click();
       await page.getByText('were placed outside the desk').waitFor();
     });

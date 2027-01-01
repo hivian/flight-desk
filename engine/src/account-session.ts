@@ -58,7 +58,7 @@ const CLOSING = 'The previous live session is still closing: wait a moment befor
 const CLOSE_WITHIN_MS = MINUTE_MS;
 // How often the live account is asked whether it is back, while another one stands in for it.
 const ASK_LIVE_MS = MINUTE_MS;
-const PAPER_CUT_TOO = 'The paper account is cut off from IBKR too.';
+const PAPER_CUT_TOO = 'The demo account is cut off from IBKR too.';
 
 // At start, the accounts tried in turn: the one chosen, paper, then the Simulation (which needs Alpaca's keys). None
 // opening, the desk serves its page with no account, for the trader to open one.

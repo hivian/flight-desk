@@ -222,7 +222,7 @@ describe('get_account', () => {
     expect(await fakeDesk().call('get_account', { account: 'live' })).toEqual({ error: expect.stringContaining('real account') });
     const confirmed = (await fakeDesk({ liveJournal: journal(true) }).call('get_account', { account: 'live' })) as Record<string, unknown>;
     expect(confirmed).toMatchObject({ source: 'journal', mode: 'live', positionsConfirmed: true, lastValue: { nav: 27_131 }, positions: [{ symbol: 'ANT', qty: 37 }], limits: LIMITS });
-    expect(confirmed.note).toContain('paper account');
+    expect(confirmed.note).toContain('demo account');
     expect(confirmed.note).toContain('account: the real account from its journal and the snapshot of its last session (positions and value as IBKR listed them), without the orders placed outside the desk nor the prices of the day.');
     const guessed = (await fakeDesk({ liveJournal: journal(false) }).call('get_account', { account: 'live' })) as Record<string, unknown>;
     expect(guessed).toMatchObject({ positionsConfirmed: false, snapshotAt: null });

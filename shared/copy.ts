@@ -26,7 +26,7 @@ export const SIDE_COPY: Record<Side, { label: string; short: string; verb: strin
 
 // `lamp`: a phone's, beside the stock and its report.
 export const MODE_COPY: Record<AccountChoice, { account: string; lamp: string; money: string }> = {
-  paper: { account: 'Paper account', lamp: 'Paper', money: 'simulated money' },
+  paper: { account: 'Demo account', lamp: 'Demo', money: 'simulated money' },
   live: { account: 'Live account', lamp: 'Live', money: 'real money' },
   sim: { account: 'Simulation', lamp: 'Sim', money: 'US stocks, Alpaca, 15 min delayed' },
 };

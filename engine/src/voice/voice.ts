@@ -1,3 +1,4 @@
+import { MODE_COPY } from '../../../shared/copy.ts';
 import { t } from '../../../shared/text.ts';
 import { deskTimeZone } from '../../../shared/time.ts';
 import type { Screen } from '../mcp/analysis-tools.ts';
@@ -170,6 +171,8 @@ const told = (items: readonly Headline[]) => items.map((n) => `${DESK_CLOCK.form
 // Items Alpaca gave that the headlines do not hold: a headline may be among the unreadable ones.
 const leftOut = ({ leftOut: out }: { leftOut?: { noise: number; unreadable: number } }) => (out ? ` (${out.noise} left out as noise, ${out.unreadable} unreadable.)` : '');
 
+const accountName = ({ account, simulated }: { account: 'paper' | 'live'; simulated?: boolean }) => MODE_COPY[simulated ? 'sim' : account].account.toLowerCase();
+
 export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoken'): string {
   const { usMarket, symbol, period, session, visible, bars, indicators, drawings, position, alerts, news } = screen;
   const unseen = (what: string, part: { reason: string }) => `${what}: not available (${part.reason}). You do not see them: say so if it matters, never guess them.`;
@@ -208,7 +211,7 @@ export function screenContext(screen: Screen, how: 'spoken' | 'written' = 'spoke
     !position.available
       ? unseen('Position and working orders', position)
       : [
-          position.held ? `Position on ${symbol} (${position.account} account): ${JSON.stringify(position.held)}.` : `No position on ${symbol} (${position.account} account).`,
+          position.held ? `Position on ${symbol} (${accountName(position)}): ${JSON.stringify(position.held)}.` : `No position on ${symbol} (${accountName(position)}).`,
           position.orders.length > 0 ? `Working orders on ${symbol}: ${JSON.stringify(position.orders)}.` : `No working order on ${symbol}.`,
           ...('note' in position && position.note ? [position.note] : []),
         ].join(' '),

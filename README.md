@@ -54,7 +54,7 @@ Alpaca's keys (optional, also in Settings › Data later), picks the broker, you
 
 ## Install
 
-For your IBKR paper and live accounts and Hermes, on macOS, Windows or Linux. **You need** [Docker](https://docs.docker.com/get-docker/)
+For your IBKR demo and live accounts and Hermes, on macOS, Windows or Linux. **You need** [Docker](https://docs.docker.com/get-docker/)
 (Docker Desktop on macOS and Windows), an [Interactive Brokers](https://www.interactivebrokers.com) account, and, for
 Hermes, a [Claude API key](./docs/HERMES.md#the-claude-key).
 
@@ -65,7 +65,7 @@ docker compose up -d
 
 The first start builds the desk, a few minutes. Open **http://localhost:8650** as soon as `docker compose ps` shows the
 desk healthy: the command itself returns a few minutes later, once Hermes is set up. The page creates the desk's account,
-then opens the one you pick: IBKR **paper** (its login), **live** (you log in to IBKR yourself, in IB Gateway's window)
+then opens the one you pick: IBKR **demo** (its login; IBKR calls it your paper trading account), **live** (you log in to IBKR yourself, in IB Gateway's window)
 or the Simulation (free Alpaca keys). Your logins and your Claude key stay on your machine. `COMPOSE_PROFILES=voice` in an `.env` beside the
 compose file adds the voice at the desk (about 4 GB of memory more). To update: `git pull && docker compose pull &&
 docker compose up -d --build`. To run the engine as a service on a Linux machine, the day-to-day commands and the data
@@ -104,7 +104,7 @@ the project's development.
 
 Flight Desk is a tool, not advice: trading involves the risk of losing money, and you are responsible for every order
 you send. The software is provided **as is, without warranty** (see the licence). Not affiliated with, endorsed by or
-sponsored by Interactive Brokers or TradingView. Try it on the Simulation and a paper account first.
+sponsored by Interactive Brokers or TradingView. Try it on the Simulation and a demo account first.
 
 ## Licence
 

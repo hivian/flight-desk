@@ -24,8 +24,8 @@ const SMALL_PHONE = { ...devices['iPhone 14'], viewport: { width: 360, height: 6
 const STEP_TIMEOUT_MS = 10_000;
 // The summary ignores a confirmation this soon after it opens: longer with real money (OrderRecap.tsx).
 const CONFIRM_DELAY_MS = 700;
-const NOTE = 'Paper account: your real position does not change.';
-const CUT = 'You are on the paper account. Your real positions and orders are at IBKR, not shown here.';
+const NOTE = 'Demo account: your real position does not change.';
+const CUT = 'You are on the demo account. Your real positions and orders are at IBKR, not shown here.';
 
 describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { timeout: 60_000 }, () => {
   let browser: Browser;
@@ -152,7 +152,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     await stop();
   });
 
-  it('says when the paper account opens, opens it with the trade tool’s levels, says so on every view, and goes back to live on a click', async () => {
+  it('says when the demo account opens, opens it with the trade tool’s levels, says so on every view, and goes back to live on a click', async () => {
     const desk = await serve();
     await open(desk.url);
     expect([await lamp(), await redLine()]).toEqual(['red', 1]);
@@ -165,14 +165,14 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     const before = { levels: await levels(), shares: await shares() };
 
     desk.cut();
-    await page.getByText(/^Prices frozen, no order can be sent\. Paper account opens at 16:3\d\.$/).waitFor();
+    await page.getByText(/^Prices frozen, no order can be sent\. Demo account opens at 16:3\d\.$/).waitFor();
     await shot('01-before');
     desk.fiveMinutes();
 
     const told = banner('Live account disconnected');
     await told.waitFor();
     expect(await told.innerText()).toContain(CUT);
-    expect([await lamp(), await account().innerText(), await redLine()]).toEqual(['amber', expect.stringMatching(/paper account/i), 0]);
+    expect([await lamp(), await account().innerText(), await redLine()]).toEqual(['amber', expect.stringMatching(/demo account/i), 0]);
     expect(desk.closed).toEqual([]);
     await shot('02-after');
     // The plan kept as it was, its size taken again from the paper account's capital, a third of the live one's.
@@ -187,7 +187,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
       await page.getByRole('radio', { name: view, exact: true }).first().click();
       const [line, bar] = [(await told.boundingBox())!, (await page.getByRole('banner').first().boundingBox())!];
       expect(line.y + line.height, view).toBeLessThanOrEqual(bar.y + bar.height);
-      expect(await told.getByRole('button').allInnerTexts(), view).toEqual(['Reconnect the live account', 'Stay on paper']);
+      expect(await told.getByRole('button').allInnerTexts(), view).toEqual(['Reconnect the live account', 'Stay on demo']);
       if (view === 'Trades') await shot('03-trades');
     }
 
@@ -203,7 +203,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     desk.back();
     const back = banner('Live account is back');
     await back.waitFor();
-    expect(await back.innerText()).toContain('You are still on the paper account.');
+    expect(await back.innerText()).toContain('You are still on the demo account.');
     expect([await lamp(), await redLine()]).toEqual(['amber', 0]);
     await shot('04-back');
     await back.getByRole('button', { name: 'Back to live' }).click();
@@ -212,7 +212,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     expect([await lamp(), desk.session.mode()]).toEqual(['red', 'live']);
   });
 
-  it('sends nothing without the summary while the paper account stands in, an exit included, and never to the live one', async () => {
+  it('sends nothing without the summary while the demo account stands in, an exit included, and never to the live one', async () => {
     const desk = await serve({ up: false });
     // The engine started with the live account closed: the same banner from the first page.
     await open(desk.url);
@@ -268,9 +268,9 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     // The tests' broker tells no change of its link by itself: read again with the page.
     desk.ibkr.paper = false;
     await page.reload();
-    await banner('IBKR disconnected').getByRole('button', { name: 'Reconnect the paper account' }).click();
+    await banner('IBKR disconnected').getByRole('button', { name: 'Reconnect the demo account' }).click();
     await expect.poll(() => desk.closed).toEqual(['paper']);
-    await expect.poll(async () => [await lamp(), await account().innerText()], { timeout: STEP_TIMEOUT_MS }).toEqual(['amber', expect.stringMatching(/paper account/i)]);
+    await expect.poll(async () => [await lamp(), await account().innerText()], { timeout: STEP_TIMEOUT_MS }).toEqual(['amber', expect.stringMatching(/demo account/i)]);
     await banner('Live account disconnected').waitFor();
     expect([desk.session.outage(), desk.closed]).toEqual([{ standIn: 'cut' }, ['paper']]);
   });
@@ -301,12 +301,12 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     expect(desk.brokers.paper.calls).toEqual([]);
   });
 
-  it('fits a phone, large or small: its line under the bar, fingers’ buttons, an exit by its summary, and « Stay on paper » takes it off', async () => {
+  it('fits a phone, large or small: its line under the bar, fingers’ buttons, an exit by its summary, and « Stay on demo » takes it off', async () => {
     for (const [name, device] of [['390', devices['iPhone 14']], ['360', SMALL_PHONE]] as const) {
       const desk = await serve();
       await open(desk.url, device);
       desk.cut();
-      await page.getByText(/Paper account opens at 16:3\d\.$/).waitFor();
+      await page.getByText(/Demo account opens at 16:3\d\.$/).waitFor();
       await shot(`08-phone-${name}-before`);
       desk.fiveMinutes();
       const told = banner('Live account disconnected');
@@ -343,7 +343,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
       const back = banner('Live account is back');
       await back.waitFor();
       await shot(`12-phone-${name}-back`);
-      await back.getByRole('button', { name: 'Stay on paper' }).tap();
+      await back.getByRole('button', { name: 'Stay on demo' }).tap();
       await back.waitFor({ state: 'detached' });
       await expect.poll(() => desk.closed).toEqual(['live']);
       await expect.poll(lamp).toBe('green');

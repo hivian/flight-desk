@@ -137,7 +137,7 @@ export function linkProblem(account: Account | null, engineReachable: boolean): 
   if (account && !account.connected) {
     const choice = accountChoice(account);
     const { paperAt } = account;
-    const next = paperAt === undefined ? '' : paperAt === null ? ' Opening the paper account…' : ` ${t('Paper account opens at {time}.', { time: TIME.format(paperAt) })}`;
+    const next = paperAt === undefined ? '' : paperAt === null ? ' Opening the demo account…' : ` ${t('Demo account opens at {time}.', { time: TIME.format(paperAt) })}`;
     return {
       title: 'IBKR disconnected',
       detail: `Prices frozen, no order can be sent.${next}`,

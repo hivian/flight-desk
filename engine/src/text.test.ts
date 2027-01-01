@@ -36,4 +36,23 @@ describe('the desk’s texts', () => {
     const french = sources.filter(({ file }) => !KEPT.test(file)).flatMap(({ file, text }) => text.split('\n').flatMap((line, i) => (/[«»]|[éèêàçùôîûœ]\w*\s/.test(line) ? [`${file}:${i + 1} ${line.trim().slice(0, 90)}`] : [])));
     expect(french).toEqual([]);
   });
+
+  // IBKR's practice account is the demo account for the trader (1 Jan. 2027); `paper` stays the word of the code, the
+  // journals, the developers' commands and the lab, off. Kept: « paper trading account », IBKR's own name for it, said
+  // where the trader types the login IBKR gave under that name. Nor is the name put together from the account's `mode`, which says `paper`.
+  it('calls IBKR’s practice account the demo account', () => {
+    const read = (file: string) => ({ file, text: readFileSync(join(ROOT, file), 'utf8') });
+    const prompts = readdirSync(join(ROOT, 'hermes/prompts'), { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.md')).map((file) => read(join('hermes/prompts', file)));
+    const told = [...prompts, ...['README.md', 'docs/OPERATIONS.md', 'site/index.html', '.github/ISSUE_TEMPLATE/bug_report.yml'].map(read)];
+    const LAB = /(^|\/)lab\/|shared\/lab\.ts|lab-tools\.ts|flight-desk-trader|\/testing\//;
+    const COMMENT = /(^|\s)(\/\/|#) .*$|\/\*.*?\*\//g;
+    const LOGGED = /\blog\(|ACCOUNT_LOG/;
+    const PAPER = /\bPaper\b|\bpaper\b(\*\*)?(’s)?[,.;?]? [(a-z]|[a-z] (\*\*)?paper\b|[(>]paper[)<]|\{[\w.]+\} account\b(?!=)/;
+    const code = [...sources, read('setup.sh')].map(({ file, text }) => ({ file, text: text.split('\n').map((line) => (LOGGED.test(line) ? '' : line.replace(COMMENT, ''))).join('\n') }));
+    const words = told.map(({ file, text }) => ({ file, text: text.replace(/`[^`\n]*`/g, '') }));
+    const paper = [...code, ...words]
+      .filter(({ file }) => !LAB.test(file))
+      .flatMap(({ file, text }) => text.split('\n').flatMap((line, i) => (PAPER.test(line.replace(/paper trading account/g, '')) ? [`${file}:${i + 1} ${line.trim().slice(0, 110)}`] : [])));
+    expect(paper).toEqual([]);
+  });
 });

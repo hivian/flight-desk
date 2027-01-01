@@ -77,8 +77,11 @@ are treated as metal (`panel-metal`: a highlight at the top, a groove at the bot
   full-screen dialog, kept as a preference so that a reload comes back to them. Always in the night's colours: the theme
   is chosen later, in Settings.
 - Lamps (`Annunciator`, class `annunciator`): dark glass lit in the state's colour, the same in both themes. Green for
-  the paper account, red for the live one, amber for the observation month, amber too while the account changes. Kept for
+  the demo account, red for the live one, amber for the observation month, amber too while the account changes. Kept for
   the states that must stay in sight at all times.
+- IBKR's two accounts (`AccountName`): « IBKR » in the desk's own type, in a thin frame of the text's colour, before the
+  name, in the account menu, on the setup's cards, and on the lamp from 1280 px: under it the bar keeps that room for the
+  chart's tools and, on a phone, for the stock's next report. Never on the Simulation, and never IBKR's logo without their written consent.
 - Hermes' journal (`JournalView.tsx`): each note carries a badge and a rule at the left in its section's accent, echoed
   by a dot in the filter. Amber for the signals (the day's irregularity, which asks for a look), cyan for the reviews
   (they judge the plan), ink for the conversations, a quiet grey for the notes by stock and the others. Hermes' gold is

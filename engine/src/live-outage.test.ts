@@ -5,7 +5,7 @@ import { createOutageClock } from './live-outage.ts';
 const PARIS = (h: number, m: number, s = 0) => zonedTime('Europe/Paris', 2027, 1, 5, h, m, s);
 
 describe('the cut of the live account, timed', () => {
-  it('brings the paper account five minutes after the cut, and nothing while the live one answers', () => {
+  it('brings the demo account five minutes after the cut, and nothing while the live one answers', () => {
     const clock = createOutageClock();
     expect(clock.look(PARIS(14, 0), true)).toBeNull();
     expect(clock.look(PARIS(14, 27), false)).toBe(PARIS(14, 32));
