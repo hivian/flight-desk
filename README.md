@@ -46,6 +46,9 @@ No IBKR account needed: the **Simulation** trades play money on real US stock pr
 [Docker](https://docs.docker.com/get-docker/) and the API keys of a free [Alpaca](https://alpaca.markets) account: the
 setup asks for them at its third step, and this trial goes no further without them. They stay on the engine, never in the browser.
 
+Start Docker first: Docker Desktop, or on a Mac [Colima](https://github.com/abiosoft/colima) (`brew install colima docker`,
+then `colima start`). If the command fails on `docker.sock` with `no such file or directory`, Docker is not running.
+
 ```bash
 docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 ```

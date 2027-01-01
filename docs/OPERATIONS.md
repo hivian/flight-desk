@@ -22,9 +22,10 @@ live; the logins are asked once and kept in `gateway/secrets`), optionally start
 at the desk and connects them, builds the page and installs the engine as a user service. Run it again after a pull: it
 skips what is already done.
 
-Then open http://127.0.0.1:8650: the page creates the desk's account and walks you through Alpaca's keys (optional),
-the broker, your risk limits and the data keys. The first to open a desk without its account creates it: do so before
-exposing the desk beyond this machine. The account menu, top right, switches between Simulation (play money on real US
+Then open http://127.0.0.1:8650: the page creates the desk's account and walks you through the broker (the Simulation
+asks for Alpaca's keys), your risk limits and the data keys. The first to open a desk without its account creates it: do
+so before exposing the desk beyond this machine.
+The account menu, top right, switches between Simulation (play money on real US
 prices delayed 15 minutes, with Alpaca's free keys: [below](#the-simulation)), Demo and Live (log in to IBKR in the
 gateway window and approve on IBKR Mobile). A red line runs along the top of the screen while you are on the live account. Day to day,
 `./desk` does the rest ([below](#day-to-day)).
