@@ -2,11 +2,13 @@
 # takes Alpaca's free keys for the Simulation; IBKR_HOST pointing at an IB Gateway for the real thing.
 #   docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 # The full image: python and a compiler, for SQLite's native module when no prebuilt one matches.
-FROM node:24-bookworm AS build
+# Built once, on the machine's own processor, for amd64 and arm64 alike: of what the engine keeps, SQLite's native module
+# alone depends on the processor, and its package brings a prebuilt one for each. A version without them stops the build.
+FROM --platform=$BUILDPLATFORM node:24-bookworm AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 # No install scripts (ffmpeg's download is only for the showcase film) but SQLite's native module.
-RUN npm ci --ignore-scripts && npm rebuild better-sqlite3
+RUN npm ci --ignore-scripts && npm rebuild better-sqlite3 && cd node_modules/better-sqlite3/prebuilds && ls linux-x64.node linux-arm64.node
 COPY . .
 RUN npm run build && npm prune --omit=dev
 

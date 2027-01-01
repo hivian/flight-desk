@@ -42,21 +42,25 @@ Every feature, the screens and how it all fits together are on the [website](htt
 
 ## Try it in two minutes
 
-No IBKR account needed: the **Simulation** trades play money on real US stock prices, delayed 15 minutes. It needs a
-free [Alpaca](https://alpaca.markets) account's keys, which the setup asks for (and keeps on the engine, never in the browser).
+No IBKR account needed: the **Simulation** trades play money on real US stock prices, delayed 15 minutes. **You need**
+[Docker](https://docs.docker.com/get-docker/) and the API keys of a free [Alpaca](https://alpaca.markets) account: the
+setup asks for them at its third step, and this trial goes no further without them. They stay on the engine, never in the browser.
 
 ```bash
 docker run -d --name flight-desk -p 127.0.0.1:8650:8650 -v flight-desk-data:/app/data ghcr.io/hivian/flight-desk
 ```
 
-Open **http://localhost:8650**. A short setup creates the desk's account (a first name and a password), then takes
-Alpaca's keys (optional, also in Settings › Data later), picks the broker, your risk limits and the other data keys.
+Wait about twenty seconds, then open **http://localhost:8650**. A short setup creates the desk's account (a first name and
+a password), opens the Simulation with your Alpaca keys, then asks for your risk limits and the other data keys (optional).
+
+**Hermes is not in this trial**: this command runs the desk alone. He comes with the full [install](#install) below and a
+[Claude API key](./docs/HERMES.md#the-claude-key), on the Simulation too.
 
 ## Install
 
 For your IBKR demo and live accounts and Hermes, on macOS, Windows or Linux. **You need** [Docker](https://docs.docker.com/get-docker/)
-(Docker Desktop on macOS and Windows), an [Interactive Brokers](https://www.interactivebrokers.com) account, and, for
-Hermes, a [Claude API key](./docs/HERMES.md#the-claude-key).
+(Docker Desktop on macOS and Windows), an [Interactive Brokers](https://www.interactivebrokers.com) account (or, for the
+Simulation alone, free Alpaca keys), and, for Hermes, a [Claude API key](./docs/HERMES.md#the-claude-key).
 
 ```bash
 git clone https://github.com/hivian/flight-desk.git && cd flight-desk
