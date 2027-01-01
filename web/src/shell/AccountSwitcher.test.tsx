@@ -46,7 +46,7 @@ describe('the account menu', () => {
     const posts = engine(true);
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
-    expect(entries()).toEqual(['Paper accountsimulated money', 'Live accountreal money', 'SimulationUS stocks, Alpaca, 15 min delayed']);
+    expect(entries()).toEqual(['IBKR Demo accountsimulated money', 'IBKR Live accountreal money', 'SimulationUS stocks, Alpaca, 15 min delayed']);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
     await settle();
     expect(posts).toEqual([{ mode: 'sim', confirmLive: false }]);
@@ -58,7 +58,7 @@ describe('the account menu', () => {
     window.addEventListener(OPEN_SETTINGS, opened);
     render(<AccountSwitcher mode="paper" connected />);
     await settle();
-    expect(entries()).toEqual(['Paper accountsimulated money', 'Live accountreal money', 'Simulationneeds free Alpaca keys']);
+    expect(entries()).toEqual(['IBKR Demo accountsimulated money', 'IBKR Live accountreal money', 'Simulationneeds free Alpaca keys']);
     fireEvent.click(screen.getByRole('menuitemradio', { name: /Simulation/, hidden: true }));
     expect((opened.mock.calls[0]![0] as CustomEvent).detail).toBe('settings-data');
     expect(posts).toEqual([]);

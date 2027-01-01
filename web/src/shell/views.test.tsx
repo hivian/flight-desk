@@ -59,8 +59,8 @@ describe('views', () => {
     const { rerender } = render(<Caution link={{ title: 'IBKR disconnected', detail: 'Prices frozen.' }} notice={{ at: 1, message: 'IBKR refused the stop.' }} />);
     expect(screen.getByRole('alert').textContent).toMatch(/IBKR disconnected/);
     const run = vi.fn();
-    rerender(<Caution link={{ title: 'IBKR disconnected', detail: 'Prices frozen.', action: { label: 'Reconnect the paper account', run } }} notice={null} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Reconnect the paper account' }));
+    rerender(<Caution link={{ title: 'IBKR disconnected', detail: 'Prices frozen.', action: { label: 'Reconnect the demo account', run } }} notice={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Reconnect the demo account' }));
     expect(run).toHaveBeenCalledOnce();
     rerender(<Caution link={null} notice={{ at: 1, message: 'IBKR refused the stop.' }} />);
     expect(screen.getByRole('alert').textContent).toMatch(/IBKR refused the stop/);
@@ -70,17 +70,17 @@ describe('views', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/cancelled the target/);
   });
 
-  it('says for as long as it lasts that the paper account stands in for the live one, with no way to hide it', () => {
+  it('says for as long as it lasts that the demo account stands in for the live one, with no way to hide it', () => {
     const on = (patch: Partial<Account>) => ({ mode: 'paper', simulated: false, connected: true, ...patch }) as Account;
     const read = () => [screen.getByRole('alert').textContent, ...screen.getAllByRole('button').map((each) => each.textContent)];
     const { rerender } = render(<StandInCaution account={on({ standIn: 'cut' })} />);
     expect(read()).toEqual([
-      'Live account disconnectedYou are on the paper account. Your real positions and orders are at IBKR, not shown here.Reconnect the live accountStay on paper',
-      'Reconnect the live account', 'Stay on paper',
+      'Live account disconnectedYou are on the demo account. Your real positions and orders are at IBKR, not shown here.Reconnect the live accountStay on demo',
+      'Reconnect the live account', 'Stay on demo',
     ]);
     expect(screen.getByRole('alert').dataset.lamp).toBe('amber');
     rerender(<StandInCaution account={on({ standIn: 'back' })} />);
-    expect(read()).toEqual(['Live account is backYou are still on the paper account.Back to liveStay on paper', 'Back to live', 'Stay on paper']);
+    expect(read()).toEqual(['Live account is backYou are still on the demo account.Back to liveStay on demo', 'Back to live', 'Stay on demo']);
     // The paper account not opening either at the start, the Simulation stands in.
     rerender(<StandInCaution account={on({ simulated: true, standIn: 'cut' })} />);
     expect(read()[0]).toMatch(/You are on the simulation\..*Stay on the simulation$/);

@@ -58,18 +58,18 @@ describe('engine data in the page', () => {
   it('says what keeps the desk from trading on live figures', () => {
     const account = (patch: Partial<Account>) => ({ connected: true, ...patch }) as Account;
     expect(linkProblem(null, false)?.title).toBe('Engine unreachable');
-    expect(linkProblem(account({ connected: false, mode: 'paper', simulated: false }), true)).toMatchObject({ title: 'IBKR disconnected', action: { label: 'Reconnect the paper account' } });
+    expect(linkProblem(account({ connected: false, mode: 'paper', simulated: false }), true)).toMatchObject({ title: 'IBKR disconnected', action: { label: 'Reconnect the demo account' } });
     expect(linkProblem(account({}), true)).toBeNull();
   });
 
-  it('says when the paper account opens in the place of the live one cut off, then that it is opening', () => {
+  it('says when the demo account opens in the place of the live one cut off, then that it is opening', () => {
     const cut = (paperAt?: number | null) => linkProblem({ connected: false, mode: 'live', simulated: false, paperAt } as Account, true)!.detail;
     expect(cut()).toBe('Prices frozen, no order can be sent.');
-    expect(cut(new Date(2026, 10, 12, 14, 32).getTime())).toBe('Prices frozen, no order can be sent. Paper account opens at 14:32.');
-    expect(cut(null)).toBe('Prices frozen, no order can be sent. Opening the paper account…');
+    expect(cut(new Date(2026, 10, 12, 14, 32).getTime())).toBe('Prices frozen, no order can be sent. Demo account opens at 14:32.');
+    expect(cut(null)).toBe('Prices frozen, no order can be sent. Opening the demo account…');
   });
 
-  it('loads the page again when the paper account takes the live one’s place, and on the way back; never on another change', () => {
+  it('loads the page again when the demo account takes the live one’s place, and on the way back; never on another change', () => {
     let push: (data: unknown) => void = () => undefined;
     vi.spyOn(api, 'listen').mockImplementation((event, onData) => {
       if (event === STREAM_EVENT.account) push = onData as typeof push;

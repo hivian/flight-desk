@@ -187,9 +187,9 @@ describe('ticket views', () => {
     expect(screen.getByRole('dialog', { name: "Order confirmation", hidden: true }).hasAttribute('open')).toBe(true);
   });
 
-  it('asks for the summary before an exit too while the paper account stands in for the live one, and says the real position does not change', async () => {
+  it('asks for the summary before an exit too while the demo account stands in for the live one, and says the real position does not change', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    const NOTE = 'Paper account: your real position does not change.';
+    const NOTE = 'Demo account: your real position does not change.';
     for (const standIn of ['cut', 'back'] as const) {
       const { submission: sent } = simple({ account: { ...account(30), standIn } });
       fireEvent.click(screen.getByRole('button', { name: /^Sell 30 AIR/ }));

@@ -24,7 +24,7 @@ describe('order dialogs', () => {
     const onConfirm = vi.fn();
     render(<CancelOrderDialog order={stop} account={account([stop, target])} tickOf={tickOf} onConfirm={onConfirm} onClose={() => undefined} />);
     expect(screen.getByRole('heading').textContent).toBe('Cancel the stop on AIR?');
-    expect(screen.getByText(/Stop of 30 shares at 149\.00\. Paper account\./)).toBeTruthy();
+    expect(screen.getByText(/Stop of 30 shares at 149\.00\. Demo account\./)).toBeTruthy();
     expect(screen.getByText(/The target of 30 linked to it is cancelled too/)).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toBe('30 AIR shares will be left without a stop.');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel order' }));

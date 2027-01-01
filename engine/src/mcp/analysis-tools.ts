@@ -384,9 +384,10 @@ function positionOn(desk: AnalysisDesk, symbol: string) {
   const account = desk.account();
   if (!account.connected || account.positionsKnown === false) throw new Error(t('The broker does not give the positions right now: the position and the orders on {symbol} are unknown.', { symbol }));
   const on = <T extends { symbol: string }>(list: readonly T[]) => list.filter((each) => each.symbol === symbol);
-  if (!desk.discreet()) return { account: account.mode, held: on(account.positions)[0] ?? null, orders: on(account.orders) };
+  const which = { account: account.mode, ...(account.simulated ? { simulated: true } : {}) };
+  if (!desk.discreet()) return { ...which, held: on(account.positions)[0] ?? null, orders: on(account.orders) };
   const { positions, orders } = discreetAccount(account);
-  return { account: account.mode, note: DISCREET_NOTE, held: on(positions)[0] ?? null, orders: on(orders) };
+  return { ...which, note: DISCREET_NOTE, held: on(positions)[0] ?? null, orders: on(orders) };
 }
 const alertsOn = (desk: AnalysisDesk, symbol: string) => ({
   items: desk.priceAlerts().filter((alert) => alert.symbol === symbol).map(({ id, price, direction, note, closeUnit, repeat }) => ({ id, price, direction, closeUnit, repeat, ...(note ? { note } : {}) })),

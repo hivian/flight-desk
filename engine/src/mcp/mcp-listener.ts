@@ -16,7 +16,7 @@ import { t } from '../../../shared/text.ts';
 const BEARER = /^Bearer (.+)$/;
 const SERVER_INFO = { name: 'flight-desk', version: '1.0.0' };
 const INSTRUCTIONS =
-  "Flight Desk, the trader's desk on an IBKR account, paper or live (get_account says which). Write to the trader in English. Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself.";
+  "Flight Desk, the trader's desk on an IBKR account, demo or live (get_account says which). Write to the trader in English. Read its trades, decisions and account; record verdicts and coaching notes. Answer the trader's chart analyses: read bars, any indicator and the drawings, record the analysis with its drawings. It never places, changes or cancels an order on the account: in a conversation at the desk it may prepare one in the trader's ticket (prepare_*), which the trader sends himself.";
 const LAB_INSTRUCTIONS = ' The lab_* tools are a replay on the real daily history, on a ledger of their own: there, and only there, you trade yourself, within the limits set.';
 
 type ListenerDeps = {

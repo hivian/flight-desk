@@ -304,7 +304,7 @@ const DATA_REFUSALS: Record<number, string> = {
   354: 'IBKR refuses the data: no market data subscription for this stock.',
   10197: 'IBKR refuses the data: another session uses the same market data.',
 };
-const ELSEWHERE = 'IBKR refuses the data: your login is already connected elsewhere. Often it is the live account, still connected after switching to paper: log it out in the account menu. Otherwise, check the portal, the mobile app or TradingView.';
+const ELSEWHERE = 'IBKR refuses the data: your login is already connected elsewhere. Often it is the live account, still connected after switching to the demo one: log it out in the account menu. Otherwise, check the portal, the mobile app or TradingView.';
 const ELSEWHERE_TEXT = /different IP|competing live session/i;
 const NO_DATA_TEXT = /HMDS query returned no data/i;
 

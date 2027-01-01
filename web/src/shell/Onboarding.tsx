@@ -15,7 +15,7 @@ import { useEngineData } from '../use-engine.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
 import { LiveLogin, liveLoginUnderWay } from './AccountSwitcher.tsx';
 import { Backdrop } from './Backdrop.tsx';
-import { Logo, Wordmark } from './Brand.tsx';
+import { AccountName, Logo, Wordmark } from './Brand.tsx';
 
 // The desk's first opening, from the welcome to the chart: the account (a first name and a password: the one account of
 // this desk), then the broker, the limits and the optional sources. The first two come before the account exists, on the
@@ -258,11 +258,11 @@ export function OnboardingSteps({ limitConfig, onLimitsChanged }: { limitConfig:
 
 const BROKER_LEAD: Record<AccountChoice, string> = {
   sim: 'Practise on real US stock prices (Alpaca, 15 minutes delayed) with simulated money. No IBKR account needed.',
-  paper: 'Your IBKR paper account, through IB Gateway: real prices, simulated money. The best place to practise your method.',
+  paper: 'Your IBKR demo account, through IB Gateway: real prices, simulated money. The best place to practise your method.',
   live: 'Real money. You log in to IBKR yourself, in IB Gateway’s window.',
 };
 
-const BROKER_OPEN: Record<AccountChoice, string> = { sim: 'Open the Simulation', paper: 'Open the paper account', live: 'Open the live account' };
+const BROKER_OPEN: Record<AccountChoice, string> = { sim: 'Open the Simulation', paper: 'Open the demo account', live: 'Open the live account' };
 
 function BrokerStep({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   return (
@@ -348,7 +348,7 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
     awaited.current = paperLogin;
   }, [paperLogin]);
   let paperNeeds: string | null = null;
-  if (noLogin) paperNeeds = 'Needs your IBKR paper login.';
+  if (noLogin) paperNeeds = 'Needs your IBKR demo login.';
   else if (!ibkr && session && session.mode !== 'paper') paperNeeds = 'Needs IB Gateway on the desk’s machine, installed with Docker Compose or ./setup.sh.';
   const needs: Record<AccountChoice, string | null> = { paper: paperNeeds, live: null, sim: alpacaKeys ? null : 'Needs free Alpaca keys.' };
   const picked = asked ?? session?.mode ?? (paperLogin ? 'paper' : null);
@@ -395,7 +395,9 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
               className={`grid content-start gap-2 rounded-control border p-4 text-left transition-colors ${picked === mode ? 'border-set bg-[#13324a]' : 'border-rule hover:border-ink-2'} disabled:cursor-default`}
             >
               <span className="flex items-center justify-between gap-2">
-                <span className="font-bold text-ink">{MODE_COPY[mode].account}</span>
+                <span className="font-bold text-ink">
+                  <AccountName mode={mode} />
+                </span>
                 <span aria-hidden="true" className={`grid size-4 place-items-center rounded-full border ${picked === mode ? 'border-set' : 'border-ink-2'}`}>
                   {picked === mode && <span className="size-2 rounded-full bg-set" />}
                 </span>

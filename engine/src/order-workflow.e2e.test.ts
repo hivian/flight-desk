@@ -534,15 +534,15 @@ describe.skipIf(!RUN)('order workflow in the browser', { timeout: TEST_MS }, () 
     await dayLoss.getByLabel('New value').fill('2.5');
     await dayLoss.getByRole('button', { name: 'Save' }).click();
     await dayLoss.getByText('Write why you change this limit.').waitFor();
-    await dayLoss.getByLabel('Why are you changing it?').fill('Paper account, old positions without a stop');
+    await dayLoss.getByLabel('Why are you changing it?').fill('Demo account, old positions without a stop');
     await dayLoss.getByRole('button', { name: 'Save' }).click();
 
     await dayLoss.getByText(/^2\.5%$/).waitFor();
     // The history, folded at the foot of the page.
     await page.getByRole('heading', { name: 'Change history (1)' }).click();
-    await page.getByRole('cell', { name: 'Paper account, old positions without a stop' }).waitFor();
+    await page.getByRole('cell', { name: 'Demo account, old positions without a stop' }).waitFor();
     expect(db.prepare("SELECT kind, value, reason FROM risk_limit_change WHERE kind = 'DAY_LOSS_PCT'").all()).toEqual([
-      { kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Paper account, old positions without a stop' },
+      { kind: 'DAY_LOSS_PCT', value: 2.5, reason: 'Demo account, old positions without a stop' },
     ]);
   });
 

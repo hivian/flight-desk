@@ -5,7 +5,7 @@ import { ACCOUNT_CHOICES, type AccountChoice, type MarketFeed, type SessionState
 import { ApiError, deleteJson, errorText, getJson, postJson } from '../api.ts';
 import { useDataSources } from '../settings/DataSourcesForm.tsx';
 import { DATA_SETTINGS_BLOCK, openSettings } from './open-settings.ts';
-import { Annunciator } from './Brand.tsx';
+import { AccountName, Annunciator } from './Brand.tsx';
 import { usePhone } from './use-phone.ts';
 import { GatewayScreen } from './GatewayScreen.tsx';
 import { Cross, Dialog, Menu } from '../ui.tsx';
@@ -142,7 +142,8 @@ export function AccountSwitcher({ mode, connected, feed, standIn = false }: { mo
             lamp={changing || !connected || standIn || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
             title={!connected ? t('{account}: no IBKR session. Reconnect it from this menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
-            {changing ? 'Switching…' : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : 'Disconnected'}
+            {/* A narrow bar keeps the tag's room for the chart's tools, a phone's for the stock's next report. */}
+            {changing ? 'Switching…' : !connected ? 'Disconnected' : phone ? MODE_COPY[mode].lamp : <AccountName mode={mode} tag="max-[1279px]:hidden" />}
             {/* The delay is told once, by the stock's quote tag; the account says only a cut stream. */}
             {!changing && feed && feed.state !== 'live' && <span className="font-normal normal-case opacity-80">stream cut</span>}
           </Annunciator>
@@ -165,7 +166,7 @@ export function AccountSwitcher({ mode, connected, feed, standIn = false }: { mo
                 onClick={() => (needsKeys ? openSettings(DATA_SETTINGS_BLOCK) : switchTo(each))}
                 className={`${option} ${each === mode ? 'text-set' : 'text-ink-2'}`}
               >
-                <span>{each === mode && !connected ? t('Reconnect the {account}', { account: MODE_COPY[each].account.toLowerCase() }) : MODE_COPY[each].account}</span>
+                <span>{each === mode && !connected ? t('Reconnect the {account}', { account: MODE_COPY[each].account.toLowerCase() }) : <AccountName mode={each} />}</span>
                 <span className="shrink-0 text-2xs text-muted">{needsKeys ? 'needs free Alpaca keys' : MODE_COPY[each].money}</span>
               </button>
             );

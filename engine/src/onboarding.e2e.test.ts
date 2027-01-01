@@ -427,7 +427,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // tried before they are kept.
     const broker = step('Your broker');
     const simulation = broker.getByRole('radio', { name: /^Simulation/ });
-    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
+    await broker.getByRole('radio', { name: /^IBKR Demo account/, checked: true }).waitFor();
     expect(await broker.getByRole('radio', { disabled: true }).count()).toBe(0);
     await shot('03-broker');
     await simulation.click();
@@ -583,7 +583,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // The broker: every card answers, and asks below for what it is missing.
     const broker = step('Your broker');
     const card = (name: RegExp) => broker.getByRole('radio', { name });
-    const paper = card(/^Paper account/);
+    const paper = card(/^IBKR Demo account/);
     await broker.waitFor();
     await fitsPhone('stack-02-broker');
     expect(await broker.getByRole('radio', { disabled: true }).count()).toBe(0);
@@ -606,7 +606,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await fitsPhone('stack-03-simulation-refused');
 
     // The paper account instead: its login alone is asked.
-    const login = broker.getByRole('form', { name: 'IBKR paper account' });
+    const login = broker.getByRole('form', { name: 'IBKR demo account' });
     const logIn = async (password: string) => {
       await login.getByLabel('Username').fill('ada42');
       await login.getByLabel('Password').fill(password);
@@ -656,13 +656,13 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // Slow to open, past the engine's own wait: the page waits with it, reloaded too, then goes on by itself.
     let opened = () => undefined as void;
     outside.ibkr = () => new Promise((done) => (opened = done));
-    await broker.getByRole('button', { name: 'Open the paper account' }).click();
+    await broker.getByRole('button', { name: 'Open the demo account' }).click();
     const opening = broker.getByRole('button', { name: 'Opening…', disabled: true });
     await opening.waitFor();
     await page.waitForTimeout(1_000);
     await page.reload();
     await opening.waitFor();
-    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
+    await broker.getByRole('radio', { name: /^IBKR Demo account/, checked: true }).waitFor();
     expect(await broker.getByRole('alert').count()).toBe(0);
     opened();
 
@@ -671,7 +671,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await limits.waitFor();
     // Back on the broker with an account open: marked, and Continue there to go on.
     await limits.getByRole('button', { name: 'Back' }).click();
-    await broker.getByRole('radio', { name: /^Paper account/, checked: true }).waitFor();
+    await broker.getByRole('radio', { name: /^IBKR Demo account/, checked: true }).waitFor();
     await shot('stack-08-broker-open');
     await next(broker);
     const risk = limits.getByLabel('Risk on this trade');
@@ -738,7 +738,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await claude.getByLabel('Claude API key').fill(CLAUDE);
     await next(data);
     await ready.getByText('Ready in a few minutes').waitFor();
-    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Paper account', '0.5%', 'Off', 'On', 'Ready in a few minutes', 'On']);
+    expect(await ready.getByRole('definition').allTextContents()).toEqual(['Ada', 'Demo account', '0.5%', 'Off', 'On', 'Ready in a few minutes', 'On']);
     expect(await page.content()).not.toMatch(new RegExp([EULERPOOL, CLAUDE, RIGHT_HOOK].join('|')));
     await ready.getByRole('button', { name: 'Open the desk' }).click();
     await page.getByRole('button', { name: 'Buy', exact: true }).waitFor();
@@ -750,7 +750,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await shot('stack-13-journal');
     // The same card in Settings: the login kept, then given again and found in use elsewhere.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    const kept = page.getByRole('form', { name: 'IBKR paper account' });
+    const kept = page.getByRole('form', { name: 'IBKR demo account' });
     await kept.getByText('Saved', { exact: true }).waitFor();
     outside.gatewayLog = 'IBC: detected dialog entitled: Existing session detected; event=Opened';
     await kept.getByRole('button', { name: 'Change' }).click();
@@ -788,7 +788,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await account.getByRole('button', { name: 'Create my account' }).click();
 
     const broker = step('Your broker');
-    await broker.getByRole('radio', { name: /^Live account/ }).click();
+    await broker.getByRole('radio', { name: /^IBKR Live account/ }).click();
     await shot('live-01-picked');
     const openLive = broker.getByRole('button', { name: 'Open the live account' });
     const window = page.getByRole('dialog', { name: 'Live account login' });
@@ -855,7 +855,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await account.getByLabel('Confirm the password').fill('a password');
     await account.getByRole('button', { name: 'Create my account' }).click();
     const broker = step('Your broker');
-    await broker.getByRole('radio', { name: /^Live account/ }).click();
+    await broker.getByRole('radio', { name: /^IBKR Live account/ }).click();
     await broker.getByRole('button', { name: 'Open the live account' }).click();
     await fitsPhone('setup');
     outside.liveLoggedIn = true;
@@ -873,9 +873,9 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
       await page.getByRole('button', { name: 'Switch account' }).click();
       await page.getByRole('menuitemradio', { name }).click();
     };
-    await pick(/^Paper account/);
-    await page.getByRole('button', { name: 'Switch account' }).getByText('Paper').waitFor();
-    await pick(/^Live account/);
+    await pick(/^IBKR Demo account/);
+    await page.getByRole('button', { name: 'Switch account' }).getByText('Demo').waitFor();
+    await pick(/^IBKR Live account/);
     await fitsPhone('desk');
 
     // On a computer, its window narrow too: the same frame, and the login on one row.
@@ -929,7 +929,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     }
     await page.reload();
     if (!from) {
-      await step('No account open').getByRole('radio', { name: /^Live account/ }).click();
+      await step('No account open').getByRole('radio', { name: /^IBKR Live account/ }).click();
       await step('No account open').getByRole('button', { name: 'Open the live account' }).click();
       return outside;
     }
@@ -954,7 +954,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     },
   };
   const PHONE = { ...devices['iPhone 14'], viewport: { width: 390, height: 844 } };
-  const LAMP: Record<AccountChoice, string> = { paper: 'Paper account', sim: 'Simulation', live: 'Disconnected' };
+  const LAMP: Record<AccountChoice, string> = { paper: 'Demo account', sim: 'Simulation', live: 'Disconnected' };
 
   // Closed before the page knows IBKR said yes, then while it says it switches; by each of its ways out.
   it.each([
@@ -992,7 +992,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await account.getByLabel('Confirm the password').fill('a password');
     await account.getByRole('button', { name: 'Create my account' }).click();
     const broker = step('Your broker');
-    await broker.getByRole('radio', { name: /^Live account/ }).click();
+    await broker.getByRole('radio', { name: /^IBKR Live account/ }).click();
     await broker.getByRole('button', { name: 'Open the live account' }).click();
     const release = await letIn(outside, told);
     await closings.button();
@@ -1027,7 +1027,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     // Back, the account is asked again: the session IBKR let in is still good, no second login.
     await context.setOffline(false);
     await page.getByRole('button', { name: 'Switch account' }).click();
-    await page.getByRole('menuitemradio', { name: /^Live account/ }).click();
+    await page.getByRole('menuitemradio', { name: /^IBKR Live account/ }).click();
     await page.getByRole('button', { name: 'Switch account' }).getByText('Live account').waitFor();
     expect(outside.opened).toEqual([...before, 'live']);
     expect(outside.closed).toEqual([]);
@@ -1043,7 +1043,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await click(sheet().getByRole('button', { name: 'Log in' }));
   };
   const noField = async () => expect(await sheet().locator('form').evaluateAll((all) => all.filter((form) => form.checkVisibility()).length)).toBe(0);
-  const live = (phone: boolean) => page.getByRole('button', { name: 'Switch account' }).getByText(phone ? 'Live' : 'Live account', { exact: true }).waitFor();
+  const live = (phone: boolean) => page.getByRole('button', { name: 'Switch account' }).getByText(phone ? 'Live' : 'IBKR Live account', { exact: true }).waitFor();
   // The page left for the app that gives the code, its link cut there, then back on it.
   const roundTrip = async (gateway: Gateway) => {
     const seen = (state: string) =>
@@ -1212,7 +1212,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await sheet().waitFor({ state: 'hidden' });
     await expect.poll(() => outside.closed).toEqual(['live']);
     await page.reload();
-    await page.getByRole('button', { name: 'Switch account' }).getByText('Paper').waitFor();
+    await page.getByRole('button', { name: 'Switch account' }).getByText('Demo').waitFor();
     // Let in all the same, from elsewhere: no window of the desk says yes.
     outside.liveLoggedIn = true;
     await page.waitForTimeout(LATER_MS);
@@ -1236,7 +1236,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
   });
 
   it.each([
-    { on: 'a computer', device: undefined, lamp: 'Live account' },
+    { on: 'a computer', device: undefined, lamp: 'IBKR Live account' },
     { on: 'a phone', device: PHONE, lamp: 'Live' },
   ])('opens the live account from the desk on $on, slow to open, its window closing by itself', async ({ on, device, lamp }) => {
     const outside = await onDesk('sim', { told: true, gateway: await drawGateway(), device });
@@ -1254,7 +1254,7 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     await shot(`slow-${name}-given-up`);
     const menu = page.getByRole('button', { name: 'Switch account' });
     await menu.click();
-    await page.getByRole('menuitemradio', { name: /^Live account/ }).click();
+    await page.getByRole('menuitemradio', { name: /^IBKR Live account/ }).click();
     await sheet().waitFor();
     release = await letIn(outside, true);
     // The page asleep behind IBKR Mobile as the account gets ready, none of its code running: it waits for the page to
@@ -1290,8 +1290,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
     const keys = none.getByRole('form', { name: 'Alpaca keys' });
     // On a phone what it asks comes into view by itself, and Enter opens the account.
     await page.setViewportSize({ width: 390, height: 780 });
-    await none.getByRole('radio', { name: /^Paper account/ }).click();
-    const login = none.getByRole('form', { name: 'IBKR paper account' });
+    await none.getByRole('radio', { name: /^IBKR Demo account/ }).click();
+    const login = none.getByRole('form', { name: 'IBKR demo account' });
     await expect.poll(() => login.evaluate((form) => form.getBoundingClientRect().bottom <= window.innerHeight)).toBe(true);
     await shot('none-02-phone');
     await page.setViewportSize(VIEWPORT);

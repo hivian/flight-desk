@@ -237,7 +237,7 @@ describe('account session', () => {
     const { session, events } = sessionOver({ refuse });
     await session.open('paper');
     expect(session.mode()).toBeNull();
-    expect(session.state()).toEqual({ switching: null, failure: 'Paper account: IB Gateway unreachable.\nSimulation: No Alpaca keys.' });
+    expect(session.state()).toEqual({ switching: null, failure: 'Demo account: IB Gateway unreachable.\nSimulation: No Alpaca keys.' });
     expect(events).toEqual(['idle']);
     // No IBKR session to close with no account open.
     expect(await session.logout()).toEqual({ error: 'No IBKR session to close.' });
@@ -305,7 +305,7 @@ describe('the live account’s login window', () => {
   afterEach(() => vi.useRealTimers());
   // Where the desk may be as the window opens.
   const FROM: { from: string; mode: AccountChoice | null; start: (session: ReturnType<typeof sessionOver>['session'], refuse: Map<AccountChoice, Error>) => Promise<void> }[] = [
-    { from: 'the paper account', mode: 'paper', start: (session) => session.open('paper') },
+    { from: 'the demo account', mode: 'paper', start: (session) => session.open('paper') },
     { from: 'the Simulation', mode: 'sim', start: (session) => session.open('sim') },
     {
       from: 'the live account logged out',
@@ -658,7 +658,7 @@ describe('the live account cut off from IBKR', () => {
     return desk;
   }
 
-  it('opens the paper account after five minutes, the time told before, its session and the live choice kept', async () => {
+  it('opens the demo account after five minutes, the time told before, its session and the live choice kept', async () => {
     const { session, events, world, cutOff, pass } = await onLive();
     expect(session.outage()).toEqual({});
     cutOff.add('live');
@@ -753,7 +753,7 @@ describe('the live account cut off from IBKR', () => {
     expect(session.mode()).toBe('sim');
   });
 
-  it('keeps the paper account for good once the trader picks it, the live session closed', async () => {
+  it('keeps the demo account for good once the trader picks it, the live session closed', async () => {
     const { session, events, pass } = await onPaper();
     events.length = 0;
     expect(await session.switchTo('paper', true)).toEqual({ switching: 'paper' });
@@ -764,7 +764,7 @@ describe('the live account cut off from IBKR', () => {
     expect(session.mode()).toBe('paper');
   });
 
-  it('opens nothing in the live account’s place while the trader reconnects it, the paper account already opening included', async () => {
+  it('opens nothing in the live account’s place while the trader reconnects it, the demo account already opening included', async () => {
     const held = new Map<AccountChoice, Promise<void>>();
     const refuse = new Map<AccountChoice, Error>();
     const closed = gate();
@@ -905,7 +905,7 @@ describe('the live account cut off from IBKR', () => {
     expect(session.outage()).toEqual({ standIn: 'cut' });
   });
 
-  it('says the paper account stands in as soon as its server answers, before it has fully started', async () => {
+  it('says the demo account stands in as soon as its server answers, before it has fully started', async () => {
     const serving = new Map<AccountChoice, Promise<void>>();
     const started = gate();
     serving.set('paper', started.closed);
@@ -976,7 +976,7 @@ describe('the live account cut off from IBKR', () => {
     expect([session.mode(), events]).toEqual(['paper', []]);
   });
 
-  it('closes the live session too when the trader leaves the paper account for the Simulation', async () => {
+  it('closes the live session too when the trader leaves the demo account for the Simulation', async () => {
     const { session, events } = await onPaper();
     events.length = 0;
     await session.switchTo('sim');
@@ -1002,7 +1002,7 @@ describe('the live account cut off from IBKR', () => {
     expect(events).toEqual(['stop 1', 'start paper 2']);
   });
 
-  it('does not move to a paper account cut off too', async () => {
+  it('does not move to a demo account cut off too', async () => {
     const lost = new Set([2]);
     const { session, events, cutOff, pass } = await onLive({ lost });
     cutOff.add('live');
@@ -1013,7 +1013,7 @@ describe('the live account cut off from IBKR', () => {
     expect(session.mode()).toBe('paper');
   });
 
-  it('gives the paper account up when the live one is back before it opens, and says meanwhile that it opens', async () => {
+  it('gives the demo account up when the live one is back before it opens, and says meanwhile that it opens', async () => {
     const held = new Map<AccountChoice, Promise<void>>();
     const paper = gate();
     held.set('paper', paper.closed);
@@ -1045,7 +1045,7 @@ describe('the live account cut off from IBKR', () => {
     expect(events).toEqual(['discard 2']);
   });
 
-  it('takes the paper account for the trader’s own when they pick it while it opens', async () => {
+  it('takes the demo account for the trader’s own when they pick it while it opens', async () => {
     const held = new Map<AccountChoice, Promise<void>>();
     const paper = gate();
     held.set('paper', paper.closed);

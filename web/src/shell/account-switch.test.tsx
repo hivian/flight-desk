@@ -91,7 +91,7 @@ describe('opening another account', () => {
     expect(reload).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Close the message' }));
     expect(screen.queryByRole('alert')).toBeNull();
-    expect(badge()).toBe('Paper account');
+    expect(badge()).toBe('IBKR Demo account');
   });
 
   it('goes back to the live account from the banner, its lamp amber meanwhile, and keeps the paper one without loading the page again', async () => {
@@ -100,9 +100,9 @@ describe('opening another account', () => {
     render(<><AccountSwitcher mode="paper" connected standIn /><StandInCaution account={standIn} /></>);
     await settle();
     expect(screen.getByRole('button', { name: /Switch account/ }).querySelector('[data-lamp]')?.getAttribute('data-lamp')).toBe('amber');
-    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on demo' }));
     await settle(5000);
-    expect([posts[0]!.body, badge(), reload.mock.calls.length]).toEqual([{ mode: 'paper', confirmLive: false, stay: true }, 'Paper account', 0]);
+    expect([posts[0]!.body, badge(), reload.mock.calls.length]).toEqual([{ mode: 'paper', confirmLive: false, stay: true }, 'IBKR Demo account', 0]);
     fireEvent.click(screen.getByRole('button', { name: 'Back to live' }));
     await settle();
     expect([modes(posts).at(-1), badge()]).toEqual([['live', true], 'Switching…']);
@@ -115,7 +115,7 @@ describe('opening another account', () => {
     cleanup();
     // Cut off too: kept all the same, at once.
     render(<><AccountSwitcher mode="paper" connected={false} standIn /><StandInCaution account={{ ...standIn, connected: false }} /></>);
-    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on demo' }));
     await settle(5000);
     expect([posts.at(-1)!.body.stay, badge(), reload.mock.calls.length]).toEqual([true, 'Disconnected', 1]);
     // Reconnected from its own caution, it is opened anew, nothing said of staying.
@@ -148,13 +148,13 @@ describe('opening another account', () => {
     answer = () => json({ ready: false });
     await settle(3000);
     expect(screen.getByRole('status', { hidden: true }).textContent).toContain('Logged in: switching to live…');
-    expect(badge()).toBe('Paper account');
+    expect(badge()).toBe('IBKR Demo account');
     expect(switches(posts)).toHaveLength(1);
     // What stopped it is said there, and it is asked again.
-    answer = () => json({ error: 'IBKR reports a paper account on the live account’s port.' }, 409);
+    answer = () => json({ error: 'IBKR reports a demo account on the live account’s port.' }, 409);
     await settle(3000);
     expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByTestId('gateway').textContent).toContain('IBKR reports a paper account');
+    expect(screen.getByTestId('gateway').textContent).toContain('IBKR reports a demo account');
     answer = () => json({ ready: true });
     await settle(3000);
     expect(screen.queryByTestId('gateway')).toBeNull();
@@ -172,8 +172,8 @@ describe('opening another account', () => {
 
   // The account the desk is on makes no difference: it never moves.
   it.each([
-    { from: 'the paper account', mode: 'paper' as const, connected: true, entry: /^Live account/ },
-    { from: 'the Simulation', mode: 'sim' as const, connected: true, entry: /^Live account/ },
+    { from: 'the demo account', mode: 'paper' as const, connected: true, entry: /^IBKR Live account/ },
+    { from: 'the Simulation', mode: 'sim' as const, connected: true, entry: /^IBKR Live account/ },
     { from: 'the live account logged out', mode: 'live' as const, connected: false, entry: /^Reconnect the live account/ },
   ])('opens nothing from $from when the window is closed while IBKR lets the trader in, and tells the engine', async ({ mode, connected, entry }) => {
     for (const answered of [{ ready: true }, { ready: false }]) {
@@ -207,7 +207,7 @@ describe('opening another account', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await settle(10_000);
     expect(modes(posts)).toEqual([['live', true]]);
-    expect(badge()).toBe('Paper account');
+    expect(badge()).toBe('IBKR Demo account');
   });
 
   it('names each opening of the login window, the one closed told apart from the next, on a page in plain HTTP too', async () => {
@@ -317,7 +317,7 @@ describe('opening another account', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     await settle();
     expect(screen.queryByText(/still closing/)).toBeNull();
-    expect(badge()).toBe('Paper account');
+    expect(badge()).toBe('IBKR Demo account');
   });
 
   it('asks for the login again when IBKR closed the session before the account could open', async () => {
@@ -329,7 +329,7 @@ describe('opening another account', () => {
     await settle(3000);
     expect(switches(posts)).toHaveLength(2);
     expect(screen.getByTestId('gateway')).toBeTruthy();
-    expect(badge()).toBe('Paper account');
+    expect(badge()).toBe('IBKR Demo account');
   });
 
   it('closes the IBKR session, and says when it could not', async () => {

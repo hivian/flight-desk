@@ -19,7 +19,7 @@ body:
     id: mode
     attributes:
       label: Account
-      options: [Simulation, Paper, Live, Not account related]
+      options: [Simulation, Demo, Live, Not account related]
     validations:
       required: true
   - type: input

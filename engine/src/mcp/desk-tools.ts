@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { behaviourOf } from '../../../shared/behaviour.ts';
-import { VERDICT_COPY, VERDICT_MEANING } from '../../../shared/copy.ts';
+import { MODE_COPY, VERDICT_COPY, VERDICT_MEANING } from '../../../shared/copy.ts';
 import {
   COACHING_KINDS,
   CoachingNoteInput,
@@ -21,6 +21,7 @@ import {
   type ScanMarket,
   type ScanRow,
   type Watchlist,
+  accountChoice,
 } from '../../../shared/schemas.ts';
 import type { CoachingStore } from '../coaching/coaching-store.ts';
 import { MAX_PROPOSED, type RulesStore } from '../coaching/rules-store.ts';
@@ -107,7 +108,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'list_trades',
     {
       description:
-        `Trades of the Flight Desk account (paper or live, as account.mode says; account: live reads the real account's journal when the desk is on another account), newest first, rebuilt from IBKR fills. A trade sent from the desk's ticket carries its decision: the order's entry, stop and target (the older ones also a thesis and an invalidation). A trade placed elsewhere (TWS, the phone) has none, which is allowed. Each carries its setup (picked in the ticket, or set afterwards by the trader) and the mistakes the trader tagged once it closed, by their names (the lists are in list_rules), and Hermes' verdict if any. pnl is net of commissions. ${MONEY_NOTE}`,
+        `Trades of the Flight Desk account (demo or live, as get_account says; account: live reads the real account's journal when the desk is on another account), newest first, rebuilt from IBKR fills. A trade sent from the desk's ticket carries its decision: the order's entry, stop and target (the older ones also a thesis and an invalidation). A trade placed elsewhere (TWS, the phone) has none, which is allowed. Each carries its setup (picked in the ticket, or set afterwards by the trader) and the mistakes the trader tagged once it closed, by their names (the lists are in list_rules), and Hermes' verdict if any. pnl is net of commissions. ${MONEY_NOTE}`,
       inputSchema: {
         account: z.enum(['current', 'live']).default('current').describe('live: the real account, from its journal when the desk is on another account.'),
         status: z.enum(['closed', 'open', 'all']).default('closed'),
@@ -205,7 +206,7 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
     'get_account',
     {
       description:
-        '`usMarket`, the US market now (`open` or not) and its next sessions, the only calendar to quote; and the account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Settings) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
+        'The account\'s `mode` is `live` for the real one and `paper` for the demo one (`simulated`: the desk\'s Simulation): tell the trader "demo account", never "paper". `usMarket`, the US market now (`open` or not) and its next sessions, the only calendar to quote; and the account now: NAV, P&L of the day (since midnight in the desk\'s time zone, measured on the account\'s value: not IBKR\'s daily P&L, whose day ends on its own clock), open risk, margin cushion, positions, working orders, trades sent today, and the risk limits in force (percent of NAV unless named otherwise). In discreet mode (the trader\'s choice in the Settings) every amount comes as a percent of the account and no quantity is given: work in proportions and in R, never ask for an amount. With account: live while the desk is on another account, the real account from its journal: its last value from the Flex statements, the positions the recorded fills leave open with the stop and target the desk gave them; no order placed outside the desk, no price of the day.',
       inputSchema: { account: z.enum(['current', 'live']).default('current') },
       annotations: READ_ONLY,
     },
@@ -220,8 +221,8 @@ export function registerDeskTools(server: McpServer, desk: DeskReader): void {
         usMarket: usMarket(desk.now()),
         source: 'journal',
         note: positions.confirmed
-          ? t('The desk is on the {mode} account: the real account from its journal and the snapshot of its last session (positions and value as IBKR listed them), without the orders placed outside the desk nor the prices of the day.', { mode: current.mode })
-          : t('The desk is on the {mode} account and no live session left a snapshot: the positions are guessed from the fills alone, unconfirmed (a sale from before the history or a renamed symbol leaves a phantom position). A connection to the real account confirms them.', { mode: current.mode }),
+          ? t('The desk is on the {account}: the real account from its journal and the snapshot of its last session (positions and value as IBKR listed them), without the orders placed outside the desk nor the prices of the day.', { account: MODE_COPY[accountChoice(current)].account.toLowerCase() })
+          : t('The desk is on the {account} and no live session left a snapshot: the positions are guessed from the fills alone, unconfirmed (a sale from before the history or a renamed symbol leaves a phantom position). A connection to the real account confirms them.', { account: MODE_COPY[accountChoice(current)].account.toLowerCase() }),
         mode: 'live',
         ...(discreet ? { discreet: true, note: DISCREET_NOTE } : {}),
         lastValue: discreet ? (journal.lastValue() && { at: journal.lastValue()!.at }) : journal.lastValue(),

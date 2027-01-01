@@ -42,7 +42,7 @@ if [ -f .env ]; then
 else
   cp .env.template .env
   chmod 600 .env
-  [[ $(ask "IB Gateway for your IBKR paper and live accounts? [Y/n]" y) =~ ^[yYoO] ]] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
+  [[ $(ask "IB Gateway for your IBKR demo and live accounts? [Y/n]" y) =~ ^[yYoO] ]] && set_var .env IBKR_VNC_PASSWORD_FILE "$PWD/gateway/secrets/vnc_password"
   echo ".env written; the optional keys (Alpaca: the Simulation and the news; Eulerpool: fundamentals) go in the page, Settings › Data, or in .env."
 fi
 # IB Gateway wanted: its window's password file is set.
@@ -50,17 +50,17 @@ gateway=false
 grep -q '^IBKR_VNC_PASSWORD_FILE=.' .env && gateway=true
 
 if $gateway && $docker_ok; then
-  say "IB Gateway (paper and live)"
+  say "IB Gateway (demo and live)"
   mkdir -p gateway/secrets
   chmod 700 gateway/secrets
   if [ ! -f gateway/.env ]; then
     cp gateway/.env.template gateway/.env
-    set_var gateway/.env TWS_USERID "$(ask "IBKR login of the paper account (TWS_USERID):")"
+    set_var gateway/.env TWS_USERID "$(ask "IBKR login of the demo account (TWS_USERID):")"
     # The gateways' clock is the desk's zone: the engine reads their log stamps in it.
     set_var gateway/.env TZ "$(node --env-file-if-exists=.env --input-type=module -e "console.log((await import('./shared/time.ts')).deskTimeZone)")"
   fi
   if [ ! -f gateway/secrets/tws_password ]; then
-    (umask 077 && ask_secret "Password of the paper account:" >gateway/secrets/tws_password)
+    (umask 077 && ask_secret "Password of the demo account:" >gateway/secrets/tws_password)
   fi
   if [ ! -f gateway/secrets/vnc_password ]; then
     (umask 077 && ask_secret "Password of the live gateway's window (VNC, eight characters at most):" >gateway/secrets/vnc_password)
