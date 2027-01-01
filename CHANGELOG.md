@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.7](https://github.com/hivian/flight-desk/compare/v0.6.6...v0.6.7) (2027-01-01)
+
+
+### Features
+
+* **account:** call IBKR's practice account the demo account, and tag both IBKR accounts ([#211](https://github.com/hivian/flight-desk/issues/211)) ([3ae7549](https://github.com/hivian/flight-desk/commit/3ae75493e8aad571b4fe079fcb8ab290586a65db))
+* **account:** open the paper account when the live one is cut off from IBKR ([#209](https://github.com/hivian/flight-desk/issues/209)) ([e542cf6](https://github.com/hivian/flight-desk/commit/e542cf60c7f34a2ce278559eaabbb4698d561a17))
+
 ## [0.6.6](https://github.com/hivian/flight-desk/compare/v0.6.5...v0.6.6) (2026-12-31)
 
 
