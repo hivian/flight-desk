@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.8](https://github.com/hivian/flight-desk/compare/v0.6.7...v0.6.8) (2027-01-01)
+
+
+### Bug fixes
+
+* **docker:** publish the image for arm64 too, and clear the ws and glob security alerts ([#212](https://github.com/hivian/flight-desk/issues/212)) ([bcafe48](https://github.com/hivian/flight-desk/commit/bcafe483e93757caec35dc70de24dbd3d7adf0cd))
+
 ## [0.6.7](https://github.com/hivian/flight-desk/compare/v0.6.6...v0.6.7) (2027-01-01)
 
 
