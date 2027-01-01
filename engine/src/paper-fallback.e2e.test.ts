@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, devices, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from 'playwright';
@@ -11,7 +12,8 @@ import { TRADER_BROWSER, mantraRead } from './browser-fixtures.ts';
 import { openDatabase } from './db/database.ts';
 import { createDesk } from './desk.ts';
 import { buildServer } from './server.ts';
-import { ScriptedBroker } from './test-fixtures.ts';
+import { createDataKeys } from './settings/data-keys.ts';
+import { ScriptedBroker, simulationOn } from './test-fixtures.ts';
 
 // The live account cut off from IBKR, in a real browser: the engine's own session, its two accounts on the tests' broker,
 // the link cut and mended by the test, the time moved by hand. Run with `npm run test:e2e`; E2E_SHOTS=<folder> keeps
@@ -28,6 +30,7 @@ const NOTE = 'Demo account: your real position does not change.';
 const CUT = 'You are on the demo account. Your real positions and orders are at IBKR, not shown here.';
 
 describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { timeout: 60_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paper-fallback-'));
   let browser: Browser;
   let context: BrowserContext;
   let page: Page;
@@ -40,11 +43,14 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     await page.screenshot({ path: join(SHOTS, `paper-fallback-${name}.png`) });
   };
 
-  const serve = async ({ up = true, failures = 0 } = {}) => {
-    // IBKR's side: the link of each account, and the sessions the desk closed.
-    const ibkr = { live: up, paper: true, sim: false };
+  const serve = async ({ up = true, failures = 0, first = 'live' }: { up?: boolean; failures?: number; first?: AccountChoice } = {}) => {
+    // IBKR's side: the link of each account, and the sessions the desk closed. The Simulation opens, its keys given, for a
+    // desk that does not start on the live account.
+    const ibkr = { live: up, paper: true, sim: first !== 'live' };
+    const keys = createDataKeys(join(dir, crypto.randomUUID()), { alpaca: ibkr.sim ? { key: 'key', secret: 'secret' } : null, eulerpool: null });
     const closed: AccountChoice[] = [];
-    const brokers = { live: new ScriptedBroker({ now: Date.now, failures }), paper: new ScriptedBroker({ now: Date.now }) };
+    const databases = { live: openDatabase(':memory:'), paper: openDatabase(':memory:'), sim: openDatabase(':memory:') };
+    const brokers = { live: new ScriptedBroker({ now: Date.now, failures }), paper: new ScriptedBroker({ now: Date.now }), sim: (await simulationOn(databases.sim)).broker };
     // A real account apart from the paper one: three times its capital. SAN held with no order on it, for an exit to leave.
     for (const mode of ['live', 'paper'] as const) {
       const account = brokers[mode].account.bind(brokers[mode]);
@@ -53,13 +59,12 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
         return { ...told, mode, connected: ibkr[mode], orders: told.orders.filter((order) => order.symbol !== 'SAN' || order.ownedByDesk), ...(mode === 'live' ? { nav: 144_750 } : {}) };
       };
     }
-    const databases = { live: openDatabase(':memory:'), paper: openDatabase(':memory:') };
     const lists = openDatabase(':memory:');
     let now = Date.now();
     let port = 0;
-    const session = createAccountSession<{ mode: 'live' | 'paper' }>({
+    const session = createAccountSession<{ mode: AccountChoice }>({
       prepare: async (mode) => {
-        if (mode === 'sim') throw new Error('The Simulation needs free Alpaca keys.');
+        if (mode === 'sim' && !ibkr.sim) throw new Error('The Simulation needs free Alpaca keys.');
         if (!ibkr[mode]) throw mode === 'live' ? new NeedsLogin('Live account not connected: pick it to log in to IBKR.') : new Error('IB Gateway is not answering.');
         return { mode };
       },
@@ -68,6 +73,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
           ...createDesk(databases[mode], brokers[mode], Date.now, { lists }),
           accountSwitch: { switchTo: (asked, stay) => session.switchTo(asked, stay), askLive: (window) => session.askLive(window), giveUpLive: (window) => session.giveUpLive(window), loginState: async () => ({ step: null, mark: '' }), logout: () => session.logout(), state: () => session.state() },
           liveOutage: { state: () => session.outage(), watch: (watcher) => session.onOutage(watcher) },
+          dataSources: { keys, remakeNews: () => undefined },
           allowedHosts: new Set(['127.0.0.1']),
           logger: false,
           webRoot: WEB_ROOT,
@@ -94,7 +100,7 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
       log: () => undefined,
     });
     stop = () => session.close();
-    await session.open('live');
+    await session.open(first);
     // The engine's own look at the link (main.ts), as much later.
     const later = (ms: number) => {
       now += ms;
@@ -146,7 +152,10 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     if (!existsSync(`${WEB_ROOT}/index.html`)) throw new Error(`No page on ${WEB_ROOT}: run npm run build.`);
     browser = await chromium.launch();
   });
-  afterAll(() => browser?.close());
+  afterAll(async () => {
+    await browser?.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
   afterEach(async () => {
     await context?.close();
     await stop();
@@ -299,6 +308,90 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     await expect.poll(() => desk.brokers.live.calls.length).toBe(2);
     expect(new Set(desk.brokers.live.calls).size).toBe(1);
     expect(desk.brokers.paper.calls).toEqual([]);
+  });
+
+  // 1 Jan. 2027: the Simulation's orders carried `paper`, as the demo account's. One whose answer was lost left a second
+  // time on the other account, the page then holding its fate for known.
+  const heldOn = async (from: 'sim' | 'paper', to: readonly AccountChoice[], alone: boolean) => {
+    const desk = await serve({ first: from });
+    const NAMES = { paper: 'demo account', live: 'live account', sim: 'simulation' };
+    const pick = async (mode: AccountChoice) => {
+      await account().click();
+      await page.getByRole('menuitemradio', { name: new RegExp(NAMES[mode], 'i') }).click();
+      await expect.poll(() => desk.session.mode()).toBe(mode);
+      await expect.poll(async () => await account().innerText()).toMatch(new RegExp(NAMES[mode], 'i'));
+    };
+    // A bracket by its stop: at the last price, its entry may have filled already.
+    const orders = (mode: AccountChoice) => desk.brokers[mode].account().orders.filter((order) => order.symbol === 'NVDA' && order.ownedByDesk && order.role === (alone ? 'entry' : 'stop')).length;
+    await open(desk.url);
+    await pickStock('NVDA');
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    if (!alone) await ticket().getByLabel('Order with stop and target').check();
+    await ticket().getByRole('radio', { name: 'Limit', exact: true }).click();
+    if (alone) {
+      await ticket().getByLabel('Price', { exact: true }).fill('100');
+      await ticket().getByRole('textbox', { name: 'Shares' }).fill('3');
+    }
+    // The broker takes the order; the page never hears of it.
+    await page.route('**/api/orders', async (route) => {
+      await route.fetch();
+      await route.abort('connectionreset');
+    }, { times: 1 });
+    await ticket().getByRole('button', { name: /^Buy \d+ NVDA/ }).click();
+    await recap().waitFor();
+    await page.waitForTimeout(CONFIRM_DELAY_MS);
+    await recap().getByRole('button', { name: 'Confirm and send' }).click();
+    const resend = ticket().getByRole('button', { name: 'Resend the same order' });
+    await resend.waitFor();
+    expect(await resend.isEnabled()).toBe(true);
+    expect(orders(from)).toBe(1);
+
+    for (const other of to) {
+      await pick(other);
+      await resend.waitFor();
+      await shot(`13-${from}-order-on-${other}`);
+      expect(await resend.isDisabled()).toBe(true);
+      await ticket().getByText(`This order was prepared on the ${NAMES[from]} and will not be sent from this one. Switch back to the ${NAMES[from]} to resend it`).waitFor();
+      expect(await ticket().getByRole('button', { name: /^(Buy|Sell) \d/ }).count()).toBe(0);
+      expect(desk.brokers[other].calls).toEqual([]);
+    }
+
+    await pick(from);
+    await expect.poll(() => resend.isEnabled()).toBe(true);
+    await resend.click();
+    await resend.waitFor({ state: 'detached' });
+    await shot(`14-${from}-order-found`);
+    expect([orders(from), new Set(desk.brokers[from].calls).size]).toEqual([1, 1]);
+    for (const other of to) expect(desk.brokers[other].calls).toEqual([]);
+  };
+
+  it('holds an order of the Simulation whose answer was lost: never sent again on the demo account nor the live one, found in the Simulation', () => heldOn('sim', ['paper', 'live'], false));
+
+  it('holds an order of the demo account whose answer was lost: never sent again in the Simulation, found on the demo account', () => heldOn('paper', ['sim'], true));
+
+  it('holds an order of the Simulation on a phone too, large or small, its two buttons in reach', async () => {
+    for (const [name, device] of [['390', devices['iPhone 14']], ['360', SMALL_PHONE]] as const) {
+      const desk = await serve({ first: 'paper' });
+      await open(desk.url, device);
+      const order = { kind: 'simple', clientOrderId: crypto.randomUUID(), mode: 'sim', symbol: 'NVDA', action: 'BUY', orderType: 'LMT', price: 100, qty: 3 };
+      await page.evaluate((kept) => localStorage.setItem('flight-desk.pending-order', kept), JSON.stringify(order));
+      await page.reload();
+      const [resend, abandon] = ['Resend the same order', 'Abandon this order'].map((button) => ticket().getByRole('button', { name: button }));
+      await ticket().getByText(/was prepared on the simulation and will not be sent from this one/).waitFor();
+      await shot(`15-phone-${name}-held`);
+      expect(await resend!.isDisabled()).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      for (const button of [resend!, abandon!]) {
+        const box = (await button.boundingBox())!;
+        expect([box.height >= 44, box.y + box.height <= device.viewport.height]).toEqual([true, true]);
+      }
+      // Given up, it is let go, and nothing was sent.
+      await abandon!.tap();
+      await resend!.waitFor({ state: 'detached' });
+      expect(desk.brokers.paper.calls).toEqual([]);
+      await context.close();
+      await desk.session.close();
+    }
   });
 
   it('fits a phone, large or small: its line under the bar, fingers’ buttons, an exit by its summary, and « Stay on demo » takes it off', async () => {

@@ -99,8 +99,7 @@ export function Ticket(props: Props) {
 
   const currency = account.baseCurrency;
   const local = { currency: instrument.currency, fxToBase: sizing.fxToBase };
-  const mode = account.mode;
-  // The account as the trader picked it: the simulation trades as paper, and says it is the simulation.
+  // The account as the trader picked it, which the order carries: the simulation's is a paper one, and says it is the simulation.
   const choice = accountChoice(account);
   const readiness = orderReadiness({
     symbol: instrument.symbol,
@@ -135,7 +134,7 @@ export function Ticket(props: Props) {
     setReview(null);
     props.onConfirmed();
     await submission.send({
-      mode,
+      mode: choice,
       symbol: instrument.symbol,
       side: sent.side,
       orderType: type,
@@ -256,7 +255,7 @@ export function Ticket(props: Props) {
                   exposure && `${t('By sending, you accept a loss of {amount} if {symbol} hits {stop}.', { amount: formatMoney(exposure.riskAmount, currency), symbol: instrument.symbol, stop: priceText(plan.stop) })} ${MODE_COPY[choice].account}.`
                 }
                 label={`${orderHeadline(plan.side, unsized(sizing) ? null : (exposure?.qty ?? 0), instrument.symbol)} ${orderType === 'MKT' ? ORDER_TYPE_COPY.MKT.word : t('at {price}', { price: priceText(plan.entry) })}`}
-                mode={mode}
+                mode={choice}
                 submission={submission}
                 onReview={openReview}
               />
