@@ -69,6 +69,17 @@ describe('engine data in the page', () => {
     expect(cut(null)).toBe('Prices frozen, no order can be sent. Opening the demo account…');
   });
 
+  it('says when the Simulation opens in the place of the demo account cut off too, or why it did not and when it is tried again', () => {
+    const at = new Date(2026, 10, 12, 14, 41).getTime();
+    const cut = (mode: 'live' | 'paper', outage: Partial<Account>) => linkProblem({ connected: false, mode, simulated: false, ...outage } as Account, true)!.detail.replace('Prices frozen, no order can be sent. ', '');
+    expect(cut('live', { simAt: null })).toBe('Opening the Simulation…');
+    expect(cut('paper', { simAt: at })).toBe('Simulation opens at 14:41.');
+    const noSim = 'The Simulation needs free Alpaca keys.';
+    expect(cut('live', { paperAt: at, noSim })).toBe('Neither the demo account nor the Simulation opened. The Simulation needs free Alpaca keys. Next try at 14:41.');
+    expect(cut('live', { paperAt: null, noSim })).toBe('Neither the demo account nor the Simulation opened. The Simulation needs free Alpaca keys. Opening the demo account…');
+    expect(cut('paper', { simAt: at, noSim: 'Alpaca unreachable, keys not checked: fetch failed' })).toBe('The Simulation did not open. Alpaca unreachable, keys not checked: fetch failed. Next try at 14:41.');
+  });
+
   it('loads the page again when the demo account takes the live one’s place, and on the way back; never on another change', () => {
     let push: (data: unknown) => void = () => undefined;
     vi.spyOn(api, 'listen').mockImplementation((event, onData) => {
@@ -96,6 +107,8 @@ describe('engine data in the page', () => {
     expect(after({ mode: 'paper', standIn: 'back' }, {})).toEqual(['paper', 'back', 1]);
     // Opened on it, told the live one is back, then kept: nothing typed is lost.
     expect(after({ mode: 'paper', standIn: 'cut' }, { mode: 'paper', standIn: 'back' }, { mode: 'paper' })).toEqual(['paper', undefined, 0]);
+    // The Simulation in the demo account's place, a paper account as well: loaded again all the same.
+    expect(after({ mode: 'paper', connected: false, standIn: 'cut' }, { mode: 'paper', simulated: true, standIn: 'cut' })).toEqual(['paper', 'cut', 1]);
     // A pick of the trader's loads the page by itself (AccountSwitcher, Onboarding).
     expect(after({}, { mode: 'paper' })).toEqual(['paper', undefined, 0]);
   });

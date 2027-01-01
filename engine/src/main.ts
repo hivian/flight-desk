@@ -79,9 +79,9 @@ const PRICE_ALERT_RETRY_MS = DAY_MS;
 const CLOSE_ALERT_MS = MINUTE_MS;
 // How often the account's report is considered: AccountHistory says when it is due, once a day.
 const FLEX_CHECK_MS = 15 * MINUTE_MS;
-// How often the live account is looked at, for the paper one to take its place when it is cut off.
+// How often the account in use is looked at, for another one to take its place when it is cut off.
 const LIVE_LOOK_MS = 5_000;
-// The client id that asks the live gateway whether IBKR answers: not the desk's own, which the trader may be opening it with.
+// The client id that asks a gateway whether IBKR answers: not the desk's own, which the trader may be opening it with.
 const ASKING_CLIENT = 100;
 // Time for the answer to the switch request to leave before the server it came through closes.
 const SWITCH_DELAY_MS = 200;
@@ -567,13 +567,22 @@ async function idle(): Promise<Running> {
   return { mode: null, stop: () => app.close(), dropBroker: () => undefined, connected: () => false };
 }
 
-// Whether IBKR answers on the live account, as it must for the desk to open it: a connection without a stock, closed at once.
-async function liveAnswers(): Promise<boolean> {
-  const { liveHost: host, livePort: port, clientId } = config.ibkr;
-  const gateway = await IbkrGateway.connect({ host, port, clientId: clientId + ASKING_CLIENT, watchlist: [], quoted: new Set(), failFast: true });
+// Whether IBKR answers on an account, as it must for the desk to open it: a connection without a stock, closed at once.
+async function ibkrAnswers(asked: 'paper' | 'live'): Promise<boolean> {
+  const { host, port, liveHost, livePort, clientId } = config.ibkr;
+  const at = asked === 'live' ? { host: liveHost, port: livePort } : { host, port };
+  const gateway = await IbkrGateway.connect({ ...at, clientId: clientId + ASKING_CLIENT, watchlist: [], quoted: new Set(), failFast: true });
   const { mode, connected } = gateway.account();
   gateway.close();
-  return mode === 'live' && connected;
+  return mode === asked && connected;
+}
+
+// Picked by the trader, the Simulation opens without Alpaca too, its stocks waiting for their prices; that is not worth
+// leaving another account for.
+async function checkSimulation(): Promise<void> {
+  const keys = dataKeys.alpaca();
+  if (!keys) throw new Error(SIM_NEEDS_KEYS);
+  await checkAlpacaKeys(keys, alpacaAt.fetcher);
 }
 
 const session = createAccountSession<Prepared>({
@@ -596,7 +605,8 @@ const session = createAccountSession<Prepared>({
     }
     await stopGateway(config.ibcCommands.host, config.ibcCommands.paper);
   },
-  liveAnswers,
+  ibkrAnswers,
+  checkSimulation,
   now: Date.now,
   remember: (mode) => writeFileSync(choiceFile, JSON.stringify({ mode })),
   swapDelayMs: SWITCH_DELAY_MS,

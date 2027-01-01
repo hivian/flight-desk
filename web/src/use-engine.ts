@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AccountWire, accountChoice, type Account, type Instrument, type LimitConfig, type OpenPosition } from '../../shared/schemas.ts';
+import { AccountWire, accountChoice, type Account, type Instrument, type LimitConfig, type LiveOutage, type OpenPosition } from '../../shared/schemas.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
 import { pickAccount } from './shell/AccountSwitcher.tsx';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
@@ -111,7 +111,7 @@ export function useAccount(): { account: Account | null; engineReachable: boolea
         if (leaving) return;
         const read = AccountWire.safeParse(data);
         if (read.success) {
-          // The paper account in the live one's place, or the way back: every view starts over on it, and nothing
+          // Another account in the live one's place, or the way back: every view starts over on it, and nothing
           // typed for the other one stays on screen. A pick of the trader's loads the page by itself.
           if (last && (last.standIn || read.data.standIn) && accountChoice(last) !== accountChoice(read.data)) {
             leaving = true;
@@ -131,16 +131,22 @@ export function useAccount(): { account: Account | null; engineReachable: boolea
 // action: a button that mends it from the caution itself.
 export type LinkProblem = { title: string; detail: string; action?: { label: string; run: () => void } };
 
+// What opens in the place of the account cut off, and when; after a try where nothing did, why.
+function inPlace({ paperAt, simAt, noSim }: LiveOutage): string {
+  const said = (at: number | null | undefined, opens: string, opening: string) =>
+    at === undefined ? '' : at === null ? ` ${opening}` : ` ${t(noSim ? 'Next try at {time}.' : opens, { time: TIME.format(at) })}`;
+  const why = noSim && ` ${paperAt === undefined ? 'The Simulation did not open.' : 'Neither the demo account nor the Simulation opened.'} ${noSim.replace(/[^.]$/, '$&.')}`;
+  return `${why ?? ''}${said(paperAt, 'Demo account opens at {time}.', 'Opening the demo account…')}${said(simAt, 'Simulation opens at {time}.', 'Opening the Simulation…')}`;
+}
+
 // What keeps the desk from trading on live figures, if anything: shown over the chart.
 export function linkProblem(account: Account | null, engineReachable: boolean): LinkProblem | null {
   if (!engineReachable) return { title: 'Engine unreachable', detail: 'Prices and account frozen.' };
   if (account && !account.connected) {
     const choice = accountChoice(account);
-    const { paperAt } = account;
-    const next = paperAt === undefined ? '' : paperAt === null ? ' Opening the demo account…' : ` ${t('Demo account opens at {time}.', { time: TIME.format(paperAt) })}`;
     return {
       title: 'IBKR disconnected',
-      detail: `Prices frozen, no order can be sent.${next}`,
+      detail: `Prices frozen, no order can be sent.${inPlace(account)}`,
       action: { label: t('Reconnect the {account}', { account: MODE_COPY[choice].account.toLowerCase() }), run: () => pickAccount(choice) },
     };
   }

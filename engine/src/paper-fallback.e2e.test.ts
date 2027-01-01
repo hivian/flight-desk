@@ -28,6 +28,7 @@ const STEP_TIMEOUT_MS = 10_000;
 const CONFIRM_DELAY_MS = 700;
 const NOTE = 'Demo account: your real position does not change.';
 const CUT = 'You are on the demo account. Your real positions and orders are at IBKR, not shown here.';
+const BOTH_CUT = 'You are on the Simulation: US stocks only, prices 15 min late. Your real positions and orders are at IBKR, not shown here.';
 
 describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { timeout: 60_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'paper-fallback-'));
@@ -43,10 +44,9 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
     await page.screenshot({ path: join(SHOTS, `paper-fallback-${name}.png`) });
   };
 
-  const serve = async ({ up = true, failures = 0, first = 'live' }: { up?: boolean; failures?: number; first?: AccountChoice } = {}) => {
-    // IBKR's side: the link of each account, and the sessions the desk closed. The Simulation opens, its keys given, for a
-    // desk that does not start on the live account.
-    const ibkr = { live: up, paper: true, sim: first !== 'live' };
+  const serve = async ({ up = true, failures = 0, first = 'live', sim = first !== 'live' }: { up?: boolean; failures?: number; first?: AccountChoice; sim?: boolean } = {}) => {
+    // IBKR's side: the link of each account, and the sessions the desk closed. `sim`: the Simulation opens, its keys given.
+    const ibkr = { live: up, paper: true, sim };
     const keys = createDataKeys(join(dir, crypto.randomUUID()), { alpaca: ibkr.sim ? { key: 'key', secret: 'secret' } : null, eulerpool: null });
     const closed: AccountChoice[] = [];
     const databases = { live: openDatabase(':memory:'), paper: openDatabase(':memory:'), sim: openDatabase(':memory:') };
@@ -91,7 +91,10 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
         closed.push(mode);
         if (mode === 'paper') ibkr.paper = true;
       },
-      liveAnswers: async () => ibkr.live,
+      ibkrAnswers: async (mode) => ibkr[mode],
+      checkSimulation: async () => {
+        if (!ibkr.sim) throw new Error('The Simulation needs free Alpaca keys.');
+      },
       now: () => now,
       remember: () => undefined,
       swapDelayMs: 50,
@@ -389,6 +392,149 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
       await abandon!.tap();
       await resend!.waitFor({ state: 'detached' });
       expect(desk.brokers.paper.calls).toEqual([]);
+      await context.close();
+      await desk.session.close();
+    }
+  });
+
+  it('opens the Simulation when the demo account is cut off too, with the trade tool’s levels, says so on every view, and goes back on a click', async () => {
+    const desk = await serve({ sim: true });
+    await open(desk.url);
+    await pickStock('NVDA');
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await ticket().getByLabel('Order with stop and target').check();
+    const levels = () => Promise.all(['Stop', 'Target'].map((name) => ticket().getByRole('textbox', { name, exact: true }).inputValue()));
+    await expect.poll(async () => (await levels())[0]).not.toBe('');
+    const before = await levels();
+    desk.ibkr.paper = false;
+    desk.cut();
+    desk.fiveMinutes();
+
+    const told = banner('Live and demo accounts disconnected');
+    await told.waitFor();
+    expect(await told.innerText()).toContain(BOTH_CUT);
+    await expect.poll(async () => await account().innerText()).toMatch(/simulation/i);
+    expect([await lamp(), await redLine(), desk.closed]).toEqual(['amber', 0, []]);
+    await shot('20-sim-after');
+    // The order prepared during the cut: its levels kept, sent by its summary, to the Simulation alone.
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await ticket().waitFor();
+    await expect.poll(levels).toEqual(before);
+    const send = ticket().getByRole('button', { name: /^Buy \d+ NVDA/ });
+    await expect.poll(() => send.isEnabled()).toBe(true);
+    await send.click();
+    await recap().getByText('Simulation: your real position does not change.').waitFor();
+    await shot('21-sim-summary');
+    await page.waitForTimeout(CONFIRM_DELAY_MS);
+    await recap().getByRole('button', { name: 'Confirm and send' }).click();
+    await expect.poll(() => desk.brokers.sim.calls.length).toBe(1);
+    expect([desk.brokers.live.calls, desk.brokers.paper.calls]).toEqual([[], []]);
+    for (const view of ['Trades', 'Performance', 'Journal', 'Rules', 'Chart']) {
+      await page.getByRole('radio', { name: view, exact: true }).first().click();
+      expect(await told.getByRole('button').allInnerTexts(), view).toEqual(['Reconnect the live account', 'Stay on the simulation']);
+    }
+
+    desk.ibkr.paper = true;
+    desk.later(MINUTE_MS);
+    const back = banner('Demo account is back');
+    await back.waitFor();
+    expect(await back.getByRole('button').allInnerTexts()).toEqual(['Open the demo account', 'Stay on the simulation']);
+    await shot('22-sim-demo-back');
+    await back.getByRole('button', { name: 'Open the demo account' }).click();
+    // The demo account stands in for the live one again: its own banner, neither session closed.
+    await banner('Live account disconnected').waitFor();
+    await expect.poll(async () => await account().innerText()).toMatch(/demo account/i);
+    expect([desk.session.mode(), desk.session.outage(), desk.closed]).toEqual(['paper', { standIn: 'cut' }, []]);
+    desk.back();
+    await banner('Live account is back').getByRole('button', { name: 'Back to live' }).click();
+    await expect.poll(redLine).toBe(1);
+    expect(desk.session.mode()).toBe('live');
+  });
+
+  it('opens the Simulation in the place of the demo account standing in, and holds an order of that one whose answer was lost: never sent again there', async () => {
+    const desk = await serve({ sim: true, up: false });
+    await open(desk.url);
+    await banner('Live account disconnected').waitFor();
+    await pickStock('NVDA');
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await ticket().getByRole('radio', { name: 'Limit', exact: true }).click();
+    await ticket().getByLabel('Price', { exact: true }).fill('100');
+    await ticket().getByRole('textbox', { name: 'Shares' }).fill('3');
+    await page.route('**/api/orders', async (route) => {
+      await route.fetch();
+      await route.abort('connectionreset');
+    }, { times: 1 });
+    await ticket().getByRole('button', { name: /^Buy \d+ NVDA/ }).click();
+    await recap().waitFor();
+    await page.waitForTimeout(CONFIRM_DELAY_MS);
+    await recap().getByRole('button', { name: 'Confirm and send' }).click();
+    const resend = ticket().getByRole('button', { name: 'Resend the same order' });
+    await resend.waitFor();
+    expect(desk.brokers.paper.calls).toHaveLength(1);
+
+    desk.ibkr.paper = false;
+    desk.later(5000);
+    await page.getByText(/Simulation opens at 16:[34]\d\.$/).waitFor();
+    await shot('23-demo-cut-too');
+    desk.fiveMinutes();
+    await banner('Live and demo accounts disconnected').waitFor();
+    await resend.waitFor();
+    expect(await resend.isDisabled()).toBe(true);
+    await ticket().getByText(/was prepared on the demo account and will not be sent from this one/).waitFor();
+    expect(await ticket().getByRole('button', { name: /^(Buy|Sell) \d/ }).count()).toBe(0);
+    await shot('24-sim-order-held');
+
+    desk.ibkr.paper = true;
+    desk.later(MINUTE_MS);
+    await banner('Demo account is back').getByRole('button', { name: 'Open the demo account' }).click();
+    await expect.poll(() => desk.session.mode()).toBe('paper');
+    await expect.poll(() => resend.isEnabled()).toBe(true);
+    await resend.click();
+    await resend.waitFor({ state: 'detached' });
+    expect([new Set(desk.brokers.paper.calls).size, desk.brokers.sim.calls, desk.brokers.live.calls]).toEqual([1, [], []]);
+  });
+
+  it('says why no Simulation opens, the desk left where it is, in a caution that fits the window', async () => {
+    const desk = await serve();
+    await open(desk.url);
+    desk.ibkr.paper = false;
+    desk.cut();
+    desk.fiveMinutes();
+    await expect.poll(() => desk.session.outage().noSim).toBeDefined();
+    desk.later(5000);
+    const told = banner('IBKR disconnected');
+    await told.getByText(/Neither the demo account nor the Simulation opened\. The Simulation needs free Alpaca keys\. Next try at 16:[34]\d\.$/).waitFor();
+    for (const width of [1440, 1100, 390, 360]) {
+      await page.setViewportSize({ width, height: 800 });
+      const line = (await told.boundingBox())!;
+      expect([line.x >= 0, line.x + line.width <= width, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], String(width)).toEqual([true, true, true]);
+      await shot(`25-no-sim-${width}`);
+    }
+    expect([desk.session.mode(), desk.closed]).toEqual(['live', []]);
+  });
+
+  it('fits a phone too with the Simulation in place, large or small, and « Stay on the simulation » takes its line off', async () => {
+    for (const [name, device] of [['390', devices['iPhone 14']], ['360', SMALL_PHONE]] as const) {
+      const desk = await serve({ sim: true });
+      await open(desk.url, device);
+      desk.ibkr.paper = false;
+      desk.cut();
+      desk.fiveMinutes();
+      for (const [title, step] of [['Live and demo accounts disconnected', 'cut'], ['Demo account is back', 'back']] as const) {
+        const told = banner(title);
+        await told.waitFor();
+        const line = (await told.boundingBox())!;
+        expect([line.x >= 0, line.x + line.width <= device.viewport.width, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)], title).toEqual([true, true, true]);
+        for (const button of await told.getByRole('button').all()) expect((await button.boundingBox())!.height, title).toBeGreaterThanOrEqual(44);
+        await shot(`26-phone-${name}-sim-${step}`);
+        // Looked at again and again, as the engine does: nothing is asked while the Simulation is still opening.
+        desk.ibkr.paper = true;
+        await expect.poll(() => (desk.later(MINUTE_MS), desk.session.outage().paperBack)).toBe(true);
+      }
+      await banner('Demo account is back').getByRole('button', { name: 'Stay on the simulation' }).tap();
+      await banner('Demo account is back').waitFor({ state: 'detached' });
+      await expect.poll(() => desk.closed).toEqual(['live']);
+      expect([desk.session.mode(), desk.session.outage()]).toEqual(['sim', {}]);
       await context.close();
       await desk.session.close();
     }

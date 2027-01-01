@@ -81,9 +81,23 @@ describe('views', () => {
     expect(screen.getByRole('alert').dataset.lamp).toBe('amber');
     rerender(<StandInCaution account={on({ standIn: 'back' })} />);
     expect(read()).toEqual(['Live account is backYou are still on the demo account.Back to liveStay on demo', 'Back to live', 'Stay on demo']);
-    // The paper account not opening either at the start, the Simulation stands in.
+    // The demo account not to be had either, the Simulation stands in: what it has for prices, then which one is back.
     rerender(<StandInCaution account={on({ simulated: true, standIn: 'cut' })} />);
-    expect(read()[0]).toMatch(/You are on the simulation\..*Stay on the simulation$/);
+    expect(read()).toEqual([
+      'Live and demo accounts disconnectedYou are on the Simulation: US stocks only, prices 15 min late. Your real positions and orders are at IBKR, not shown here.Reconnect the live accountStay on the simulation',
+      'Reconnect the live account', 'Stay on the simulation',
+    ]);
+    const picked = vi.fn();
+    window.addEventListener('desk:pick-account', (event) => picked((event as CustomEvent).detail));
+    rerender(<StandInCaution account={on({ simulated: true, standIn: 'cut', paperBack: true })} />);
+    expect(read()).toEqual(['Demo account is backYou are still on the simulation.Open the demo accountStay on the simulation', 'Open the demo account', 'Stay on the simulation']);
+    fireEvent.click(screen.getByRole('button', { name: 'Open the demo account' }));
+    expect(picked).toHaveBeenLastCalledWith({ mode: 'paper' });
+    // The live one first, both being back.
+    rerender(<StandInCaution account={on({ simulated: true, standIn: 'back', paperBack: true })} />);
+    expect(read()).toEqual(['Live account is backYou are still on the simulation.Back to liveStay on the simulation', 'Back to live', 'Stay on the simulation']);
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on the simulation' }));
+    expect(picked).toHaveBeenLastCalledWith({ mode: 'sim', stay: true });
     rerender(<StandInCaution account={on({})} />);
     expect(screen.queryByRole('alert')).toBeNull();
     rerender(<StandInCaution account={null} />);

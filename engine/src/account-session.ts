@@ -26,8 +26,10 @@ type Deps<P extends { mode: AccountChoice }> = {
   // Closes the IBKR session of an account's gateway (the Simulation has none); null in tests without IBKR. `signal`: no
   // longer waited for, it closes nothing more.
   closeSession: ((mode: AccountChoice, signal?: AbortSignal) => Promise<void>) | null;
-  // Whether IBKR answers on the live account, asked while another one stands in for it.
-  liveAnswers: () => Promise<boolean>;
+  // Whether IBKR answers on an account, asked while another one stands in for it.
+  ibkrAnswers: (mode: IbkrAccount) => Promise<boolean>;
+  // Fails, saying why, when the Simulation would have no price: without Alpaca's keys, or Alpaca out of reach.
+  checkSimulation: () => Promise<void>;
   now: () => number;
   remember: (mode: AccountChoice) => void;
   // Time for the answer to a switch request to leave before the server it came through closes.
@@ -56,15 +58,22 @@ const GIVEN_UP = 'Live account login given up.';
 const CLOSING = 'The previous live session is still closing: wait a moment before logging in.';
 // The live gateway restarts in seconds: past this, Docker does not answer, and the live account opens as it can.
 const CLOSE_WITHIN_MS = MINUTE_MS;
-// How often the live account is asked whether it is back, while another one stands in for it.
-const ASK_LIVE_MS = MINUTE_MS;
-const PAPER_CUT_TOO = 'The demo account is cut off from IBKR too.';
+// How often an IBKR account is asked whether it is back, while another one stands in for it.
+const ASK_MS = MINUTE_MS;
+// What an account is given to open in the place of the one cut off, as the one chosen at the start (main.ts): a gateway cut
+// from IBKR takes minutes to fail.
+const IN_PLACE_WITHIN_MS = 75_000;
+const CUT_TOO = 'It is cut off too.';
 
 // At start, the accounts tried in turn: the one chosen, paper, then the Simulation (which needs Alpaca's keys). None
 // opening, the desk serves its page with no account, for the trader to open one.
 const START_ORDER: Record<AccountChoice, AccountChoice[]> = { live: ['live', 'paper', 'sim'], paper: ['paper', 'sim'], sim: ['sim', 'paper'] };
 
-// What the live account answered last, while another one stands in for it; `asking`: the question under way.
+type IbkrAccount = Exclude<AccountChoice, 'sim'>;
+// What opens in the place of the live account cut off: the demo one, or the Simulation when that one is not to be had.
+type InPlace = Exclude<AccountChoice, 'live'>;
+const opensAt = (mode: InPlace, at: number | null): LiveOutage => (mode === 'paper' ? { paperAt: at } : { simAt: at });
+// What an IBKR account answered last, while another one stands in for it; `asking`: the question under way.
 const neverAsked = (): { back: boolean; asking: Promise<boolean> | null; askedAt: number } => ({ back: false, asking: null, askedAt: Number.NEGATIVE_INFINITY });
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const failureOf = (failure: unknown) => ({ error: messageOf(failure), ...(failure instanceof NeedsLogin ? { needsLogin: true } : {}) });
@@ -77,8 +86,9 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   let running: Running | null = null;
   let loggedOut = false;
   // The account picked, from the pick to the end of its swap: what opens is handed to it, or closed if the trader has
-  // since picked another. `standIn`: nobody picked it, it opens in the place of the live account cut off.
-  let wanted: { mode: AccountChoice; take: (prepared: P) => void; standIn?: true } | null = null;
+  // since picked another. `standIn`: nobody picked it, it opens in the place of the account cut off, given `until` to do so;
+  // `late`: it has not by then.
+  let wanted: { mode: AccountChoice; take: (prepared: P) => void; standIn?: { until: number; late: () => void } } | null = null;
   let swapping = false;
   let failure: string | null = null;
   // The live account's login windows open, one a page, each until it closes or falls silent.
@@ -95,8 +105,10 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   // Logged out by the trader, the live account is left as it is: nothing takes its place.
   let leftByTrader = false;
   const clock = createOutageClock();
-  let live = neverAsked();
-  let paperAt: number | null | undefined;
+  let asked = { live: neverAsked(), paper: neverAsked() };
+  // What opens in the place of the account cut off, and when (null: opening); why the Simulation did not, at the last try.
+  let next: LiveOutage = {};
+  let noSim: string | null = null;
   // The account whose server answers, from before it is done starting: a page reads it in between.
   let serving: AccountChoice | null = null;
   // The trader's last click, until the account it asked for opens (`wanted`): a session may close meanwhile, or the live
@@ -106,7 +118,11 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   let told = '{}';
 
   const standingIn = () => chosen === 'live' && serving !== null && serving !== 'live';
-  const outage = (): LiveOutage => (standingIn() ? { standIn: live.back ? 'back' : 'cut' } : paperAt === undefined ? {} : { paperAt });
+  const outage = (): LiveOutage => ({
+    ...next,
+    ...(noSim !== null && { noSim }),
+    ...(standingIn() && { standIn: asked.live.back ? 'back' : 'cut', ...(serving === 'sim' && asked.paper.back && { paperBack: true }) }),
+  });
   function tell(): void {
     const now = JSON.stringify(outage());
     if (now === told) return;
@@ -118,9 +134,9 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     serving = prepared.mode;
     loggedOut = false;
     leftByTrader = false;
-    paperAt = undefined;
+    nothingNext();
     clock.reset();
-    live = neverAsked();
+    asked = { live: neverAsked(), paper: neverAsked() };
     running = await start(prepared);
   }
 
@@ -159,31 +175,33 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     if (under) return under.arrival;
     // Given up (giveUpLive), it is nobody's any more, whoever asks for the account since.
     const given = new AbortController();
-    const arrival = deps.prepare(mode, given.signal).then(
+    // No longer opening once it has arrived or failed, before anything is made of it.
+    const settled = () => {
+      if (opening.get(mode)?.given === given) opening.delete(mode);
+    };
+    const arrival = deps.prepare(mode, given.signal).finally(settled).then(
       (prepared) => {
         if (given.signal.aborted) deps.discard(prepared);
-        else if (wanted?.mode === mode) wanted.take(prepared);
+        // The demo account late to take the place of the one cut off is still worth more than the Simulation.
+        else if (wanted && (wanted.mode === mode || (wanted.standIn && mode === 'paper'))) wanted.take(prepared);
         else if (mode === 'live' && windows.size > 0) aside = prepared;
         else deps.discard(prepared);
       },
       (cause: unknown) => {
-        if (!given.signal.aborted && wanted?.mode === mode) {
-          if (!wanted.standIn) failure = messageOf(cause);
+        if (!given.signal.aborted && wanted?.mode === mode && !wanted.standIn) {
+          failure = messageOf(cause);
           wanted = null;
         }
         throw cause;
       },
     );
     opening.set(mode, { arrival, given });
-    void arrival.catch(() => undefined).finally(() => {
-      if (opening.get(mode)?.given === given) opening.delete(mode);
-    });
     return arrival;
   }
 
   // The swap itself, after the answer left. Should the new account fail to start, the desk falls back to paper rather
-  // than staying without a server, then to the Simulation, then to no account. `standIn`: the paper account takes the
-  // place of the live one cut off, which stays the trader's choice, its session open for it to come back by itself.
+  // than staying without a server, then to the Simulation, then to no account. `standIn`: it takes the place of the live
+  // one cut off, which stays the trader's choice, its session open for it to come back by itself.
   async function swap(prepared: P, standIn = false): Promise<void> {
     const leavesLive = !standIn && prepared.mode !== 'live' && (running?.mode === 'live' || standingIn());
     const before = chosen;
@@ -253,72 +271,96 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     tell();
   }
 
-  // Looked at every few seconds. The live account cut off for a while, the paper one opens in its place; the trader alone
-  // goes back, told when the live one answers again.
+  // Looked at every few seconds. The live account cut off for a while, the demo one opens in its place, and the Simulation
+  // in the place of that one; the trader alone goes back, told when either answers again.
   function watchLive(): void {
     if (swapping) return;
-    if (running?.mode === 'live') watchCut(running);
-    else if (standingIn() && !click && !wanted && !closing && windows.size === 0 && deps.now() - live.askedAt >= ASK_LIVE_MS) void askLiveBack();
+    if (running?.mode === 'live' || (running?.mode === 'paper' && standingIn())) watchCut(running);
+    if (standingIn() && !click && !wanted && !closing && windows.size === 0) {
+      for (const mode of serving === 'sim' ? (['live', 'paper'] as const) : (['live'] as const)) {
+        if (deps.now() - asked[mode].askedAt >= ASK_MS) void askBack(mode);
+      }
+    }
     tell();
   }
 
+  function nothingNext(): void {
+    next = {};
+    noSim = null;
+  }
+
   function watchCut(current: Running): void {
-    // The trader is at it, logging in or opening another account: nothing moves under them.
-    if (leftByTrader || windows.size > 0 || closing || click || (wanted && !wanted.standIn)) {
-      clock.reset();
-      paperAt = undefined;
-      return;
-    }
-    const due = clock.look(deps.now(), answers(current));
-    if (due === null) {
+    const first: InPlace = current.mode === 'live' ? 'paper' : 'sim';
+    // The trader is at it, logging in or opening another account, or has the live one to go back to: nothing moves under
+    // them.
+    if (leftByTrader || windows.size > 0 || closing || click || (wanted && !wanted.standIn) || asked.live.back) {
       if (wanted?.standIn) wanted = null;
-      paperAt = undefined;
-    } else if (wanted) paperAt = null;
-    else if (deps.now() < due) paperAt = due;
-    else {
-      paperAt = null;
-      openPaper();
+      clock.reset();
+      return nothingNext();
     }
+    const now = deps.now();
+    const due = clock.look(now, answers(current));
+    if (due === null) {
+      wanted = null;
+      nothingNext();
+    } else if (wanted?.standIn) {
+      if (now >= wanted.standIn.until) wanted.standIn.late();
+    } else if (now < due) next = opensAt(first, due);
+    else openInPlace(first);
   }
 
   const answers = (current: Running) => !loggedOut && current.connected();
 
-  function openPaper(): void {
+  // The demo account not opening, the Simulation does. Neither, the desk stays where it is: a demo account still opening
+  // is waited for again, or both are tried again after as long a cut.
+  function openInPlace(mode: InPlace): void {
     const failed = (cause: unknown) => {
-      deps.log(cause, 'Live account cut off, and the paper account does not open in its place');
+      if (wanted !== attempt) return;
+      wanted = null;
+      deps.log(cause, `Account cut off from IBKR, and the ${MODE_COPY[mode].account} does not open in its place`);
+      if (mode === 'paper') return openInPlace('sim');
+      noSim = messageOf(cause);
+      if (opening.has('paper')) return openInPlace('paper');
       clock.again(deps.now());
+      if (running) watchCut(running);
+      tell();
     };
-    wanted = {
-      mode: 'paper',
-      standIn: true,
+    const attempt: NonNullable<typeof wanted> = {
+      mode,
+      standIn: { until: deps.now() + IN_PLACE_WITHIN_MS, late: () => failed(new Error(`No answer in ${IN_PLACE_WITHIN_MS / 1000} s.`)) },
       take: (prepared) => {
-        const usable = deps.connected(prepared);
-        if (usable && running && !answers(running)) {
-          swapping = true;
-          void swap(prepared, true);
+        if (!deps.connected(prepared)) {
+          deps.discard(prepared);
+          if (prepared.mode === mode) failed(new Error(CUT_TOO));
           return;
         }
         wanted = null;
-        deps.discard(prepared);
-        if (!usable) failed(new Error(PAPER_CUT_TOO));
+        if (running && !answers(running) && !asked.live.back) {
+          swapping = true;
+          void swap(prepared, true);
+        } else deps.discard(prepared);
       },
     };
-    prepareOnce('paper').catch(failed);
+    wanted = attempt;
+    next = opensAt(mode, null);
+    tell();
+    const opened = mode === 'paper' ? prepareOnce(mode) : deps.checkSimulation().then(() => (wanted === attempt ? prepareOnce(mode) : undefined));
+    opened.catch(failed);
   }
 
-  // One question at a time: the gateway refuses a second connection with the same client id.
-  function askLiveBack(): Promise<boolean> {
-    if (live.asking) return live.asking;
-    const asked = live;
-    asked.askedAt = deps.now();
-    asked.asking = deps.liveAnswers().catch(() => false).then((back) => {
-      asked.asking = null;
-      asked.back = back;
-      // Nothing to tell when it was opened or left since: `live` is another one.
+  // One question at a time to each: the gateway refuses a second connection with the same client id.
+  function askBack(mode: IbkrAccount): Promise<boolean> {
+    const question = asked[mode];
+    if (question.asking) return question.asking;
+    question.askedAt = deps.now();
+    question.asking = deps.ibkrAnswers(mode).catch(() => false).then((back) => {
+      question.asking = null;
+      question.back = back;
+      // Nothing to tell when an account was opened since: `asked` holds other questions.
       tell();
       return back;
     });
-    return asked.asking;
+    return question.asking;
   }
 
   // stay: the account standing in for the live one is the trader's from here on, cut off or not; without it, picking it
@@ -329,6 +371,8 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
       click = null;
       wanted = null;
       failure = null;
+      nothingNext();
+      clock.reset();
       remember(mode);
       if (deps.closeSession) closeLive(deps.closeSession);
       tell();
@@ -343,7 +387,9 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
   }
 
   async function pick(mode: AccountChoice, last: () => boolean): Promise<SwitchResult> {
-    const standIn = standingIn() && running?.mode === mode;
+    // The demo account picked from the Simulation that took its place stands in for the live one again, unless that one
+    // is back to be picked instead.
+    const standIn = standingIn() && (running?.mode === mode || (running?.mode === 'sim' && mode === 'paper' && !asked.live.back));
     if (running?.mode === mode && !loggedOut) {
       // Back to the account in use: what opens for another one is closed on arrival.
       if (running.connected()) {
@@ -361,10 +407,10 @@ export function createAccountSession<P extends { mode: AccountChoice }>(deps: De
     }
     // The same when another account stands in for the live one, still cut off when asked once more; not while the trader
     // logs in, on this page or another, nor while it opens.
-    const mendsLive = () => mode === 'live' && standingIn() && !live.back && windows.size === 0 && !opening.has('live');
+    const mendsLive = () => mode === 'live' && standingIn() && !asked.live.back && windows.size === 0 && !opening.has('live');
     if (deps.closeSession && mendsLive()) {
       wanted = null;
-      await askLiveBack();
+      await askBack('live');
       if (!last()) return { error: SWITCHING };
       if (mendsLive()) {
         closeLive(deps.closeSession);
