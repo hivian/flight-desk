@@ -333,7 +333,12 @@ export const ObservationStart = z.object({ days: z.number().int().min(OBSERVATIO
 // observation: the window in force, null outside one.
 // dayRealized: the day's realized as the desk matches the trades (the day's purchases and sales with each other first),
 // in the base currency net of fees.
-export type Account = BrokerAccount & { tradesToday: number; observation: ObservationWindow | null; dayRealized?: number };
+export type Account = BrokerAccount & { tradesToday: number; observation: ObservationWindow | null; dayRealized?: number } & LiveOutage;
+
+// The live account cut off from IBKR. On it: when the paper account opens in its place, null once it is opening. On the
+// account standing in for it: whether IBKR answers on the live one again.
+const LiveOutageSchema = z.object({ paperAt: z.number().nullable().optional(), standIn: z.enum(['cut', 'back']).optional() });
+export type LiveOutage = z.infer<typeof LiveOutageSchema>;
 
 const Measure = z.number().nullable().transform((value) => value ?? Number.NaN);
 
@@ -412,6 +417,7 @@ export const AccountWire = z.object({
   tradesToday: z.number().int().nonnegative(),
   observation: z.object({ since: z.number(), until: z.number() }).nullable(),
   dayRealized: z.number().optional(),
+  ...LiveOutageSchema.shape,
 });
 
 export type Limits = Record<LimitKind, number>;
@@ -955,8 +961,9 @@ export type JournalRead = { seen: number; unread: number };
 // lab's turns.
 export type McpStatus = { state: 'off' | 'listening' | 'error'; error: string | null; lastCallAt: number | null };
 export type HermesRoute = { enabled: boolean; url: string | null; secretSet: boolean };
-// Switching the account the desk trades: the live one asks for an explicit yes.
-export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional() });
+// Switching the account the desk trades: the live one asks for an explicit yes. stay: the account standing in for the live
+// one cut off is kept for good.
+export const AccountSwitch = z.object({ mode: z.enum(ACCOUNT_CHOICES), confirmLive: z.boolean().optional(), stay: z.boolean().optional() });
 // One opening of the live account's login window, named by its page.
 export const LoginWindow = z.object({ window: z.string().regex(/^[\w.-]{1,64}$/) });
 // What the live gateway's window waits for: the username and password (login), or the second factor (code), a code to type

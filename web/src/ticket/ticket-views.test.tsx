@@ -23,6 +23,7 @@ const submission = (): OrderSubmission & { send: ReturnType<typeof vi.fn> } =>
 describe('ticket views', () => {
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -184,6 +185,32 @@ describe('ticket views', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Buy 20 AIR/ }));
     expect(sent.send).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: "Order confirmation", hidden: true }).hasAttribute('open')).toBe(true);
+  });
+
+  it('asks for the summary before an exit too while the paper account stands in for the live one, and says the real position does not change', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const NOTE = 'Paper account: your real position does not change.';
+    for (const standIn of ['cut', 'back'] as const) {
+      const { submission: sent } = simple({ account: { ...account(30), standIn } });
+      fireEvent.click(screen.getByRole('button', { name: /^Sell 30 AIR/ }));
+      expect(sent.send).not.toHaveBeenCalled();
+      const recap = screen.getByRole('dialog', { name: 'Order confirmation', hidden: true });
+      expect(recap.hasAttribute('open')).toBe(true);
+      expect(within(recap).getByText(NOTE)).toBeTruthy();
+      expect(recap.textContent).toContain('Single order, good till cancelled. Closes 30 of your 30 shares.');
+      await act(async () => void (await vi.advanceTimersByTimeAsync(700)));
+      fireEvent.click(within(recap).getByRole('button', { name: 'Confirm and send', hidden: true }));
+      await waitFor(() => expect(sent.send).toHaveBeenCalledTimes(1));
+      cleanup();
+    }
+    // On the account the trader picked, an exit leaves at the click, and an entry's summary says nothing of it.
+    const { submission: sent } = simple({});
+    fireEvent.click(screen.getByRole('button', { name: /^Sell 30 AIR/ }));
+    expect(sent.send).toHaveBeenCalledTimes(1);
+    cleanup();
+    simple({ account: account(0), side: 'LONG', orderType: 'LMT', price: 150, presetQty: { qty: 10, at: 1 } });
+    fireEvent.click(screen.getByRole('button', { name: /^Buy 10 AIR/ }));
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 
   it('starts a stop limit’s limit half a percent past its stop, takes the one typed, and an Escape puts a price back', async () => {

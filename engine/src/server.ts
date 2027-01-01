@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyRequest } from 'fastify';
-import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, LoginWindow, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice, type LoginState } from '../../shared/schemas.ts';
+import { AccountSwitch, DataKeysChange, DeskAccountChange, DeviceInput, HermesKeysChange, IbkrLoginChange, LoginRequest, LoginWindow, MailSettingsChange, SetupRequest, StreamShown, WebhookChange, type ApiErrorBody, type SessionState, accountChoice, type AccountChoice, type LiveOutage, type LoginState } from '../../shared/schemas.ts';
 import { API } from '../../shared/api.ts';
 import type { LoginResult, LogoutResult, SwitchResult, SwitchState } from './account-session.ts';
 import { registerAccountHistoryRoutes } from './account-history/account-history-routes.ts';
@@ -74,7 +74,7 @@ type ShellOptions = {
   // Switches the account the desk trades, answers the live one's login window, or closes its IBKR session; absent in the
   // tests.
   accountSwitch?: {
-    switchTo: (mode: AccountChoice) => Promise<SwitchResult>;
+    switchTo: (mode: AccountChoice, stay?: boolean) => Promise<SwitchResult>;
     askLive: (window: string) => Promise<LoginResult>;
     giveUpLive: (window: string) => void;
     // What the live gateway's window waits for, read in its log at each call.
@@ -82,6 +82,8 @@ type ShellOptions = {
     logout: () => Promise<LogoutResult>;
     state: () => SwitchState;
   };
+  // The live account cut off from IBKR, told to the pages with the account; absent in the tests.
+  liveOutage?: { state: () => LiveOutage; watch: (watcher: () => void) => () => void };
   // Alpaca's headlines for the news tab; absent without Alpaca keys and in the tests.
   news?: NewsFeed | null;
   // Companies' logos for the lists, kept on disk; absent in the tests, the lists then show initials.
@@ -344,7 +346,7 @@ function shell({ logger = true, allowedHosts, auth, dataSources = null, mail = n
     const body = AccountSwitch.safeParse(request.body);
     if (!body.success || !accountSwitch) return reply.code(400).send({ error: INVALID_REQUEST });
     if (body.data.mode === 'live' && body.data.confirmLive !== true) return reply.code(400).send({ error: 'The live account needs an explicit confirmation.' });
-    const result = await accountSwitch.switchTo(body.data.mode);
+    const result = await accountSwitch.switchTo(body.data.mode, body.data.stay);
     return 'error' in result ? reply.code(409).send(result) : reply.code(202).send(result);
   });
   // Asked by the page before it types anything in the login window: a log out of reach is a step not known, never the last one.
@@ -409,7 +411,7 @@ export function buildAccountlessServer({ prefs, now, ...options }: ShellOptions 
 }
 
 // The desk's API and its page, on the account open: the shell, then each part's routes.
-export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, webhook, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
+export function buildServer({ maxOrderValue = null, fundamentals = null, company = null, fearGreed = null, pushes = null, voice = null, deskVoice = null, allowedHosts, auth, dataSources, mail, webhook, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, liveOutage, news = null, logos, logger, webRoot, ...desk }: ServerOptions) {
   const app = shell({ allowedHosts, auth, dataSources, mail, webhook, devices, stack, checkAnthropic, gatewayScreen, accountSwitch, news, logos, logger, webRoot }, () => accountChoice(desk.gateway.account()));
   const quotes = createQuoteFeed(desk.gateway);
   const interest = createQuoteInterest(desk.gateway, {
@@ -425,7 +427,9 @@ export function buildServer({ maxOrderValue = null, fundamentals = null, company
   const accountChanged = () => {
     for (const watcher of accountWatchers) watcher();
   };
+  const unwatchOutage = liveOutage?.watch(accountChanged);
   app.addHook('onClose', async () => {
+    unwatchOutage?.();
     interest.close();
     quotes.close();
     await desk.close();
@@ -440,7 +444,7 @@ export function buildServer({ maxOrderValue = null, fundamentals = null, company
   registerFortuneoRoutes(app, desk);
   registerPrefRoutes(app, desk);
   registerTradeRoutes(app, desk);
-  const accountFeed = registerTradingRoutes(app, { ...desk, quotes, maxOrderValue, accountWatchers, accountChanged });
+  const accountFeed = registerTradingRoutes(app, { ...desk, quotes, maxOrderValue, accountWatchers, accountChanged, liveOutage: liveOutage?.state });
   const journalReadFeed = registerCoachingRoutes(app, desk);
   registerHermesRoutes(app, desk);
   registerAccountHistoryRoutes(app, desk.accountHistory);

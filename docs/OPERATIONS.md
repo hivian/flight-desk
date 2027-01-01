@@ -121,6 +121,7 @@ The desk writes there itself, Hermes stopped or not: your alerts, his analyses i
 2. Optionally set a cap per order in `.env` with `DESK_MAX_ORDER_VALUE=<largest order, in the account currency>`.
 3. Pick the live account, at the setup or later in the account menu (top right). If the gateway is not connected, the IB Gateway window opens, with your IBKR username and password asked under it, then your security code. If IBKR Mobile asks you to approve the login instead, approve it there. A red line then marks the top of the screen.
 4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45 CET), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
+5. When the live account stays cut off from IBKR for five minutes, the desk opens the paper account in its place, and an amber line says so on every view. Your real positions and orders stay at IBKR. The desk never goes back by itself: once the line says the live account is back, click **Back to live**, or **Stay on paper** to keep the paper account and log the live gateway out. During the daily IBKR reset, the five minutes start at its end.
 
 ## IB Gateway
 
@@ -129,7 +130,7 @@ The engine talks to IB Gateway through the TWS API. Two gateways run in Docker, 
 - `ib-gateway` is the paper account, on `127.0.0.1:4002`, with automatic login.
 - `ib-gateway-live` is the live account, on `127.0.0.1:4001`, with no stored credentials. You log in by hand from the account menu. The IB Gateway window appears in the desk, you type your IBKR credentials, then your security code, or approve the login on IBKR Mobile. After a restart of this gateway you log in again.
 
-Switching the desk from the live account to paper also logs the live gateway out. IBKR serves market data to one session per login, and paper would get nothing otherwise. The live gateway is logged out by restarting its container, never by IBC's STOP: cut from IBKR's servers, as every morning during their maintenance, a gateway told to stop hangs on "Shutdown progress".
+Switching the desk from the live account to paper yourself also logs the live gateway out; the desk's own switch after a cut leaves it logged in. IBKR serves market data to one session per login, and paper would get nothing otherwise. The live gateway is logged out by restarting its container, never by IBC's STOP: cut from IBKR's servers, as every morning during their maintenance, a gateway told to stop hangs on "Shutdown progress".
 
 Both gateways restart daily, paper at 08:00 and live at 09:00 on their clock (`TZ`), after the IBKR European server reset (06:25 to 07:45 CET). The restart needs a live connection to IBKR. If it starts while the live gateway is still re-authenticating, it hangs on "Shutdown API". A gateway closed while it has lost IBKR's servers, as when you pick the live account again after a cut, hangs the same way. The engine reads the container log every minute, restarts the container after five minutes stuck, and sends "Live gateway restarted" through the alerts route. You then log in again from the account menu. If you pick the live account while the gateway is already at its login window, the desk opens the window without restarting the gateway. The window reconnects on its own if the gateway restarts while it is open.
 

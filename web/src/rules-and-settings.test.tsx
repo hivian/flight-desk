@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../shared/api.ts';
 import type { LimitConfig, ObservationReport } from '../../shared/schemas.ts';
-import { AccountSwitcher, reconnect } from './shell/AccountSwitcher.tsx';
+import { AccountSwitcher, pickAccount } from './shell/AccountSwitcher.tsx';
 import { LimitsView } from './limits/LimitsView.tsx';
 import { ProcessRules } from './limits/ProcessRules.tsx';
 import { JournalTagsEditor } from './limits/JournalTagsEditor.tsx';
@@ -295,7 +295,7 @@ describe('rules and settings', () => {
       return json({ error: 'IBKR unreachable.' }, 409);
     });
     render(<AccountSwitcher mode="paper" connected={false} />);
-    reconnect();
+    pickAccount('paper');
     await waitFor(() => expect(bodies).toEqual([{ mode: 'paper', confirmLive: false }]));
   });
 });

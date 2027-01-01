@@ -5,6 +5,7 @@ import { CompanyMenu } from './CompanyMenu.tsx';
 import { ContextMenu } from './ContextMenu.tsx';
 import { AccountStrip } from '../shell/AccountStrip.tsx';
 import { AccountSwitcher } from '../shell/AccountSwitcher.tsx';
+import { StandInCaution } from '../shell/Caution.tsx';
 import { accountChoice } from '../../../shared/schemas.ts';
 import { Clocks } from './Clocks.tsx';
 import { SearchIcon, toolClass, WarningIcon } from '../ui.tsx';
@@ -68,7 +69,17 @@ type Props = {
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], dialog') !== null;
 
+// Held in place on a phone, of one flat colour: iOS 26 blurs the top of an installed page that has no such bar.
 export function TopBar(props: Props) {
+  return (
+    <header className="panel-metal relative col-span-full max-desk:sticky max-desk:top-0 max-desk:bg-none border-b border-rule bg-panel">
+      <Row {...props} />
+      <StandInCaution account={props.account} />
+    </header>
+  );
+}
+
+function Row(props: Props) {
   const { view, front, instrument, locked } = props;
   const sectorLine = props.company ? [props.company.sector, props.company.industry, props.company.country].filter(Boolean).join(' · ') : '';
   const [typedPeriod, setTypedPeriod] = useState<string | null>(null);
@@ -94,8 +105,7 @@ export function TopBar(props: Props) {
   const phoneChart = chartView && front === null;
 
   return (
-    // Held in place on a phone, of one flat colour: iOS 26 blurs the top of an installed page that has no such bar.
-    <header className="panel-metal relative col-span-full max-desk:sticky max-desk:top-0 max-desk:bg-none flex flex-wrap items-center gap-x-1 gap-y-1 border-b border-rule bg-panel px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
+    <div className="flex flex-wrap items-center gap-x-1 gap-y-1 px-3 py-1.5 max-desk:pt-[max(6px,env(safe-area-inset-top,0px))] desk:flex-nowrap">
       {/* The mark always, but over a phone's chart, where the report takes its room; its name once the bar has room for it. */}
       <span className={`mr-1 flex items-center gap-2 ${phoneChart ? 'max-desk:hidden' : ''}`} title="Flight Desk">
         <Logo size={26} />
@@ -163,7 +173,7 @@ export function TopBar(props: Props) {
       {/* Always on screen, whatever the view or the width: the account's lamp, the eye and the settings, with the
           other views its foot has no room for on a phone. */}
       <div className="ml-3 flex shrink-0 items-center gap-3 max-desk:order-2 max-desk:ml-auto max-desk:gap-0">
-        {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} feed={props.account.feed} />}
+        {props.account && <AccountSwitcher mode={accountChoice(props.account)} connected={props.account.connected} feed={props.account.feed} standIn={props.account.standIn !== undefined} />}
         <IncognitoToggle />
         <button
           type="button"
@@ -183,6 +193,6 @@ export function TopBar(props: Props) {
 
       {props.caution}
       <PeriodPrompt typed={typedPeriod} onChange={props.onPeriod} onClose={() => setTypedPeriod(null)} />
-    </header>
+    </div>
   );
 }

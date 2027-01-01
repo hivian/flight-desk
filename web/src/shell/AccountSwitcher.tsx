@@ -45,9 +45,11 @@ function keepUnderWay(id: string | null): void {
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, POLL_MS));
 
-// The account in use opened again from elsewhere on the page (the caution of a cut link), as its menu item does.
-const RECONNECT = 'desk:reconnect';
-export const reconnect = () => window.dispatchEvent(new Event(RECONNECT));
+// An account picked from elsewhere on the page (the cautions of a cut link), as its menu item does. stay: the one standing
+// in for the live account, kept for good.
+type Pick = { mode: AccountChoice; stay?: true };
+const PICK = 'desk:pick-account';
+export const pickAccount = (mode: AccountChoice, stay?: true) => window.dispatchEvent(new CustomEvent<Pick>(PICK, { detail: { mode, ...(stay && { stay }) } }));
 
 // switching: the request under way; waiting: the engine opening the account, which may take minutes (IBKR cut from its
 // servers), another account pickable meanwhile.
@@ -61,8 +63,9 @@ function feedTitle(feed: MarketFeed): string {
 
 // The account the desk trades, picked as on TradingView's broker panel: IBKR's paper or live one, or the Simulation, in
 // one click; the live one opens its login window when IBKR has not let the trader in yet. The Simulation runs on the
-// real US prices of Alpaca: without its keys, its entry leads to them.
-export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice; connected: boolean; feed?: MarketFeed | undefined }) {
+// real US prices of Alpaca: without its keys, its entry leads to them. standIn: it is open in the place of the live one
+// cut off.
+export function AccountSwitcher({ mode, connected, feed, standIn = false }: { mode: AccountChoice; connected: boolean; feed?: MarketFeed | undefined; standIn?: boolean }) {
   const phone = usePhone();
   const [state, setState] = useState<SwitchState>({ kind: 'idle' });
   const alpacaKeys = useDataSources()?.news.configured ?? false;
@@ -70,12 +73,13 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
   const [loggingIn, setLoggingIn] = useState(() => liveLoginUnderWay() !== null);
   const fail = (failure: unknown) => setState({ kind: 'failed', message: errorText(failure) });
 
-  const switchTo = (next: AccountChoice) => {
+  const switchTo = (next: AccountChoice, stay?: true) => {
     setState({ kind: 'switching' });
-    postJson(API.accountSwitch, { mode: next, confirmLive: next === 'live' }).then(
+    postJson(API.accountSwitch, { mode: next, confirmLive: next === 'live', stay }).then(
       () => {
         setLoggingIn(false);
-        setState({ kind: 'waiting', to: next });
+        // The account standing in kept: it is open already, and what the trader typed on it stays.
+        setState(stay ? { kind: 'idle' } : { kind: 'waiting', to: next });
       },
       (failure: unknown) => {
         if (failure instanceof ApiError && failure.body.needsLogin) {
@@ -91,11 +95,14 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
   const live = mode === 'live';
   const changing = state.kind === 'switching' || state.kind === 'waiting';
   useEffect(() => {
-    if (changing || connected) return;
-    const again = () => switchTo(mode);
-    window.addEventListener(RECONNECT, again);
-    return () => window.removeEventListener(RECONNECT, again);
-  }, [changing, connected, mode]);
+    if (changing) return;
+    const picked = (event: Event) => {
+      const { mode: next, stay } = (event as CustomEvent<Pick>).detail;
+      switchTo(next, stay);
+    };
+    window.addEventListener(PICK, picked);
+    return () => window.removeEventListener(PICK, picked);
+  }, [changing]);
   // The IBKR session of the account in use closes; the desk stays without broker until an account is picked again.
   const logout = () => {
     setState({ kind: 'switching' });
@@ -130,9 +137,9 @@ export function AccountSwitcher({ mode, connected, feed }: { mode: AccountChoice
         label="Switch account"
         button={
           // The account as an annunciator: green for the paper one, red for the one that trades real money, amber while
-          // it changes or has no IBKR session.
+          // it changes, has no IBKR session or stands in for the live one.
           <Annunciator
-            lamp={changing || !connected || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
+            lamp={changing || !connected || standIn || (feed && feed.state !== 'live') ? 'amber' : live ? 'red' : 'green'}
             title={!connected ? t('{account}: no IBKR session. Reconnect it from this menu.', { account: MODE_COPY[mode].account }) : feed ? feedTitle(feed) : undefined}
           >
             {changing ? 'Switching…' : connected ? MODE_COPY[mode][phone ? 'lamp' : 'account'] : 'Disconnected'}

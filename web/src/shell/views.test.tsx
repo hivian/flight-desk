@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { Account, Company, Quote, TradeSummary, WorkingOrder } from '../../../shared/schemas.ts';
 import { SESSION_LOST } from '../api.ts';
-import { Caution } from './Caution.tsx';
+import { Caution, StandInCaution } from './Caution.tsx';
 import { LoginGate } from './LoginGate.tsx';
 import { CompanyMenu } from '../topbar/CompanyMenu.tsx';
 import { TradesView } from '../trades/TradesView.tsx';
@@ -68,6 +68,26 @@ describe('views', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     rerender(<Caution link={null} notice={{ at: 2, message: 'IBKR cancelled the target.' }} />);
     expect(screen.getByRole('alert').textContent).toMatch(/cancelled the target/);
+  });
+
+  it('says for as long as it lasts that the paper account stands in for the live one, with no way to hide it', () => {
+    const on = (patch: Partial<Account>) => ({ mode: 'paper', simulated: false, connected: true, ...patch }) as Account;
+    const read = () => [screen.getByRole('alert').textContent, ...screen.getAllByRole('button').map((each) => each.textContent)];
+    const { rerender } = render(<StandInCaution account={on({ standIn: 'cut' })} />);
+    expect(read()).toEqual([
+      'Live account disconnectedYou are on the paper account. Your real positions and orders are at IBKR, not shown here.Reconnect the live accountStay on paper',
+      'Reconnect the live account', 'Stay on paper',
+    ]);
+    expect(screen.getByRole('alert').dataset.lamp).toBe('amber');
+    rerender(<StandInCaution account={on({ standIn: 'back' })} />);
+    expect(read()).toEqual(['Live account is backYou are still on the paper account.Back to liveStay on paper', 'Back to live', 'Stay on paper']);
+    // The paper account not opening either at the start, the Simulation stands in.
+    rerender(<StandInCaution account={on({ simulated: true, standIn: 'cut' })} />);
+    expect(read()[0]).toMatch(/You are on the simulation\..*Stay on the simulation$/);
+    rerender(<StandInCaution account={on({})} />);
+    expect(screen.queryByRole('alert')).toBeNull();
+    rerender(<StandInCaution account={null} />);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('says the next report in the bar and opens its details: date, EPS expected, the last reports with their surprise, the next ex-dividend', () => {
