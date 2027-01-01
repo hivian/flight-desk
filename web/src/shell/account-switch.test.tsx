@@ -2,14 +2,16 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
-import { AccountSwitcher } from './AccountSwitcher.tsx';
+import type { Account } from '../../../shared/schemas.ts';
+import { AccountSwitcher, pickAccount } from './AccountSwitcher.tsx';
+import { StandInCaution } from './Caution.tsx';
 
 // The window of IB Gateway has its own tests: here, only that it comes up beside its way out.
 vi.mock('./GatewayScreen.tsx', () => ({ GatewayScreen: ({ aside }: { aside: React.ReactNode }) => <div data-testid="gateway">{aside}</div> }));
 
 // An answer read at once: a real Response reads its body outside the fake clock.
 const json = (body: unknown, status = 200) => ({ ok: status < 400, status, url: '', json: async () => body }) as unknown as Response;
-type Posted = { url: string; window?: string; body: { mode?: string; confirmLive?: boolean } };
+type Posted = { url: string; window?: string; body: { mode?: string; confirmLive?: boolean; stay?: boolean } };
 // A login window's address, its id apart.
 const parted = (url: string) => (url.startsWith(`${API.liveLogin}/`) ? { url: API.liveLogin, window: url.slice(API.liveLogin.length + 1) } : { url });
 // The engine: what it answers to each switch asked and to the login window (its closing told by a DELETE, `gone`), and the
@@ -90,6 +92,41 @@ describe('opening another account', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close the message' }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(badge()).toBe('Paper account');
+  });
+
+  it('goes back to the live account from the banner, its lamp amber meanwhile, and keeps the paper one without loading the page again', async () => {
+    const posts = engine(({ body }) => json({ switching: body.mode }), () => ({ mode: 'paper', switching: null }));
+    const standIn = { mode: 'paper', simulated: false, connected: true, standIn: 'back' } as Account;
+    render(<><AccountSwitcher mode="paper" connected standIn /><StandInCaution account={standIn} /></>);
+    await settle();
+    expect(screen.getByRole('button', { name: /Switch account/ }).querySelector('[data-lamp]')?.getAttribute('data-lamp')).toBe('amber');
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
+    await settle(5000);
+    expect([posts[0]!.body, badge(), reload.mock.calls.length]).toEqual([{ mode: 'paper', confirmLive: false, stay: true }, 'Paper account', 0]);
+    fireEvent.click(screen.getByRole('button', { name: 'Back to live' }));
+    await settle();
+    expect([modes(posts).at(-1), badge()]).toEqual([['live', true], 'Switching…']);
+    // The one under way is not asked twice.
+    fireEvent.click(screen.getByRole('button', { name: 'Back to live' }));
+    await settle();
+    expect(posts).toHaveLength(2);
+    await settle(1000);
+    expect(reload).toHaveBeenCalledTimes(1);
+    cleanup();
+    // Cut off too: kept all the same, at once.
+    render(<><AccountSwitcher mode="paper" connected={false} standIn /><StandInCaution account={{ ...standIn, connected: false }} /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Stay on paper' }));
+    await settle(5000);
+    expect([posts.at(-1)!.body.stay, badge(), reload.mock.calls.length]).toEqual([true, 'Disconnected', 1]);
+    // Reconnected from its own caution, it is opened anew, nothing said of staying.
+    pickAccount('paper');
+    await settle();
+    expect([posts.at(-1)!.body, badge()]).toEqual([{ mode: 'paper', confirmLive: false }, 'Switching…']);
+    await settle(1000);
+    expect(reload).toHaveBeenCalledTimes(2);
+    cleanup();
+    render(<AccountSwitcher mode="paper" connected />);
+    expect(screen.getByRole('button', { name: /Switch account/ }).querySelector('[data-lamp]')?.getAttribute('data-lamp')).not.toBe('amber');
   });
 
   const GONE = `gone ${API.liveLogin}`;

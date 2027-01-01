@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, dayLockMessage, LEVEL_COPY, marketRefusalMessage, MODE_COPY, offTickMessage, planIssueMessage } from '../../../shared/copy.ts';
 import { formatMoney, formatQuote } from '../../../shared/format.ts';
 import { sideOf } from '../../../shared/orders.ts';
-import { AnyOrderRequest, LimitChange, lotMessage, ObservationStart, OrderChange, OrderMerge, type ApiErrorBody, type OrderPlaced, type Side, type PlanLevel } from '../../../shared/schemas.ts';
+import { AnyOrderRequest, LimitChange, lotMessage, ObservationStart, OrderChange, OrderMerge, type ApiErrorBody, type LiveOutage, type OrderPlaced, type Side, type PlanLevel } from '../../../shared/schemas.ts';
 import { API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { QuoteFeed } from '../broker/quote-feed.ts';
 import type { Desk } from '../desk.ts';
@@ -155,12 +155,13 @@ type TradingRouteDeps = Pick<Desk, 'gateway' | 'store' | 'executions' | 'now' | 
   // pushing its own.
   accountWatchers: Set<() => void>;
   accountChanged: () => void;
+  liveOutage?: (() => LiveOutage) | undefined;
 };
 
 // The account and its limits, the orders sent, changed or cancelled, and the month of observation;
 // returns the account's feed for the page's live stream.
 export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDeps): LiveFeed {
-  const { gateway, store, executions, now, observation, observationState, limits, account, dayPnl, quotes, maxOrderValue, accountWatchers, accountChanged } = deps;
+  const { gateway, store, executions, now, observation, observationState, limits, account, dayPnl, quotes, maxOrderValue, accountWatchers, accountChanged, liveOutage } = deps;
   const trading = { gateway, store, now, observing: observation.active, dayPnl };
 
   app.get(API.limits, async () => limits.current());
@@ -231,7 +232,7 @@ export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDe
   });
 
   return (send) => {
-    const push = () => send(STREAM_EVENT.account, account());
+    const push = () => send(STREAM_EVENT.account, { ...account(), ...liveOutage?.() });
     push();
     accountWatchers.add(push);
     const stopBroker = gateway.onAccount(push);

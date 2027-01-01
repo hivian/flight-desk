@@ -15,10 +15,12 @@ export const HUNG_WHEN_PICKED_MS = 30_000;
 // IBKR's daily reset of its European servers, in minutes of their clock (CET, whatever the desk's zone): a gateway
 // restarted then cannot log in and hangs again. The watchdog waits for its end.
 const IBKR_RESET = { from: 6 * 60 + 25, to: 7 * 60 + 45, zone: 'Europe/Paris' };
-const duringIbkrReset = (at: number) => {
+// When the reset under way at `at` ends; null outside it.
+export function ibkrResetEnd(at: number): number | null {
   const { hour, minute } = zonedParts(at, IBKR_RESET.zone);
-  return hour * 60 + minute >= IBKR_RESET.from && hour * 60 + minute < IBKR_RESET.to;
-};
+  const clock = hour * 60 + minute;
+  return clock >= IBKR_RESET.from && clock < IBKR_RESET.to ? at - (at % MINUTE_MS) + (IBKR_RESET.to - clock) * MINUTE_MS : null;
+}
 // The hour of log the watchdog reads: a stuck restart is seen within it, a restart of the day before is not.
 export const LOG_SPAN = '1h';
 const STAMP = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}):(\d{2}):\d{3} IBC: /;
@@ -148,7 +150,7 @@ export function createGatewayWatchdog({ container, docker, now, onRestart }: Dep
   let handled: number | null = null;
   return async () => {
     const since = stuckRestart(await docker('logs', '--since', LOG_SPAN, container), now());
-    if (since === null || since === handled || duringIbkrReset(now())) return false;
+    if (since === null || since === handled || ibkrResetEnd(now()) !== null) return false;
     handled = since;
     await docker('restart', container);
     await onRestart(since);

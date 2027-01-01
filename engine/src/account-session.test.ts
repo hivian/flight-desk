@@ -6,8 +6,11 @@ type Prepared = { mode: AccountChoice; id: number };
 
 // A session over scripted accounts: `refuse` lists the modes prepare fails on, `failStart` those that fail to start,
 // `held` those whose connection waits until its gate opens (IBKR cut from its servers), `lost` the connections gone since
-// they opened; `closes`: how long the live gateway takes to close its session.
-function sessionOver({ refuse = new Map<AccountChoice, Error>(), failStart = new Set<number>(), cutOff = new Set<AccountChoice>(), held = new Map<AccountChoice, Promise<void>>(), lost = new Set<number>(), closes = async (_signal?: AbortSignal) => undefined as void } = {}) {
+// they opened; `closes`: how long the live gateway takes to close its session; `serving`: the modes whose server answers
+// while their start still waits for its gate; `world`: the time, whether the live gateway answers when it is asked, once
+// `asking` lets it, and how many times it was.
+type World = { now: number; liveAnswers: boolean; asking?: Promise<void>; asked?: number };
+function sessionOver({ world = { now: 0, liveAnswers: false } as World, serving = new Map<AccountChoice, Promise<void>>(), refuse = new Map<AccountChoice, Error>(), failStart = new Set<number>(), cutOff = new Set<AccountChoice>(), held = new Map<AccountChoice, Promise<void>>(), lost = new Set<number>(), closes = async (_signal?: AbortSignal) => undefined as void } = {}) {
   let next = 0;
   const events: string[] = [];
   const session = createAccountSession<Prepared>({
@@ -21,6 +24,7 @@ function sessionOver({ refuse = new Map<AccountChoice, Error>(), failStart = new
     start: async ({ mode, id }): Promise<Running> => {
       if (failStart.has(id)) throw new Error(`start ${id}`);
       events.push(`start ${mode} ${id}`);
+      await serving.get(mode);
       return { mode, stop: async () => void events.push(`stop ${id}`), dropBroker: () => void events.push(`drop ${id}`), connected: () => !cutOff.has(mode) };
     },
     idle: async (): Promise<Running> => {
@@ -33,6 +37,12 @@ function sessionOver({ refuse = new Map<AccountChoice, Error>(), failStart = new
       events.push(`close ${mode}`);
       await closes(signal);
     },
+    liveAnswers: async () => {
+      world.asked = (world.asked ?? 0) + 1;
+      await world.asking;
+      return world.liveAnswers;
+    },
+    now: () => world.now,
     remember: (mode) => void events.push(`remember ${mode}`),
     swapDelayMs: 0,
     answerWithinMs: ANSWER_MS,
@@ -137,6 +147,8 @@ describe('account session', () => {
       discard: () => undefined,
       connected: () => true,
       closeSession: null,
+      liveAnswers: async () => false,
+      now: () => 0,
       remember: () => undefined,
       swapDelayMs: 0,
       answerWithinMs: ANSWER_MS,
@@ -269,6 +281,8 @@ describe('account session', () => {
       closeSession: async () => {
         throw new Error('IB Gateway does not answer');
       },
+      liveAnswers: async () => false,
+      now: () => 0,
       remember: () => undefined,
       swapDelayMs: 0,
       answerWithinMs: ANSWER_MS,
@@ -608,5 +622,495 @@ describe('the live account’s login window', () => {
     await session.open('paper');
     await session.switchTo('sim');
     expect(await session.askLive(PAGE)).toEqual({ error: 'Account switch already under way.' });
+  });
+});
+
+// IBKR cut on the live account: the paper one opens in its place, and the trader alone goes back.
+describe('the live account cut off from IBKR', () => {
+  const MINUTE = 60_000;
+  const LOOK_MS = 5_000;
+  const PAGE = 'page';
+  // The desk on its live account, looked at as the engine does, every five seconds of its clock.
+  async function onLive(options: Parameters<typeof sessionOver>[0] = {}) {
+    // Away from IBKR's daily reset.
+    const world: World = { now: Date.parse('2027-01-05T13:00:00Z'), liveAnswers: false };
+    const cutOff = new Set<AccountChoice>();
+    const { session, events } = sessionOver({ world, ...options, cutOff });
+    await session.open('live');
+    const pass = async (ms: number) => {
+      for (const end = world.now + ms; world.now < end; ) {
+        world.now += LOOK_MS;
+        session.watchLive();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      await settle();
+    };
+    await pass(LOOK_MS);
+    events.length = 0;
+    return { session, events, world, cutOff, pass };
+  }
+  // Cut for the five minutes, and the paper account opened in its place.
+  async function onPaper(options: Parameters<typeof sessionOver>[0] = {}) {
+    const desk = await onLive(options);
+    desk.cutOff.add('live');
+    await desk.pass(6 * MINUTE);
+    expect(desk.session.mode()).toBe('paper');
+    return desk;
+  }
+
+  it('opens the paper account after five minutes, the time told before, its session and the live choice kept', async () => {
+    const { session, events, world, cutOff, pass } = await onLive();
+    expect(session.outage()).toEqual({});
+    cutOff.add('live');
+    await pass(LOOK_MS);
+    const cutAt = world.now;
+    expect(session.outage()).toEqual({ paperAt: cutAt + 5 * MINUTE });
+    await pass(5 * MINUTE - LOOK_MS);
+    expect(session.mode()).toBe('live');
+    expect(events).toEqual([]);
+    await pass(2 * LOOK_MS);
+    expect(session.mode()).toBe('paper');
+    // Neither « close live », the trader would have to log in again, nor « remember paper ».
+    expect(events).toEqual(['stop 1', 'start paper 2']);
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+  });
+
+  it('stays on the live account through a cut of a minute', async () => {
+    const { session, events, cutOff, pass } = await onLive();
+    cutOff.add('live');
+    await pass(MINUTE);
+    cutOff.delete('live');
+    await pass(10 * MINUTE);
+    expect(session.mode()).toBe('live');
+    expect(session.outage()).toEqual({});
+    expect(events).toEqual([]);
+  });
+
+  it('says when the live account answers again, and goes back on the trader’s pick alone', async () => {
+    const { session, events, world, cutOff, pass } = await onPaper();
+    world.liveAnswers = true;
+    cutOff.delete('live');
+    await pass(2 * MINUTE);
+    expect(session.outage()).toEqual({ standIn: 'back' });
+    await pass(10 * MINUTE);
+    expect(session.mode()).toBe('paper');
+    world.liveAnswers = false;
+    await pass(2 * MINUTE);
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+    world.liveAnswers = true;
+    await pass(2 * MINUTE);
+    events.length = 0;
+    expect(await session.switchTo('live')).toEqual({ switching: 'live' });
+    await settle();
+    expect(session.mode()).toBe('live');
+    expect(session.outage()).toEqual({});
+    // Its session was there: nothing closed it.
+    expect(events).toEqual(['stop 2', 'start live 3', 'remember live']);
+  });
+
+  it('closes the session of a live account still cut off when it is picked again, as from the live account itself', async () => {
+    const refuse = new Map<AccountChoice, Error>();
+    const { session, events } = await onPaper({ refuse });
+    refuse.set('live', new NeedsLogin('not connected'));
+    events.length = 0;
+    expect(await session.switchTo('live')).toEqual({ error: 'not connected', needsLogin: true });
+    expect(events).toEqual(['close live']);
+    expect(session.mode()).toBe('paper');
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+    // Let in by IBKR, the window opens it as ever.
+    refuse.clear();
+    expect(await session.askLive(PAGE)).toEqual({ ready: true });
+    expect(await session.switchTo('live')).toEqual({ switching: 'live' });
+    await settle();
+    expect(session.mode()).toBe('live');
+  });
+
+  it('never closes the session of a live account opening behind a login window, picked from another page', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const opening = gate();
+    const { session, events } = await onPaper({ held });
+    events.length = 0;
+    held.set('live', opening.closed);
+    expect(await session.askLive(PAGE)).toEqual({ ready: false });
+    const picked = session.switchTo('live');
+    opening.open();
+    await picked;
+    await settle();
+    expect(session.mode()).toBe('live');
+    expect(events).toEqual(['stop 2', 'start live 3', 'remember live']);
+  });
+
+  it('follows the account picked last while the live session closes', async () => {
+    const closed = gate();
+    const { session } = await onPaper({ closes: () => closed.closed });
+    const live = session.switchTo('live');
+    await settle();
+    void session.switchTo('sim');
+    await settle();
+    closed.open();
+    expect(await live).toEqual({ error: 'Account switch already under way.' });
+    await settle();
+    expect(session.mode()).toBe('sim');
+  });
+
+  it('keeps the paper account for good once the trader picks it, the live session closed', async () => {
+    const { session, events, pass } = await onPaper();
+    events.length = 0;
+    expect(await session.switchTo('paper', true)).toEqual({ switching: 'paper' });
+    await settle();
+    expect(events).toEqual(['remember paper', 'close live']);
+    expect(session.outage()).toEqual({});
+    await pass(10 * MINUTE);
+    expect(session.mode()).toBe('paper');
+  });
+
+  it('opens nothing in the live account’s place while the trader reconnects it, the paper account already opening included', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const refuse = new Map<AccountChoice, Error>();
+    const closed = gate();
+    const paper = gate();
+    const { session, events, cutOff, pass } = await onLive({ held, refuse, closes: () => closed.closed });
+    cutOff.add('live');
+    refuse.set('live', new NeedsLogin('not connected'));
+    held.set('paper', paper.closed);
+    await pass(6 * MINUTE);
+    expect(session.outage()).toEqual({ paperAt: null });
+    const live = session.switchTo('live');
+    paper.open();
+    await pass(10 * MINUTE);
+    expect([session.mode(), session.outage()]).toEqual(['live', {}]);
+    closed.open();
+    expect(await live).toEqual({ error: 'not connected', needsLogin: true });
+    expect(events).toEqual(['close live', 'discard 2', 'drop 1']);
+    // Left there, the login not done: the five minutes count again.
+    await pass(4 * MINUTE);
+    expect(session.mode()).toBe('live');
+    await pass(2 * MINUTE);
+    expect([session.mode(), session.loggedOut()]).toEqual(['paper', false]);
+  });
+
+  it('opens nothing in its place either while the trader logs it out', async () => {
+    const closed = gate();
+    const { session, cutOff, pass } = await onLive({ closes: () => closed.closed });
+    cutOff.add('live');
+    await pass(4 * MINUTE);
+    const out = session.logout();
+    await pass(10 * MINUTE);
+    closed.open();
+    expect(await out).toEqual({ loggedOut: 'live' });
+    await pass(10 * MINUTE);
+    expect([session.mode(), session.loggedOut()]).toEqual(['live', true]);
+  });
+
+  it('never takes another account for logged out when the live session ends after it opened', async () => {
+    const closed = gate();
+    let first = true;
+    const closes = async () => {
+      if (first) {
+        first = false;
+        await closed.closed;
+      }
+    };
+    const { session, cutOff } = await onLive({ closes });
+    cutOff.add('live');
+    const live = session.switchTo('live');
+    await session.switchTo('sim');
+    await settle();
+    closed.open();
+    expect(await live).toEqual({ error: 'Account switch already under way.' });
+    await settle();
+    expect([session.mode(), session.loggedOut()]).toEqual(['sim', false]);
+  });
+
+  it('follows the account picked last, still opening when the live session reconnected before it has closed', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const closed = gate();
+    const sim = gate();
+    held.set('sim', sim.closed);
+    const { session, cutOff } = await onLive({ held, closes: () => closed.closed });
+    cutOff.add('live');
+    const live = session.switchTo('live');
+    const last = session.switchTo('sim');
+    closed.open();
+    expect(await live).toEqual({ error: 'Account switch already under way.' });
+    sim.open();
+    await last;
+    await settle();
+    expect(session.mode()).toBe('sim');
+  });
+
+  it('follows it too when it was opening already, picked again after the live account', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const closed = gate();
+    const sim = gate();
+    held.set('sim', sim.closed);
+    const { session, cutOff } = await onLive({ held, closes: () => closed.closed });
+    cutOff.add('live');
+    const first = session.switchTo('sim');
+    const live = session.switchTo('live');
+    expect(await session.switchTo('sim')).toEqual({ switching: 'sim' });
+    closed.open();
+    expect(await live).toEqual({ error: 'Account switch already under way.' });
+    sim.open();
+    await first;
+    await settle();
+    expect(session.mode()).toBe('sim');
+  });
+
+  it('stays on paper when the trader says so after having asked for the live account, its session still closing', async () => {
+    const closed = gate();
+    const { session, events, pass } = await onPaper({ closes: () => closed.closed });
+    const live = session.switchTo('live');
+    await settle();
+    expect(await session.switchTo('paper', true)).toEqual({ switching: 'paper' });
+    closed.open();
+    expect(await live).toEqual({ error: 'Account switch already under way.' });
+    await pass(10 * MINUTE);
+    expect([session.mode(), session.outage()]).toEqual(['paper', {}]);
+    expect(events).not.toContain('start live 3');
+  });
+
+  it('still stands in for the live account after the paper one, cut off too, is reconnected', async () => {
+    const { session, events, cutOff, pass } = await onPaper();
+    cutOff.add('paper');
+    events.length = 0;
+    const paper = session.switchTo('paper');
+    cutOff.delete('paper');
+    expect(await paper).toEqual({ switching: 'paper' });
+    await settle();
+    // Neither « remember paper » nor « close live »: nobody said to stay.
+    expect(events).toEqual(['close paper', 'drop 2', 'stop 2', 'start paper 3']);
+    expect([session.mode(), session.outage()]).toEqual(['paper', { standIn: 'cut' }]);
+    // Said while it is cut off: kept as it is, to be reconnected from its own caution.
+    cutOff.add('paper');
+    events.length = 0;
+    expect(await session.switchTo('paper', true)).toEqual({ switching: 'paper' });
+    await pass(10 * MINUTE);
+    expect(events).toEqual(['remember paper', 'close live']);
+    expect([session.mode(), session.outage()]).toEqual(['paper', {}]);
+  });
+
+  it('keeps standing in when the trader gives up another account they had picked', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const sim = gate();
+    const { session, events } = await onPaper({ held });
+    held.set('sim', sim.closed);
+    events.length = 0;
+    const picked = session.switchTo('sim');
+    expect(await session.switchTo('paper')).toEqual({ switching: 'paper' });
+    sim.open();
+    await picked;
+    await settle();
+    expect(events).toEqual(['discard 3']);
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+  });
+
+  it('says the paper account stands in as soon as its server answers, before it has fully started', async () => {
+    const serving = new Map<AccountChoice, Promise<void>>();
+    const started = gate();
+    serving.set('paper', started.closed);
+    const { session, events, cutOff, pass } = await onLive({ serving });
+    cutOff.add('live');
+    await pass(6 * MINUTE);
+    expect(events).toEqual(['stop 1', 'start paper 2']);
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+    started.open();
+    await settle();
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+  });
+
+  it('says nothing of the kind while an account the trader picked starts, and stands in after all when it fails', async () => {
+    const serving = new Map<AccountChoice, Promise<void>>();
+    const started = gate();
+    serving.set('sim', started.closed);
+    const { session, events } = await onLive({ serving });
+    await session.switchTo('sim');
+    await settle();
+    expect(events).toEqual(['stop 1', 'close live', 'start sim 2']);
+    expect(session.outage()).toEqual({});
+    started.open();
+    await settle();
+    expect(session.outage()).toEqual({});
+    const failing = await onLive({ failStart: new Set([2]) });
+    await failing.session.switchTo('sim');
+    await settle();
+    expect([failing.session.mode(), failing.session.outage()]).toEqual(['paper', { standIn: 'cut' }]);
+  });
+
+  it('asks the live account once more before closing its session: back since the last time, it opens as it is', async () => {
+    const { session, events, world, cutOff } = await onPaper();
+    const answered = gate();
+    world.asking = answered.closed;
+    world.asked = 0;
+    world.liveAnswers = true;
+    cutOff.delete('live');
+    events.length = 0;
+    // Being asked already, and looked at meanwhile: one question at a time, the gateway refuses a second one under the same
+    // number.
+    world.now += 2 * MINUTE;
+    session.watchLive();
+    const live = session.switchTo('live');
+    world.now += 2 * MINUTE;
+    session.watchLive();
+    await settle();
+    expect(events).toEqual([]);
+    answered.open();
+    expect(await live).toEqual({ switching: 'live' });
+    await settle();
+    expect(world.asked).toBe(1);
+    expect(events).toEqual(['stop 2', 'start live 3', 'remember live']);
+    expect(session.mode()).toBe('live');
+  });
+
+  it('follows the last pick while the live account is being asked', async () => {
+    const { session, events, world } = await onPaper();
+    const answered = gate();
+    world.asking = answered.closed;
+    const live = session.switchTo('live');
+    await session.switchTo('paper', true);
+    await settle();
+    events.length = 0;
+    answered.open();
+    expect(await live).toEqual({ error: 'Account switch already under way.' });
+    await settle();
+    expect([session.mode(), events]).toEqual(['paper', []]);
+  });
+
+  it('closes the live session too when the trader leaves the paper account for the Simulation', async () => {
+    const { session, events } = await onPaper();
+    events.length = 0;
+    await session.switchTo('sim');
+    await settle();
+    expect(session.mode()).toBe('sim');
+    expect(events).toEqual(['stop 2', 'close live', 'start sim 3', 'remember sim']);
+    expect(session.outage()).toEqual({});
+  });
+
+  it('stays on the live account while the paper one does not open, and tries again every five minutes', async () => {
+    const refuse = new Map<AccountChoice, Error>([['paper', new Error('IB Gateway unreachable')]]);
+    const { session, events, world, cutOff, pass } = await onLive({ refuse });
+    cutOff.add('live');
+    await pass(6 * MINUTE);
+    expect(session.mode()).toBe('live');
+    const { paperAt } = session.outage();
+    expect(paperAt).toBeGreaterThan(world.now);
+    // Nobody asked for the paper account: no failure is told to a page that switches.
+    expect(session.state()).toEqual({ switching: null, failure: null });
+    refuse.clear();
+    await pass(paperAt! - world.now + LOOK_MS);
+    expect(session.mode()).toBe('paper');
+    expect(events).toEqual(['stop 1', 'start paper 2']);
+  });
+
+  it('does not move to a paper account cut off too', async () => {
+    const lost = new Set([2]);
+    const { session, events, cutOff, pass } = await onLive({ lost });
+    cutOff.add('live');
+    await pass(6 * MINUTE);
+    expect(session.mode()).toBe('live');
+    expect(events).toEqual(['discard 2']);
+    await pass(5 * MINUTE);
+    expect(session.mode()).toBe('paper');
+  });
+
+  it('gives the paper account up when the live one is back before it opens, and says meanwhile that it opens', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const paper = gate();
+    held.set('paper', paper.closed);
+    const { session, events, cutOff, pass } = await onLive({ held });
+    cutOff.add('live');
+    await pass(6 * MINUTE);
+    expect(session.outage()).toEqual({ paperAt: null });
+    expect(session.state().switching).toBeNull();
+    cutOff.delete('live');
+    await pass(LOOK_MS);
+    expect(session.outage()).toEqual({});
+    paper.open();
+    await settle();
+    expect(session.mode()).toBe('live');
+    expect(events).toEqual(['discard 2']);
+  });
+
+  it('gives it up too when the live account is back just as it opens, before anyone has looked', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const paper = gate();
+    held.set('paper', paper.closed);
+    const { session, events, cutOff, pass } = await onLive({ held });
+    cutOff.add('live');
+    await pass(6 * MINUTE);
+    cutOff.delete('live');
+    paper.open();
+    await settle();
+    expect(session.mode()).toBe('live');
+    expect(events).toEqual(['discard 2']);
+  });
+
+  it('takes the paper account for the trader’s own when they pick it while it opens', async () => {
+    const held = new Map<AccountChoice, Promise<void>>();
+    const paper = gate();
+    held.set('paper', paper.closed);
+    const { session, events, cutOff, pass } = await onLive({ held });
+    cutOff.add('live');
+    await pass(6 * MINUTE);
+    const picked = session.switchTo('paper');
+    paper.open();
+    await picked;
+    await settle();
+    expect(session.mode()).toBe('paper');
+    expect(events).toEqual(['stop 1', 'close live', 'start paper 2', 'remember paper']);
+    expect(session.outage()).toEqual({});
+  });
+
+  it('leaves a live account the trader logged out of where it is', async () => {
+    const { session, pass } = await onLive();
+    await session.logout();
+    await pass(20 * MINUTE);
+    expect(session.mode()).toBe('live');
+    expect(session.outage()).toEqual({});
+  });
+
+  it('waits while a login window is open, then five minutes more once it is closed', async () => {
+    const refuse = new Map<AccountChoice, Error>();
+    const { session, cutOff, pass } = await onLive({ refuse });
+    cutOff.add('live');
+    refuse.set('live', new NeedsLogin('not connected'));
+    await pass(MINUTE);
+    await session.switchTo('live');
+    for (let asked = 0; asked < 10; asked += 1) {
+      await session.askLive(PAGE);
+      await pass(MINUTE);
+    }
+    expect(session.mode()).toBe('live');
+    expect(session.outage()).toEqual({});
+    session.giveUpLive(PAGE);
+    await pass(4 * MINUTE);
+    expect(session.mode()).toBe('live');
+    await pass(2 * MINUTE);
+    expect(session.mode()).toBe('paper');
+  });
+
+  it('says the same after a start where the live account did not open, not on an account the trader chose', async () => {
+    const { session } = sessionOver({ refuse: new Map<AccountChoice, Error>([['live', new NeedsLogin('not connected')]]) });
+    await session.open('live');
+    expect(session.mode()).toBe('paper');
+    expect(session.outage()).toEqual({ standIn: 'cut' });
+    const chosen = sessionOver();
+    await chosen.session.open('paper');
+    expect(chosen.session.outage()).toEqual({});
+  });
+
+  it('tells its listeners each change, and nothing in between', async () => {
+    const { session, cutOff, pass } = await onLive();
+    const told: unknown[] = [];
+    const stop = session.onOutage(() => told.push(session.outage()));
+    await pass(MINUTE);
+    expect(told).toEqual([]);
+    cutOff.add('live');
+    await pass(MINUTE);
+    expect(told).toHaveLength(1);
+    stop();
+    cutOff.delete('live');
+    await pass(LOOK_MS);
+    expect(told).toHaveLength(1);
   });
 });

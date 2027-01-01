@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { LIMIT_COPY, MODE_COPY, ORDER_TYPE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { distancePct, type Exposure, type Plan, type TickRule } from '../../../shared/risk.ts';
-import type { AccountChoice, ListingCurrency, LimitKind, OrderType, Tif, Trail } from '../../../shared/schemas.ts';
+import { accountChoice, type Account, type AccountChoice, type ListingCurrency, type LimitKind, type OrderType, type Tif, type Trail } from '../../../shared/schemas.ts';
 import { formatPct, trailText } from '../format.ts';
 import { Dialog } from '../ui.tsx';
 import { usePhone } from '../shell/use-phone.ts';
@@ -16,6 +16,9 @@ const CONFIRM_DELAY_MS: Record<AccountChoice, number> = { paper: 600, live: 2000
 const TICK_MS = 100;
 // The summary's window: near the top on the desk.
 export const RECAP_WINDOW = 'mt-[8vh] w-[min(520px,calc(100vw-32px))]';
+// On the account standing in for the live one cut off, said before every order: an exit there closes nothing at IBKR.
+export const standInNote = (account: Account | null) =>
+  account?.standIn ? t('{account}: your real position does not change.', { account: MODE_COPY[accountChoice(account)].account }) : null;
 
 type Props = {
   open: boolean;
@@ -32,6 +35,7 @@ type Props = {
   currency: ListingCurrency;
   local?: LocalCurrency;
   breached: LimitKind[];
+  note: string | null;
   priceText: (price: number) => string;
   onConfirm: () => void;
   onBack: () => void;
@@ -47,9 +51,9 @@ export function OrderRecap(props: Props) {
 }
 
 // The bracket as it will leave: its prices, what it risks, the limits it goes past.
-function Recap({ symbol, plan, orderType, exposure, mode, currency, local, breached, outsideRth, tif, trail, tickOf, priceText, onConfirm, onBack }: Props) {
+function Recap({ symbol, plan, orderType, exposure, mode, currency, local, breached, note, outsideRth, tif, trail, tickOf, priceText, onConfirm, onBack }: Props) {
   return (
-    <Confirmation mode={mode} onConfirm={onConfirm} onBack={onBack}>
+    <Confirmation mode={mode} note={note} onConfirm={onConfirm} onBack={onBack}>
       <RecapHeader mode={mode} headline={orderHeadline(plan.side, exposure.qty, symbol)}>
         {orderType === 'MKT'
           ? t('Market order, around {price}, with its stop and target.', { price: priceText(plan.entry) })
@@ -92,7 +96,7 @@ export function RecapHeader({ mode, headline, children }: { mode: AccountChoice;
 
 // The frame of every confirmation before an order leaves: the real account said loud, the confirm button held a moment
 // after the opening, the way back. Mounted while its dialog is open: the delay counts from the opening.
-export function Confirmation({ mode, onConfirm, onBack, children }: { mode: AccountChoice; onConfirm: () => void; onBack: () => void; children: ReactNode }) {
+export function Confirmation({ mode, note, onConfirm, onBack, children }: { mode: AccountChoice; note?: string | null; onConfirm: () => void; onBack: () => void; children: ReactNode }) {
   const [openedAt] = useState(() => Date.now());
   const [waitMs, setWaitMs] = useState(CONFIRM_DELAY_MS[mode]);
   useEffect(() => {
@@ -114,6 +118,7 @@ export function Confirmation({ mode, onConfirm, onBack, children }: { mode: Acco
         </p>
       )}
       {children}
+      {note && <p className="text-warning">{note}</p>}
       <div className="grid gap-2">
         {phone ? (
           <SlideToSend waiting={waitMs > 0 ? confirm : null} disabled={waitMs > 0} danger={live} onSend={onConfirm} />

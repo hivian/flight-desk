@@ -5,7 +5,7 @@ import { accountChoice, chartOnly, isCryptoSymbol, type Account, type Company, t
 import { EARNINGS_SHOWN_WITHIN_DAYS, nextEarnings } from '../chart/company.ts';
 import { formatMoney, formatPrice } from '../format.ts';
 import { Section } from '../ui.tsx';
-import { OrderRecap } from './OrderRecap.tsx';
+import { OrderRecap, standInNote } from './OrderRecap.tsx';
 import { PendingOrders } from './PendingOrders.tsx';
 import { orderReadiness } from './readiness.ts';
 import { SimpleOrder, type AttachedLegs } from './SimpleOrder.tsx';
@@ -273,6 +273,7 @@ export function Ticket(props: Props) {
                   currency={currency}
                   local={local}
                   breached={review.breached}
+                  note={standInNote(account)}
                   outsideRth={review.outsideRth}
                   tif={review.tif}
                   trail={review.trail}

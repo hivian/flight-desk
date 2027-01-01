@@ -376,6 +376,8 @@ describe.skipIf(!RUN)('a new desk’s first opening', { timeout: 90_000 }, () =>
         if (mode === 'live') outside.liveLoggedIn = false;
         if (mode === 'live') gateway?.restart();
       },
+      liveAnswers: async () => false,
+      now: Date.now,
       remember: () => undefined,
       swapDelayMs: 50,
       answerWithinMs,

@@ -7,7 +7,7 @@ import { formatCount, formatPct, formatPrice, formatQty, formatR, NO_VALUE, pars
 import { Money } from '../Money.tsx';
 import { Dialog, Section, Segmented } from '../ui.tsx';
 import { Line, PositionSize } from './ExposureLines.tsx';
-import { Confirmation, RECAP_WINDOW, RecapHeader } from './OrderRecap.tsx';
+import { Confirmation, RECAP_WINDOW, RecapHeader, standInNote } from './OrderRecap.tsx';
 import { stepPrice } from './price-step.ts';
 import { StepButton } from './StepButton.tsx';
 import { usePhone } from '../shell/use-phone.ts';
@@ -260,12 +260,13 @@ export function SimpleOrder(props: Props) {
           label={label}
           mode={mode}
           submission={submission}
-          // An exit, a stop or a target against the position held leaves at the click: the summary is for what opens one.
-          onReview={() => (closes ? void send() : setReviewing(true))}
-          slide={phone && (closes || stopAlone)}
+          // An exit, a stop or a target against the position held leaves at the click: the summary is for what opens one,
+          // and for all of them on the account standing in for the live one, whose position stays as it is.
+          onReview={() => (closes && !account.standIn ? void send() : setReviewing(true))}
+          slide={phone && (closes || stopAlone) && !account.standIn}
         />
         <Dialog open={reviewing && blocker === null && !submission.busy} label="Order confirmation" onClose={() => setReviewing(false)} className={RECAP_WINDOW}>
-          <Confirmation mode={choice} onConfirm={() => void send()} onBack={() => setReviewing(false)}>
+          <Confirmation mode={choice} note={standInNote(account)} onConfirm={() => void send()} onBack={() => setReviewing(false)}>
             <RecapHeader mode={choice} headline={label}>
               {extended && <p>Also fills outside regular hours (overnight, pre-market and after-hours).</p>}
               {market
@@ -274,7 +275,7 @@ export function SimpleOrder(props: Props) {
                   : t('At market, around {price}, good for the day.', { price: lastPrice === null ? NO_VALUE : priceText(lastPrice) })
                 : crypto && action === 'BUY'
                   ? 'Crypto limit buy: filled at once at this price or better, otherwise cancelled. IBKR does not keep it waiting.'
-                  : tif === 'DAY'
+                  : offersTif && tif === 'DAY'
                     ? 'Single order, good for the day.'
                     : 'Single order, good till cancelled.'}{' '}
               {effect}

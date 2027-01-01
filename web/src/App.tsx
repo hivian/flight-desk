@@ -222,7 +222,7 @@ export function App() {
   const orderOpen = view === 'chart' && (ticketOpen || unknown !== null);
   // The whole screen is given up to what the trader opens, and to a broken link: the desk says it, a bare chart would not.
   const problem = linkProblem(account, engineReachable);
-  const full = fullAsked !== false && view === 'chart' && shownFront === null && !orderOpen && !problem;
+  const full = fullAsked !== false && view === 'chart' && shownFront === null && !orderOpen && !problem && !account?.standIn;
   // On a phone the order takes the foot of the screen, the chart above it: its lines move as its prices do.
   const beside = phone && orderOpen;
   const { pulled, ...pull } = usePullOpen(beside, '[data-read-through]');
@@ -775,7 +775,7 @@ export function App() {
           indicators={onChart}
           full={full}
           alone={alone}
-          onFull={setFull}
+          onFull={account?.standIn ? undefined : setFull}
           candleStyle={prefs.candleStyle}
           onCandleStyle={(candleStyle) => setPrefs((current) => ({ ...current, candleStyle }))}
           priceScale={prefs.priceScale}

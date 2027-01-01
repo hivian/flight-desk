@@ -44,6 +44,7 @@ import type { AlertSettings } from '../use-price-alerts.ts';
 import { OrderEdit } from './OrderEdit.tsx';
 import { MergeOrdersDialog, type Merge } from './MergeOrdersDialog.tsx';
 import { CancelOrderDialog } from '../ticket/CancelOrderDialog.tsx';
+import { standInNote } from '../ticket/OrderRecap.tsx';
 import type { FibKind } from './fib.ts';
 import { t } from '../../../shared/text.ts';
 
@@ -67,10 +68,11 @@ type Props = {
   // The plan's order type: at the market, the box measures from the last price, as the ticket and the engine do.
   planOrderType: OrderType;
   indicators: readonly IndicatorSetting[];
-  // The chart alone on the whole screen, and back; or one indicator, `alone`.
+  // The chart alone on the whole screen, and back; or one indicator, `alone`. onFull: undefined while the screen must keep
+  // what it says over the chart.
   full: boolean;
   alone: IndicatorName | null;
-  onFull: (full: boolean | IndicatorName) => void;
+  onFull: ((full: boolean | IndicatorName) => void) | undefined;
   candleStyle: CandleStyle;
   onCandleStyle: (style: CandleStyle) => void;
   priceScale: PriceScale;
@@ -438,7 +440,7 @@ export function Chart(props: Props) {
     if (!under) return;
     // klinecharts lets its crosshair go on nothing, which its type leaves out.
     chart.executeAction('onCrosshairChange', undefined as unknown as Crosshair);
-    props.onFull(props.full ? false : under === 'candles' || under);
+    props.onFull?.(props.full ? false : under === 'candles' || under);
   });
   // No button over a phone's candles: the legend goes up to the top, its rows apart enough for a finger, its names clear
   // over the bars of a pane one row high.
@@ -576,7 +578,7 @@ export function Chart(props: Props) {
                 {RESET_ICON}
               </button>
             )}
-            <FullScreenButton full={props.full} onFull={props.onFull} className={`${toolClass} shrink-0 rounded-none border-l border-rule`} />
+            {props.onFull && <FullScreenButton full={props.full} onFull={props.onFull} className={`${toolClass} shrink-0 rounded-none border-l border-rule`} />}
           </div>
           {!props.full && (
             <div className="flex h-15 items-center gap-2 border-t border-rule px-3">
@@ -664,6 +666,7 @@ export function Chart(props: Props) {
                 account: props.account?.mode === 'live' ? 'live' : 'paper',
               })}
             </p>
+            {standInNote(props.account) && <p className="text-warning">{standInNote(props.account)}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setClosing(false)} className="btn btn-secondary">
                 Cancel

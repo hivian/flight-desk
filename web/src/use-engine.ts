@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { AccountWire, accountChoice, type Account, type Instrument, type LimitConfig, type OpenPosition } from '../../shared/schemas.ts';
 import { MODE_COPY } from '../../shared/copy.ts';
-import { reconnect } from './shell/AccountSwitcher.tsx';
+import { pickAccount } from './shell/AccountSwitcher.tsx';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { ENGINE_DOWN, errorText, getJson, listen } from './api.ts';
+import { dateFormat } from './format.ts';
 import { t } from '../../shared/text.ts';
 
 export const ENGINE_RETRY_MS = 3000;
 const COUNTDOWN_TICK_MS = 250;
+const TIME = dateFormat({ hour: '2-digit', minute: '2-digit' });
 export const engineRetrying = (seconds = ENGINE_RETRY_MS / 1000) => `${ENGINE_DOWN} ${t('Retrying in {seconds} s.', { seconds })}`;
 
 // The whole seconds left before a retry due at `retryAt` (none: 0), counted down as they pass, from the start again
@@ -100,19 +102,29 @@ export function useEngineSetup(positions: readonly OpenPosition[]) {
 export function useAccount(): { account: Account | null; engineReachable: boolean } {
   const [account, setAccount] = useState<Account | null>(null);
   const [engineReachable, setEngineReachable] = useState(true);
-  useEffect(
-    () =>
-      listen<unknown>(
-        STREAM_EVENT.account,
-        (data) => {
-          const read = AccountWire.safeParse(data);
-          if (read.success) setAccount(read.data);
-          setEngineReachable(read.success);
-        },
-        () => setEngineReachable(false),
-      ),
-    [],
-  );
+  useEffect(() => {
+    let last: Account | null = null;
+    let leaving = false;
+    return listen<unknown>(
+      STREAM_EVENT.account,
+      (data) => {
+        if (leaving) return;
+        const read = AccountWire.safeParse(data);
+        if (read.success) {
+          // The paper account in the live one's place, or the way back: every view starts over on it, and nothing
+          // typed for the other one stays on screen. A pick of the trader's loads the page by itself.
+          if (last && (last.standIn || read.data.standIn) && accountChoice(last) !== accountChoice(read.data)) {
+            leaving = true;
+            return location.reload();
+          }
+          last = read.data;
+          setAccount(last);
+        }
+        setEngineReachable(read.success);
+      },
+      () => setEngineReachable(false),
+    );
+  }, []);
   return { account, engineReachable };
 }
 
@@ -123,8 +135,14 @@ export type LinkProblem = { title: string; detail: string; action?: { label: str
 export function linkProblem(account: Account | null, engineReachable: boolean): LinkProblem | null {
   if (!engineReachable) return { title: 'Engine unreachable', detail: 'Prices and account frozen.' };
   if (account && !account.connected) {
-    const label = t('Reconnect the {account}', { account: MODE_COPY[accountChoice(account)].account.toLowerCase() });
-    return { title: 'IBKR disconnected', detail: 'Prices frozen, no order can be sent.', action: { label, run: reconnect } };
+    const choice = accountChoice(account);
+    const { paperAt } = account;
+    const next = paperAt === undefined ? '' : paperAt === null ? ' Opening the paper account…' : ` ${t('Paper account opens at {time}.', { time: TIME.format(paperAt) })}`;
+    return {
+      title: 'IBKR disconnected',
+      detail: `Prices frozen, no order can be sent.${next}`,
+      action: { label: t('Reconnect the {account}', { account: MODE_COPY[choice].account.toLowerCase() }), run: () => pickAccount(choice) },
+    };
   }
   return null;
 }

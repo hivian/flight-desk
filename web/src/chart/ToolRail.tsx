@@ -235,7 +235,7 @@ type Props = {
   style: StyleControls;
   onReset: () => void;
   full: boolean;
-  onFull: (full: boolean) => void;
+  onFull: ((full: boolean) => void) | undefined;
 };
 type StyleControls = { candleStyle: CandleStyle; onCandleStyle: (style: CandleStyle) => void; priceScale: PriceScale; onPriceScale: (scale: PriceScale) => void };
 
@@ -434,7 +434,7 @@ export function ToolRail({ activeTool, planSide, canPlan, prefs, symbol, onTool,
       <button type="button" onClick={onReset} aria-label="Reset view" title="Reset view (Alt+R)" className={`${buttonClass} ${idleClass}`}>
         {RESET_ICON}
       </button>
-      <FullScreenButton full={full} onFull={onFull} className={`${buttonClass} ${full ? activeClass : idleClass}`} />
+      {onFull && <FullScreenButton full={full} onFull={onFull} className={`${buttonClass} ${full ? activeClass : idleClass}`} />}
     </nav>
   );
 }

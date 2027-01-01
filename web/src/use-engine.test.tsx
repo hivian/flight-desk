@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { API } from '../../shared/api.ts';
+import { API, STREAM_EVENT } from '../../shared/api.ts';
 import type { Account } from '../../shared/schemas.ts';
-import { engineRetrying, linkProblem, useEngineData, useEngineSetup } from './use-engine.ts';
+import * as api from './api.ts';
+import { engineRetrying, linkProblem, useAccount, useEngineData, useEngineSetup } from './use-engine.ts';
 import { useRules } from './use-rules.ts';
 import { useTrades } from './trades/use-trades.ts';
 
@@ -12,6 +13,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 describe('engine data in the page', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     vi.useRealTimers();
   });
 
@@ -58,6 +60,44 @@ describe('engine data in the page', () => {
     expect(linkProblem(null, false)?.title).toBe('Engine unreachable');
     expect(linkProblem(account({ connected: false, mode: 'paper', simulated: false }), true)).toMatchObject({ title: 'IBKR disconnected', action: { label: 'Reconnect the paper account' } });
     expect(linkProblem(account({}), true)).toBeNull();
+  });
+
+  it('says when the paper account opens in the place of the live one cut off, then that it is opening', () => {
+    const cut = (paperAt?: number | null) => linkProblem({ connected: false, mode: 'live', simulated: false, paperAt } as Account, true)!.detail;
+    expect(cut()).toBe('Prices frozen, no order can be sent.');
+    expect(cut(new Date(2026, 10, 12, 14, 32).getTime())).toBe('Prices frozen, no order can be sent. Paper account opens at 14:32.');
+    expect(cut(null)).toBe('Prices frozen, no order can be sent. Opening the paper account…');
+  });
+
+  it('loads the page again when the paper account takes the live one’s place, and on the way back; never on another change', () => {
+    let push: (data: unknown) => void = () => undefined;
+    vi.spyOn(api, 'listen').mockImplementation((event, onData) => {
+      if (event === STREAM_EVENT.account) push = onData as typeof push;
+      return () => undefined;
+    });
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
+    const told = (patch: Partial<Account>) =>
+      ({
+        mode: 'live', connected: true, baseCurrency: 'EUR', nav: 1, grossPositionValue: 0, dayPnl: 0, openRiskPct: 0, marginCushion: 1,
+        fxToBase: { EUR: 1, USD: 1, HKD: 1 }, positions: [], orders: [], tradesToday: 0, observation: null, ...patch,
+      });
+    // What the page shows, and how many times it loaded again, after each account told.
+    const after = (...accounts: Partial<Account>[]) => {
+      reload.mockClear();
+      const { result, unmount } = renderHook(() => useAccount());
+      for (const each of accounts) act(() => push(told(each)));
+      const shown = [result.current.account?.mode, result.current.account?.standIn, reload.mock.calls.length];
+      unmount();
+      return shown;
+    };
+    // The live account's figures stay on screen until the page is back, which asks only once.
+    expect(after({ connected: false }, { mode: 'paper', standIn: 'cut' }, { mode: 'paper', standIn: 'cut' })).toEqual(['live', undefined, 1]);
+    expect(after({ mode: 'paper', standIn: 'back' }, {})).toEqual(['paper', 'back', 1]);
+    // Opened on it, told the live one is back, then kept: nothing typed is lost.
+    expect(after({ mode: 'paper', standIn: 'cut' }, { mode: 'paper', standIn: 'back' }, { mode: 'paper' })).toEqual(['paper', undefined, 0]);
+    // A pick of the trader's loads the page by itself (AccountSwitcher, Onboarding).
+    expect(after({}, { mode: 'paper' })).toEqual(['paper', undefined, 0]);
   });
 
   it('reads the trades every 15 s, reloads on demand, and says when they did not load', async () => {

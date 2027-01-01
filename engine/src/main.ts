@@ -79,6 +79,10 @@ const PRICE_ALERT_RETRY_MS = DAY_MS;
 const CLOSE_ALERT_MS = MINUTE_MS;
 // How often the account's report is considered: AccountHistory says when it is due, once a day.
 const FLEX_CHECK_MS = 15 * MINUTE_MS;
+// How often the live account is looked at, for the paper one to take its place when it is cut off.
+const LIVE_LOOK_MS = 5_000;
+// The client id that asks the live gateway whether IBKR answers: not the desk's own, which the trader may be opening it with.
+const ASKING_CLIENT = 100;
 // Time for the answer to the switch request to leave before the server it came through closes.
 const SWITCH_DELAY_MS = 200;
 // How long a switch request waits for an account to open, and the start for one not chosen: well under Cloudflare's 100 s.
@@ -196,7 +200,7 @@ const shellOptions = {
   webhook: { settings: webhook, notifier: webhookNotifier },
   devices,
   gatewayScreen: config.gatewayScreen,
-  accountSwitch: { switchTo: (mode: AccountChoice) => session.switchTo(mode), askLive: (window: string) => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), loginState: () => readLoginState(docker, config.liveContainer), logout: () => session.logout(), state: () => session.state() },
+  accountSwitch: { switchTo: (mode: AccountChoice, stay?: boolean) => session.switchTo(mode, stay), askLive: (window: string) => session.askLive(window), giveUpLive: (window: string) => session.giveUpLive(window), loginState: () => readLoginState(docker, config.liveContainer), logout: () => session.logout(), state: () => session.state() },
   news,
   logos,
   stack,
@@ -380,6 +384,7 @@ async function start({ mode, db, gateway, claim }: Prepared): Promise<Running> {
   const app = buildServer({
     ...desk,
     ...shellOptions,
+    liveOutage: { state: session.outage, watch: session.onOutage },
     pushes: pushes.feed,
     maxOrderValue: config.maxOrderValue,
     fundamentals,
@@ -562,6 +567,15 @@ async function idle(): Promise<Running> {
   return { mode: null, stop: () => app.close(), dropBroker: () => undefined, connected: () => false };
 }
 
+// Whether IBKR answers on the live account, as it must for the desk to open it: a connection without a stock, closed at once.
+async function liveAnswers(): Promise<boolean> {
+  const { liveHost: host, livePort: port, clientId } = config.ibkr;
+  const gateway = await IbkrGateway.connect({ host, port, clientId: clientId + ASKING_CLIENT, watchlist: [], quoted: new Set(), failFast: true });
+  const { mode, connected } = gateway.account();
+  gateway.close();
+  return mode === 'live' && connected;
+}
+
 const session = createAccountSession<Prepared>({
   prepare,
   start,
@@ -582,6 +596,8 @@ const session = createAccountSession<Prepared>({
     }
     await stopGateway(config.ibcCommands.host, config.ibcCommands.paper);
   },
+  liveAnswers,
+  now: Date.now,
   remember: (mode) => writeFileSync(choiceFile, JSON.stringify({ mode })),
   swapDelayMs: SWITCH_DELAY_MS,
   answerWithinMs: SWITCH_ANSWER_MS,
@@ -592,6 +608,13 @@ const session = createAccountSession<Prepared>({
 // At start, the account last chosen; the paper one if the live gateway is not logged in, the Simulation if paper does not
 // open either, the page alone if none does: the engine always serves, the trader picks the account again from the page.
 await session.open(savedChoice());
+setInterval(() => {
+  try {
+    session.watchLive();
+  } catch (failure) {
+    console.error(`Live account not watched: ${messageOf(failure)}`);
+  }
+}, LIVE_LOOK_MS);
 
 // systemd's stop and a Ctrl-C: the account's snapshot taken, the timers and the broker closed, within a deadline past
 // which the process goes anyway (a gateway that does not answer). Without this the process died at once, mid-write.

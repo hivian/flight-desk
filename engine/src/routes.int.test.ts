@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
-import type { Bar, Company, Instrument, Period, ScanRow, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
+import type { LiveOutage, Bar, Company, Instrument, Period, ScanRow, SymbolMatch, WatchItem, WatchlistsState } from '../../shared/schemas.ts';
 import { IbkrDouble } from './testing/ibkr-double.ts';
 import { barsLiveFeed } from './broker/market-routes.ts';
 import { openDatabase } from './db/database.ts';
@@ -230,6 +230,29 @@ describe('rules of process and notes', () => {
   });
 });
 
+describe('the live account cut off from IBKR', () => {
+  it('is told to the pages with the account, each change at once, until the server closes', async () => {
+    let outage: LiveOutage = { paperAt: 1_800_000_000_000 };
+    const watchers = new Set<() => void>();
+    const app = serve({ liveOutage: { state: () => outage, watch: (watcher) => (watchers.add(watcher), () => void watchers.delete(watcher)) } });
+    await app.listen({ host: '127.0.0.1', port: 0 });
+    const { port } = app.server.address() as { port: number };
+    const page = new AbortController();
+    const stream = (await fetch(`http://localhost:${port}${API.liveStream}`, { signal: page.signal })).body!.getReader();
+    let told = '';
+    const reads = async (text: string) => {
+      while (!told.includes(text)) told += new TextDecoder().decode((await stream.read()).value);
+    };
+    await reads('"paperAt":1800000000000');
+    outage = { standIn: 'back' };
+    for (const watcher of watchers) watcher();
+    await reads('"standIn":"back"');
+    page.abort();
+    await app.close();
+    expect(watchers.size).toBe(0);
+  });
+});
+
 describe('logos', () => {
   it('serves a logo as a sandboxed document, none when the source has none', async () => {
     const logos = async (symbol: string) => (symbol === 'AIR' ? { type: 'image/svg+xml', body: Buffer.from('<svg/>') } : null);
@@ -255,6 +278,9 @@ describe('account switch and logout', () => {
     expect(switchTo).not.toHaveBeenCalled();
     expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'live', confirmLive: true } })).statusCode).toBe(202);
     expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'sim' } })).statusCode).toBe(409);
+    await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'paper', stay: true } });
+    expect(switchTo.mock.calls).toEqual([['live', undefined], ['sim', undefined], ['paper', true]]);
+    expect((await app.inject({ method: 'POST', url: API.accountSwitch, payload: { mode: 'live', stay: true } })).statusCode).toBe(400);
     expect((await app.inject({ method: 'POST', url: API.accountLogout })).statusCode).toBe(202);
     logout.mockResolvedValueOnce({ error: 'No session.' } as never);
     expect((await app.inject({ method: 'POST', url: API.accountLogout })).statusCode).toBe(409);
