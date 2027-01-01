@@ -376,7 +376,7 @@ export async function stills(browser: Browser, url: string, out: string): Promis
           const last = bars.at(-1)!.close;
           // Whole prices: on every US stock's tick.
           const price = (share: number) => Math.round(last * share);
-          const order = { kind: 'bracket', clientOrderId: crypto.randomUUID(), mode: 'paper', symbol, side: 'LONG', orderType: 'LMT', entry: price(0.97), stop: price(0.95), target: price(1.03), qty: 1 };
+          const order = { kind: 'bracket', clientOrderId: crypto.randomUUID(), mode: 'sim', symbol, side: 'LONG', orderType: 'LMT', entry: price(0.97), stop: price(0.95), target: price(1.03), qty: 1 };
           const placed = await fetch('/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(order) });
           if (!placed.ok) return `${symbol}: ${await placed.text()}`;
         }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SimpleOrderRequest } from '../../../shared/schemas.ts';
 import { OrderRefused } from '../broker/gateway.ts';
 import { openDatabase } from '../db/database.ts';
-import { ScriptedBroker } from '../test-fixtures.ts';
+import { ScriptedBroker, SimulationDouble } from '../test-fixtures.ts';
 import { createDecisionStore } from './decision-store.ts';
 import { DEFAULT_LIMIT_CONFIG } from './limit-store.ts';
 import { placeSimpleOrder } from './place-simple.ts';
@@ -212,5 +212,14 @@ describe('placeSimpleOrder', () => {
     const { broker, deps } = setUp();
     expect(await placeSimpleOrder(deps, stopOfShort({ mode: 'live' }))).toEqual({ kind: 'wrong_account', ordered: 'live' });
     expect(broker.calls).toEqual([]);
+  });
+
+  it('keeps an order alone on the account it was prepared on, the Simulation and the demo account apart', async () => {
+    const { broker: demo, deps } = setUp();
+    const simulation = new SimulationDouble();
+    expect(await placeSimpleOrder(deps, stopOfShort({ mode: 'sim' }))).toEqual({ kind: 'wrong_account', ordered: 'sim' });
+    expect(await placeSimpleOrder({ ...deps, gateway: simulation }, stopOfShort())).toEqual({ kind: 'wrong_account', ordered: 'paper' });
+    expect([simulation.calls, demo.calls]).toEqual([[], []]);
+    expect(await placeSimpleOrder({ ...deps, gateway: simulation }, stopOfShort({ mode: 'sim' }))).toMatchObject({ kind: 'placed' });
   });
 });

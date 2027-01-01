@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { LIMIT_COPY, MODE_COPY, ORDER_TYPE_COPY, SIDE_COPY, TIF_COPY, TRAILING_STOP } from '../../../shared/copy.ts';
 import { distancePct, RISK_BAR, RISK_PRESETS, unsized, type Exposure, type Plan, type Sizing, type TickRule, roundToTick } from '../../../shared/risk.ts';
-import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type TradingMode, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
+import { FLOOR_LIMITS, Side, type OrderType, type CheckState, type ListingCurrency, type AccountChoice, Tif, TrailUnit, type Trail } from '../../../shared/schemas.ts';
 import { formatCount, formatPct, LIMIT_FORMAT, orUnknown, parseDecimal, trailText } from '../format.ts';
 import { LEVELS_TOP_DOWN } from '../plan-levels.ts';
 import { Section, Segmented, WarningIcon } from '../ui.tsx';
@@ -407,7 +407,7 @@ type SendBarProps = {
   ready: ReactNode;
   // The button's words: the order in a few.
   label: string;
-  mode: TradingMode;
+  mode: AccountChoice;
   submission: OrderSubmission;
   onReview: () => void;
   // The button sends at once, without a summary to confirm: on a phone, slid rather than tapped.
@@ -422,7 +422,7 @@ export function SendBar({ blocker, ready, label, mode, submission, onReview, sli
   const read = useReadThrough(line, usePhone());
   const waiting = read ? null : 'Scroll to the end';
   const disabled = blocker !== null || submission.busy || !read;
-  // An order of unknown fate prepared on the other account: the engine would refuse it here.
+  // An order of unknown fate prepared on another account: the engine would refuse it here.
   const otherAccount = status.kind === 'unknown' && status.request.mode !== mode ? MODE_COPY[status.request.mode].account.toLowerCase() : null;
   const statusLine = (() => {
     switch (status.kind) {

@@ -82,7 +82,6 @@ export function SimpleOrder(props: Props) {
   const [tif, setTif] = useState<Tif>('GTC');
   const [trailUnit, setTrailUnit] = useState<TrailUnit | null>(null);
   const phone = usePhone();
-  const { mode } = account;
   const choice = accountChoice(account);
   const action = actionOf(side);
   const holding = account.positions.find((p) => p.symbol === instrument.symbol);
@@ -156,7 +155,7 @@ export function SimpleOrder(props: Props) {
     if ((!market && price === null) || qty === null) return;
     setReviewing(false);
     onConfirmed();
-    const done = await submission.send({ kind: 'simple', mode, symbol: instrument.symbol, action, orderType, price: market ? null : price, qty, cashQty: byAmount ? amount : null, stop, target, outsideRth: extended, limitPrice, ...(offersTif ? { tif } : {}), ...(trail ? { trail } : {}) });
+    const done = await submission.send({ kind: 'simple', mode: choice, symbol: instrument.symbol, action, orderType, price: market ? null : price, qty, cashQty: byAmount ? amount : null, stop, target, outsideRth: extended, limitPrice, ...(offersTif ? { tif } : {}), ...(trail ? { trail } : {}) });
     if (!done) return;
     setTypedQty(null);
     setAmount(null);
@@ -258,7 +257,7 @@ export function SimpleOrder(props: Props) {
               : `${bare ? '' : `${effect} `}${MODE_COPY[choice].account}.`
           }
           label={label}
-          mode={mode}
+          mode={choice}
           submission={submission}
           // An exit, a stop or a target against the position held leaves at the click: the summary is for what opens one,
           // and for all of them on the account standing in for the live one, whose position stays as it is.

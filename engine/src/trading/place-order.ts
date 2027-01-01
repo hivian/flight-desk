@@ -3,10 +3,12 @@ import { deskDay } from '../../../shared/time.ts';
 import { againstPosition, livePrice } from '../../../shared/orders.ts';
 import { dayLock, evaluateOrder, fxRate, isOnTick, marketRefusal, measuredPlan, planIssue, tickRule, type MarketRefusal, type PlanIssue } from '../../../shared/risk.ts';
 import {
+  accountChoice,
   chartOnly,
   lotOf,
   PLAN_LEVELS,
   type Account,
+  type AccountChoice,
   type BrokerAccount,
   type Check,
   type Instrument,
@@ -16,7 +18,7 @@ import {
   type OrderPlaced,
   type ParsedOrderRequest,
   type PlanLevel,
-  type TradingMode, type OrderType, hasExtendedHours } from '../../../shared/schemas.ts';
+  type OrderType, hasExtendedHours } from '../../../shared/schemas.ts';
 import { OrderRefused, type BrokerGateway, type PlacedOrder } from '../broker/gateway.ts';
 import { accountView } from './account-view.ts';
 import { canonicalOrder, type DecisionStore } from './decision-store.ts';
@@ -41,7 +43,7 @@ type InvalidOrder =
 export type PlaceOrderResult =
   | ({ kind: 'invalid' } & InvalidOrder)
   | { kind: 'conflict' }
-  | { kind: 'wrong_account'; ordered: TradingMode }
+  | { kind: 'wrong_account'; ordered: AccountChoice }
   | { kind: 'stale' }
   | { kind: 'offline' }
   | { kind: 'positions_unknown' }
@@ -95,12 +97,12 @@ function attempt(write: () => void): string | null {
 type OrderGuard = { kind: 'ok'; instrument: Instrument; account: Account };
 export function guardOrder(
   deps: TradingDeps,
-  order: { mode: TradingMode; symbol: string; qty?: number },
+  order: { mode: AccountChoice; symbol: string; qty?: number },
   prices: readonly { level: PlanLevel; price: number | null }[],
 ): Exclude<PlaceOrderResult, { kind: 'placed' }> | OrderGuard {
   const { gateway, now } = deps;
-  // Prepared on the other account (a page left open, an order to resend kept across a switch): it never goes.
-  if (order.mode !== gateway.account().mode) return { kind: 'wrong_account', ordered: order.mode };
+  // Prepared on another account (a page left open, an order to resend kept across a switch): it never goes.
+  if (order.mode !== accountChoice(gateway.account())) return { kind: 'wrong_account', ordered: order.mode };
   const instrument = gateway.instruments().find((i) => i.symbol === order.symbol);
   if (!instrument) return { kind: 'invalid', issue: 'UNKNOWN_SYMBOL', symbol: order.symbol };
   if (chartOnly(order.symbol)) return { kind: 'invalid', issue: 'CHART_ONLY', symbol: order.symbol };
@@ -134,7 +136,7 @@ export async function sendToBroker(
 
 export async function placeOrder(deps: TradingDeps, order: ParsedOrderRequest): Promise<PlaceOrderResult> {
   const { gateway, store, limitConfig, now } = deps;
-  if (order.mode !== gateway.account().mode) return { kind: 'wrong_account', ordered: order.mode };
+  if (order.mode !== accountChoice(gateway.account())) return { kind: 'wrong_account', ordered: order.mode };
   const issue = planIssue(order);
   if (issue) return { kind: 'invalid', issue };
 

@@ -5,8 +5,8 @@ type DecisionRecord = {
   clientOrderId: string;
   request: string;
   checks: Check[];
-  // Kept with each decision although each account has its own database: the journal says on which account an order
-  // left, whatever file it is read from.
+  // Kept with each decision although each account has its own database: real money or not, whatever file it is read
+  // from. `paper` for the Simulation too, whose orders say `sim` in their request.
   mode: TradingMode;
   submittedAt: number;
 };

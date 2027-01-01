@@ -15,6 +15,7 @@ const outcomes: [PlaceOrderResult, RegExp][] = [
   [{ kind: 'conflict' }, /This submission key already served another order\./],
   [{ kind: 'wrong_account', ordered: 'live' }, /live account/],
   [{ kind: 'wrong_account', ordered: 'paper' }, /demo account/],
+  [{ kind: 'wrong_account', ordered: 'sim' }, /\(simulation\)/],
   [{ kind: 'stale' }, /Order from another day, not resent: IBKR can no longer say whether it was already sent\./],
   [{ kind: 'offline' }, /disconnected/],
   [{ kind: 'positions_unknown' }, /./],

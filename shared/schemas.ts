@@ -90,7 +90,8 @@ export type TradingMode = z.infer<typeof TradingMode>;
 // Whole shares, at least one.
 const Qty = z.number().int().positive({ error: () => 'At least one share is needed.' });
 // The account the desk opens: IBKR's paper or live one, or the Simulation (a simulated broker on the real US prices of
-// Alpaca, its own fills and journal). The Simulation trades as a paper account: its orders carry `paper`.
+// Alpaca, its own fills and journal). The Simulation's account is a paper one; its orders carry `sim`, for none of them
+// to be taken on IBKR's.
 export const ACCOUNT_CHOICES = ['paper', 'live', 'sim'] as const;
 export type AccountChoice = (typeof ACCOUNT_CHOICES)[number];
 // The currencies the desk trades in; a stock in another is charted only (`foreignListing`). GBX is the penny: London
@@ -804,8 +805,8 @@ export const OrderRequest = z.object({
   // Absent on the brackets the page sent before the orders alone existed.
   kind: z.literal('bracket').default('bracket'),
   clientOrderId: z.uuid(),
-  // The account the order was prepared on: the engine refuses it on the other one, a resend after a switch included.
-  mode: TradingMode,
+  // The account the order was prepared on: the engine refuses it on any other, a resend after a switch included.
+  mode: z.enum(ACCOUNT_CHOICES),
   symbol: Ticker,
   side: Side,
   orderType: OrderType,
@@ -833,7 +834,7 @@ export type ParsedOrderRequest = z.output<typeof OrderRequest>;
 export const SimpleOrderRequest = z.object({
   kind: z.literal('simple'),
   clientOrderId: z.uuid(),
-  mode: TradingMode,
+  mode: z.enum(ACCOUNT_CHOICES),
   symbol: Ticker,
   action: z.enum(['BUY', 'SELL']),
   orderType: OrderType,

@@ -46,6 +46,13 @@ export class ScriptedBroker extends IbkrDouble {
   }
 }
 
+// The same one giving itself for the Simulation: a paper account too, told apart by `simulated`.
+export class SimulationDouble extends ScriptedBroker {
+  override account(): BrokerAccount {
+    return { ...super.account(), simulated: true };
+  }
+}
+
 // A broker of any kind that counts the orders it is asked for, answers after a delay, can fail its first calls, and can
 // be told offline.
 export type Scripted<B extends BrokerGateway> = B & { calls: string[]; offline: boolean };

@@ -5,7 +5,7 @@ import { IbkrDouble } from '../testing/ibkr-double.ts';
 import { OrderRefused } from '../broker/gateway.ts';
 import { DEFAULT_LIMIT_CONFIG } from './limit-store.ts';
 import { openDatabase } from '../db/database.ts';
-import { airbusOrder, ScriptedBroker } from '../test-fixtures.ts';
+import { airbusOrder, ScriptedBroker, SimulationDouble } from '../test-fixtures.ts';
 import { createDecisionStore, type DecisionStore } from './decision-store.ts';
 import { placeOrder } from './place-order.ts';
 
@@ -273,6 +273,23 @@ describe('placeOrder', () => {
     const store = createDecisionStore(openDatabase(':memory:'));
     expect(await placeOrder(deps(broker, store), OrderRequest.parse(airbusOrder({ mode: 'live' })))).toEqual({ kind: 'wrong_account', ordered: 'live' });
     expect(broker.calls).toEqual([]);
+  });
+
+  // Each account on its own journal, as the engine opens them: nothing there says the order already left elsewhere.
+  it('keeps a bracket on the account it was prepared on, the Simulation apart from the demo and live ones', async () => {
+    const simulation = new SimulationDouble();
+    const demo = new ScriptedBroker();
+    const on = (broker: BrokerGateway) => deps(broker, createDecisionStore(openDatabase(':memory:')));
+    const [ofSimulation, ofDemo] = [OrderRequest.parse(airbusOrder({ mode: 'sim' })), OrderRequest.parse(airbusOrder({ mode: 'paper' }))];
+    expect(await placeOrder(on(demo), ofSimulation)).toEqual({ kind: 'wrong_account', ordered: 'sim' });
+    expect(await placeOrder(on(simulation), ofDemo)).toEqual({ kind: 'wrong_account', ordered: 'paper' });
+    const live = new ScriptedBroker();
+    const account = live.account();
+    live.account = () => ({ ...account, mode: 'live' });
+    expect(await placeOrder(on(live), ofSimulation)).toEqual({ kind: 'wrong_account', ordered: 'sim' });
+    expect([simulation.calls, demo.calls, live.calls]).toEqual([[], [], []]);
+    expect(await placeOrder(on(simulation), ofSimulation)).toMatchObject({ kind: 'placed' });
+    expect(await placeOrder(on(demo), ofDemo)).toMatchObject({ kind: 'placed' });
   });
 
   it('takes a resend whose order already filled for placed, any day, and refuses one from another day', async () => {

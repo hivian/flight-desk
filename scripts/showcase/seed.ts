@@ -131,7 +131,7 @@ export function seedDemo(dbPath: string, now = Date.now()): void {
     // Read as the engine reads a request: a seed the engine would refuse fails here.
     const request = OrderRequest.parse({
       clientOrderId: id,
-      mode: 'paper',
+      mode: 'sim',
       symbol: t.symbol,
       side: 'LONG',
       orderType: 'LMT',
