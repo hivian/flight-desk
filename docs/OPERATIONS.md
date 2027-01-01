@@ -123,6 +123,7 @@ The desk writes there itself, Hermes stopped or not: your alerts, his analyses i
 3. Pick the live account, at the setup or later in the account menu (top right). If the gateway is not connected, the IB Gateway window opens, with your IBKR username and password asked under it, then your security code. If IBKR Mobile asks you to approve the login instead, approve it there. A red line then marks the top of the screen.
 4. If the gateway is stuck after the daily IBKR reset (06:25 to 07:45 CET), use "Reconnect the live account" in the same menu. It is shown while the account is disconnected and it closes and reopens the window.
 5. When the live account stays cut off from IBKR for five minutes, the desk opens the demo account in its place, and an amber line says so on every view. Your real positions and orders stay at IBKR. The desk never goes back by itself: once the line says the live account is back, click **Back to live**, or **Stay on demo** to keep the demo account and log the live gateway out. During the daily IBKR reset, the five minutes start at its end.
+6. Without a demo account to open, or once that one is cut off for five minutes too, the desk opens the Simulation: US stocks only, prices 15 minutes late. It needs your Alpaca keys; without them the desk stays where it is, says why, and tries again every five minutes. When IBKR answers again, click **Back to live** or **Open the demo account**, or **Stay on the simulation** to keep it and log the live gateway out.
 
 ## IB Gateway
 

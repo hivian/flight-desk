@@ -336,9 +336,16 @@ export const ObservationStart = z.object({ days: z.number().int().min(OBSERVATIO
 // in the base currency net of fees.
 export type Account = BrokerAccount & { tradesToday: number; observation: ObservationWindow | null; dayRealized?: number } & LiveOutage;
 
-// The live account cut off from IBKR. On it: when the paper account opens in its place, null once it is opening. On the
-// account standing in for it: whether IBKR answers on the live one again.
-const LiveOutageSchema = z.object({ paperAt: z.number().nullable().optional(), standIn: z.enum(['cut', 'back']).optional() });
+// The live account cut off from IBKR. paperAt, simAt: when the demo account opens in its place, and the Simulation in the
+// place of that one cut off too; null once it is opening. noSim: why the Simulation did not open, at the last try. On the
+// account standing in for the live one, standIn: whether IBKR answers on that one again; paperBack: on the demo one.
+const LiveOutageSchema = z.object({
+  paperAt: z.number().nullable().optional(),
+  simAt: z.number().nullable().optional(),
+  noSim: z.string().optional(),
+  standIn: z.enum(['cut', 'back']).optional(),
+  paperBack: z.boolean().optional(),
+});
 export type LiveOutage = z.infer<typeof LiveOutageSchema>;
 
 const Measure = z.number().nullable().transform((value) => value ?? Number.NaN);
