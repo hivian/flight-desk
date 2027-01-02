@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { dateFormat } from '../format.ts';
+import { dayFormat } from '../format.ts';
 import { formatPct, formatQuote } from '../../../shared/format.ts';
 import type { Company } from '../../../shared/schemas.ts';
 import { earningsSurprise, surprisePct } from '../../../shared/earnings.ts';
@@ -8,10 +8,10 @@ import { usePhone } from '../shell/use-phone.ts';
 import { Menu } from '../ui.tsx';
 import { t } from '../../../shared/text.ts';
 
-const DAY_LONG = dateFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const DAY_LONG = dayFormat({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 // The report's day in a phone's bar, short whatever the days left.
-const DAY_MONTH = dateFormat({ day: 'numeric', month: 'short' });
-const DAY_SHORT = dateFormat({ day: 'numeric', month: 'short', year: 'numeric' });
+const DAY_MONTH = dayFormat({ day: 'numeric', month: 'short' });
+const DAY_SHORT = dayFormat({ day: 'numeric', month: 'short', year: 'numeric' });
 // The last reports shown under the next one: what the company does against what was expected of it.
 const PAST_SHOWN = 4;
 
@@ -36,7 +36,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
       label={report ? t('Earnings {when}: details', { when: report.text }) : 'Latest earnings: details'}
       button={
         <span className="flex items-center gap-2 text-2xs whitespace-nowrap max-desk:flex-col max-desk:items-start max-desk:gap-0 max-desk:text-[12px] max-desk:leading-4">
-          {report && <span className={report.days <= EARNINGS_WARN_WITHIN_DAYS ? 'text-warning' : 'text-muted'}>{phone ? t('Earn. {date}', { date: DAY_MONTH.format(Date.parse(report.date)) }) : t('Earnings {when}', { when: report.text })}</span>}
+          {report && <span className={report.days <= EARNINGS_WARN_WITHIN_DAYS ? 'text-warning' : 'text-muted'}>{phone ? t('Earn. {date}', { date: DAY_MONTH.format(report.date) }) : t('Earnings {when}', { when: report.text })}</span>}
           {surprise && <span className={tone(surprise.pct)}>{t('EPS {pct}', { pct: formatPct(surprise.pct, 1, true) })}</span>}
         </span>
       }
@@ -48,7 +48,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
         </div>
         {surprise && (
           <div>
-            <p className="text-muted">{t('Last earnings, {date}', { date: DAY_SHORT.format(Date.parse(surprise.date)) })}</p>
+            <p className="text-muted">{t('Last earnings, {date}', { date: DAY_SHORT.format(surprise.date) })}</p>
             <p className="text-ink">
               {t('EPS {actual} against {estimate} expected', { actual: formatQuote(surprise.actual), estimate: formatQuote(surprise.estimate) })}{' '}
               <span className={tone(surprise.pct)}>({formatPct(surprise.pct, 1, true)})</span>
@@ -64,7 +64,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
           <div>
             <p className="text-muted">Next earnings</p>
             <p className="text-ink first-letter:uppercase">
-              {DAY_LONG.format(Date.parse(report.date))}, {report.text}
+              {DAY_LONG.format(report.date)}, {report.text}
               {expected !== null && <span className="text-ink-2"> · {t('EPS expected {eps}', { eps: formatQuote(expected) })}</span>}
             </p>
           </div>
@@ -78,7 +78,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
                   const pct = surprisePct(r);
                   return (
                     <tr key={r.date}>
-                      <td className="py-0.5 text-ink-2">{DAY_SHORT.format(Date.parse(r.date))}</td>
+                      <td className="py-0.5 text-ink-2">{DAY_SHORT.format(r.date)}</td>
                       <td className="py-0.5 text-right text-ink">{formatQuote(r.epsActual!)}</td>
                       <td className="py-0.5 text-right text-muted">{r.epsEstimate === null ? '' : t('expected {eps}', { eps: formatQuote(r.epsEstimate) })}</td>
                       <td className={`py-0.5 text-right ${pct === null ? 'text-muted' : tone(pct)}`}>{pct === null ? '' : formatPct(pct, 1, true)}</td>
@@ -93,7 +93,7 @@ export function CompanyMenu({ company, today }: { company: Company; today: strin
           <div>
             <p className="text-muted">{dividend.exDate >= today ? 'Next ex-dividend' : 'Last ex-dividend'}</p>
             <p className="text-ink">
-              {DAY_SHORT.format(Date.parse(dividend.exDate))} · {t('{amount} per share', { amount: formatQuote(dividend.amount) })}
+              {DAY_SHORT.format(dividend.exDate)} · {t('{amount} per share', { amount: formatQuote(dividend.amount) })}
             </p>
           </div>
         )}

@@ -3,6 +3,7 @@ import {
   type Chart,
   type DeepPartial,
   type OverlayFigure,
+  type Period as KPeriod,
   type Styles,
 } from 'klinecharts';
 import { BROWSER_TIME_ZONE, dateFormat, formatNumberText, LOCALE, type DateFormat } from '../format.ts';
@@ -14,19 +15,29 @@ const TAG_PADDING = { x: 4, y: 2 };
 const TAG_RADIUS = 2;
 const TAG_WEIGHT = 700;
 
-const AXIS_DATE_FORMATS: Record<string, DateFormat> = {
-  'HH:mm': dateFormat({ hour: '2-digit', minute: '2-digit' }),
-  'HH:mm:ss': dateFormat({ hour: '2-digit', minute: '2-digit', second: '2-digit' }),
-  'MM-DD': dateFormat({ day: 'numeric', month: 'short' }),
-  'YYYY-MM': dateFormat({ month: 'short', year: 'numeric' }),
-  YYYY: dateFormat({ year: 'numeric' }),
-};
-const FULL_DATE = dateFormat({ weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-const FULL_DATE_TIME = dateFormat({ weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+// A bar of a day or more is stamped at midnight UTC of its day: the chart reads it in UTC, the browser's clock would date
+// it the day before west of London. A shorter bar is a moment, on the browser's clock.
+export const barTimeZone = (type: KPeriod['type'] | undefined) => (type === 'second' || type === 'minute' || type === 'hour' ? BROWSER_TIME_ZONE : 'UTC');
 
-function formatChartDate({ timestamp, template, type }: { timestamp: number; template: string; type: string }) {
-  const axisFormat = type === 'xAxis' ? AXIS_DATE_FORMATS[template] : undefined;
-  return (axisFormat ?? (template.includes('HH') ? FULL_DATE_TIME : FULL_DATE)).format(timestamp);
+const chartFormats = (zone: Intl.DateTimeFormatOptions) => ({
+  axis: {
+    'HH:mm': dateFormat({ ...zone, hour: '2-digit', minute: '2-digit' }),
+    'HH:mm:ss': dateFormat({ ...zone, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    'MM-DD': dateFormat({ ...zone, day: 'numeric', month: 'short' }),
+    'YYYY-MM': dateFormat({ ...zone, month: 'short', year: 'numeric' }),
+    YYYY: dateFormat({ ...zone, year: 'numeric' }),
+  } as Record<string, DateFormat>,
+  date: dateFormat({ ...zone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
+  dateTime: dateFormat({ ...zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }),
+});
+const BROWSER_FORMATS = chartFormats({});
+const UTC_FORMATS = chartFormats({ timeZone: 'UTC' });
+
+// `dateTimeFormat` is klinecharts' own, in the zone the chart was set to (barTimeZone).
+function formatChartDate({ dateTimeFormat, timestamp, template, type }: { dateTimeFormat: Intl.DateTimeFormat; timestamp: number; template: string; type: string }) {
+  const formats = dateTimeFormat.resolvedOptions().timeZone === 'UTC' ? UTC_FORMATS : BROWSER_FORMATS;
+  const axisFormat = type === 'xAxis' ? formats.axis[template] : undefined;
+  return (axisFormat ?? (template.includes('HH') ? formats.dateTime : formats.date)).format(timestamp);
 }
 
 // The washes of the chart: the area under the line, a pane separator grabbed, a drawing's fill.

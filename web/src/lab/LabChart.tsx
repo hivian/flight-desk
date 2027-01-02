@@ -10,7 +10,7 @@ import { registerDrawingOverlays } from '../chart/drawing-overlays.ts';
 import { dashStyles, pointsOf, savedLookOf } from '../chart/drawing-look.ts';
 import { FILL_MARK_OVERLAY, registerFillMarkOverlay, type FillMarkData } from '../chart/fill-mark-overlay.ts';
 import { fillMarks } from '../chart/fill-marks.ts';
-import { chartOptions } from '../chart/theme.ts';
+import { barTimeZone, chartOptions } from '../chart/theme.ts';
 import { formatQty, formatQuote } from '../format.ts';
 import { useTheme } from '../theme.ts';
 import { readTokens, type Tokens } from '../tokens.ts';
@@ -65,6 +65,7 @@ export function LabChart({ run, symbol, trades, focus }: Props) {
       subscribeBar: () => undefined,
       unsubscribeBar: () => undefined,
     });
+    created.setTimezone(barTimeZone('day'));
     created.setPeriod({ span: 1, type: 'day' });
     const observer = new ResizeObserver(() => created.resize());
     observer.observe(element);

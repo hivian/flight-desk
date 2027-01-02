@@ -1,5 +1,6 @@
 import { registerIndicator, type Indicator, type IndicatorDrawParams, type IndicatorFigureStylesCallback, type KLineData } from 'klinecharts';
 import { dateFormat } from '../format.ts';
+import { barTimeZone } from './theme.ts';
 import { isShare, type Bar, type Period } from '../../../shared/schemas.ts';
 import { isIntraday } from '../../../shared/periods.ts';
 import { API } from '../../../shared/api.ts';
@@ -167,6 +168,8 @@ const LABEL_GAP = 10;
 const LABEL_MIN_SPACE = 8;
 const AREA_WASH = 0.2;
 const MONTH_YEAR = dateFormat({ month: 'short', year: '2-digit' });
+// For a bar of a day or more (barTimeZone).
+const DAY_BAR_MONTH_YEAR = dateFormat({ timeZone: 'UTC', month: 'short', year: '2-digit' });
 // `change`: how a quarter's label tells its move from the one before, in % of it or in points (for a figure itself in %).
 // `zero`: a dashed line at zero, for a figure that can turn negative; `guide`, one at another value the figure is read
 // against (the rule of 40's 40).
@@ -275,6 +278,7 @@ function registerFundamental(
       ctx.font = `${t.fontSize}px ${t.font}`;
       if (!look.points) return false;
       const bars = chart.getDataList();
+      const monthYear = barTimeZone(chart.getPeriod()?.type) === 'UTC' ? DAY_BAR_MONTH_YEAR : MONTH_YEAR;
       ctx.textAlign = 'center';
       ctx.lineJoin = 'round';
       // The first bar of each quarter on screen, the last few of them labelled.
@@ -302,7 +306,7 @@ function registerFundamental(
         const previous = previousQuarterValue(result, i);
         const moved =
           previous === null ? '' : look.change === 'pts' ? ` (${change.format(point.v! - previous)} pt)` : previous !== 0 ? ` (${change.format((point.v! / previous - 1) * 100)}%)` : '';
-        const lines = [`${figure.format(point.v!)}${moved}`, MONTH_YEAR.format(bars[i]?.timestamp ?? 0)];
+        const lines = [`${figure.format(point.v!)}${moved}`, monthYear.format(bars[i]?.timestamp ?? 0)];
         const width = Math.max(...lines.map((line) => ctx.measureText(line).width));
         if (x - width / 2 < labelledUpTo + LABEL_MIN_SPACE) continue;
         labelledUpTo = x + width / 2;

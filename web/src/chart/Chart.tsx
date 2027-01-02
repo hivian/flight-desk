@@ -26,7 +26,7 @@ import { PLAN_ID, usePlanOverlay } from './use-plan-overlay.ts';
 import type { TradeTool } from '../ticket/use-plan.ts';
 import { priceAt, resetView, setPriceScale, showOrder, visiblePrices, type Span } from './price-axis.ts';
 import { chartSnapshot, snapshotName, type Snapshot } from './snapshot.ts';
-import { CANDLE_PANE, chartOptions, LEGEND_TOP, priceAxisWidth } from './theme.ts';
+import { barTimeZone, CANDLE_PANE, chartOptions, LEGEND_TOP, priceAxisWidth } from './theme.ts';
 import { CandleReading } from './CandleReading.tsx';
 import { HLC_BAND } from './custom-indicators.ts';
 import { sideOptions } from '../ticket/TicketSections.tsx';
@@ -256,6 +256,7 @@ export function Chart(props: Props) {
   }, [chart, instrument.symbol, instrument.minTick]);
 
   useEffect(() => {
+    chart?.setTimezone(barTimeZone(kPeriodOf(period).type));
     chart?.setPeriod(kPeriodOf(period));
   }, [chart, period]);
 

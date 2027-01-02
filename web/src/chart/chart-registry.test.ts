@@ -122,9 +122,10 @@ describe('chart theme', () => {
     expect(options.locale).toBe('en-US');
     expect(options.styles.grid).toEqual({ show: false });
     const at = Date.UTC(2026, 10, 13, 14, 30);
-    expect(options.formatter.formatDate({ timestamp: at, template: 'YYYY-MM-DD HH:mm', type: 'crosshair' })).toMatch(/13/);
-    expect(options.formatter.formatDate({ timestamp: at, template: 'YYYY-MM-DD', type: 'tooltip' })).toMatch(/2026/);
-    expect(options.formatter.formatDate({ timestamp: at, template: 'YYYY', type: 'xAxis' })).toBe('2026');
+    const dateTimeFormat = new Intl.DateTimeFormat('en', { timeZone: options.timezone });
+    expect(options.formatter.formatDate({ dateTimeFormat, timestamp: at, template: 'YYYY-MM-DD HH:mm', type: 'crosshair' })).toMatch(/13/);
+    expect(options.formatter.formatDate({ dateTimeFormat, timestamp: at, template: 'YYYY-MM-DD', type: 'tooltip' })).toMatch(/2026/);
+    expect(options.formatter.formatDate({ dateTimeFormat, timestamp: at, template: 'YYYY', type: 'xAxis' })).toBe('2026');
     expect(options.thousandsSeparator.format('1234.5')).toMatch(/1,234\.5/);
   });
 

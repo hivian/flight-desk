@@ -248,6 +248,28 @@ describe.skipIf(!RUN)('interface in the browser', { timeout: TEST_MS }, () => {
     if (app.server.listening) await app.close();
   });
 
+  it('names a daily candle by its own day, the browser west of London', async () => {
+    await page.close();
+    page = await browser.newPage({ viewport: VIEWPORT, ...TRADER_BROWSER, timezoneId: 'America/New_York' });
+    await mantraRead(page);
+    page.setDefaultTimeout(STEP_TIMEOUT_MS);
+    // The chart is a canvas: what it writes is read as it writes it.
+    await page.addInitScript(() => {
+      const drawn: string[] = ((window as unknown as { drawn: string[] }).drawn = []);
+      const write = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function (...args) {
+        drawn.push(args[0]);
+        write.apply(this, args);
+      };
+    });
+    await open([], { period: '1D' });
+    for (let x = 300; x < 1000; x += 7) await page.mouse.move(x, 400);
+    const drawn = () => page.evaluate(() => (window as unknown as { drawn: string[] }).drawn);
+    // The tests' Monday (e2e-clock.ts): its candle, stamped at midnight UTC, is still on Sunday in New York.
+    await expect.poll(drawn).toContain('Mon, Nov 2, 2026');
+    expect(await drawn()).not.toContain('Sun, Nov 1, 2026');
+  });
+
   it('leaves the chart empty when the broker gives no bars, and says it loads while retrying', async () => {
     let refused = true;
     await page.route(/\/api\/bars\?/, async (route) => {
