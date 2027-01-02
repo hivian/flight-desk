@@ -15,7 +15,7 @@ export function FiscalYears({ years, currency }: { years: YearReturn[]; currency
   const thisYear = new Date().getFullYear();
   // The opening year says when the first money came; the current one runs to the last close.
   const span = (y: YearReturn) =>
-    y.start === 0 ? t('opened on {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.from)) }) : y.year === thisYear ? t('to {day}', { day: DAY_SHORT_MONTH.format(Date.parse(y.to)) }) : null;
+    y.start === 0 ? t('opened on {day}', { day: DAY_SHORT_MONTH.format(y.from) }) : y.year === thisYear ? t('to {day}', { day: DAY_SHORT_MONTH.format(y.to) }) : null;
   return (
     <Block id="fiscal-years" title="Year by year" lead="From IBKR’s Flex history.">
       <div className="overflow-x-auto">

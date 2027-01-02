@@ -54,7 +54,7 @@ const draw = (name: string, indicator: Record<string, unknown>, data: KLineData[
   const { ctx, calls, named } = canvas();
   const result = registered.get(name)!.draw!({
     ctx: ctx as never,
-    chart: { getVisibleRange: () => ({ from: 0, to: data.length }), getBarSpace: () => ({ halfGapBar: 2 }), getDataList: () => data } as never,
+    chart: { getVisibleRange: () => ({ from: 0, to: data.length }), getBarSpace: () => ({ halfGapBar: 2 }), getDataList: () => data, getPeriod: () => ({ span: 1, type: 'day' }) } as never,
     indicator: indicator as never,
     bounding: bounding as never,
     xAxis: { convertToPixel: (i: number) => i * 10 } as never,
@@ -217,7 +217,7 @@ const drawWith = (name: string, indicator: Record<string, unknown>, data: KLineD
   const { ctx, calls, named } = canvas();
   const result = registered.get(name)!.draw!({
     ctx: ctx as never,
-    chart: { getVisibleRange: () => range ?? { from: 0, to: data.length }, getBarSpace: () => ({ halfGapBar: 2 }), getDataList: () => data } as never,
+    chart: { getVisibleRange: () => range ?? { from: 0, to: data.length }, getBarSpace: () => ({ halfGapBar: 2 }), getDataList: () => data, getPeriod: () => ({ span: 1, type: 'day' }) } as never,
     indicator: indicator as never,
     bounding: bounding as never,
     xAxis: { convertToPixel: (i: number) => i * 10 } as never,

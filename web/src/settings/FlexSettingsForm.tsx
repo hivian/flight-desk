@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { API } from '../../../shared/api.ts';
 import type { FlexStatus } from '../../../shared/schemas.ts';
 import { postJson, putJson } from '../api.ts';
-import { DATE_TIME, DAY_MONTH_YEAR } from '../format.ts';
+import { DATE_TIME, dayFormat } from '../format.ts';
 import { useEngineData } from '../use-engine.ts';
 import { t } from '../../../shared/text.ts';
 
+const SINCE = dayFormat({ day: 'numeric', month: 'long', year: 'numeric' });
 // The query's three sections, by the names the Client Portal gives them and their fields, and what the desk takes from each.
 const SECTIONS = [
   { name: 'Net Asset Value (NAV) Summary in Base', use: 'The account’s value each day', fields: 'Report Date, Total' },
@@ -87,7 +88,7 @@ export function FlexSettingsForm() {
         ) : (
           status?.lastSync && (
             <span className="text-2xs text-ink-2">
-              {t('Last fetched on {when}.', { when: DATE_TIME.format(status.lastSync) })}{status.since && ` ${t('History since {day}.', { day: DAY_MONTH_YEAR.format(Date.parse(status.since)) })}`}
+              {t('Last fetched on {when}.', { when: DATE_TIME.format(status.lastSync) })}{status.since && ` ${t('History since {day}.', { day: SINCE.format(status.since) })}`}
             </span>
           )
         )}

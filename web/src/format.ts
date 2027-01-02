@@ -50,10 +50,16 @@ export function parseDecimal(text: string): number | null {
 export type DateFormat = { format: (at: number | Date) => string };
 export const dateFormat = (options: Intl.DateTimeFormatOptions): DateFormat => new Intl.DateTimeFormat(LOCALE, { hourCycle: 'h23', ...options });
 export const BROWSER_TIME_ZONE = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-// Moments to the minute, and a day alone.
+// A day alone ("2027-02-24") is that day wherever the browser is: read and written in UTC. On the browser's clock, its
+// midnight is the day before, west of London.
+export const dayFormat = (options: Intl.DateTimeFormatOptions) => {
+  const utc = dateFormat({ ...options, timeZone: 'UTC' });
+  return { format: (day: string) => utc.format(Date.parse(day)) };
+};
+// A moment, to the minute or its day only. DAY_SHORT_MONTH alone takes a day with no hour (dayFormat).
 export const DATE_TIME = dateFormat({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const DAY_MONTH = dateFormat({ day: 'numeric', month: 'long' });
-export const DAY_SHORT_MONTH = dateFormat({ day: 'numeric', month: 'short' });
+export const DAY_SHORT_MONTH = dayFormat({ day: 'numeric', month: 'short' });
 export const DAY_MONTH_YEAR = dateFormat({ day: 'numeric', month: 'long', year: 'numeric' });
 // A figure not known, or not applying, wherever one is shown.
 export const NO_VALUE = '—';

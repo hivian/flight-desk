@@ -4,7 +4,7 @@ import { type Account, type AccountHistory, type ListingCurrency } from '../../.
 import { tagName } from '../../../shared/journal-tags.ts';
 import { useJournalTags } from '../limits/journal-tags.ts';
 import { API } from '../../../shared/api.ts';
-import { DAY_MONTH, formatDuration, formatFixed, formatMoney, formatPct, formatR, signClass } from '../format.ts';
+import { dayFormat, formatDuration, formatFixed, formatMoney, formatPct, formatR, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { useTrades } from '../trades/use-trades.ts';
 import { AnchorNav } from '../shell/anchor-nav.tsx';
@@ -19,6 +19,7 @@ import { Block, dash, Delta, RATIO_DECIMALS, Tile } from './performance-pieces.t
 import { MIN_BASELINE, performanceOf, SHARPE_MIN_DAYS, yearlyReturns, type SharpeShown, type Window } from '../../../shared/performance.ts';
 import { t } from '../../../shared/text.ts';
 
+const DAY_ALONE = dayFormat({ day: 'numeric', month: 'long' });
 const ALL_SYMBOLS = '';
 const WINDOWS: { value: Window; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -110,7 +111,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
           >
             {history?.flex.error && (
               <p role="status" className="text-2xs text-warning">
-                {history.days.length > 0 && t('Account history stops on {day}.', { day: DAY_MONTH.format(Date.parse(history.days.at(-1)!.day)) })} {history.flex.error}{' '}
+                {history.days.length > 0 && t('Account history stops on {day}.', { day: DAY_ALONE.format(history.days.at(-1)!.day) })} {history.flex.error}{' '}
                 <button type="button" className="text-set underline" onClick={() => openSettings(IBKR_SETTINGS_BLOCK)}>
                   Open the settings
                 </button>
@@ -124,7 +125,7 @@ export function PerformanceView({ baseCurrency, account }: { baseCurrency: Listi
                     label="Account value"
                     value={<Money value={periodAccount.end} currency={baseCurrency} />}
                     // The last close Flex gave, not the live value.
-                    hint={t('Close of {day}', { day: DAY_MONTH.format(Date.parse(periodAccount.days.at(-1)!.day)) })}
+                    hint={t('Close of {day}', { day: DAY_ALONE.format(periodAccount.days.at(-1)!.day) })}
                   />
                   <Tile label="Real return" value={formatPct(periodAccount.twr * 100, 2, true)} hint="TWR, deposits and withdrawals set aside" />
                   <Tile label="Account drawdown" value={periodAccount.maxDrawdown === 0 ? dash : formatPct(-periodAccount.maxDrawdown * 100, 2)} hint="Largest fall from a peak" />

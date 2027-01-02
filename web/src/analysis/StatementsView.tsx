@@ -2,7 +2,7 @@ import { useRef, useState, type DragEvent } from 'react';
 import { API } from '../../../shared/api.ts';
 import type { FortuneoFile, FortuneoImport, FortuneoReport, FortuneoStats, StatementBroker } from '../../../shared/schemas.ts';
 import { deleteJson, errorText, postJson } from '../api.ts';
-import { dateFormat, formatCount, formatFixed, formatMoney, formatPct, formatUnitPrice, signClass } from '../format.ts';
+import { dateFormat, dayFormat, formatCount, formatFixed, formatMoney, formatPct, formatUnitPrice, signClass } from '../format.ts';
 import { Money } from '../Money.tsx';
 import { LoadState, ViewHeader } from '../ui.tsx';
 import { useEngineData } from '../use-engine.ts';
@@ -34,7 +34,7 @@ const table = 'w-full border-collapse whitespace-nowrap';
 const row = 'border-b border-rule';
 type Notice = { text: string; tone: 'good' | 'critical' };
 
-const day = (iso: string) => DAY.format(Date.parse(iso));
+const day = dayFormat({ day: 'numeric', month: 'short', year: 'numeric' }).format;
 const period = (from: string | null, to: string | null) => (from && to ? (from === to ? day(from) : `${day(from)} – ${day(to)}`) : dash);
 
 // An account read from its broker's statements and nothing else: imported here, kept apart from the IBKR account.
