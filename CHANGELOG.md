@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.10](https://github.com/hivian/flight-desk/compare/v0.6.9...v0.6.10) (2027-01-02)
+
+
+### Bug fixes
+
+* **page:** keep a day without an hour on that day in every time zone ([#220](https://github.com/hivian/flight-desk/issues/220)) ([0faf8e0](https://github.com/hivian/flight-desk/commit/0faf8e05af2d296dbe5660491447c5e50d1da854))
+
 ## [0.6.9](https://github.com/hivian/flight-desk/compare/v0.6.8...v0.6.9) (2027-01-02)
 
 
