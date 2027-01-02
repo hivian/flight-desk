@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.9](https://github.com/hivian/flight-desk/compare/v0.6.8...v0.6.9) (2027-01-02)
+
+
+### Features
+
+* **account:** open the Simulation when the live and demo accounts are both cut off ([#218](https://github.com/hivian/flight-desk/issues/218)) ([7f77af8](https://github.com/hivian/flight-desk/commit/7f77af836862bb403e23777c3ad79d0eae8877d6))
+
+
+### Bug fixes
+
+* **orders:** keep an order on the account it was prepared on, the Simulation included ([#217](https://github.com/hivian/flight-desk/issues/217)) ([4eb4413](https://github.com/hivian/flight-desk/commit/4eb44134d9fd45f6d1b2ec0bdaaa027928fed756))
+* **orders:** refuse a click from a page that shows another account ([#219](https://github.com/hivian/flight-desk/issues/219)) ([fd16e85](https://github.com/hivian/flight-desk/commit/fd16e85cb0f40dd2b362bb67cb9a08fdd1bc0f07))
+* **setup:** say the Simulation asks for the Alpaca keys ([#215](https://github.com/hivian/flight-desk/issues/215)) ([f530240](https://github.com/hivian/flight-desk/commit/f53024077e2d0b06382813dff55af26cba1e0f0a))
+
 ## [0.6.8](https://github.com/hivian/flight-desk/compare/v0.6.7...v0.6.8) (2027-01-01)
 
 
