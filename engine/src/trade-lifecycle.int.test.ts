@@ -11,7 +11,7 @@ import type { BrokerExecution } from './broker/gateway.ts';
 import { openDatabase, type Db } from './db/database.ts';
 import { createDesk } from './desk.ts';
 import { buildServer } from './server.ts';
-import { airbusOrder, ScriptedBroker, SIMULATED_NOW } from './test-fixtures.ts';
+import { airbusOrder, ScriptedBroker, shownOn, SIMULATED_NOW } from './test-fixtures.ts';
 import { markTestTrades } from './trades/current-trades.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createCoachingStore } from './coaching/coaching-store.ts';
@@ -48,8 +48,8 @@ const trades = async () => {
   createExecutionStore(db).record(await broker.executions());
   return (await app.inject(API.trades)).json<TradeSummary[]>();
 };
-const cancel = (id: string) => app.inject({ method: 'DELETE', url: `${API.orders}/${id}` });
-const reprice = (id: string, price: number) => app.inject({ method: 'PATCH', url: `${API.orders}/${id}`, payload: { price } });
+const cancel = (id: string) => app.inject({ method: 'DELETE', url: `${API.orders}/${id}`, headers: shownOn('paper') });
+const reprice = (id: string, price: number) => app.inject({ method: 'PATCH', url: `${API.orders}/${id}`, headers: shownOn('paper'), payload: { price } });
 
 const TTE: Plan & { symbol: string } = { symbol: 'TTE', side: 'LONG', entry: 58, stop: 56, target: 62 };
 
@@ -180,7 +180,7 @@ describe('an open position', () => {
 
   it('closes at the market from the chart, its stop and target cancelled after it, and refuses what it could not undo', async () => {
     await opened();
-    const close = (symbol: string) => app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close`, payload: {} });
+    const close = (symbol: string) => app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close`, headers: shownOn('paper'), payload: {} });
     // AAPL is held with orders placed outside the desk: they would outlive the position.
     expect((await close('AAPL')).json().error).toMatch(/outside the desk/);
     // An entry still waiting on TTE would fill after the close.

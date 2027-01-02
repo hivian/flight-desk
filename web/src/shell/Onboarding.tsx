@@ -13,7 +13,7 @@ import { WebhookForm } from '../settings/WebhookForm.tsx';
 import { setThemeChoice } from '../theme.ts';
 import { useEngineData } from '../use-engine.ts';
 import { useRemotePrefs } from '../use-remote-prefs.ts';
-import { LiveLogin, liveLoginUnderWay } from './AccountSwitcher.tsx';
+import { LiveLogin, liveLoginUnderWay, pickedHere } from './AccountSwitcher.tsx';
 import { Backdrop } from './Backdrop.tsx';
 import { AccountName, Logo, Wordmark } from './Brand.tsx';
 
@@ -295,6 +295,7 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
   // Asked until the engine is done opening the account, as the account menu does: minutes, the first time IB Gateway
   // connects. No answer, it is swapping its server.
   const follow = async (mode: AccountChoice) => {
+    pickedHere.account = mode;
     setAsked(mode);
     setSwitching(mode);
     for (;;) {
@@ -305,6 +306,7 @@ function BrokerPlate({ title, lead, failure = null, onBack, onNext, onOpened }: 
         if (!left.current) await onOpened?.();
         return location.reload();
       }
+      pickedHere.account = null;
       setError(next.failure);
       return setSwitching(null);
     }

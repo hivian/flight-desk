@@ -1,3 +1,7 @@
+// The account on the page's screen, told with each of its writes: the engine takes no gesture on an order or a position from
+// a page that shows another than its own.
+export const ACCOUNT_HEADER = 'x-desk-account';
+
 // The paths of the desk's API, shared by the engine that serves them and the page that calls them.
 export const API = {
   // The account, the quotes, the news and the bars of the chart on screen (?symbol=&period=), on one stream for a page: a

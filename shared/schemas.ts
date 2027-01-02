@@ -1182,6 +1182,8 @@ export type ApiErrorBody = {
   notPlaced?: boolean;
   // The live account asked for while its gateway waits for the IBKR login.
   needsLogin?: boolean;
+  // The page shows an account the desk is no longer on: it loads again, and says this once back.
+  accountMoved?: boolean;
 };
 
 export const firstIssueMessage = (error: z.ZodError, fallback: string) => error.issues[0]?.message ?? fallback;

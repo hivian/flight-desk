@@ -51,6 +51,10 @@ type Pick = { mode: AccountChoice; stay?: true };
 const PICK = 'desk:pick-account';
 export const pickAccount = (mode: AccountChoice, stay?: true) => window.dispatchEvent(new CustomEvent<Pick>(PICK, { detail: { mode, ...(stay && { stay }) } }));
 
+// The account being opened from this page, which then loads again by itself (below, and the setup's): a change to any other
+// comes from elsewhere (useAccount).
+export const pickedHere: { account: AccountChoice | null } = { account: null };
+
 // switching: the request under way; waiting: the engine opening the account, which may take minutes (IBKR cut from its
 // servers), another account pickable meanwhile.
 type SwitchState = { kind: 'idle' } | { kind: 'switching' } | { kind: 'waiting'; to: AccountChoice } | { kind: 'failed'; message: string };
@@ -74,6 +78,7 @@ export function AccountSwitcher({ mode, connected, feed, standIn = false }: { mo
   const fail = (failure: unknown) => setState({ kind: 'failed', message: errorText(failure) });
 
   const switchTo = (next: AccountChoice, stay?: true) => {
+    pickedHere.account = next;
     setState({ kind: 'switching' });
     postJson(API.accountSwitch, { mode: next, confirmLive: next === 'live', stay }).then(
       () => {
@@ -95,13 +100,17 @@ export function AccountSwitcher({ mode, connected, feed, standIn = false }: { mo
   const live = mode === 'live';
   const changing = state.kind === 'switching' || state.kind === 'waiting';
   useEffect(() => {
-    if (changing) return;
-    const picked = (event: Event) => {
+    // Over, whatever came of it; not as this menu comes up, the setup opening an account of its own.
+    if (changing)
+      return () => {
+        pickedHere.account = null;
+      };
+    const asked = (event: Event) => {
       const { mode: next, stay } = (event as CustomEvent<Pick>).detail;
       switchTo(next, stay);
     };
-    window.addEventListener(PICK, picked);
-    return () => window.removeEventListener(PICK, picked);
+    window.addEventListener(PICK, asked);
+    return () => window.removeEventListener(PICK, asked);
   }, [changing]);
   // The IBKR session of the account in use closes; the desk stays without broker until an account is picked again.
   const logout = () => {

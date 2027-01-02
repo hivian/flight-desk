@@ -8,6 +8,7 @@ import { type Instrument, type Quote, type OrderPlaced, type OrderRequest } from
 import { API } from '../../../shared/api.ts';
 import { openDatabase, type Db } from '../db/database.ts';
 import { buildServer } from '../server.ts';
+import { shownOn } from '../test-fixtures.ts';
 import { createDesk } from '../desk.ts';
 import { OrderRefused, type BracketOrder } from './gateway.ts';
 import { IbkrGateway } from './ibkr-gateway.ts';
@@ -331,7 +332,7 @@ describe.skipIf(!RUN)('IbkrGateway on the paper account', { timeout: TEST_MS }, 
           (o) => o.ownedByDesk && o.role === role && o.price === plan[role],
         )!;
       const patch = async (role: 'stop' | 'target', price: number) =>
-        app.inject({ method: 'PATCH', url: `${API.orders}/${(await leg(role)).id}`, payload: { price } });
+        app.inject({ method: 'PATCH', url: `${API.orders}/${(await leg(role)).id}`, headers: shownOn('paper'), payload: { price } });
 
       const aboveEntry = await patch('stop', onTick(own.entry * 1.01));
       expect(aboveEntry.statusCode).toBe(409);

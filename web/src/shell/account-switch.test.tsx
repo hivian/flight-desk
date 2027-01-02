@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API } from '../../../shared/api.ts';
 import type { Account } from '../../../shared/schemas.ts';
-import { AccountSwitcher, pickAccount } from './AccountSwitcher.tsx';
+import { AccountSwitcher, pickAccount, pickedHere } from './AccountSwitcher.tsx';
 import { StandInCaution } from './Caution.tsx';
 
 // The window of IB Gateway has its own tests: here, only that it comes up beside its way out.
@@ -75,9 +75,17 @@ describe('opening another account', () => {
     await settle();
     expect(badge()).toBe('Switching…');
     await settle(2000);
-    expect(reload).not.toHaveBeenCalled();
+    expect([reload.mock.calls.length, pickedHere.account]).toEqual([0, 'sim']);
     await settle(1000);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves alone the account the setup is opening, as the menu comes up behind it', async () => {
+    engine(() => json({ switching: 'sim' }));
+    pickedHere.account = 'live';
+    render(<AccountSwitcher mode="paper" connected />);
+    await settle();
+    expect(pickedHere.account).toBe('live');
   });
 
   it('says why an account did not open, the desk still on the one it had', async () => {
@@ -88,7 +96,8 @@ describe('opening another account', () => {
     await settle();
     await settle(1000);
     expect(screen.getByRole('alert').textContent).toContain('Alpaca refuses these keys.');
-    expect(reload).not.toHaveBeenCalled();
+    // Given up here: the same account opened later comes from another device.
+    expect([reload.mock.calls.length, pickedHere.account]).toEqual([0, null]);
     fireEvent.click(screen.getByRole('button', { name: 'Close the message' }));
     expect(screen.queryByRole('alert')).toBeNull();
     expect(badge()).toBe('IBKR Demo account');

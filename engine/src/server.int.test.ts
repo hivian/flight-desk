@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type Bar, type OrderPlaced, type OrderRequest, type AccountHistory, type FlexStatus, type SymbolMatch, type TradeSummary, type TradeFill, type TradingRule, type WatchlistsState, type Drawing, type DrawingSet } from '../../shared/schemas.ts';
+import { accountChoice, type AccountChoice, type Bar, type OrderPlaced, type OrderRequest, type AccountHistory, type FlexStatus, type SymbolMatch, type TradeSummary, type TradeFill, type TradingRule, type WatchlistsState, type Drawing, type DrawingSet } from '../../shared/schemas.ts';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import { IbkrDouble } from './testing/ibkr-double.ts';
 import type { BrokerExecution, BrokerGateway } from './broker/gateway.ts';
@@ -7,7 +7,7 @@ import { DEFAULT_LIMIT_CONFIG } from './trading/limit-store.ts';
 import { openDatabase, type Db } from './db/database.ts';
 import { buildServer } from './server.ts';
 import { createDesk } from './desk.ts';
-import { airbusOrder, ScriptedBroker, SIMULATED_NOW } from './test-fixtures.ts';
+import { airbusOrder, ScriptedBroker, shownOn, SIMULATED_NOW, SimulationDouble } from './test-fixtures.ts';
 import { createExecutionStore } from './trades/execution-store.ts';
 import { createDecisionStore } from './trading/decision-store.ts';
 import { createWatchlistStore } from './watchlist/watchlists-store.ts';
@@ -367,7 +367,7 @@ describe('/api/limits', () => {
     expect((await simple({ symbol: 'AIR', action: 'BUY', orderType: 'LMT', price: 150, qty: 10 })).statusCode).toBe(409);
     expect((await simple({ symbol: 'SAN', action: 'BUY', orderType: 'LMT', price: 88, qty: 30 })).statusCode).toBe(200);
     const working = gateway.account().orders.find((o) => o.ownedByDesk && o.symbol === 'AIR' && o.role === 'entry')!;
-    expect((await app.inject({ method: 'DELETE', url: `${API.orders}/${working.id}` })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'DELETE', url: `${API.orders}/${working.id}`, headers: shownOn('paper') })).statusCode).toBe(204);
 
     expect((await app.inject({ method: 'POST', url: API.observation, payload: { days: 30 } })).statusCode).toBe(200);
     expect((await post(airbusOrder({ qty: 10 }))).statusCode).toBe(200);
@@ -413,8 +413,8 @@ describe('/api/limits', () => {
 describe('changing pending orders', () => {
   const legs = () => gateway.account().orders.filter((o) => o.id.startsWith('SIM-1-AIR'));
   const changes = () => db.prepare('SELECT order_id AS id, change, price_after AS price, error FROM order_change ORDER BY id').all();
-  const cancel = (id: string, server = app) => server.inject({ method: 'DELETE', url: `${API.orders}/${id}` });
-  const reprice = (id: string, price: number) => app.inject({ method: 'PATCH', url: `${API.orders}/${id}`, payload: { price } });
+  const cancel = (id: string, server = app) => server.inject({ method: 'DELETE', url: `${API.orders}/${id}`, headers: shownOn('paper') });
+  const reprice = (id: string, price: number) => app.inject({ method: 'PATCH', url: `${API.orders}/${id}`, headers: shownOn('paper'), payload: { price } });
 
   it('cancels a bracket the desk sent, its stop and target with it, and writes it down', async () => {
     await post(airbusOrder());
@@ -825,9 +825,52 @@ describe('the month of observation', () => {
 
 describe('two stops made one', () => {
   it('refuses a merge that names no order, or one that is gone', async () => {
-    const merge = (id: string, payload: object) => app.inject({ method: 'POST', url: `${API.orders}/${id}/merge`, payload });
+    const merge = (id: string, payload: object) => app.inject({ method: 'POST', url: `${API.orders}/${id}/merge`, headers: shownOn('paper'), payload });
     expect((await merge('gone', {})).statusCode).toBe(400);
     const missing = await merge('gone', { into: 'gone-too' });
     expect([missing.statusCode, missing.json().error]).toEqual([404, 'Order not found: it may just have filled or been cancelled.']);
+  });
+});
+
+// 2 Jan. 2027: the desk put on the live account from the phone, a click of the computer's page still on the demo one
+// closed the live position.
+describe('a gesture from a page that shows another account than the desk’s', () => {
+  const NAMES: Record<AccountChoice, string> = { paper: 'the demo account', live: 'the live account', sim: 'the Simulation' };
+  const brokerOn = (account: AccountChoice) => {
+    const broker = account === 'sim' ? new SimulationDouble() : new ScriptedBroker();
+    const told = broker.account.bind(broker);
+    return Object.assign(broker, { account: () => ({ ...told(), mode: account === 'live' ? ('live' as const) : ('paper' as const) }) });
+  };
+  const STOP = `${API.orders}/SIM-1-AIR-stop`;
+  const gestures = [
+    ['moves', { method: 'PATCH', url: STOP, payload: { price: 146 } }],
+    ['resizes', { method: 'PATCH', url: STOP, payload: { qty: 9 } }],
+    ['merges', { method: 'POST', url: `${STOP}/merge`, payload: { into: 'SIM-1-AIR-target' } }],
+    ['cancels', { method: 'DELETE', url: STOP }],
+    ['closes', { method: 'POST', url: `${API.positions}/SAN/close`, payload: {} }],
+  ] as const;
+  const PAIRS = [['paper', 'live'], ['live', 'paper'], ['paper', 'sim'], ['sim', 'paper'], ['live', 'sim'], ['sim', 'live']] as const;
+
+  it.each(PAIRS)('touches nothing from a page on %s once the desk is on %s, and says both', async (shown, now) => {
+    const broker = brokerOn(now);
+    const desk = serverOn(broker, openDatabase(':memory:'));
+    expect(accountChoice(broker.account())).toBe(now);
+    await desk.inject({ method: 'POST', url: API.orders, payload: airbusOrder({ mode: now }) });
+    const held = () => JSON.stringify([broker.account().orders, broker.account().positions]);
+    const before = held();
+    for (const [does, request] of gestures) {
+      const answer = await desk.inject({ ...request, headers: shownOn(shown) });
+      expect([answer.statusCode, answer.json()], does).toEqual([409, { error: `Nothing was sent: this page was on ${NAMES[shown]}, the desk is now on ${NAMES[now]}.`, accountMoved: true }]);
+      // A page opened before the desk's update says no account: it asks for the new page, the cancel included.
+      for (const headers of [{}, { 'x-desk-account': 'demo' }]) {
+        const old = await desk.inject({ ...request, headers });
+        expect([old.statusCode, old.json()], does).toEqual([409, { error: 'Reload this page first.' }]);
+      }
+    }
+    expect(held()).toBe(before);
+    // The same gesture from a page on the desk's account goes through.
+    expect((await desk.inject({ method: 'DELETE', url: STOP, headers: shownOn(now) })).statusCode).toBe(204);
+    expect(held()).not.toBe(before);
+    await desk.close();
   });
 });

@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { BrokerAccount, WatchItem } from '../../shared/schemas.ts';
+import { ACCOUNT_HEADER } from '../../shared/api.ts';
+import type { AccountChoice, BrokerAccount, WatchItem } from '../../shared/schemas.ts';
 import { fakeSimulation } from './testing/fake-alpaca.ts';
 import { IbkrDouble } from './testing/ibkr-double.ts';
 import type { BracketOrder, BrokerGateway, PlacedOrder, SingleOrder } from './broker/gateway.ts';
@@ -13,6 +14,9 @@ import type { DeskAuth } from './settings/desk-auth.ts';
 export const SIMULATED_NOW = Date.UTC(2026, 10, 2, 15, 0);
 
 export { airbusOrder } from '../../shared/test-fixtures.ts';
+
+// What a page showing `account` says with each gesture.
+export const shownOn = (account: AccountChoice) => ({ [ACCOUNT_HEADER]: account });
 
 // A broker that counts the brackets it is asked for, answers after a delay and can fail its first calls.
 export class ScriptedBroker extends IbkrDouble {
