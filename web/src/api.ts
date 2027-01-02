@@ -1,5 +1,5 @@
-import { API, BEAT_MS, STREAM_EVENT } from '../../shared/api.ts';
-import type { ApiErrorBody } from '../../shared/schemas.ts';
+import { ACCOUNT_HEADER, API, BEAT_MS, STREAM_EVENT } from '../../shared/api.ts';
+import type { AccountChoice, ApiErrorBody } from '../../shared/schemas.ts';
 import { t } from '../../shared/text.ts';
 
 export class ApiError extends Error {
@@ -17,6 +17,9 @@ export class ApiError extends Error {
 export const SESSION_LOST = 'desk:session-lost';
 // Fired once the trader closed the session: the login screen comes back, nothing to say.
 export const SESSION_CLOSED = 'desk:session-closed';
+// Fired when the engine refuses a gesture of a page that shows an account it is no longer on, its words with it: the page
+// loads again (useAccount).
+export const ACCOUNT_MOVED = 'desk:account-moved';
 export const ENGINE_DOWN = 'The engine is not answering.';
 
 // What to tell the trader of a failed call: the engine's own words, or that it is out of reach (the browser's are in
@@ -28,6 +31,7 @@ export async function parse<T>(response: Response): Promise<T> {
   if (response.ok) return (await response.json()) as T;
   if (response.status === 401 && !response.url.endsWith(API.session)) window.dispatchEvent(new Event(SESSION_LOST));
   const body: ApiErrorBody = await response.json().catch(() => ({ error: t('The engine answered {status}.', { status: response.status }) }));
+  if (body.accountMoved) window.dispatchEvent(new CustomEvent(ACCOUNT_MOVED, { detail: body.error }));
   throw new ApiError(response.status, body);
 }
 
@@ -41,10 +45,17 @@ export const putTagged = (url: string, payload: unknown, etag: string | null) =>
     return r.headers.get('etag');
   });
 
+// The account on screen, told with each write.
+let shown: AccountChoice | null = null;
+export const showAccount = (account: AccountChoice) => {
+  shown = account;
+};
+
 const withBody = <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', url: string, payload?: unknown, signal?: AbortSignal) =>
   fetch(url, {
     method,
-    ...(payload === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }),
+    headers: { ...(payload !== undefined && { 'content-type': 'application/json' }), ...(shown && { [ACCOUNT_HEADER]: shown }) },
+    ...(payload !== undefined && { body: JSON.stringify(payload) }),
     signal,
   }).then((r) => parse<T>(r));
 

@@ -1,9 +1,9 @@
-import type { FastifyInstance } from 'fastify';
-import { againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, dayLockMessage, LEVEL_COPY, marketRefusalMessage, MODE_COPY, offTickMessage, planIssueMessage } from '../../../shared/copy.ts';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { accountMovedRefusal, againstPositionMessage, chartOnlyMessage, CRYPTO_RULES, dayLockMessage, LEVEL_COPY, marketRefusalMessage, MODE_COPY, offTickMessage, planIssueMessage } from '../../../shared/copy.ts';
 import { formatMoney, formatQuote } from '../../../shared/format.ts';
 import { sideOf } from '../../../shared/orders.ts';
-import { AnyOrderRequest, LimitChange, lotMessage, ObservationStart, OrderChange, OrderMerge, type ApiErrorBody, type LiveOutage, type OrderPlaced, type Side, type PlanLevel } from '../../../shared/schemas.ts';
-import { API, STREAM_EVENT } from '../../../shared/api.ts';
+import { ACCOUNT_CHOICES, accountChoice, AnyOrderRequest, LimitChange, lotMessage, ObservationStart, OrderChange, OrderMerge, type ApiErrorBody, type LiveOutage, type OrderPlaced, type Side, type PlanLevel } from '../../../shared/schemas.ts';
+import { ACCOUNT_HEADER, API, STREAM_EVENT } from '../../../shared/api.ts';
 import type { QuoteFeed } from '../broker/quote-feed.ts';
 import type { Desk } from '../desk.ts';
 import { BEHIND_FAILED, parsed, type LiveFeed } from '../http.ts';
@@ -186,20 +186,33 @@ export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDe
     return reply.code(STATUS[result.kind]).send(answer);
   });
 
-  app.delete<{ Params: { id: string } }>(`${API.orders}/:id`, async (request, reply) => {
+  // A gesture on an order or a position names no account (an order sent does, `mode`): the page tells the one it shows, for
+  // a click made on the demo account never to reach the live one, picked meanwhile on another device.
+  const fromItsPage = {
+    preHandler: async (request: FastifyRequest, reply: FastifyReply) => {
+      const shown = ACCOUNT_CHOICES.find((each) => each === request.headers[ACCOUNT_HEADER]);
+      const current = accountChoice(gateway.account());
+      if (shown === current) return;
+      // None: a page opened before the engine was updated.
+      const refusal: ApiErrorBody = shown ? { error: accountMovedRefusal(shown, current), accountMoved: true } : { error: 'Reload this page first.' };
+      return reply.code(409).send(refusal);
+    },
+  };
+
+  app.delete<{ Params: { id: string } }>(`${API.orders}/:id`, fromItsPage, async (request, reply) => {
     const result = await cancelOrder(trading, request.params.id);
     return reply.code(CHANGE_STATUS[result.kind]).send(changeError(result));
   });
 
   // Two stops or two targets made one: `:id` dropped on `into`.
-  app.post<{ Params: { id: string } }>(`${API.orders}/:id/merge`, async (request, reply) => {
+  app.post<{ Params: { id: string } }>(`${API.orders}/:id/merge`, fromItsPage, async (request, reply) => {
     const body = parsed(OrderMerge, request.body, reply);
     if (!body) return reply;
     const result = await mergeOrders(trading, request.params.id, body.into);
     return reply.code(CHANGE_STATUS[result.kind]).send(changeError(result));
   });
 
-  app.patch<{ Params: { id: string } }>(`${API.orders}/:id`, async (request, reply) => {
+  app.patch<{ Params: { id: string } }>(`${API.orders}/:id`, fromItsPage, async (request, reply) => {
     const body = parsed(OrderChange, request.body, reply);
     if (!body) return reply;
     const result =
@@ -209,7 +222,7 @@ export function registerTradingRoutes(app: FastifyInstance, deps: TradingRouteDe
     return reply.code(CHANGE_STATUS[result.kind]).send(changeError(result));
   });
 
-  app.post<{ Params: { symbol: string } }>(`${API.positions}/:symbol/close`, async (request, reply) => {
+  app.post<{ Params: { symbol: string } }>(`${API.positions}/:symbol/close`, fromItsPage, async (request, reply) => {
     const result = await closePosition({ ...trading, lastPrice: quotes.last }, request.params.symbol);
     accountChanged();
     return reply.code(CHANGE_STATUS[result.kind]).send(changeError(result));

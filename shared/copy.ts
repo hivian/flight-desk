@@ -31,6 +31,12 @@ export const MODE_COPY: Record<AccountChoice, { account: string; lamp: string; m
   sim: { account: 'Simulation', lamp: 'Sim', money: 'US stocks, Alpaca, 15 min delayed' },
 };
 
+const named = (account: AccountChoice) => (account === 'sim' ? 'the Simulation' : `the ${MODE_COPY[account].account.toLowerCase()}`);
+// The account changed from another device, or by the engine: told by the page that showed the one before, once on the new one.
+export const accountMoved = (from: AccountChoice, to: AccountChoice) => t('This page was on {from}. The desk is now on {to}.', { from: named(from), to: named(to) });
+// The same, for a click that page made meanwhile.
+export const accountMovedRefusal = (from: AccountChoice, to: AccountChoice) => t('Nothing was sent: this page was on {from}, the desk is now on {to}.', { from: named(from), to: named(to) });
+
 // Where the account's orders go, in the trader's messages: at IBKR on the paper and live accounts, or in the Simulation.
 export const atBroker = (simulated: boolean | undefined) => (simulated ? 'in the Simulation' : 'at IBKR');
 

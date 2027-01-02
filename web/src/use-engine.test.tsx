@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
 import type { Account } from '../../shared/schemas.ts';
 import * as api from './api.ts';
 import { engineRetrying, linkProblem, useAccount, useEngineData, useEngineSetup } from './use-engine.ts';
+import { pickedHere } from './shell/AccountSwitcher.tsx';
+import { keepNotice, useFootNotice } from './shell/use-foot-notice.ts';
 import { useRules } from './use-rules.ts';
 import { useTrades } from './trades/use-trades.ts';
 
@@ -80,37 +82,102 @@ describe('engine data in the page', () => {
     expect(cut('paper', { simAt: at, noSim: 'Alpaca unreachable, keys not checked: fetch failed' })).toBe('The Simulation did not open. Alpaca unreachable, keys not checked: fetch failed. Next try at 14:41.');
   });
 
-  it('loads the page again when the demo account takes the live one’s place, and on the way back; never on another change', () => {
+  describe('an account that changes under the page', () => {
     let push: (data: unknown) => void = () => undefined;
-    vi.spyOn(api, 'listen').mockImplementation((event, onData) => {
-      if (event === STREAM_EVENT.account) push = onData as typeof push;
-      return () => undefined;
-    });
     const reload = vi.fn();
-    vi.stubGlobal('location', { reload });
+    beforeEach(() => {
+      vi.useFakeTimers();
+      sessionStorage.clear();
+      reload.mockClear();
+      pickedHere.account = null;
+      vi.spyOn(api, 'listen').mockImplementation((event, onData) => {
+        if (event === STREAM_EVENT.account) push = onData as typeof push;
+        return () => undefined;
+      });
+      vi.stubGlobal('location', { reload });
+    });
     const told = (patch: Partial<Account>) =>
       ({
         mode: 'live', connected: true, baseCurrency: 'EUR', nav: 1, grossPositionValue: 0, dayPnl: 0, openRiskPct: 0, marginCushion: 1,
         fxToBase: { EUR: 1, USD: 1, HKD: 1 }, positions: [], orders: [], tradesToday: 0, observation: null, ...patch,
       });
-    // What the page shows, and how many times it loaded again, after each account told.
+    const LIVE = {} as const;
+    const DEMO = { mode: 'paper' } as const;
+    const SIM = { mode: 'paper', simulated: true } as const;
+    // What the page shows, how many times it loaded again, and what it says once back, after each account told.
     const after = (...accounts: Partial<Account>[]) => {
       reload.mockClear();
+      sessionStorage.clear();
       const { result, unmount } = renderHook(() => useAccount());
       for (const each of accounts) act(() => push(told(each)));
       const shown = [result.current.account?.mode, result.current.account?.standIn, reload.mock.calls.length];
       unmount();
-      return shown;
+      return [...shown, renderHook(() => useFootNotice(() => undefined)).result.current.footNotice?.text];
     };
-    // The live account's figures stay on screen until the page is back, which asks only once.
-    expect(after({ connected: false }, { mode: 'paper', standIn: 'cut' }, { mode: 'paper', standIn: 'cut' })).toEqual(['live', undefined, 1]);
-    expect(after({ mode: 'paper', standIn: 'back' }, {})).toEqual(['paper', 'back', 1]);
-    // Opened on it, told the live one is back, then kept: nothing typed is lost.
-    expect(after({ mode: 'paper', standIn: 'cut' }, { mode: 'paper', standIn: 'back' }, { mode: 'paper' })).toEqual(['paper', undefined, 0]);
-    // The Simulation in the demo account's place, a paper account as well: loaded again all the same.
-    expect(after({ mode: 'paper', connected: false, standIn: 'cut' }, { mode: 'paper', simulated: true, standIn: 'cut' })).toEqual(['paper', 'cut', 1]);
-    // A pick of the trader's loads the page by itself (AccountSwitcher, Onboarding).
-    expect(after({}, { mode: 'paper' })).toEqual(['paper', undefined, 0]);
+
+    it('loads the page again when the demo account takes the live one’s place, its banner saying so', () => {
+      // The live account's figures stay on screen until the page is back, which asks only once.
+      expect(after({ connected: false }, { ...DEMO, standIn: 'cut' }, { ...DEMO, standIn: 'cut' })).toEqual(['live', undefined, 1, undefined]);
+      // Opened on it, told the live one is back, then kept: nothing typed is lost.
+      expect(after({ ...DEMO, standIn: 'cut' }, { ...DEMO, standIn: 'back' }, DEMO)).toEqual(['paper', undefined, 0, undefined]);
+      // The Simulation in the demo account's place, a paper account as well: loaded again all the same.
+      expect(after({ ...DEMO, connected: false, standIn: 'cut' }, { ...SIM, standIn: 'cut' })).toEqual(['paper', 'cut', 1, undefined]);
+      expect(after({ ...DEMO, standIn: 'back' }, LIVE)).toEqual(['paper', 'back', 1, 'This page was on the demo account. The desk is now on the live account.']);
+    });
+
+    it('loads the page again when another device changes the account, and says which it left for which', () => {
+      expect(after(DEMO, LIVE, LIVE)).toEqual(['paper', undefined, 1, 'This page was on the demo account. The desk is now on the live account.']);
+      expect(after(LIVE, DEMO)).toEqual(['live', undefined, 1, 'This page was on the live account. The desk is now on the demo account.']);
+      expect(after(DEMO, SIM)).toEqual(['paper', undefined, 1, 'This page was on the demo account. The desk is now on the Simulation.']);
+      expect(after(SIM, LIVE)).toEqual(['paper', undefined, 1, 'This page was on the Simulation. The desk is now on the live account.']);
+      // The same one told again, its link cut or back: nothing typed is lost.
+      expect(after(DEMO, { ...DEMO, connected: false }, DEMO)).toEqual(['paper', undefined, 0, undefined]);
+    });
+
+    it('leaves the page that picked the account to its own load, and never on the one it left', () => {
+      pickedHere.account = 'live';
+      expect(after(DEMO, LIVE)).toEqual(['paper', undefined, 0, undefined]);
+      act(() => void vi.advanceTimersByTime(5_000));
+      expect(reload).toHaveBeenCalledTimes(1);
+      // Another device picked last.
+      expect(after(DEMO, SIM)).toEqual(['paper', undefined, 1, 'This page was on the demo account. The desk is now on the Simulation.']);
+    });
+
+    it('keeps the sentence until the trader is back on this screen, then a moment', () => {
+      after(DEMO, LIVE);
+      keepNotice({ text: 'This page was on the demo account.', tone: 'warning' });
+      const { result } = renderHook(() => useFootNotice(() => undefined));
+      // The account was changed on the phone: nobody is in front of this one yet.
+      act(() => void vi.advanceTimersByTime(10 * 60_000));
+      expect(result.current.footNotice?.text).toBe('This page was on the demo account.');
+      act(() => void window.dispatchEvent(new Event('pointermove')));
+      act(() => void vi.advanceTimersByTime(5_000));
+      act(() => void window.dispatchEvent(new Event('pointerdown')));
+      expect(result.current.footNotice).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(3_000));
+      expect(result.current.footNotice).toBeNull();
+      // What happens on the page itself goes on its own, as before.
+      act(() => result.current.setFootNotice({ text: 'Order sent.', tone: 'good' }));
+      act(() => void vi.advanceTimersByTime(8_000));
+      expect(result.current.footNotice).toBeNull();
+    });
+
+    it('says once back that a refused click sent nothing, over the change told before or after it', () => {
+      const refused = 'Nothing was sent: this page was on the demo account, the desk is now on the live account.';
+      const refuse = () => act(() => void window.dispatchEvent(new CustomEvent(api.ACCOUNT_MOVED, { detail: refused })));
+      for (const order of [[refuse, () => act(() => push(told(LIVE)))], [() => act(() => push(told(LIVE))), refuse]]) {
+        sessionStorage.clear();
+        const { unmount } = renderHook(() => useAccount());
+        act(() => push(told(DEMO)));
+        for (const each of order) each();
+        expect(reload).toHaveBeenCalled();
+        unmount();
+        const notice = () => renderHook(() => useFootNotice(() => undefined)).result.current.footNotice;
+        expect(notice()).toEqual({ text: refused, tone: 'critical' });
+        // Said once: the next load of the page has nothing to say.
+        expect(notice()).toBeNull();
+      }
+    });
   });
 
   it('reads the trades every 15 s, reloads on demand, and says when they did not load', async () => {

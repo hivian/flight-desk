@@ -11,6 +11,7 @@ import { OrderRequest as OrderRequestSchema, type Instrument, type OrderPlaced, 
 import { openDatabase, type Db } from '../db/database.ts';
 import { createDesk } from '../desk.ts';
 import { buildServer } from '../server.ts';
+import { shownOn } from '../test-fixtures.ts';
 import { createExecutionStore } from '../trades/execution-store.ts';
 import { markTestTrades } from '../trades/current-trades.ts';
 import { canonicalOrder, createDecisionStore } from '../trading/decision-store.ts';
@@ -130,7 +131,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
       }));
   const deskLeg = (symbol: string, role: 'stop' | 'target') => gateway.account().orders.find((o) => o.symbol === symbol && o.ownedByDesk && o.role === role);
   const deskView = (symbol: string) => gateway.account().orders.filter((o) => o.symbol === symbol).map((o) => `${o.ownedByDesk ? 'desk' : 'other'} ${o.role} ${o.action} ${o.qty} @${o.price} id=${o.id} bracket=${o.bracket}`);
-  const patch = (id: string, price: number) => app.inject({ method: 'PATCH', url: `${API.orders}/${id}`, payload: { price } });
+  const patch = (id: string, price: number) => app.inject({ method: 'PATCH', url: `${API.orders}/${id}`, headers: shownOn('paper'), payload: { price } });
   const fills = async (ref: string) => (await gateway.executions()).filter((e) => e.orderRef === ref);
   const trades = async () => {
     createExecutionStore(db).record(await gateway.executions());
@@ -292,7 +293,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
 
     // The stop guarding the share cannot go, nor move away past the trade limit (twice the capital's 1 %).
     const stop = deskLeg(symbol, 'stop')!;
-    const cancelled = await app.inject({ method: 'DELETE', url: `${API.orders}/${stop.id}` });
+    const cancelled = await app.inject({ method: 'DELETE', url: `${API.orders}/${stop.id}`, headers: shownOn('paper') });
     expect(cancelled.statusCode).toBe(409);
     const { nav, fxToBase } = gateway.account();
     const tooFar = onTick(symbol, plan.entry - (nav * 0.02) / fxToBase.USD!);
@@ -344,7 +345,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
     // The target cancelled: IBKR takes the bracket's stop with it, their OCA group going together. A stop alone is
     // then put back through the ticket.
     const target = deskLeg(symbol, 'target')!;
-    expect((await app.inject({ method: 'DELETE', url: `${API.orders}/${target.id}` })).statusCode).toBe(204);
+    expect((await app.inject({ method: 'DELETE', url: `${API.orders}/${target.id}`, headers: shownOn('paper') })).statusCode).toBe(204);
     expect(await eventually(() => legs(ref), (found) => found.length === 0, FILL_MS)).toEqual([]);
     const stopRef = randomUUID();
     refs.add(stopRef);
@@ -367,7 +368,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
     expect(new Set(raw.map((open) => open.order.ocaGroup))).toEqual(new Set([`oca-${pairRef}`]));
     // The close through the desk: the target then the stop cancelled, the share sold at the market, nothing left; the
     // close is confirmed by its own fill, under its own reference.
-    const closed = await app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close` });
+    const closed = await app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close`, headers: shownOn('paper') });
     expect(closed.statusCode, closed.body).toBe(204);
     expect(await eventually(() => held(symbol), (qty) => qty === baseline.get(symbol)!, FILL_MS)).toBe(baseline.get(symbol)!);
     expect(await eventually(() => legs(pairRef), (found) => found.length === 0, FILL_MS)).toEqual([]);
@@ -381,7 +382,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
     const simple = (clientOrderId: string, order: Record<string, unknown>) =>
       app.inject({ method: 'POST', url: API.orders, payload: { kind: 'simple', clientOrderId, mode: 'paper', symbol, ...order } });
     // Orders a test before may have left on the stock: cancelled, so that the stop placed here is the only exit.
-    for (const left of gateway.account().orders.filter((o) => o.symbol === symbol && o.ownedByDesk)) await app.inject({ method: 'DELETE', url: `${API.orders}/${left.id}` });
+    for (const left of gateway.account().orders.filter((o) => o.symbol === symbol && o.ownedByDesk)) await app.inject({ method: 'DELETE', url: `${API.orders}/${left.id}`, headers: shownOn('paper') });
     await eventually(() => gateway.account().orders.filter((o) => o.symbol === symbol && o.ownedByDesk).length, (n) => n === 0, FILL_MS);
     // Three shares at the market through the ticket, then a stop alone on the three.
     const entryRef = randomUUID();
@@ -418,7 +419,7 @@ describe.skipIf(!RUN || !OPEN)('trades filled on the paper account', { timeout: 
     expect(await eventually(pair, (found) => found.length === 0, FILL_MS)).toEqual([]);
     expect(await rest()).toEqual([{ type: 'STP', qty: 2, oca: null }]);
     // The rest closed through the desk: the stop cancelled, two shares sold at the market.
-    const closed = await app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close` });
+    const closed = await app.inject({ method: 'POST', url: `${API.positions}/${symbol}/close`, headers: shownOn('paper') });
     expect(closed.statusCode, closed.body).toBe(204);
     expect(await eventually(() => held(symbol), (qty) => qty === before, FILL_MS)).toBe(before);
     expect(await eventually(rest, (found) => found.length === 0, FILL_MS)).toEqual([]);

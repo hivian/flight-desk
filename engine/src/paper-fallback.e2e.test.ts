@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { connect, createServer, type AddressInfo, type Server } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,6 +37,9 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
   let context: BrowserContext;
   let page: Page;
   let stop: () => Promise<void> = async () => undefined;
+  // The other devices' browsers, in the tests that have some.
+  const others: BrowserContext[] = [];
+  const proxies: Server[] = [];
 
   const shot = async (name: string) => {
     if (!SHOTS) return;
@@ -161,6 +165,8 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
   });
   afterEach(async () => {
     await context?.close();
+    for (const other of others.splice(0)) await other.close();
+    for (const proxy of proxies.splice(0)) proxy.close();
     await stop();
   });
 
@@ -590,5 +596,157 @@ describe.skipIf(!RUN)('the live account cut off from IBKR, in the browser', { ti
       await context.close();
       await desk.session.close();
     }
+  });
+
+  // The account changed from another device (2 Jan. 2027): the page that shows the one before reaches the new one with
+  // nothing, and starts over on it.
+  const NAMES = { paper: 'the demo account', live: 'the live account', sim: 'the Simulation' };
+  const LAMPS = { paper: 'green', live: 'red', sim: 'green' };
+  const elsewhere = async (url: string, mode: AccountChoice) => {
+    const other = await browser.newContext({ ...DESKTOP, ...TRADER_BROWSER });
+    others.push(other);
+    const there = await other.newPage();
+    there.setDefaultTimeout(STEP_TIMEOUT_MS);
+    await mantraRead(there);
+    await there.goto(url);
+    return {
+      there,
+      pick: async () => {
+        await there.getByRole('button', { name: /^Switch account/ }).click();
+        await there.getByRole('menuitemradio', { name: { paper: /simulated money/, live: /real money/, sim: /US stocks, Alpaca/ }[mode] }).click();
+      },
+    };
+  };
+  // A phone asleep or changing networks: the page's stream is dead and nobody tells it, the page looks as it did.
+  const deaf = async (url: string) => {
+    const { port, hostname } = new URL(url);
+    const proxy = createServer((client) => {
+      const engine = connect(Number(port), hostname);
+      let stream = false;
+      client.on('data', (chunk) => {
+        if (chunk.toString('latin1').startsWith('GET /api/live')) stream = true;
+        engine.write(chunk);
+      });
+      engine.on('data', (chunk) => client.write(chunk));
+      for (const end of ['close', 'error']) engine.on(end, () => stream || client.destroy());
+      for (const end of ['close', 'error']) client.on(end, () => engine.destroy());
+    });
+    proxies.push(proxy);
+    await new Promise<void>((resolve) => proxy.listen(0, hostname, resolve));
+    return `http://${hostname}:${(proxy.address() as AddressInfo).port}`;
+  };
+  // The window of a position's close, opened by the button of its line on the chart: a red tag at the right, on canvas.
+  const openClosing = async () => {
+    const closing = page.getByRole('dialog', { name: 'Close position' });
+    const tags = () =>
+      page.evaluate(() => {
+        const critical = getComputedStyle(document.documentElement).getPropertyValue('--color-critical').trim();
+        const want = [1, 3, 5].map((i) => Number.parseInt(critical.slice(i, i + 2), 16));
+        const found: { x: number; y: number }[] = [];
+        for (const canvas of document.querySelectorAll<HTMLCanvasElement>('main canvas')) {
+          const box = canvas.getBoundingClientRect();
+          const scale = canvas.width / box.width;
+          const { data, width, height } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+          for (let y = 0; y < height; y += 4) {
+            let run = 0;
+            for (let x = width - 1; x >= 0; x--) {
+              const at = (y * width + x) * 4;
+              if (data[at + 3]! > 200 && want.every((value, i) => Math.abs(data[at + i]! - value) < 12)) run++;
+              else if (run >= 4 * scale) {
+                found.push({ x: box.left + (x + 1 + run / 2) / scale, y: box.top + y / scale });
+                break;
+              } else run = 0;
+            }
+          }
+        }
+        return found;
+      });
+    await expect.poll(async () => {
+      for (const { x, y } of await tags()) {
+        await page.mouse.click(x, y);
+        if (await closing.isVisible()) return true;
+      }
+      return false;
+    }, { timeout: STEP_TIMEOUT_MS }).toBe(true);
+    return closing;
+  };
+  const shares = (desk: Awaited<ReturnType<typeof serve>>, mode: 'paper' | 'live') => desk.brokers[mode].account().positions.find((p) => p.symbol === 'SAN')?.qty;
+
+  it.each([['paper', 'live'], ['live', 'paper']] as const)('closes nothing from a page still on %s once another device put the desk on %s: it says so and starts over', async (from, to) => {
+    const desk = await serve({ first: from, sim: true });
+    await open(await deaf(desk.url));
+    const other = await elsewhere(desk.url, to);
+    await pickStock('SAN');
+    await other.pick();
+    await expect.poll(() => desk.session.mode(), { timeout: STEP_TIMEOUT_MS }).toBe(to);
+    desk.brokers[to].setPrice('SAN', 90);
+    const closing = await openClosing();
+    expect(await closing.innerText()).toContain(`on ${NAMES[from]}`);
+    await shot(`20-close-${from}-${to}-before`);
+    await closing.getByRole('button', { name: 'Close at market' }).click();
+
+    await page.getByRole('status').filter({ hasText: `Nothing was sent: this page was on ${NAMES[from]}, the desk is now on ${NAMES[to]}.` }).waitFor();
+    await expect.poll(lamp).toBe(LAMPS[to]);
+    expect(await closing.isVisible()).toBe(false);
+    await shot(`21-close-${from}-${to}-after`);
+    expect([shares(desk, from), shares(desk, to)]).toEqual([-30, -30]);
+  });
+
+  it.each([['paper', 'live'], ['live', 'paper'], ['paper', 'sim'], ['sim', 'live']] as const)('starts over, from %s to %s, on the account another device picked: the ticket closed, the trade tool kept and sized again', async (from, to) => {
+    const desk = await serve({ first: from, sim: true });
+    await open(desk.url);
+    const other = await elsewhere(desk.url, to);
+    await pickStock('NVDA');
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await ticket().getByLabel('Order with stop and target').check();
+    const stopLevel = () => ticket().getByRole('textbox', { name: 'Stop', exact: true }).inputValue();
+    const quantity = () => ticket().getByLabel('Quantity').inputValue();
+    await expect.poll(stopLevel).not.toBe('');
+    const before = [await stopLevel(), await quantity()];
+    await shot(`22-moved-${from}-${to}-before`);
+    await other.pick();
+
+    await page.getByRole('status').filter({ hasText: `This page was on ${NAMES[from]}. The desk is now on ${NAMES[to]}.` }).waitFor();
+    await expect.poll(lamp).toBe(LAMPS[to]);
+    expect(await ticket().isVisible()).toBe(false);
+    await shot(`23-moved-${from}-${to}-after`);
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await expect.poll(stopLevel).toBe(before[0]);
+    await expect.poll(quantity).not.toBe(before[1]);
+    expect(desk.brokers[to].calls).toEqual([]);
+    // The device that picked it loaded its page by itself, with nothing to say.
+    await expect.poll(() => other.there.getByRole('button', { name: /^Switch account/ }).locator('[data-lamp]').getAttribute('data-lamp')).toBe(LAMPS[to]);
+    expect(await other.there.getByText(/^This page was on/).count()).toBe(0);
+  });
+
+  it.each([['390', devices['iPhone 14']], ['360', SMALL_PHONE]] as const)('tells a phone %s px wide the same: a cancel refused, then the account changed again under it', async (name, device) => {
+    const desk = await serve({ first: 'paper' });
+    for (const mode of ['paper', 'live'] as const) await desk.brokers[mode].placeSingle({ symbol: 'NVDA', action: 'BUY', orderType: 'LMT', price: 100, qty: 3, ref: mode } as never);
+    const waiting = () => (['paper', 'live'] as const).map((mode) => desk.brokers[mode].account().orders.filter((o) => o.symbol === 'NVDA' && o.ownedByDesk).length);
+    expect(waiting()).toEqual([1, 1]);
+    await open(await deaf(desk.url), device);
+    const other = await elsewhere(desk.url, 'live');
+    await other.pick();
+    await expect.poll(() => desk.session.mode(), { timeout: STEP_TIMEOUT_MS }).toBe('live');
+    await page.getByRole('button', { name: 'Cancel the NVDA order' }).tap();
+    await page.getByRole('dialog', { name: 'Cancel order' }).getByRole('button', { name: 'Cancel order' }).tap();
+    const fits = async (text: string) => {
+      const notice = page.getByRole('status').filter({ hasText: text });
+      await notice.waitFor();
+      const box = (await notice.boundingBox())!;
+      expect([box.x >= 0, box.x + box.width <= device.viewport.width]).toEqual([true, true]);
+      await expect.poll(() => notice.evaluate((each) => { const at = each.getBoundingClientRect(); return each.contains(document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2)); })).toBe(true);
+    };
+    await fits('Nothing was sent: this page was on the demo account, the desk is now on the live account.');
+    await expect.poll(lamp).toBe('red');
+    await shot(`24-phone-${name}-refused`);
+    expect(waiting()).toEqual([1, 1]);
+
+    await page.goto(desk.url);
+    await expect.poll(lamp).toBe('red');
+    await (await elsewhere(desk.url, 'sim')).pick();
+    await fits('This page was on the live account. The desk is now on the Simulation.');
+    await expect.poll(lamp).toBe('green');
+    await shot(`25-phone-${name}-moved`);
   });
 });

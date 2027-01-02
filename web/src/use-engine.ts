@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { AccountWire, accountChoice, type Account, type Instrument, type LimitConfig, type LiveOutage, type OpenPosition } from '../../shared/schemas.ts';
-import { MODE_COPY } from '../../shared/copy.ts';
-import { pickAccount } from './shell/AccountSwitcher.tsx';
+import { accountMoved, MODE_COPY } from '../../shared/copy.ts';
+import { pickAccount, pickedHere } from './shell/AccountSwitcher.tsx';
+import { keepNotice } from './shell/use-foot-notice.ts';
 import { API, STREAM_EVENT } from '../../shared/api.ts';
-import { ENGINE_DOWN, errorText, getJson, listen } from './api.ts';
+import { ACCOUNT_MOVED, ENGINE_DOWN, errorText, getJson, listen, showAccount } from './api.ts';
 import { dateFormat } from './format.ts';
 import { t } from '../../shared/text.ts';
 
 export const ENGINE_RETRY_MS = 3000;
 const COUNTDOWN_TICK_MS = 250;
+// The page that picked an account loads again by itself within a second of its opening: past this, it did not.
+const OWN_LOAD_MS = 5_000;
 const TIME = dateFormat({ hour: '2-digit', minute: '2-digit' });
 export const engineRetrying = (seconds = ENGINE_RETRY_MS / 1000) => `${ENGINE_DOWN} ${t('Retrying in {seconds} s.', { seconds })}`;
 
@@ -105,25 +108,42 @@ export function useAccount(): { account: Account | null; engineReachable: boolea
   useEffect(() => {
     let last: Account | null = null;
     let leaving = false;
-    return listen<unknown>(
+    // A click refused for the account it was made on: its words win over those of the change itself.
+    const refused = (event: Event) => {
+      leaving = true;
+      keepNotice({ text: (event as CustomEvent<string>).detail, tone: 'critical' });
+      location.reload();
+    };
+    window.addEventListener(ACCOUNT_MOVED, refused);
+    const stop = listen<unknown>(
       STREAM_EVENT.account,
       (data) => {
         if (leaving) return;
         const read = AccountWire.safeParse(data);
         if (read.success) {
-          // Another account in the live one's place, or the way back: every view starts over on it, and nothing
-          // typed for the other one stays on screen. A pick of the trader's loads the page by itself.
-          if (last && (last.standIn || read.data.standIn) && accountChoice(last) !== accountChoice(read.data)) {
+          // Another account, in the live one's place or picked on another device: every view starts over on it, and
+          // nothing typed or asked for the other one stays on screen. The page that picked it loads again by itself, its
+          // step kept first during the setup.
+          const now = accountChoice(read.data);
+          if (last && accountChoice(last) !== now) {
             leaving = true;
+            if (pickedHere.account === now) return void setTimeout(() => location.reload(), OWN_LOAD_MS);
+            // Standing in for the live one, its banner says it.
+            if (!read.data.standIn) keepNotice({ text: accountMoved(accountChoice(last), now), tone: 'warning' });
             return location.reload();
           }
           last = read.data;
+          showAccount(now);
           setAccount(last);
         }
         setEngineReachable(read.success);
       },
       () => setEngineReachable(false),
     );
+    return () => {
+      stop();
+      window.removeEventListener(ACCOUNT_MOVED, refused);
+    };
   }, []);
   return { account, engineReachable };
 }
